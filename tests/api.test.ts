@@ -67,10 +67,12 @@ describe('views go to the surface the host prefers', () => {
     expect(r('activity', noTmux(pi))).toEqual({ kind: 'say', text: ACTIVITY_WHERE })
   })
 
-  test('the fleet opens in the pane pace has, else beside the host', () => {
-    expect(r('fleet', claude)).toEqual({ kind: 'open', view: 'fleet', surface: 'pane' })
-    expect(r('fleet', pi)).toEqual({ kind: 'open', view: 'fleet', surface: 'overlay' })
+  test('the fleet opens as /pace split does on every host: a tmux split, else the pane pace has', () => {
+    expect(r('fleet', claude)).toEqual({ kind: 'open', view: 'fleet', surface: 'split' })
+    expect(r('fleet', pi)).toEqual({ kind: 'open', view: 'fleet', surface: 'split' })
     expect(r('fleet', codex)).toEqual({ kind: 'open', view: 'fleet', surface: 'split' })
+    expect(r('fleet', noTmux(claude))).toEqual({ kind: 'open', view: 'fleet', surface: 'pane' })
+    expect(r('fleet', noTmux(pi))).toEqual({ kind: 'open', view: 'fleet', surface: 'overlay' })
   })
 })
 
