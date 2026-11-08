@@ -110,7 +110,8 @@ function outside(w: ViewWhere, h: Host): PaceAction {
     case 'band':
       if (has(h, 'band')) return { kind: 'say', text: `The band is above the ${h.input}; /pace hide hides it, and in Herdr /pace band opens it under the session` }
       return open('band', pick(h, ['split', 'window', 'overlay', 'answer']), h)
-    case 'fleet': return open('fleet', pick(h, ['pane', 'overlay', 'split', 'answer', 'window'], true), h)
+    // The fleet opens as /pace split does: a tmux split where there is one, else the pane pace has
+    case 'fleet': return open('fleet', pick(h, ['split', 'pane', 'overlay', 'answer', 'window'], true), h)
     // Activity's chart wants room: a split or a window, as /pace split, never a pane (ADR 0025)
     case 'activity': {
       const where = pick(h, ['split', 'window', 'answer'])

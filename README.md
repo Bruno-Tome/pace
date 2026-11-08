@@ -286,6 +286,7 @@ gassed out. The onboarding pane says so before the first run.
 | `/pace` | The charts, the modes and the plan's timeline in a tmux split beside Claude, or a pane outside tmux (the split itself, with buttons, in the desktop app) |
 | `/pace pane` | The charts in a pane |
 | `/pace window` | The charts in a macOS terminal window of their own |
+| `/pace fleet` | Every harness's quotas, side by side: in a tmux split beside Claude, as `/pace split` opens the charts (`bin/band.ts --fleet`) |
 | `/pace refresh` | Reads every source again |
 | `/pace on`, `/pace off` | On pace mode |
 | `/pace auto [plan] [turns]`, `auto off`, `auto resume` | Auto mode; the plan defaults to `ROADMAP.md` |
@@ -398,7 +399,7 @@ that provider. On an API key pi has no quota to pace, and pace stays out of the 
 
 `/pace` is a pi command and answers in a notification, never in the conversation. In Herdr every view opens beside
 pi first, and over pi when Herdr cannot; elsewhere `/pace` opens the charts over pi (q or Escape
-closes them), `/pace fleet` the fleet, and `/pace split` in tmux the band in a split. `/pace hide` and `show`,
+closes them), `/pace fleet` the fleet (in a tmux split inside tmux, as in every host), and `/pace split` in tmux the band in a split. `/pace hide` and `show`,
 `/pace line on` and `off` (the footer entry) and `/pace refresh` work as in Claude Code, shared by every pi session.
 `/pace on` turns on pace mode: it compacts a heavy context after a run while its cache is warm, keeps a large idle
 cache warm, and while the rate would gas a quota out each run goes one thinking level lower, the level coming back when

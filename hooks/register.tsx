@@ -19,7 +19,7 @@ import type { ElementConstructor, EngineInterface as Engine, Register, RenderEle
 import type { Pace, PaceAuto, PaceCacheInfo, PaceCacheTtl, PaceGear, PaceSnapshot, PacePrefs, PaceReading, PaceSample, PaceSpend, PaceUltra, PaceWarmMode } from '../types'
 import { alertsOf } from '../core/alerts.ts'
 import { AUTO_TURNS, commandOf, DEFAULT_PLAN, ULTRA_TURNS, USAGE, type PaceCommand } from '../core/command.ts'
-import { route, type Host, type PaceAction, type Surface, ACTIVITY_WHERE } from '../core/api.ts'
+import { route, type Host, type PaceAction, type Surface, ACTIVITY_WHERE, liveOf } from '../core/api.ts'
 import { accountId, numbered, type Accounts } from '../core/account.ts'
 import { FEED_STALE, FEEDS_DIR, feedFile, feedOf as parseFeed, type PaceFeed } from '../core/host.ts'
 import { checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, History, LOG_DIR, logDays, logFile, logText, parseLog, slimSnapshot, type LogEntry, type LogEvent, type LogHead } from '../core/log.ts'
@@ -1385,7 +1385,9 @@ async function timelineCommand($: Engine): Promise<string> {
 /** A view opened where core/api.ts routed it: Herdr, a tmux split or a window, each falling back to Claude's own pane */
 async function openAt($: Engine, a: Extract<PaceAction, { kind: 'open' }>, columns: number): Promise<string> {
   // Activity runs bin/activity.ts in a split or a window (ADR 0025); in Herdr it is the pace mod's own split
-  if (a.view === 'activity' && a.surface !== 'herdr') return openActivity($, a.surface === 'split' ? 'split' : 'window')
+  if (a.view === 'activity' && a.surface !== 'herdr') return openLive($, 'activity', a.surface === 'split' ? 'split' : 'window')
+  // The fleet in tmux is bin/band.ts --fleet in a split, as /pace split is the viewer in one
+  if (a.view === 'fleet' && a.surface === 'split') return openLive($, 'fleet', 'split')
   switch (a.surface) {
     case 'herdr': {
       const opened = await openHerdr($, a.view === 'pane' ? '' : a.view).catch(() => null)
@@ -1409,21 +1411,24 @@ async function openAt($: Engine, a: Extract<PaceAction, { kind: 'open' }>, colum
   }
 }
 
-/** bin/activity.ts in a tmux split beside Claude, or a terminal window of its own; what to say */
-async function openActivity($: Engine, where: 'split' | 'window'): Promise<string> {
+/** Activity or the fleet, live (liveOf), in a tmux split beside Claude or a terminal window of its own; what to say */
+async function openLive($: Engine, view: 'activity' | 'fleet', where: 'split' | 'window'): Promise<string> {
   const node = await nodeOf($)
   const home = await homeOf($)
-  if (!node || !home) return ACTIVITY_WHERE
-  const script = `${home}/.claude/pace-activity.command`
-  await $.fs.write(script, `#!/bin/sh\nprintf '\\033]0;Pace activity\\007'\nexec ${shellQuote(node)} ${shellQuote(`${$.plugin.root}/bin/activity.ts`)}\n`)
+  const failed = view === 'activity' ? ACTIVITY_WHERE : 'Could not open the fleet: run `node bin/band.ts --fleet` in a terminal'
+  if (!node || !home) return failed
+  const name = view === 'activity' ? 'Activity' : 'Fleet'
+  const run = liveOf(view, '')
+  const script = `${home}/.claude/pace-${view}.command`
+  await $.fs.write(script, `#!/bin/sh\nprintf '\\033]0;Pace ${view}\\007'\nexec ${[node, `${$.plugin.root}/${run.bin}`, ...run.args].map(shellQuote).join(' ')}\n`)
   await $.process.run(['chmod', '755', script])
   if (where === 'split' && (await inTmux($))) {
     const beside = await $.env.get('TMUX_PANE')
-    const r = await $.process.run(['tmux', 'split-window', '-h', '-d', '-l', '55%', ...(beside ? ['-t', beside] : []), script])
-    if (r.exitCode === 0) return 'Activity opened in a tmux split; q there closes it'
+    const r = await $.process.run(['tmux', 'split-window', '-h', '-d', '-l', view === 'activity' ? '55%' : '45%', ...(beside ? ['-t', beside] : []), script])
+    if (r.exitCode === 0) return `${name} opened in a tmux split; q there closes it`
   }
   const r = await $.process.run(['open', '-a', terminalApp, script])
-  return r.exitCode === 0 ? 'Activity opened in a terminal window; q closes it' : ACTIVITY_WHERE
+  return r.exitCode === 0 ? `${name} opened in a terminal window; q closes it` : failed
 }
 
 /** Claude's own pace pane, saying `why` it opened there instead */

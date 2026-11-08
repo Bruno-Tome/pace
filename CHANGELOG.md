@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`/pace fleet` opens in a tmux split on every host, as `/pace split` does.** Inside tmux it runs `bin/band.ts
+  --fleet` in a split beside the session in Claude Code and pi too, where it opened Claude's pane (drawing the charts,
+  not the fleet) and pi's overlay; Codex, ACP and Hermes already did. Outside tmux it opens where it did.
 - **The rate is smoothed over the last 30 seconds.** A quota's points an hour (and so "% at reset" and "out in")
   are the average of the moment's rate every 5 seconds over the last 30, each from what was known then
   (`rateOf`; the moment's own is `rateNow`). A whole point arriving moves the projection over 30 seconds instead of at
