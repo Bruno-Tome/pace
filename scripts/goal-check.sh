@@ -1,0 +1,30 @@
+#!/usr/bin/env sh
+# The Check for ROADMAP.md (ultra pace runs it as written, about 2 minutes): every host's suite green, and no Herdr
+# left outside the history (CHANGELOG.md, the decisions, the roadmap). Prints PASS or the first failure.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+fail() { echo "FAIL: $1"; exit 1; }
+step() { label=$1; shift; out=$("$@" 2>&1) || { echo "$out" | tail -25; fail "$label"; }; }
+
+step "tsc" npx --yes -p typescript@5 tsc -p .
+step "core suite on Node" sh -c 'node --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts'
+step "Node-only tests" sh -c 'node --test testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts'
+step "claude plugin validate" claude plugin validate .
+# The engine suite is run twice before it is believed red: it has failed once under load with every test passing
+claude plugin test . >/dev/null 2>&1 || step "claude plugin test" claude plugin test .
+
+# No Herdr outside the history: tracked files, and new ones not yet added
+history=":!CHANGELOG.md :!.agents/decisions/ :!.agents/review-*.md :!ROADMAP.md :!.agents/roadmap-*.md :!scripts/goal-check.sh"
+left=$(git grep -il herdr -- . $history; git ls-files -o --exclude-standard -z -- . $history | xargs -0 grep -il herdr 2>/dev/null)
+[ -z "$left" ] || fail "Herdr is still named in: $(echo $left)"
+
+# What replaces it is there
+for f in core/tmux.ts bin/fleet.ts core/run.ts bin/pace-mcp.ts; do [ -f "$f" ] || fail "$f is missing"; done
+for n in 0026 0027; do ls .agents/decisions/$n-*.md >/dev/null 2>&1 || fail "ADR $n is missing"; done
+grep -qi "superseded" .agents/decisions/0001-*.md || fail "ADR 0001 does not say it is superseded"
+
+# Every host's run goes through core/run.ts
+hosts=$(grep -lE "\\b(decide|decideUltra)\\(" hooks/register.tsx bin/*.ts adapters/*/*.ts 2>/dev/null | grep -v test)
+[ -z "$hosts" ] || fail "still deciding outside core/run.ts: $(echo $hosts)"
+
+echo PASS
