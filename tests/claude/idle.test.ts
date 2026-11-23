@@ -1,15 +1,16 @@
 import { expect, test } from 'claude-code/testing'
 
-import { reply, world } from './world.ts'
+import { BAND, NOW, reply, world } from './world.ts'
 
 // An idle session still does work every minute (the band's clock, its feed) and, with a warm cache, every 15 seconds.
 // Each call to the engine is real CPU: a fake minute cost ~16 ms in the minute's tick and ~2.7 ms in each of the four
 // cache ticks, and with 80 busy processes on 8 cores the longest tests ran past the engine's 5 s limit. These budgets
 // are per minute of an idle session, measured on the calls the engine sees (the world's hooks).
 
-/** The engine calls a session made over `minutes` idle minutes, by kind and, for a file or a key, by what it asked for */
-async function idle(minutes: number, cache = true) {
+/** The engine calls the world's hooks see, by kind and, for a file or a key, by what it asked for: `use` the test's `on`, then build the world on `spy` */
+function counting() {
   const calls: Record<string, number> = {}
+  let on: any
   const spy = ((name: string, ...rest: any[]) => {
     const fn = rest[rest.length - 1]
     const count = (e: any) => {
@@ -22,13 +23,18 @@ async function idle(minutes: number, cache = true) {
       : (a: any, e: any, ...r: any[]) => { count(e); return fn(a, e, ...r) }
     return (on as any)(name, ...rest.slice(0, -1), counted)
   }) as any
-  let on: any
+  return { calls, spy, use: (onHook: any) => { on = onHook }, reset: () => { for (const k of Object.keys(calls)) delete calls[k] } }
+}
+
+/** The engine calls a session made over `minutes` idle minutes, by kind and, for a file or a key, by what it asked for */
+async function idle(minutes: number, cache = true) {
+  const { calls, spy, use, reset } = counting()
   return async ($: any, onHook: any) => {
-    on = onHook
+    use(onHook)
     const w = world(spy)
     await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
     if (cache) await reply($, 100_000)
-    for (const k of Object.keys(calls)) delete calls[k]
+    reset()
     await w.clock.advance(minutes * 60_000)
     return calls
   }
@@ -58,4 +64,43 @@ test('an idle minute of a session with a warm cache asks the engine for little, 
   for (const [k, n] of days) if (n > MINUTES) over.push(`${k} ×${n}`)
   if (days.length > 2) over.push(`${days.length} log days listed (at most 2: today and yesterday)`)
   expect(over).toEqual([])
+})
+
+const FEEDS = 'fs.list /home/u/.local/state/pace/feeds'
+const sessionStart = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
+
+test('the band\'s render makes no file call: not before the background has read anything, nor with the feeds long past their minute', async ($, on) => {
+  const c = counting()
+  c.use(on)
+  const w = world(c.spy)
+  const draw = async () => {
+    const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
+    await ui.drawn({ in: 'pace-band' })
+  }
+  // A file call names its path: no feeds folder, no log, no account file, no pruning
+  const files = () => Object.keys(c.calls).filter(k => k.startsWith('fs.') && k.includes(' '))
+  // The first draw comes before anything was read: it shows what the session has, and the background fills the rest in
+  await draw()
+  expect(files()).toEqual([])
+  // Two minutes on with the minute's timers run, as the machine's sleep leaves them: the feeds were last read a minute ago
+  await sessionStart($)
+  await w.clock.set(NOW + 2 * 60_000)
+  c.reset()
+  await draw()
+  expect(files()).toEqual([])
+})
+
+test('the minute\'s tick and /pace refresh read the other harnesses\' feeds again, however recent the last read was', async ($, on) => {
+  const c = counting()
+  c.use(on)
+  const w = world(c.spy)
+  await sessionStart($)
+  await w.clock.advance(30_000)
+  c.reset()
+  await $.command.run({ command: 'pace', args: 'refresh' } as any)
+  expect(c.calls[FEEDS]).toBe(1)
+  // The tick at the minute comes 30 seconds after that read, and does its own: a tick that waited for a full minute
+  // since the last read left the next render to do it
+  await w.clock.advance(30_000)
+  expect(c.calls[FEEDS]).toBe(2)
 })

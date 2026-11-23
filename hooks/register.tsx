@@ -69,14 +69,27 @@ const splitUiA = atom({ plugin: 'pace', key: 'splitUi' } as const, {} as UiState
 const toText = (T: ElementConstructor<TextProps>, segs: readonly Seg[]): RenderElement[] =>
   segs.map(s => (s.dim ? <T dimColor bold={s.bold}>{s.t}</T> : <T color={s.color} bold={s.bold}>{s.t}</T>))
 
-/** The other live feeds, read at most once a minute: the harnesses on this session's quota pool into its snapshot */
+/** The other live feeds as last read: the harnesses on this session's quota pool into its snapshot, which a drawing reads and never refreshes */
 let shared: { at: number; feeds: PaceFeed[] } = { at: -Infinity, feeds: [] }
 
-async function sharedFeeds($: Engine, now: number): Promise<PaceFeed[]> {
-  if (now - shared.at < MIN) return shared.feeds
+/** The read under way, so a tick and a turn's end that ask together read once */
+let sharing: Promise<void> | null = null
+
+/**
+ * Reads the other harnesses' feeds, the account and the log into `shared`, off the drawing: at most once a minute, `force`
+ * for the minute's tick and `/pace refresh`, which read again whatever the last read was. A drawing never calls this: it
+ * draws what was read, so a render makes no file call.
+ */
+function refreshShared($: Engine, now: number, force = false): Promise<void> {
+  if (!force && now - shared.at < MIN) return Promise.resolve()
+  return (sharing ??= readShared($, now).finally(() => { sharing = null }))
+}
+
+async function readShared($: Engine, now: number): Promise<void> {
   const home = await homeOf($)
-  if (!home) return []
+  if (!home) return
   await accountOf($, home, now)
+  // Pruning runs at the session's start; a session that outlives its day prunes on the next day's first read
   await prune($, home, now)
   const dir = `${home}/${FEEDS_DIR}`
   const own = feedFile('claude', spendId).split('/').pop()
@@ -90,9 +103,7 @@ async function sharedFeeds($: Engine, now: number): Promise<PaceFeed[]> {
   for (const path of feedCache.keys()) if (!entries.some(e => `${dir}/${e.name}` === path)) feedCache.delete(path)
   await readLog($, home, now)
   // Every feed counts towards its quota's history (an older one may still carry some); the live ones pool
-  const feeds = history.hydrate(all, now).filter(f => f.at >= now - FEED_STALE)
-  shared = { at: now, feeds }
-  return feeds
+  shared = { at: now, feeds: history.hydrate(all, now).filter(f => f.at >= now - FEED_STALE) }
 }
 
 /** Each feed file as last parsed: parsed again only once its size or time changed (a host listing neither, always) */
@@ -223,9 +234,10 @@ async function logEvents($: Engine, events: readonly LogEvent[], now: number): P
   await $.fs.write(path, ownLog.text)
 }
 
+/** The session's snapshot with the feeds read so far pooled into it: it reads no file, so a drawing may ask for it (`refreshShared` reads) */
 async function snapshot($: Engine, at?: number): Promise<Snapshot> {
   const now = at ?? (await $.clock.now())
-  return pooled(await ownSnapshot($), await sharedFeeds($, now), { provider: 'claude', ...(accountCache ? { account: accountCache.id } : {}) }, { host: 'claude', session: spendId }, now)
+  return pooled(await ownSnapshot($), shared.feeds, { provider: 'claude', ...(accountCache ? { account: accountCache.id } : {}) }, { host: 'claude', session: spendId }, now)
 }
 
 /** This session's snapshot from Claude Code's own store, before the other harnesses on its quota join it */
@@ -394,10 +406,14 @@ const terminalOf = async ($: Engine): Promise<string | undefined> => (terminalId
 let published: PaceSnapshot | undefined
 const EMPTY: Snapshot = { samples: [], prompts: [], cache: null }
 
-/** The status-line entry, the status-line row, the window's state and `$.pace`'s snapshot, each written only when it changed */
-async function refreshLine($: Engine, at?: number): Promise<void> {
+/**
+ * The status-line entry, the status-line row, the window's state and `$.pace`'s snapshot, each written only when it changed,
+ * from the other harnesses' feeds read again if the last read is over a minute old (`force`: whatever it was)
+ */
+async function refreshLine($: Engine, at?: number, force = false): Promise<void> {
   const prefs = (await read($, prefsA)) ?? DEFAULT_PREFS
   const now = at ?? (await $.clock.now())
+  await refreshShared($, now, force)
   const s = await snapshot($, now)
   published = snapshotOf(s, now)
   try { await announce($, published) } catch {}
@@ -532,7 +548,9 @@ async function viewerScript($: Engine): Promise<string | undefined> {
     keysTimer = t
     timers.push(t)
   }
-  await writeState($, await snapshot($), await $.clock.now())
+  const now = await $.clock.now()
+  await refreshShared($, now)
+  await writeState($, await snapshot($, now), now)
   const node = await nodeOf($)
   if (!node) return undefined
   const script = `${home}/${viewFile(spendId)}`
@@ -773,7 +791,8 @@ async function tick($: Engine): Promise<void> {
   const spent = await $.store.get('spend')
   if (Array.isArray(spent)) await update($, spendA, cur => mergeSpend(spent as PaceSpend[], cur ?? [], now))
   await update($, nowA, () => now)
-  await refreshLine($, now)
+  // The minute's read of the other harnesses' feeds is this tick's, whenever the last one was: the drawings only read it
+  await refreshLine($, now, true)
 }
 
 /** Every 15 seconds while the cache is warm: move its timer, and let warm mode act before it lapses */
@@ -1573,7 +1592,9 @@ async function openLive($: Engine, view: 'activity' | 'fleet', where: 'split' | 
 
 /** Claude's own pace pane, saying `why` it opened there instead */
 async function openPane($: Engine, columns: number, why: string): Promise<string> {
-  const lines = paneLines(await snapshot($), await $.clock.now(), paneLayout(Math.max(40, columns - 4), DEFAULT_PREFS))
+  const now = await $.clock.now()
+  await refreshShared($, now)
+  const lines = paneLines(await snapshot($, now), now, paneLayout(Math.max(40, columns - 4), DEFAULT_PREFS))
   await $.ui.open({ id: PANE, title: 'Pace', rows: lines.length + 4, columns: 80, focus: true, closeOnEscape: true })
   if (surface !== 'terminal') return 'Pace pane opened'
   return `${why}Pace pane opened${why ? ' here' : ''}`
@@ -1639,6 +1660,11 @@ export const register: Register = (on, options) => {
     } catch {}
     try { await sampleCache($) } catch {}
     try { await sampleUsageApi($) } catch {}
+    // The log and the feeds are pruned once a day, from here and in the background: never in a drawing
+    void (async () => {
+      const home = await homeOf($)
+      if (home) await prune($, home, await $.clock.now())
+    })().catch(() => {})
     return next(e)
   })
 

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The band's render makes no file call.** The render read the other harnesses' feeds, the log and the account file
+  itself whenever the last read was a minute old, and a minute's tick that came a few milliseconds under a minute
+  after the last read skipped its own and left it to the next render; the day's pruning ran there too. The feeds are
+  now read in the background (`refreshShared`: the minute's tick and `/pace refresh` always read, a turn's end reads
+  when the last read is a minute old, one read at a time), pruning runs at the session's start, and the render
+  draws what was read: a session's very first draw, before the first read, shows its own figures. `tests/claude/idle.test.ts`
+  holds the render's file-call budget, none.
 - **`/pace status`.** "What command enables ultra?" and "where were we?" were asked in the middle of a run, with nothing to
   answer them. `/pace status` now says, in a toast, where the run is: the mode, the plan, the step it is on (the first
   one not done, with how many are done), the turn, ultra pace's phase and gear, burst and the weeks it ignores, whether

@@ -53,6 +53,8 @@ on a read path:
   you have to rebuild to compare.
 - **Fold once:** what is final (a finished day) is folded and saved; what is folded is never folded again
   (`unionMax`, not `mergeSpend`, to join folded copies).
+- **A drawing makes no file call:** what it shows was cached by a background step (the minute's tick, a turn's
+  end, the session's start); a render that has to wait for a file makes the prompt lag (`tests/claude/idle.test.ts`).
 - **Draw only when something shown changed:** a view keeps the key of its inputs (feed identities, size, minute)
   and skips its steps when it is the same. A burst of changes is read once (a reload asked for while one runs
   runs once after it).

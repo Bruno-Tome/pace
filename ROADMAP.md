@@ -215,7 +215,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       the mode, the plan, the step, the gear, the turn and the command to resume or stop; with no run, how to start
       one. Red: `tests/command.test.ts` and a `tests/claude/` test. `/pace auto status` and `/pace ultra status` (a usage
       error since *Keywords are not plans*) say to use `/pace status`.
-- [ ] **The band's I/O out of the render.** `snapshot()` in the `AbovePrompt` render reads the feeds folder and the log
+- [x] **The band's I/O out of the render.** `snapshot()` in the `AbovePrompt` render reads the feeds folder and the log
       once a minute and runs `prune()` once a day, inside the render. Red: a `tests/claude/` test that a render makes
       no `$.fs` call; the shared feeds are refreshed in the background (on the minute, on `turn.complete`) and the
       render reads what is cached; `prune()` runs at session start, in the background. The render's `fs.*` budget (none)
@@ -598,3 +598,6 @@ pace holds the run's state.
   `roomOf` applies `burst` and `ignore`, pacing notes included (*The room, the meter's one answer*). Seams: no host's action switch ends in a catch-all (*The driver through `core/api.ts`*: ACP's and
   Hermes's did); a generated `PaceAuto` keeps every field across transitions (*The run's invariants*: `running()` lists fields by hand). Docs: *The command table matches `USAGE`* also reads
   `adapters/codex/pace.md`'s hint, which had drifted. The plan's Check (`scripts/goal-check.sh`) exists and still covers the goal; no ordering change: the next step is *The band's I/O out of the render*.
+- 2026-11-23 · *The band's I/O out of the render* done: `refreshShared` (the feeds, the account, the log, once a minute and one read at a time; forced by the tick and `/pace refresh`) is called from `refreshLine`,
+  `/pace pane` and the split's start; `snapshot()` reads `shared.feeds` and no file; `prune()` also runs at session start. The render's file calls reproduce deterministically only at a session's first draw (nothing read yet);
+  the jitter that made the tick skip its read does not exist in the fake clock, so that case is covered by the tick-forcing test (mutation-checked both ways). The Pane render's plan reads (`feedOf`) are not touched: the step names the band.
