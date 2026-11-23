@@ -1,6 +1,6 @@
 # 1. Herdr first: every command goes through Herdr, the harness's own UI is the fallback
 
-Status: accepted, 2026-11-05.
+Status: accepted, 2026-11-05. Superseded by [26](0026-tmux-not-herdr.md), 2026-11-23: Herdr leaves, and every view opens in tmux.
 
 ## Context
 

@@ -29,7 +29,8 @@ Number a new one after the last, and never rewrite an accepted one: supersede it
 
 ## Hosts
 
-- [1. Herdr first: every command goes through Herdr, the harness's own UI is the fallback](0001-herdr-first.md) 
+- [1. Herdr first: every command goes through Herdr, the harness's own UI is the fallback](0001-herdr-first.md) (superseded by 26)
+- [26. tmux is the surface: Herdr leaves](0026-tmux-not-herdr.md)
 - [20. Antigravity, in its CLI](0020-antigravity-cli.md)
 - [23. Hermes: one plugin for session mode and bot mode, the core in a Node bridge](0023-hermes.md)
 
