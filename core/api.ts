@@ -264,6 +264,7 @@ export const plansFor = (feed: PaceFeed, files: readonly string[]): string[] => 
 // The driver, for every host: auto mode, ultra pace, the gear policy, on pace mode, the run and its tools. A host imports none of
 // these modules but through here (testing/seams.node-test.ts holds it).
 export * from './auto.ts'
+export * from './driver.ts'
 export * from './ultra.ts'
 export * from './gearing.ts'
 export * from './onpace.ts'

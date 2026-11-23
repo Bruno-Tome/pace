@@ -1,0 +1,74 @@
+import { describe, expect, test } from 'claude-code/testing'
+
+import type { PaceAuto } from '../types'
+import { drive, type DriverCtx } from '../core/driver.ts'
+
+const GOAL = ['## Goal', 'pace ships.', 'Done when:', '- CI runs', 'Check: `npm test`', 'Check timeout: 20m', 'Reviewers: code-reviewer', 'Never auto-answer: pricing', '## Steps', '- [ ] one'].join('\n')
+const PLAIN = '- [ ] one\n- [ ] two'
+
+function ctx(files: Record<string, string>, more: Partial<DriverCtx> = {}): DriverCtx {
+  return { cwd: '/w', now: 1000, stored: null, model: 'opus', list: async dir => (dir === '/w' ? Object.keys(files) : []), read: async p => files[p.replace('/w/', '')] ?? '', ...more }
+}
+const AUTO = (over: Partial<PaceAuto> = {}): PaceAuto => ({ plan: 'PLAN.md', turns: 1, max: 40, ...over })
+
+describe('a run command for a host with no commands of its own', () => {
+  test('a plan that is not there is refused with the files it could mean, and starts nothing', async () => {
+    const r = (await drive({ kind: 'auto', plan: 'ROADMAP', max: 40 }, ctx({ 'PLAN.md': PLAIN })))!
+    expect(r.events).toEqual([])
+    expect(r.say).toContain('ROADMAP')
+  })
+  test('a plan is started by its name on disk, whatever case it was typed in', async () => {
+    const r = (await drive({ kind: 'auto', plan: 'plan.MD', max: 40 }, ctx({ 'PLAN.md': PLAIN })))!
+    expect(r.events).toMatchObject([{ kind: 'start', plan: 'PLAN.md', max: 40, lacks: null }])
+    expect(r.say).toBe('Auto mode on: PLAN.md')
+  })
+  test('a plan with no step left, or an ultra plan with no goal, is refused with what it needs', async () => {
+    expect((await drive({ kind: 'auto', plan: 'PLAN.md', max: 40 }, ctx({ 'PLAN.md': '- [x] done' })))!.events).toEqual([])
+    const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80 }, ctx({ 'PLAN.md': PLAIN })))!
+    expect(r.events).toEqual([])
+    expect(r.say).toContain('## Goal')
+  })
+  test("the plan's Never auto-answer topics are captured with the start, like the Check", async () => {
+    const r = (await drive({ kind: 'auto', plan: 'PLAN.md', max: 40 }, ctx({ 'PLAN.md': GOAL })))!
+    expect((r.events[0] as any).neverAnswer).toEqual(['pricing'])
+  })
+  test("an ultra run carries the goal, the Check and its timeout, the reviewers and the models' bounds", async () => {
+    const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80, floor: 'sonnet' }, ctx({ 'PLAN.md': GOAL })))!
+    const u = (r.events[0] as any).ultra
+    expect(u).toMatchObject({ check: 'npm test', checkTimeout: 20, reviewers: ['code-reviewer'], phase: 'plan', models: { floor: 'sonnet', ceiling: 'opus' } })
+    expect(u.goal).toContain('pace ships.')
+    expect(u.gear.model).toBe('opus')
+    expect(r.say).toBe('Ultra pace on: PLAN.md')
+  })
+  test('a start while a run is stored says which it stopped', async () => {
+    const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80 }, ctx({ 'PLAN.md': GOAL }, { stored: AUTO() })))!
+    expect(r.say).toBe('Auto mode stopped. Ultra pace on: PLAN.md')
+  })
+  test('resume on a plan that has gone says so, and on a plan that lost its steps says what it needs; neither resumes', async () => {
+    const gone = (await drive({ kind: 'resume' }, ctx({}, { stored: AUTO() })))!
+    expect(gone.events).toEqual([])
+    expect(gone.say).toContain('/pace auto off')
+    const lacks = (await drive({ kind: 'resume' }, ctx({ 'PLAN.md': '- [x] done' }, { stored: AUTO() })))!
+    expect(lacks.events).toEqual([])
+  })
+  test('resume with no run stored says how to start one; with one, resumes it on the name on disk', async () => {
+    expect((await drive({ kind: 'resume' }, ctx({ 'PLAN.md': PLAIN })))!.say).toContain('/pace auto <plan file>')
+    const r = (await drive({ kind: 'resume' }, ctx({ 'PLAN.md': PLAIN }, { stored: AUTO({ plan: 'plan.md' }) })))!
+    expect(r.events).toMatchObject([{ kind: 'resume', lacks: null }])
+    expect(r.plan).toBe('PLAN.md')
+    expect(r.say).toBe('Auto mode resumed: PLAN.md')
+  })
+  test('stop, burst and ignore are events, the last two refused while no run is on; status changes nothing', async () => {
+    expect((await drive({ kind: 'stop', ultra: true, text: '' } as any, ctx({})))!.events).toMatchObject([{ kind: 'stop' }])
+    expect((await drive({ kind: 'burst', on: true }, ctx({})))!.events).toEqual([])
+    expect((await drive({ kind: 'ignore', model: 'fable', on: true }, ctx({})))!.events).toEqual([])
+    expect((await drive({ kind: 'burst', on: true }, ctx({}, { stored: AUTO() })))!.events).toMatchObject([{ kind: 'burst', on: true }])
+    expect((await drive({ kind: 'ignore', model: 'fable', on: false }, ctx({}, { stored: AUTO() })))!.events).toMatchObject([{ kind: 'ignore', model: 'fable', on: false }])
+    const s = (await drive({ kind: 'status' }, ctx({ 'PLAN.md': PLAIN }, { stored: AUTO() })))!
+    expect(s.events).toEqual([])
+    expect(s.say).toContain('PLAN.md')
+  })
+  test('any other command is not a run command', async () => {
+    expect(await drive({ kind: 'say', text: 'x' }, ctx({}))).toBeNull()
+  })
+})
