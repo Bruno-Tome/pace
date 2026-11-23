@@ -178,7 +178,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       extension, two files that differ only in case); the Claude test stays green.
 - [x] **Resume and an empty plan.** `/pace auto resume` and `/pace ultra resume` on a plan that has gone say so; a
       plan with no unticked step (auto) or no `## Goal` (ultra) is refused with what it needs. Red first. The name of a plan that has gone is the one the run kept (`resolvePlan`).
-- [ ] **One mode at a time.** Starting auto mode while ultra pace runs, or the other way, queued both prompts with no
+- [x] **One mode at a time.** Starting auto mode while ultra pace runs, or the other way, queued both prompts with no
       turn between them (6 times). Starting one stops the other first, and says so in the toast.
 - [ ] **The Check's time limit from the plan.** `hooks/register.tsx:856` holds it at 10 minutes; a Check of 11m40s
       failed twice with no defect. Red in `tests/ultra.test.ts` for the line as plans write it (`Check timeout: 20m`,
@@ -526,3 +526,5 @@ pace holds the run's state.
 - 2026-11-23 · *One resolver for a plan's name* done: `resolvePlan(list, cwd, typed)` in `core/plan.ts`; Claude Code's `planOnDisk` is one call to it.
 - 2026-11-23 · *Resume and an empty plan* done for Claude Code (`planLacks` in `core/plan.ts`: auto needs a step left, ultra a goal; resume resolves the plan
   first). The other hosts' start and resume take it in their group B steps.
+- 2026-11-23 · *One mode at a time* done for Claude Code (`stopOtherMode`, one pending prompt that a stop takes back, a start under a running turn waits for its end);
+  the diagnosis was not in the repo, so the red covers each way two prompts could queue: a replaced run's unsent prompt, a start mid-turn, and the other mode's run.

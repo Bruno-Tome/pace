@@ -919,23 +919,58 @@ async function progressed($: Engine, plan: string): Promise<boolean | undefined>
   return before == null || now == null ? undefined : now !== before
 }
 
-/** A prompt for a turn of its own, sent once the hook that asked has returned: a command's hook holds the turn it would wait on */
+/** The prompt waiting to go out (see `submitSoon`), so a run that is stopped or replaced before it went takes it back */
+let pendingSubmit: { cancel: () => void } | undefined
+
+/**
+ * A prompt for a turn of its own, sent once the hook that asked has returned: a command's hook holds the turn it would
+ * wait on. One prompt waits at a time: a newer one replaces it, and a stopped run takes it back.
+ */
 async function submitSoon($: Engine, text: string): Promise<void> {
-  timers.push($.clock.after(0, () => { void $.prompt.submit({ text }).catch(() => {}) }))
+  pendingSubmit?.cancel()
+  const t = $.clock.after(0, () => { pendingSubmit = undefined; void $.prompt.submit({ text }).catch(() => {}) })
+  pendingSubmit = t
+  timers.push(t)
 }
 
-async function startAuto($: Engine, plan: string, max: number, ultra?: PaceUltra): Promise<void> {
+/** The run's own timers and the prompt it had not yet sent, taken back: what stopping a run ends */
+function dropPending(): void {
+  holdTimer?.cancel()
+  pendingSubmit?.cancel()
+  pendingSubmit = undefined
+}
+
+/**
+ * Auto mode and ultra pace are one run, one mode at a time: starting the one stops the other first. What it stopped,
+ * for the toast; none when there was no run, or one of the mode being started.
+ */
+async function stopOtherMode($: Engine, startingUltra: boolean): Promise<string | undefined> {
+  const run = await autoOf($)
+  if (!run || !!run.ultra === startingUltra) return undefined
+  dropPending()
+  await setAuto($, null)
+  return run.ultra ? 'Ultra pace stopped' : 'Auto mode stopped'
+}
+
+/** Starts a run; what it stopped of the other mode, if anything, for the answer */
+async function startAuto($: Engine, plan: string, max: number, ultra?: PaceUltra): Promise<string | undefined> {
+  const stopped = await stopOtherMode($, !!ultra)
+  const said = stopped ? `${stopped}. ` : ''
   await setPrefs($, p => ({ ...p, onPace: true, auto: { plan, turns: 1, max, ...(ultra ? { ultra } : {}) } }))
   progressMark = await progressText($, plan).catch(() => null)
   planMark = await fileText($, plan).catch(() => null)
   mainModel = null
   await tell($, ultra
-    ? `Ultra pace on: works toward the goal in ${plan} on its own and spends quota while you are away. /pace ultra off stops it.`
-    : `Auto mode on: works through ${plan} on its own and spends quota while you are away. /pace auto off stops it.`)
+    ? `${said}Ultra pace on: works toward the goal in ${plan} on its own and spends quota while you are away. /pace ultra off stops it.`
+    : `${said}Auto mode on: works through ${plan} on its own and spends quota while you are away. /pace auto off stops it.`)
   planShown = null
   try { await openPlan($) } catch {}
-  // Last, with nothing awaited after it: a prompt sent while the command's hook still runs is refused and lost
-  await submitSoon($, ultra ? planPrompt(plan) : startPrompt(plan))
+  // A turn under way ends by deciding: a prompt now would queue on top of it, and the turn's end sends the next one
+  if (!working) {
+    // Last, with nothing awaited after it: a prompt sent while the command's hook still runs is refused and lost
+    await submitSoon($, ultra ? planPrompt(plan) : startPrompt(plan))
+  }
+  return stopped
 }
 
 type ShownPlan = { plan: string; path: string; auto: PaceAuto | null }
@@ -1272,7 +1307,7 @@ function drawOnboarding($: Engine, e: RenderInput<'Pane'>): RenderElement {
 /** `/pace on | off | auto …`: on pace mode and auto mode; null for any other argument */
 /** `/pace auto off` and `/pace ultra off` */
 async function stopCommand($: Engine, ultra: boolean): Promise<string> {
-  holdTimer?.cancel()
+  dropPending()
   await setAuto($, null)
   return ultra ? 'Ultra pace off' : 'Auto mode off'
 }
@@ -1292,8 +1327,8 @@ async function autoCommand($: Engine, typed: string, max: number): Promise<strin
     await $.ui.open({ id: AUTO_PANE, title: 'Pace · auto mode', rows: 12, focus: true, closeOnEscape: true })
     return 'Auto mode: read what it does and press Start'
   }
-  await startAuto($, plan, max)
-  return `Auto mode on: ${plan}`
+  const stopped = await startAuto($, plan, max)
+  return `${stopped ? `${stopped}. ` : ''}Auto mode on: ${plan}`
 }
 
 /** `/pace auto resume` and `/pace ultra resume`: a paused or finished run picks back up, with more turns if it ran out */
@@ -1368,8 +1403,8 @@ async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'ultra' }
     await $.ui.open({ id: AUTO_PANE, title: 'Pace · ultra pace', rows: 12, focus: true, closeOnEscape: true })
     return 'Ultra pace: read what it does and press Start'
   }
-  await startAuto($, plan, max, ultra)
-  return `Ultra pace on: ${plan}`
+  const stopped = await startAuto($, plan, max, ultra)
+  return `${stopped ? `${stopped}. ` : ''}Ultra pace on: ${plan}`
 }
 
 // ======================================================================

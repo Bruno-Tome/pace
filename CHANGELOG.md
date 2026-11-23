@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **One mode at a time.** Starting auto mode while ultra pace ran, or the other way, left both prompts queued with no
+  turn between them (six times in a week of runs). Starting one now stops the other first and says so in the toast
+  ("Ultra pace stopped. Auto mode on: …"). A prompt a run had not yet sent is taken back when that run is stopped,
+  replaced or turned off with `/pace auto off`, and a run started while a turn is under way sends nothing on top of
+  it: the turn's end sends the next prompt, as a hold's end already did.
 - **Resume checks the plan, and an empty plan is refused.** `/pace auto resume` and `/pace ultra resume` on a plan that
   has gone now say so ("No such plan file: ROADMAP.md …") and resume nothing, where they sent a prompt about a file
   that was not there; a plan that lost what the run needs is refused too. Auto mode needs a step not yet ticked and
