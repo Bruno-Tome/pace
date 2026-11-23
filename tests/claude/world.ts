@@ -57,7 +57,7 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
    */
   const shell = { exitCode: 0, stdout: '', stderr: '', takes: 0, cannotStart: '', stopped: false }
   /** What `git rev-parse --git-common-dir` answers: none, outside git */
-  const git = { commonDir: '' }
+  const git = { commonDir: '', branch: 'main' }
   /** Programs that fail when run: herdr-app missing, say */
   const failing = new Set<string>()
   /** Milliseconds the clock moves while tmux opens a split: real time, in which timers fire */
@@ -70,6 +70,8 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
     if (e.argv[0] === 'gh') return { value: { exitCode: probe.gh.code, stdout: probe.gh.stdout, stderr: '' } }
     if (failing.has(e.argv[0]!)) return { value: { exitCode: 1, stdout: '', stderr: 'not found' } }
     if (e.argv[1] === 'split-window' && slow.split) await clock.advance(slow.split)
+    // The branch checked out: what `git symbolic-ref --short HEAD` answers in a repository
+    if (e.argv[0] === 'git' && e.argv.includes('symbolic-ref')) return { value: git.commonDir ? { exitCode: 0, stdout: `${git.branch}\n`, stderr: '' } : { exitCode: 128, stdout: '', stderr: 'not a git repository' } }
     if (e.argv[0] === 'git') return { value: git.commonDir ? { exitCode: 0, stdout: `${git.commonDir}\n`, stderr: '' } : { exitCode: 128, stdout: '', stderr: 'not a git repository' } }
     const stdout = e.argv[0] === '/usr/bin/which' ? '/opt/node/bin/node\n' : e.argv[1] === 'split-window' ? '%7\n' : ''
     return { value: { exitCode: 0, stdout, stderr: '' } }

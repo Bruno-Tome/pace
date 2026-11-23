@@ -488,3 +488,56 @@ test('ultra pace captures the goal\'s reviewers at the start, and its work promp
   expect(w.submitted.at(-1)).toContain('security-review')
   expect(w.submitted.at(-1)).not.toContain('nobody')
 })
+
+const LOCKED = `${PLAN}\n- [x] Write the CI workflow\n- [ ] Tag 1.0.0`
+const UNLOCKED = `${PLAN}\n- [ ] Write the CI workflow\n- [ ] Tag 1.0.0`
+
+/** An ultra run at its work phase, on a plan with a ticked step, in a repository on `main` */
+async function lockedRun($: any, w: ReturnType<typeof world>): Promise<void> {
+  w.git.commonDir = '/repo/.git'
+  await ultra($, w)
+  w.files['/tmp/PLAN.md'] = LOCKED
+  await $.turn.start({ turnId: 'plan' } as any)
+  await turnEnds($, 'Wrote the steps.\nPACE: NEXT')
+}
+
+test('a ticked step unticked by a turn, with no line under Revisions, owes a review that names it', async ($, on) => {
+  const w = world(on)
+  await lockedRun($, w)
+  await $.turn.start({ turnId: 'work' } as any)
+  w.files['/tmp/PLAN.md'] = UNLOCKED
+  await turnEnds($, 'Reworked the plan.\nPACE: NEXT')
+  expect(w.submitted.at(-1)).toContain('Review the plan')
+  expect(w.submitted.at(-1)).toContain('Write the CI workflow')
+})
+
+test('a branch checked out during a turn raises no lock: the plan an older branch holds is no one\'s edit', async ($, on) => {
+  const w = world(on)
+  await lockedRun($, w)
+  await $.turn.start({ turnId: 'work' } as any)
+  // The checkout: the branch changes and the plan is the older branch's, its step not yet ticked
+  w.git.branch = 'older'
+  w.files['/tmp/PLAN.md'] = UNLOCKED
+  await turnEnds($, 'Checked out the older branch.\nPACE: NEXT')
+  expect(w.submitted.at(-1)).not.toContain('Review the plan')
+  expect(w.submitted.at(-1)).toContain('Work toward the goal in PLAN.md')
+})
+
+test('a branch checked out between turns raises no lock at the next turn\'s end either', async ($, on) => {
+  const w = world(on)
+  await lockedRun($, w)
+  w.git.branch = 'older'
+  w.files['/tmp/PLAN.md'] = UNLOCKED
+  await $.turn.start({ turnId: 'work' } as any)
+  await turnEnds($, 'Went on.\nPACE: NEXT')
+  expect(w.submitted.at(-1)).not.toContain('Review the plan')
+})
+
+test('a model that unticks a step on the same branch is still reviewed, with git in the way', async ($, on) => {
+  const w = world(on)
+  await lockedRun($, w)
+  await $.turn.start({ turnId: 'work' } as any)
+  w.files['/tmp/PLAN.md'] = UNLOCKED
+  await turnEnds($, 'Unticked it.\nPACE: NEXT')
+  expect(w.submitted.at(-1)).toContain('Review the plan')
+})

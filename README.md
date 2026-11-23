@@ -287,7 +287,8 @@ or a `pace_replan`), or a turn integrating subagents' work.
   report; a failure becomes a review carrying the last 40 lines of its output. With no `Check:` line, Claude verifies
   each *Done when* line against the code, and a second claim stops the run.
 - **The lock.** A ticked step stays ticked. Unticking, rewording or dropping one needs a line under `## Revisions`, or
-  the next turn is a review that restores it or logs why.
+  the next turn is a review that restores it or logs why. A branch checked out during a turn (or between two) replaces
+  the plan with another branch's, which is no one's edit: the lock stays out of it.
 - **It stops** after 3 failed checks in a row, 3 reviews in a row with no new step done, a turn waiting on you, or 80
   turns (`/pace ultra resume` gives it more).
 - **The throttle.** The tightest quota the session's model draws on sets the gear:

@@ -208,6 +208,15 @@ async function repoOfCwd($: Engine): Promise<string | null> {
   return repoAsked.repo
 }
 
+/** The branch checked out in the session's folder (the commit when detached); null outside git */
+async function branchOf($: Engine): Promise<string | null> {
+  if (!cwd) return null
+  const r = await $.process.run(['git', '-C', cwd, 'symbolic-ref', '-q', '--short', 'HEAD']).catch(() => null)
+  if (r?.exitCode === 0 && r.stdout.trim()) return r.stdout.trim()
+  const head = await $.process.run(['git', '-C', cwd, 'rev-parse', 'HEAD']).catch(() => null)
+  return head?.exitCode === 0 && head.stdout.trim() ? head.stdout.trim() : null
+}
+
 /** This session's log as written so far today: its path, its text, the header in force at its end */
 let ownLog: { path: string; text: string; head: string | null } | null = null
 
@@ -895,6 +904,8 @@ let pendingPlan: { plan: string; max: number; ultra?: PaceUltra } | null = null
 let lastEffort: PaceGear['effort'] = 'high'
 /** The plan as the last turn left it, for ultra pace's ticks and lock; null before one was read */
 let planMark: string | null = null
+/** The branch checked out when the last turn began or ended, which tells a checkout from a model's edit of the plan; null outside git or before one was read */
+let branchMark: string | null = null
 /** Subagents at work that the Agent tool started, by id: ultra pace's gear caps how many */
 const active = new Set<string>()
 /** The model ultra pace switched the main thread to, on a cold cache; null for the session's own */
@@ -1273,7 +1284,14 @@ async function endHold($: Engine): Promise<void> {
 
 /** The turn that has begun, said to the run: its prompt was pace's if one was in flight, else it is another's (the user's, a background task's) */
 async function turnStarted($: Engine): Promise<void> {
-  if (!(await storedAutoOf($))) return
+  const auto = await storedAutoOf($)
+  if (!auto) return
+  // A branch checked out since the last turn replaced the plan with another's: what it holds is the new baseline, no one's edit
+  if (auto.ultra) {
+    const branch = await branchOf($)
+    if (branchMark != null && branch != null && branch !== branchMark) planMark = await fileText($, auto.plan).catch(() => planMark)
+    branchMark = branch
+  }
   const r = await runnerOf($)
   await r.dispatch({ at: await $.clock.now(), kind: 'turn.start', owner: r.state().sent ? 'pace' : 'other' })
 }
@@ -1288,6 +1306,10 @@ async function afterTurn($: Engine, answer: string, aborted: boolean, inFlight?:
     const text = await fileText($, auto.plan).catch(() => '')
     const before = planMark ?? text
     planMark = text
+    // A branch checked out during the turn rewrote the plan: that is no one's edit of a ticked step, so the lock stays out of it
+    const branch = auto.ultra ? await branchOf($) : null
+    const checkedOut = branchMark != null && branch != null && branch !== branchMark
+    if (auto.ultra) branchMark = branch
     const moved = await progressed($, auto.plan)
     const r = await runnerOf($)
     if (!r.state().turn) await r.dispatch({ at: await $.clock.now(), kind: 'turn.start', owner: r.state().sent ? 'pace' : 'other' })
@@ -1295,7 +1317,7 @@ async function afterTurn($: Engine, answer: string, aborted: boolean, inFlight?:
     const events = markerEvents(answer, {
       at: await $.clock.now(), steps: stepsOf(text, false), mode: auto.ultra ? 'ultra' : 'auto', why: aborted ? 'interrupt' : 'answer', revision: revisionsOf(text),
       ...(moved ? { progressed: true } : {}), ticked: doneCount(text) > doneCount(before), ...(inFlight ? { running: true } : {}),
-      lock: auto.ultra ? lockBroken(planChanges(before, text), revisionsOf(text) > revisionsOf(before)) : [],
+      lock: auto.ultra && !checkedOut ? lockBroken(planChanges(before, text), revisionsOf(text) > revisionsOf(before)) : [],
     })
     for (const e of events) await r.dispatch(e.kind === 'turn.end' ? { ...e, ...(model ? { model } : {}), effort: lastEffort } : e)
     // A Check the model started with the tool is detached and wakes the session; one a marker started holds the turn, as it always did
