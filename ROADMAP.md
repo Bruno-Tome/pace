@@ -337,11 +337,17 @@ pace holds the run's state.
       stored wait is armed again with what is left of its maximum (one past its maximum times out at once) and a
       Check under way is run again, so no wake is lost to an unload. Red: prefs read-back tests; types and
       CHANGELOG.
+      Review (from *The run's invariants*): a generated `PaceAuto` with every optional field set keeps every field a transition did not change; `tests/run-invariants.test.ts` holds `Run`'s own fields, and the mapping to `PaceAuto` is held the same way here.
+- [ ] **The `PACE:` markers as events.** One pure mapping in `core/run.ts` for every host that has no tools yet, and the fallback after: `NEXT` is a turn
+      ended with progress, `DONE` and `GOAL` the goal claimed (`pace_goal`; in auto mode the plan done), `BLOCKED` a `pace_block`, `WAITING` a turn ended with work running (`running`),
+      `REPLAN` a `pace_replan`; no marker is a turn ended with no pace call (nudged once); a turn that ends on a question is blocked as `markerOf` reads it today. Red:
+      `markerOf`'s cases in `tests/auto.test.ts` and the marker cases of `tests/ultra.test.ts` as `step` cases, so the five hosts have one reading of the model's words and the deprecated path has a test of its own.
 - [ ] **Claude Code runs on `core/run.ts`.** `act`, `actUltra` and `decideAndAct` (`hooks/register.tsx:1024-1186`)
       become Claude Code's `RunHost` and carry out `step`'s effects through `runEffects`, and the contract suite runs
       on it; `lockBroken` (`:1124`) retires once ticks are pace's own. Red: the
       `tests/claude/` autopilot and ultrapilot suites unchanged and green, and a test that a branch checkout during a
       run raises no lock; its start command resolves the plan with `resolvePlan`.
+      Also: the 45 cases of `tests/ultra.test.ts` and `tests/auto.test.ts`'s decisions become `step` cases; `/pace status` reads the run's `step` and `done`.
 - [ ] **The tools registered.** At `session.start` in every session, from `core/tools.ts`: `pace_step_done`,
       `pace_replan`, `pace_room`, `pace_wait`, `pace_block`, `pace_goal`, answered by `tool.call` hooks, pinned with `tool.describe`
       (`isDeferred: false`), refused with a plain message while no run is on. Red: `tests/claude/` that each is
@@ -409,6 +415,7 @@ pace holds the run's state.
 
 ### C. Herdr out, tmux and ACP in
 
+      Last, once every host is on the run: `decide`, `decideUltra` and their tests retire, and `core/auto.ts` keeps what hosts still need (the prompts, the protocol, the questions).
 - [ ] **The README as JSON.** *(the user, 2026-11-23)* `README.json` becomes the source and `README.md` its generated
       view (GitHub, npm and the marketplace still render `README.md`, so it stays, marked "generated, do not edit").
       Pure `core/readme.ts`: the document's type (title, sections by id, blocks: paragraph, list, code, table as rows
@@ -663,3 +670,6 @@ pace holds the run's state.
   written after the code (mutation-checked: eleven of twelve killed at once, the twelfth an equivalent mutant, `ticked` being already reset when a turn ticks, so the redundant check went). `tests/run-invariants.test.ts` runs 150 seeded sequences of 70 events and holds: the state stored first and read back equal, the cap, at most one prompt in flight and none under a turn, a block, a wait or a pause,
   a stale wake dropped, done only on a legitimate cause, fields kept. It found three real faults before it passed (a turn's end with no turn nudged; a retry timer firing on a paused run; a start not recalling a closing prompt), each fixed in `step`; each invariant broken on purpose in `step` fails it with its seed (eleven mutations, all killed).
   *Not done, moved:* the 45 cases of `tests/ultra.test.ts` stay on `decideUltra` until *Claude Code runs on `core/run.ts`* retires it, the rules above having their own tests here; the review's *a generated `PaceAuto` with every optional field set* waits for *The run's state stored and read back*, since the invariants hold `Run`'s fields (`burst`, `ignore`, `neverAnswer`, `plan`, `mode`) and `PaceAuto`'s mapping is that step's.
+- 2026-11-23 · Review after five steps (the tools' contract, auto mode's rules, who started a turn, start/stop/resume, ultra pace's rules with the invariants): the machine is built and the rest is wiring. Changes: (1) *The `PACE:` markers as events* added before *Claude Code runs on `core/run.ts`*: the five hosts each read the model's last line today and the machine takes events, so one shared mapping (the fallback the ADR keeps) is
+  built once, with `markerOf`'s tests behind it, instead of five times in the host steps; (2) *Claude Code runs on `core/run.ts`* also ports the cases of `tests/ultra.test.ts` and `tests/auto.test.ts` to `step` and has `/pace status` read the run's step; (3) *The markers deprecated* ends with retiring `decide` and `decideUltra` once the last host is on the run;
+  (4) *The run's state stored and read back* takes the `PaceAuto` fields-kept review. Steps kept as they are: the three tool steps (`pace_step_done`…) keep their registration and engine work, their answers and schemas being done in `core/tools.ts`; the `Done when` list is unchanged. No first line changed or moved.
