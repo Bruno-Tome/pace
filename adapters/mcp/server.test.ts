@@ -1,0 +1,160 @@
+import { describe, expect, test } from 'claude-code/testing'
+
+import { idle, runner, step, TOOLS, type Run, type RunEvent } from '../../core/api.ts'
+import type { Step } from '../../core/plan.ts'
+import type { Room } from '../../core/throttle.ts'
+import { recorder, runContract } from '../../testing/run-contract.ts'
+import { handle, MCP_VERSION } from './server.ts'
+import { fileHost, inboxFrom, inboxPath, pump, readRunFile, runPath, seenRun, type Files } from './state.ts'
+
+const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }
+const STEPS: Step[] = [
+  { text: 'Read the feed', state: 'done', section: 'A' },
+  { text: 'Draw the band', state: 'now', section: 'A' },
+  { text: 'Ship it', state: 'next', section: 'A' },
+]
+const T = 1_000_000
+const D = '/mcp'
+const K = 's1'
+
+/** Files in memory */
+function memory(): Files & { map: Map<string, string> } {
+  const map = new Map<string, string>()
+  return { map, read: p => map.get(p), write: (p, t) => { map.set(p, t) }, append: (p, t) => { map.set(p, (map.get(p) ?? '') + t) } }
+}
+const started = (): Run => step(idle(), { at: T, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null }, ROOM).state
+const put = (f: Files, run: Run, applied = 0) => f.write(runPath(D, K), JSON.stringify({ run, room: ROOM, steps: STEPS, applied }))
+const rpc = (f: Files, method: string, params?: unknown, id: number | undefined = 1) => handle(f, D, K, JSON.stringify({ jsonrpc: '2.0', id, method, params }), T)
+const tool = (f: Files, name: string, args: unknown = {}, id = 1): any => rpc(f, 'tools/call', { name, arguments: args }, id)!.result
+const text = (r: any): string => r.content[0].text
+
+describe('the MCP server', () => {
+  test('initialize answers the version the client asked for, with tools and the server\'s name', () => {
+    const r: any = rpc(memory(), 'initialize', { protocolVersion: '2024-11-05' })!.result
+    expect(r.protocolVersion).toBe('2024-11-05')
+    expect(r.capabilities).toEqual({ tools: {} })
+    expect(r.serverInfo.name).toBe('pace')
+    expect((rpc(memory(), 'initialize', {})!.result as any).protocolVersion).toBe(MCP_VERSION)
+  })
+
+  test('tools/list is the six tools of core/tools.ts, schemas and descriptions as they are', () => {
+    const r: any = rpc(memory(), 'tools/list')!.result
+    expect(r.tools.map((t: any) => t.name)).toEqual(TOOLS.map(t => t.name))
+    expect(r.tools.length).toBe(6)
+    for (const [i, t] of r.tools.entries()) {
+      expect(t.inputSchema).toEqual(TOOLS[i]!.input)
+      expect(t.description).toBe(TOOLS[i]!.description)
+    }
+  })
+
+  test('a notification is answered with nothing, a ping with an empty result, an unknown method with an error', () => {
+    expect(handle(memory(), D, K, JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }), T)).toBeUndefined()
+    expect(rpc(memory(), 'ping')!.result).toEqual({})
+    expect(rpc(memory(), 'nope')!.error!.code).toBe(-32601)
+    expect(handle(memory(), D, K, 'not json', T)!.error!.code).toBe(-32700)
+  })
+
+  test('with no run on, a call is refused with how to start one, and nothing is queued', () => {
+    const f = memory()
+    const r = tool(f, 'pace_room')
+    expect(r.isError).toBe(true)
+    expect(text(r)).toContain('/pace auto')
+    expect(inboxFrom(f, D, K)).toEqual([])
+    put(f, idle())
+    expect(tool(f, 'pace_room').isError).toBe(true)
+  })
+
+  test('a call the schema refuses says why and queues nothing; an unknown tool too', () => {
+    const f = memory()
+    put(f, started())
+    const r = tool(f, 'pace_step_done', { step: 2 })
+    expect(r.isError).toBe(true)
+    expect(text(r)).toContain('evidence is required')
+    expect(tool(f, 'pace_nothing').isError).toBe(true)
+    expect(inboxFrom(f, D, K)).toEqual([])
+  })
+
+  test('a call on a run answers as the run would, and is queued for the host', () => {
+    const f = memory()
+    put(f, started())
+    const r = tool(f, 'pace_step_done', { step: 2, evidence: 'drawn' })
+    expect(r.isError).toBe(false)
+    expect(text(r)).toContain('Ticked step 2')
+    const queued = inboxFrom(f, D, K)
+    expect(queued.length).toBe(1)
+    expect(queued[0]).toMatchObject({ kind: 'tool', call: { tool: 'pace_step_done', step: 2 } })
+    expect(text(tool(f, 'pace_room'))).toContain('Headroom: cruise')
+  })
+
+  test('several calls in a row see one another, in order, before the host has applied any', () => {
+    const f = memory()
+    put(f, started())
+    const first = tool(f, 'pace_wait', { items: [{ kind: 'time', max: 60 }] })
+    expect(first.isError).toBe(false)
+    // one wait at a time: the second replaces the first, and the host gets both in the order made
+    tool(f, 'pace_wait', { items: [{ kind: 'time', max: 90 }] }, 2)
+    expect(inboxFrom(f, D, K).map(e => (e as any).call.items[0].max)).toEqual([60, 90])
+    expect(seenRun(f, D, K)!.run.wait!.items[0]).toMatchObject({ max: 90 })
+  })
+
+  test('a call that changes nothing is queued as it is: a repeated step is answered as already ticked', () => {
+    const f = memory()
+    put(f, started())
+    tool(f, 'pace_step_done', { step: 2, evidence: 'a' })
+    expect(text(tool(f, 'pace_step_done', { step: 2, evidence: 'a' }, 2))).toContain('already')
+  })
+
+  test('the host applies the inbox in order, and the events it has applied are not stepped again', async () => {
+    const f = memory()
+    put(f, started())
+    tool(f, 'pace_wait', { items: [{ kind: 'time', max: 60 }] })
+    tool(f, 'pace_wait', { items: [{ kind: 'time', max: 90 }] }, 2)
+    const seen: RunEvent[] = []
+    const { host } = recorder()
+    const applied = { n: 0 }
+    const r = runner(fileHost(f, D, K, host, { room: () => ROOM, steps: () => STEPS, applied: () => applied.n }), () => ROOM, started())
+    const orig = r.dispatch
+    r.dispatch = e => { seen.push(e); return orig(e) }
+    expect(await pump(f, D, K, r, applied)).toBe(2)
+    expect(seen.length).toBe(2)
+    expect(applied.n).toBe(2)
+    // what the host stored says it has applied both: the server steps nothing over it
+    expect(readRunFile(f, D, K)!.applied).toBe(2)
+    expect(seenRun(f, D, K)!.run.wait!.items[0]).toMatchObject({ max: 90 })
+    expect(await pump(f, D, K, r, applied)).toBe(0)
+  })
+})
+
+// The contract on the server's port: the run stored in the file the server reads, and read back equal
+describe('what the host has applied', () => {
+  test('is not stepped again: an event at or below the file\'s count leaves the steps as the host stored them', () => {
+    const f = memory()
+    const tick: RunEvent = { at: T, kind: 'tool', call: { tool: 'pace_step_done', step: 2, evidence: 'x' }, steps: STEPS }
+    f.write(inboxPath(D, K), JSON.stringify(tick) + '\n')
+    put(f, started(), 1)
+    expect(seenRun(f, D, K)!.steps[1]!.state).toBe('now')
+    put(f, started(), 0)
+    expect(seenRun(f, D, K)!.steps[1]!.state).toBe('done')
+  })
+})
+
+describe('the run file', () => {
+  test('is written whenever the run is stored, with the room, the steps and what was applied', async () => {
+    const f = memory()
+    const { host } = recorder()
+    const r = runner(fileHost(f, D, K, host, { room: () => ROOM, steps: () => STEPS, applied: () => 0 }), () => ROOM, idle())
+    await r.dispatch({ at: T, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null })
+    expect(readRunFile(f, D, K)).toEqual({ run: r.state(), room: ROOM, steps: STEPS, applied: 0 })
+  })
+  test('one that does not read is no run', () => {
+    const f = memory()
+    f.write(runPath(D, K), '{"run":')
+    expect(readRunFile(f, D, K)).toBeUndefined()
+    expect(tool(f, 'pace_room').isError).toBe(true)
+  })
+})
+
+runContract('the MCP server\'s file port', port => {
+  const f = memory()
+  return runner(fileHost(f, D, K, port, { room: () => ROOM, steps: () => STEPS, applied: () => 0 }), () => ROOM, idle())
+})
