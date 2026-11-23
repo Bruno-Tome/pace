@@ -1,0 +1,672 @@
+{
+  "title": "pace",
+  "blocks": [
+    {
+      "type": "paragraph",
+      "text": "**Rate-limit pacing for Claude Code, in the terminal.** pace sets your 5-hour and weekly quotas against the clock\nwhile you work, prices each prompt, and keeps long-running sessions from getting **gassed out**: hitting a spent\nquota and stalling until it resets."
+    },
+    {
+      "type": "code",
+      "text": "5h       ████████████████████████░░│░░░░░░  72% Over pace   ↻ 1h41m  │  ▲▲ out in 1h04m too fast\nFable wk ███████████░░░░░░░░░░░│░░░░░░░░░░░  41% Under pace  ↻ 3d     │  ● → 64% at reset\ncache    ██████████████████████████░░░░░░░░   55m 120k ctx   next ≈12k tk · $0.04"
+    },
+    {
+      "type": "paragraph",
+      "text": "Inspired by [weektoken](https://github.com/3dnow/claude-mods/tree/main/weektoken), a quota-pace chart for Claude\nCode. pace is its own take on the idea: a terminal-first port with its own quota model, pacing across parallel\nsessions, and modes that keep a long run on pace with no one at the keyboard."
+    }
+  ],
+  "sections": [
+    {
+      "id": "contents",
+      "title": "Contents",
+      "blocks": [
+        {
+          "type": "toc"
+        }
+      ]
+    },
+    {
+      "id": "quick-start",
+      "title": "Quick start",
+      "blocks": [
+        {
+          "type": "code",
+          "text": "/plugin install pace --marketplace Bruno-Tome/pace"
+        },
+        {
+          "type": "paragraph",
+          "text": "The band appears above the prompt after the first reply. Then:"
+        },
+        {
+          "type": "list",
+          "items": [
+            "`/pace` opens the burn-up charts for every quota.",
+            "`/pace on` keeps a long session on pace.",
+            "`/pace auto PLAN.md` works through a plan unattended."
+          ]
+        }
+      ],
+      "sections": [
+        {
+          "id": "where-it-runs",
+          "title": "Where it runs",
+          "blocks": [
+            {
+              "type": "table",
+              "columns": [
+                "Feature",
+                "Needs"
+              ],
+              "rows": [
+                [
+                  "The band, the status line, `/pace pane`, on pace mode and auto mode",
+                  "Anywhere Claude Code runs"
+                ],
+                [
+                  "`/pace` in a split beside Claude",
+                  "tmux, and Node 23.6 or later (it runs TypeScript directly) on your `PATH`"
+                ],
+                [
+                  "`/pace` as the split in a pane, with native buttons",
+                  "The Claude desktop app (or VS Code)"
+                ],
+                [
+                  "`/pace window`",
+                  "macOS, and Node 23.6 or later on your `PATH`"
+                ]
+              ]
+            },
+            {
+              "type": "paragraph",
+              "text": "Outside tmux, `/pace` opens the pane instead; in the Claude desktop app that pane is the split itself."
+            },
+            {
+              "type": "paragraph",
+              "text": "The same core paces Codex CLI and pi too, and draws every agent side by side in [Herdr](#codex-pi-and-herdr)."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "what-it-shows",
+      "title": "What it shows",
+      "blocks": [
+        {
+          "type": "list",
+          "items": [
+            "**A band above the prompt:** the 5-hour and weekly bars, each with its pace status and the rate against it,\nthen the prompt cache's countdown and what the next prompt costs.",
+            "**A status-line entry,** or with `placement: status`, a full row your status line prints.",
+            "**`/pace`:** the whole mod in one view. Inside tmux it opens full-screen in a split beside Claude: a command bar\nunder the title, then the run under way (its plan, turn, gear, goal, phase and check), burn-up charts for every\nquota (two columns on wide splits), the plans' timelines (the roadmap beside an ultra run's own plan), the\nprompting rate, the cache and the suggestions. What does not fit scrolls under the bar (↑ ↓, PgUp PgDn, the\nmouse wheel); the charts are never squeezed to make room.\nEvery `/pace` command is a button there: press its key or click it. The bar has three rows: `on` lists the\nmodes that are on, lit, each with its key (`nothing` when none is); `off` lists the ones you can turn on; `do`\nholds the rest. The modes are `[p] on pace`, `[w] warm` (stepping off → compact → ping), `[b] band`,\n`[l] status line`, and a run: with none, `[a] auto…` and `[u] ultra…` list the plans the session knows to start\none on (`t` types another path); while one runs, `[a] auto` or `[u] ultra` stops it and `[s] burst` flips its\nburst; a paused run offers `[a] resume` and `[x] stop`. Under `do`: `[r]` refreshes, `[t] timeline` opens the\nplans' timelines in a second split carved out of the Pace split, under it, where they scroll and animate on\ntheir own (`t` again closes it, and quitting the split closes it too), `[f] plan…` picks the plan whose\ntimeline shows (`/pace plan`), `[v]` previews ultra pace on the band, `[i]` opens the pane inside Claude Code,\n`[m]` the window, `1`–`9` shows one quota alone, `q` quits. A command's answer shows under the\ntitle for 10 seconds. Outside tmux it opens a pane inside Claude Code, docked full-height beside the transcript\nin fullscreen mode. In the Claude desktop app (and VS Code) that pane is the split, its charts drawn as\npictures with a point per reading, and the same bar as native buttons, lit while on, each key its hotkey once the pane has focus; `auto…`, `ultra…` and `plan…` swap the bar\nfor a list of the plans the session knows and a field for a path; a digit button per quota shows it alone. The\npane scrolls and closes itself, so it has no `q` or `[i]`, and answers come in a toast. `/pace split` opens it\nthere too. `/pace pane` always opens the pane; `/pace window` opens the full view in a macOS terminal\nwindow."
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "`/pace` runs at once, even mid-turn, and answers in a toast. Nothing lands in the conversation, so it never costs\ncontext."
+        }
+      ]
+    },
+    {
+      "id": "statuses-and-rates",
+      "title": "Statuses and rates",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "Each quota has a **status**: where its usage stands against the time gone in its window."
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Status",
+            "Meaning"
+          ],
+          "rows": [
+            [
+              "Under pace",
+              "Using less than the time gone"
+            ],
+            [
+              "On pace",
+              "Within a few points of even pace"
+            ],
+            [
+              "Over pace",
+              "Using faster than the clock"
+            ],
+            [
+              "**Gassed out**",
+              "The quota is spent: prompts fail until it resets"
+            ]
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Each quota also shows **where your rate takes it**: the percent it lands at by its reset if you keep prompting\nthis way (`→ 71% at reset`), or, if it would run out first, when (`out in 38m`). As the reset nears, the landing\npoint closes in on what is already used, so it stays readable to the last minute. A quota whose per-prompt cost is\nnot known yet shows `→ —`."
+        },
+        {
+          "type": "paragraph",
+          "text": "A model's own week counts only the prompts and spend that went to that model: prompting Opus never moves the\nFable week's rate. pace reads the plan's quotas from the usage endpoint, and a model with a week of its own is\npaced by that week alone: on such a plan the shared 5-hour window's rate, run-out time and notices come from the\nother models, by their share of the dollars (else the prompts) over the last 15 minutes. A Fable burst still fills\nthe window's bar and sets its pace status, since every model stops when it is full, but it is not called too fast\nthere. Prompts from before pace knew the model count everywhere, so pace errs toward warning."
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Mark",
+            "Meaning"
+          ],
+          "rows": [
+            [
+              "`·` idle",
+              "No prompt in the last 15 minutes"
+            ],
+            [
+              "`●` steady",
+              "Well inside the budget"
+            ],
+            [
+              "`▲` brisk",
+              "Near the budget"
+            ],
+            [
+              "`▲` burst",
+              "Would run out early if it keeps up, though the average is on pace: `▲ burst · out in 2h51m at this rate`"
+            ],
+            [
+              "**`▲▲` too fast**",
+              "Runs out before the reset, and the quota is already over pace"
+            ]
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "**Too fast** is the only warning that flashes red, and only while you are prompting. A quota over pace with no\nprompt in the last 15 minutes reads idle: its status still says *Over pace*, but nothing flashes, because nothing\nyou are doing is making it worse. Before a prompt's cost is known, a quota over pace you are prompting reads\n`▲ over pace · no cost yet`, also without flashing: nothing yet says the rate runs it out."
+        }
+      ]
+    },
+    {
+      "id": "pacing-across-parallel-sessions",
+      "title": "Pacing across parallel sessions",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "Every session records what it spends in a store all sessions share. Pacing is judged in dollars an hour across all\nof them against what each quota has left, so five sessions at once read as one budget. A prompt's cost comes from\nhow much of a quota a dollar uses (learned from the last week of readings) times recent dollars per prompt, so it\nis there from the first prompt."
+        },
+        {
+          "type": "paragraph",
+          "text": "Once a quota's own readings measure it, they set the rate instead: the points an hour its percentage moved, fitted\nthrough its readings over the last 15 minutes for the 5-hour window and the last 3 hours for a week. Where it\nlands at the reset, when it runs out, and burst or too fast all follow from that, so a heavy stretch that has\nended stops counting within a quarter of an hour. The estimate from dollars and prompts fills in until there are\nreadings enough."
+        },
+        {
+          "type": "paragraph",
+          "text": "pace warns once per window, in a toast and a notification: at 80% and 95% of a quota, when the rate would get it\ngassed out before it resets, and when it is gassed out."
+        }
+      ]
+    },
+    {
+      "id": "on-pace-mode",
+      "title": "On pace mode",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "`/pace on` keeps a long-running session on pace:"
+        },
+        {
+          "type": "list",
+          "items": [
+            "compacts a heavy context (60% of the window) after a turn, while its cache is still warm and compacting is cheap",
+            "keeps an idle cache from lapsing: compacting a large context, pinging a small one",
+            "thinks one effort level lighter (`high` to `medium`) while the rate would run a quota out before its reset, and\nback as soon as it is steady. It lowers the effort rather than switching to a smaller model: a new model starts\nwith a cold cache, which can cost more than the burst",
+            "warns before a quota gets gassed out"
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "`/pace off` turns it off."
+        }
+      ]
+    },
+    {
+      "id": "auto-mode",
+      "title": "Auto mode",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "`/pace auto [plan file] [turns]` works through a plan or roadmap with no one at the keyboard, `ROADMAP.md` when no\nfile is given. The first time, a\npane says what it does and that it spends quota on its own; it starts when you press Start."
+        },
+        {
+          "type": "list",
+          "items": [
+            "After each turn pace sends the next prompt, until every step is ticked or the turn cap (40 by default) is reached.\nClaude tells pace where the run stands with [its tools](#the-tools): `pace_step_done` when a step holds, and the\nrest below. A turn that ends with no tool call is nudged once to say what it did.",
+            "It stops when Claude is waiting on you. Claude gives you a task and calls `pace_block`: pace sends nothing until you\nanswer or write. A turn that ends on a question with no tool call reads the same way.",
+            "Its last turn, done or blocked, ends with a report for when you are back: what got done, why it stopped, what\nneeds you (each with its reason and urgency, most urgent first) and how to do it, and the plan's checklist as it\nnow stands.",
+            "It never prompts a turn that would only wait. When Claude is waiting on something (a test run, a subagent, CI, a\nfile, a task for you), it calls `pace_wait` and ends the turn: pace sends nothing and wakes the session when it\nclears or its maximum passes, and checks in after 15 minutes in case a background job hung. A turn that ends with a\nscript or a cron still running is waiting on it, not stalled. Two turns in a row that change\nneither the plan nor `.pace/handoff.md` count as no progress: pace stops prompting and waits 5 minutes, then 10,\n20 and 30, until a turn moves the plan again.",
+            "`/pace auto burst` is for when you would rather spend the quota now: auto mode stops holding for pacing (a hold\nunder way ends at once) and only waits out a quota that is already gassed out. `/pace auto burst off` undoes it.\nUnder ultra pace burst keeps the gear in push too: the room is push whatever the rate, and only a gassed-out quota\nholds.",
+            "`/pace auto ignore <model>` takes that model's own week out of the run's decisions, auto mode's and ultra pace's:\na week of `fable` (or a model id) that is gassed out, running too fast or over pace no longer holds the run, takes\nthe gear down or shows in the pacing notes in its prompts, while the 5-hour window and the all-models week still do.\nA hold under way ends at once. The band keeps drawing the week and says `ignoring fable wk` after the run's figures;\n`/pace auto ignore <model> off` puts it back. It is set on the run under way, so a new run starts counting every\nweek again.",
+            "It answers Claude's questions with the recommended option.",
+            "It has Claude hand searches and routine edits to subagents on lighter models, and keep `.pace/handoff.md` up to\ndate. When the context gets heavy, or is cold and large, pace clears it and resumes from that file.",
+            "It holds while the rate would get a quota gassed out, and while one is gassed out, until it resets. It counts\nonly the quotas the session's model draws on: the 5-hour window, the all-models week and that model's own week.\nAn Opus session never waits on the Fable week.",
+            "It turns on on pace mode."
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Auto mode, on pace mode and warm mode belong to the session you turn them on in. Another session never runs your\nplan, and `claude --resume` picks the run back up. The band and the status-line entry are yours everywhere, and the\nquotas, prompts and spend are shared, so every session paces against the same budget."
+        },
+        {
+          "type": "paragraph",
+          "text": "Its instructions are a fixed system-prompt section, so the prompt cache keeps them. Live pacing notes ride in each\nprompt instead. `/pace auto off` stops it; an interrupt pauses it until `/pace auto resume`. `/pace status` says where\na run is, in a toast: the mode, the plan, the step it is on and how many are done, the turn, ultra pace's phase and gear,\nburst and the weeks it ignores, and the command to resume or stop it; with no run, how to start one."
+        }
+      ],
+      "sections": [
+        {
+          "id": "the-plans-timeline",
+          "title": "The plan's timeline",
+          "blocks": [
+            {
+              "type": "paragraph",
+              "text": "`/pace plan [file]` opens the plan as a timeline in a sidebar, so a long run reads at a glance. Starting auto mode\nopens it too. Inside tmux it is a narrow split on the right of Claude (Node 23.6 or later on your `PATH`; q there\ncloses it); elsewhere it is a pane, docked beside the transcript in fullscreen from 110 columns. It shows the steps done (`✔`), the step under way (`◉`) and the step up next (`○`), read from the\nplan's checklist (`- [ ]` and `- [x]` items) each time a turn ends. The header gives how many steps are done, a\nprogress bar and what auto mode is doing: its turn, a hold, a wait or a pause. A long step wraps under its own text,\nthe timeline's line running on beside it, so each step reads whole in a narrow sidebar. A long plan scrolls, and opens\non the step under way. The pane scrolls with the mouse wheel, or the arrows once it has focus. The tmux sidebar\nfollows the step under way until you scroll it: the arrows or j/k, PgUp/PgDn or space, Home/End or g/G, the mouse\nwheel; f follows again."
+            },
+            {
+              "type": "paragraph",
+              "text": "It is animated: the steps come in from the top, a dot runs down the line into the step under way while its marker\nspins, and a step that gets ticked off pops into a check."
+            },
+            {
+              "type": "code",
+              "text": "ROADMAP.md  ·  12 of 20 steps done\n━━━━━━━━━━━━━━━━━━━━━━━━──────────────── 60%  ·  turn 14 of 40\n\n  ✔  10 earlier steps done\n  │\n  ✔  Draw the timeline\n  │\n  │\n  ◉  Animate the steps · under way\n  ┆\n  ○  Ship it · up next\n  ┆\n  ○  6 more steps"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "the-tools",
+      "title": "The tools",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "Auto mode and ultra pace are driven by six tools Claude calls, not by pace reading its words. Each returns at once,\nsays what changed and what to do next, and a refusal says why and that nothing changed. With no run on, a call is\nrefused with how to start one."
+        },
+        {
+          "type": "table",
+          "columns": [
+            "Tool",
+            "What it does"
+          ],
+          "rows": [
+            [
+              "`pace_step_done`",
+              "Marks a step of the plan done (by its number or first line); pace ticks it in the file"
+            ],
+            [
+              "`pace_replan`",
+              "Says the plan no longer fits; a review of it is owed once the turn is over"
+            ],
+            [
+              "`pace_room`",
+              "Says what the quotas leave: the headroom, the gear, the subagents allowed, a hold, the context's fill"
+            ],
+            [
+              "`pace_wait`",
+              "Waits on a process, a PR's checks, a file, a task, a subagent, a shell or a time, each with a maximum; never blocks"
+            ],
+            [
+              "`pace_block`",
+              "Parks the run on a task for you until you answer"
+            ],
+            [
+              "`pace_goal`",
+              "Ultra pace: claims the goal; pace runs the Check in the background and wakes the session with the result"
+            ]
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Several calls may share one script; they apply in order and a repeated call changes nothing. Wait with `pace_wait`,\nnever a script's `sleep`. Claude Code and pi register the tools natively; ACP agents, Codex and Hermes get them from\n`bin/pace-mcp.ts`, an MCP server (the proxy adds it to each ACP session; `node scripts/codex.ts install` and\n`node scripts/hermes.ts install` print the lines to add to their configs and never write them)."
+        },
+        {
+          "type": "paragraph",
+          "text": "**The `PACE:` last line is deprecated.** `PACE: NEXT`, `DONE`, `BLOCKED <why>`, `WAITING <what>`, `GOAL` and\n`REPLAN <why>` still work as a fallback where Claude cannot call a tool, and map onto the same events; a turn that made\na tool call needs none."
+        }
+      ]
+    },
+    {
+      "id": "ultra-pace",
+      "title": "Ultra pace",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "Auto mode works through a checklist you wrote. Ultra pace is given a **goal** and owns the plan: Claude writes the\nsteps, works them, reviews them against the goal, and stops only once the goal is verified. On top of that it spends\nthe quota at the pace the quota allows."
+        },
+        {
+          "type": "code",
+          "text": "## Goal\npace ships 1.0 with CI green.\nDone when:\n- CI runs tsc, validate and test on every push\n- CHANGELOG has a 1.0.0 section\nCheck: `tsc -p . && claude plugin validate . && claude plugin test .`\n\n## Steps\n- [x] Write the CI workflow\n- [ ] Bump plugin.json (parallel)\n- [ ] Move Unreleased under 1.0.0 (parallel)\n\n## Revisions\n- turn 7 · added \"Pin Node in CI\": the workflow failed on Node 20",
+          "lang": "md"
+        },
+        {
+          "type": "paragraph",
+          "text": "`/pace ultra PLAN.md` starts it; a plan with no `## Goal` does not start. The first turn writes the steps; after that\neach turn is one step of work (red first), a review of the plan (every 5 steps, after a failed check, a stalled turn\nor a `pace_replan`), or a turn integrating subagents' work."
+        },
+        {
+          "type": "list",
+          "items": [
+            "**The check.** When Claude calls `pace_goal`, pace runs the `Check:` command itself, as it read it when\nthe run started: editing the line later changes nothing, and pace says so. A pass stops the run with a closing\nreport; a failure becomes a review carrying the last 40 lines of its output. With no `Check:` line, Claude verifies\neach *Done when* line against the code, and a second claim stops the run.",
+            "**The lock.** A ticked step stays ticked. Unticking, rewording or dropping one needs a line under `## Revisions`, or\nthe next turn is a review that restores it or logs why. A branch checked out during a turn (or between two) replaces\nthe plan with another branch's, which is no one's edit: the lock stays out of it.",
+            "**It stops** after 3 failed checks in a row, 3 reviews in a row with no new step done, a turn waiting on you, or 80\nturns (`/pace ultra resume` gives it more).",
+            "**The throttle.** The tightest quota the session's model draws on sets the gear:"
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "  | Room | When | Gear |\n  | --- | --- | --- |\n  | push | under pace at a steady rate | the ceiling model at `xhigh` effort, 3 subagents on sonnet, `(parallel)` steps fanned out |\n  | cruise | on pace, or a brisk rate | your model and effort, 2 subagents on sonnet |\n  | ease | over pace, or a burst | the floor model, one effort lighter, 1 subagent on haiku |\n  | hold | too fast, or gassed out | auto mode holds |"
+        },
+        {
+          "type": "paragraph",
+          "text": "  In burst (`/pace auto burst`) the room is push unless a quota is already gassed out, whatever its rate. A week the\n  run ignores (`/pace auto ignore <model>`) is left out of the room altogether."
+        },
+        {
+          "type": "paragraph",
+          "text": "  It drops a gear at once but climbs one gear at a time, after two decisions in a row. The main model changes only on\n  a cold cache, at a handoff, since a new model starts with the cache cold. `sonnet..opus` after the turn count sets\n  the floor and the ceiling; by default it ranges from sonnet up to the model you run.\n- **Subagents.** The Agent tool's subagents run on the gear's model when Claude names none or a heavier one, and no\n  more of them run at once than the gear allows. In push, `(parallel)` steps go to background subagents that write\n  a report to `.pace/fanout/<n>.md`; a turn then integrates them and ticks what holds.\n- **Where it shows.** Under the band and in the status-line entry, `ultra ▶ push · opus xhigh · 3 agents · turn\n  4/80`, in the warning color while it eases or after a failed check. The band powers up with the gear: in push a\n  wide gold sheen sweeps the bars, the filled cells crackle and the `▶` flickers through sparks. The timeline gives the goal, the phase of the\n  step under way and the steps out on subagents."
+        },
+        {
+          "type": "paragraph",
+          "text": "**What it costs.** Ultra pace spends quota on its own, and in push it spends it faster on purpose: a stronger model,\nmore thinking, subagents in parallel. The point is to end each window close to its quota, not under it, and never\ngassed out. The onboarding pane says so before the first run."
+        }
+      ]
+    },
+    {
+      "id": "commands",
+      "title": "Commands",
+      "blocks": [
+        {
+          "type": "table",
+          "columns": [
+            "Command",
+            "Does"
+          ],
+          "rows": [
+            [
+              "`/pace`",
+              "The charts, the modes and the plan's timeline in a tmux split beside Claude, or a pane outside tmux (the split itself, with buttons, in the desktop app)"
+            ],
+            [
+              "`/pace pane`",
+              "The charts in a pane"
+            ],
+            [
+              "`/pace window`",
+              "The charts in a macOS terminal window of their own"
+            ],
+            [
+              "`/pace fleet`",
+              "Every harness's quotas, side by side: in a tmux split beside Claude, as `/pace split` opens the charts (`bin/band.ts --fleet`)"
+            ],
+            [
+              "`/pace refresh`",
+              "Reads every source again"
+            ],
+            [
+              "`/pace status`",
+              "Where the run is, in a toast: mode, plan, step, turn, gear, and the command to resume or stop it; with no run, how to start one"
+            ],
+            [
+              "`/pace on`, `/pace off`",
+              "On pace mode"
+            ],
+            [
+              "`/pace auto [plan] [turns]`, `auto off`, `auto resume`",
+              "Auto mode; the plan defaults to `ROADMAP.md`"
+            ],
+            [
+              "`/pace auto burst`, `auto burst off`",
+              "Auto mode stops holding for pacing; only a gassed-out quota holds"
+            ],
+            [
+              "`/pace auto ignore <model>`, `auto ignore <model> off`",
+              "The run decides without that model's own week (`fable`, or a model id); the band still shows it"
+            ],
+            [
+              "`/pace ultra [plan] [turns] [floor..ceiling]`, `ultra off`, `ultra resume`",
+              "Ultra pace: works toward the plan's goal until its check passes"
+            ],
+            [
+              "`/pace timeline`",
+              "The plans' timelines in a split under the Pace split while one is open (again: closes it), else as `/pace plan` opens them; the split's `[t]` button"
+            ],
+            [
+              "`/pace plan [file] [file]`",
+              "The plan's timeline in a sidebar (a tmux split, or a pane): the files named, side by side for two; else the roadmap beside an ultra run's plan, auto mode's plan, or `ROADMAP.md`"
+            ],
+            [
+              "`/pace ultra preview`",
+              "Plays ultra pace's push animation on the band for 20 seconds"
+            ],
+            [
+              "`/pace warm ping \\| compact \\| off`",
+              "Keeps an idle cache warm"
+            ],
+            [
+              "`/pace hide`, `/pace show`",
+              "The band"
+            ],
+            [
+              "`/pace line on \\| off`",
+              "The status-line entry"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "options",
+      "title": "Options",
+      "blocks": [
+        {
+          "type": "table",
+          "columns": [
+            "Option",
+            "Values",
+            "Default"
+          ],
+          "rows": [
+            [
+              "`placement`",
+              "`above` (band above the prompt) or `status` (a row in `~/.claude/pace-row.txt` for your status line)",
+              "`above`"
+            ],
+            [
+              "`cacheTtl`",
+              "`auto`, `1h`, `5m`",
+              "`auto`"
+            ],
+            [
+              "`terminal`",
+              "The macOS app `/pace window` opens in",
+              "`Terminal`"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": "for-other-mods",
+      "title": "For other mods",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "pace adds `$.pace` to the engine. List `pace` under `dependencies` in your `plugin.json`, and Claude Code lays its\ntypes into your mod."
+        },
+        {
+          "type": "code",
+          "text": "const snap = await $.pace.snapshot()\nsnap.quotas        // [{ key, name, percent, status, resetsAt, runOutAt, rate: { level, percentAtReset, emptyIn, percentPerHour, usdPerHour, … } }]\nsnap.cache         // { tokens, secondsLeft, nextWarm, nextCold, nextWarmUsd, … } or null\nsnap.spend         // { usdPerHour, sessions, usdPerPrompt }\nsnap.gassedOut     // a quota is spent\nsnap.modes         // { onPace, auto }; auto.ultra while ultra pace runs: goal, phase, gear, …\nsnap.advice        // [{ level, text }]",
+          "lang": "ts"
+        },
+        {
+          "type": "paragraph",
+          "text": "The snapshot is as of `snap.at`: pace refreshes it after every reply, reading and minute. The full contract is in\n[`types/index.d.ts`](types/index.d.ts)."
+        }
+      ]
+    },
+    {
+      "id": "codex-pi-and-herdr",
+      "title": "Codex, pi and Herdr",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "pace's core is host-agnostic. Each host session writes a **feed**,\n`~/.local/state/pace/feeds/<host>-<session>.json`: its context, cache and auto mode, where it runs, and under Herdr\nthe terminal it runs in (`HC_TERMINAL_ID`). Every Claude Code session writes one. A feed not written for 6 hours counts\nas a session gone. The history (readings, prompts, spend) goes to an append-only **log**,\n`~/.local/state/pace/log/<day>/<host>-<session>.jsonl`, a line an event, each event in one file once; every reader\nputs a quota's history together from it. Each finished day is folded once into a checkpoint\n(`log/<day>/checkpoint.json`), kept for good; a day's raw lines are deleted once it is nine days old."
+        },
+        {
+          "type": "paragraph",
+          "text": "**Codex CLI.** Codex has no prompt area or pane for a plugin to draw in, so pace reads it from the outside: a hook\nreads the session's rollout as Codex writes it (`rate_limits.primary` is the 5-hour window, `secondary` the week;\nthe last reply's tokens are the context) and counts each prompt submitted. Codex reports no dollars or prompt\ncache, so its band paces on readings and prompts alone and leaves the cache's row out. Add the hook to\n`~/.codex/config.toml`, with the path to your clone of pace, then trust it in Codex's `/hooks`:"
+        },
+        {
+          "type": "code",
+          "text": "[[hooks.SessionStart]]\n[[hooks.SessionStart.hooks]]\ntype = \"command\"\ncommand = \"node /path/to/pace/adapters/codex/hook.ts\"\ntimeout = 10\n\n[[hooks.UserPromptSubmit]]\n[[hooks.UserPromptSubmit.hooks]]\ntype = \"command\"\ncommand = \"node /path/to/pace/adapters/codex/hook.ts\"\ntimeout = 10\n\n[[hooks.PostToolUse]]\n[[hooks.PostToolUse.hooks]]\ntype = \"command\"\ncommand = \"node /path/to/pace/adapters/codex/hook.ts\"\nasync = true\ntimeout = 10\n\n[[hooks.Stop]]\n[[hooks.Stop.hooks]]\ntype = \"command\"\ncommand = \"node /path/to/pace/adapters/codex/hook.ts\"\ntimeout = 600\n\n[[hooks.Interrupt]]\n[[hooks.Interrupt.hooks]]\ntype = \"command\"\ncommand = \"node /path/to/pace/adapters/codex/hook.ts\"\ntimeout = 3",
+          "lang": "toml"
+        },
+        {
+          "type": "paragraph",
+          "text": "The Stop hook runs synchronously, with up to ten minutes: auto mode keeps Codex going from it and waits out a short\nhold in it. The hook needs Node 23.6 or later and never fails a turn. It says nothing to the model; a warning shows\nin Codex's UI, once per window. It reads the rollouts Codex 0.161 to 0.166 write; the rollout is not a stable\ninterface, so a line it cannot read is skipped."
+        },
+        {
+          "type": "paragraph",
+          "text": "**`/pace` in Codex.** Codex refuses an unknown slash command, so `/pace` comes as the custom prompt `/prompts:pace`\nor the skill `$pace` (`node scripts/codex.ts install`), and the hook answers it: the answer shows in place of the\nprompt, which never reaches the model. In Herdr every view opens there first. Elsewhere `/pace` opens the charts in\na tmux split, `band` and `fleet` likewise, `window` in a macOS terminal window; outside tmux they are drawn into the\nanswer. `/pace plan [file] [file]` and `timeline` show the plan's timeline the same way. Auto mode runs in Codex:\n`/pace auto [plan] [turns]` sends the prompt on with auto mode's instructions, and at each turn's end the Stop hook\nsends the next prompt, ends the run when the plan is done or blocked, waits out a hold of up to nine minutes, and\npauses a longer one until `/pace auto resume`; an interrupt pauses it too. `auto off`, `auto resume` and `auto burst\n[off]` work as in Claude Code. What Codex's hooks cannot do is said plainly: ultra pace (it changes the model and the\neffort turn by turn), on pace mode (it lowers the effort and compacts), warm mode (Codex reports no cache), and the\nband's and the status line's preferences (Codex has neither)."
+        },
+        {
+          "type": "paragraph",
+          "text": "**pi.** pace runs inside [pi](https://pi.dev) as an extension: the band above pi's editor and the quotas in its\nfooter. Install it with `node scripts/pi.ts install`, which puts a one-line `~/.pi/agent/extensions/pace.ts` that\nloads this repo's `adapters/pi/extension.ts`, then restart pi or `/reload`. A pi session paces a quota only on a\nsubscription sign-in: ChatGPT spends Codex's quota, Claude spends Claude's, so in the fleet pi's agents count under\nthat provider. On an API key pi has no quota to pace, and pace stays out of the way."
+        },
+        {
+          "type": "paragraph",
+          "text": "`/pace` is a pi command and answers in a notification, never in the conversation. In Herdr every view opens beside\npi first, and over pi when Herdr cannot; elsewhere `/pace` opens the charts over pi (q or Escape\ncloses them), `/pace fleet` the fleet (in a tmux split inside tmux, as in every host), and `/pace split` in tmux the band in a split. `/pace hide` and `show`,\n`/pace line on` and `off` (the footer entry) and `/pace refresh` work as in Claude Code, shared by every pi session.\n`/pace on` turns on pace mode: it compacts a heavy context after a run while its cache is warm, keeps a large idle\ncache warm, and while the rate would gas a quota out each run goes one thinking level lower, the level coming back when\nthe run ends. pi's cache is read from its replies: a reply that reads or writes it starts its hour. `/pace warm\ncompact` compacts an idle cache with under ten minutes left; pi cannot ping its cache, so `warm ping` says so.\nWarnings are said once per window, as in Claude Code. Auto mode runs in pi as in Claude Code: `/pace auto [plan]\n[turns]` sends the first prompt with auto mode's instructions in the system prompt, and after each run sends the next,\nholds, pauses or stops as the plan and the quotas say; a handoff goes in the next prompt, which resumes from `.pace/handoff.md`. `/pace plan` and\n`timeline` show the plan's timeline in a tmux split beside pi, or over it. Ultra pace runs in pi on a plan with a goal, its gear applied where pi's model names match."
+        },
+        {
+          "type": "paragraph",
+          "text": "pi is told nothing of the quotas, so pace estimates them from what pi spends (each reply's cost at pi's prices). A\nwindow opens with the first prompt after the last one ended and resets 5 hours (or a week) later; its use is what was\nspent in it over what it holds. What it holds is learned: when pi reaches a usage limit, the window held what was\nspent in it; when a Codex or Claude session is live beside pi, its real readings say it too. Until then the band\nshows each window's spend, its reset and the dollars an hour, with `% after a limit is reached`. Once learned, an\nestimate shows with a `~` (`5h ~42%`), and a real reading from the last ten minutes stands in its place. What is\nlearned is kept for every pi session in `~/.local/state/pace/pi/<provider>.json`. Usage pace does not see (Codex on\nanother machine, chatgpt.com) moves the real quota without moving the estimate, so a limit reached sooner than the\nestimate says resets what a window holds."
+        },
+        {
+          "type": "paragraph",
+          "text": "**`/pace` in Herdr.** In a session running in Herdr, `/pace` opens the harness's charts in a Herdr pane beside\nit, ahead of tmux; `/pace band` opens the session's band under it and `/pace fleet` the fleet panel. Claude Code's\n`/pace` does it itself. Codex has no commands of its own, so the hook catches a prompt that is exactly `/pace`,\n`/pace band` or `/pace fleet`, opens the view and stops the prompt before the model. A view already open in a pane\nis focused rather than opened again: each pace pane records its view in Herdr's shared state (`pace.panes`). Codex's TUI refuses a slash\ncommand it does not know, so `node scripts/codex.ts install` adds two that send one: the custom prompt\n`/prompts:pace` and the skill `$pace`, each with `band` or `fleet` after it if you like. The hook catches either\nwith no model turn; if the hook is not trusted yet, the skill runs `node adapters/codex/open.ts` itself."
+        },
+        {
+          "type": "paragraph",
+          "text": "**The band in any terminal.** `node bin/band.ts` draws the newest live feed's band, live; `--terminal <id>` draws\nthe agent in that Herdr terminal; a feed file's path draws that feed; `--fleet` draws the fleet. Put it in a pane\nbeside Codex."
+        },
+        {
+          "type": "paragraph",
+          "text": "**Herdr.** `node scripts/herdr.ts install` builds the mod into `~/.config/herdr-app/mods/pace/` and checks it. Open\nit with `herdr-app do pane.split --direction right --mod pace`. Its panel shows the **fleet**: every harness's quotas\nwith their pace, the one with the most room first (`room to push`, `on pace`, `ease off`, `hold off`), and the\nagents on each, a line each: harness, repo, terminal, context use and what it is doing, by Herdr's status of its\nterminal (`working`, `blocked`, `done`, `idle`: what the agent reports to Herdr, ql's included). Click an agent to go\nto it. Two buttons open more of pace as Herdr panes:"
+        },
+        {
+          "type": "list",
+          "items": [
+            "`band ⇥` beside an agent: its band in a pane under it, as Claude Code draws it above the prompt.",
+            "`charts ⇥` beside a harness: its `/pace` pane, its charts, rates and suggestions, fed by every\nlive session of that harness together. A harness has no one prompt cache, so its pane leaves the cache out."
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "**Activity.** `/pace activity` opens what was spent over all of history, as `/pace split` opens the charts: in Herdr\na split beside the session, else a tmux split, else a terminal window; `node bin/activity.ts` runs it in any\nterminal. Chips choose what it shows, a click each (in a terminal, the arrows and enter or space too, q quits):"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**Metric:** tokens (in, out, cache read and cache write together), input, output, cache read, cache write,\nreasoning, dollars, prompts or replies.",
+            "**Range:** the last day (an hour a bar), week or month (a day a bar), year (a month a bar), or all of history.",
+            "**By:** provider, account, harness, repo or model: each in its colour, stacked, the busiest first.",
+            "**Filters:** a row for each of those, with the values seen; pick any number, All clears them."
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Under the bars, each group's total and share, and every metric's total for what is shown. Claude Code, Codex, pi\nand Hermes report a reply's tokens; an ACP agent and Antigravity show their dollars and prompts only."
+        },
+        {
+          "type": "paragraph",
+          "text": "**The fleet across hosts.** The same install builds a second mod, `fleet`, into `~/.config/herdr-app/mods/fleet/`\n(docked right; open it with `herdr-app do mod.open --name fleet`). It joins every agent Herdr runs, by its terminal,\nto pace's feeds (quotas and context) and ql's (`~/.local/state/ql/feeds/`: repo, how long it has held its state, files\nedited and read), with the `ctx=<percent>` terminal label as a fallback for context. A host pace doesn't read, such as\nGemini, shows under *No quotas*. Three views, by the tabs at the top:"
+        },
+        {
+          "type": "list",
+          "items": [
+            "**By provider:** each provider's quotas as pace draws them, the most room first, with its agents under it.",
+            "**By repo:** which agents work on each repo and branch; two on one tree are flagged.",
+            "**By urgency:** blocked first, then a context at 80% or more, then done, working and idle."
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "Above them, the recommendation: the live provider with the most room, ties to the one with fewer agents working,\nand why in a line (`Send work to Codex: 62% of the week left, 0 agents working`). A provider whose newest reading is\nolder than the 5-hour window is marked stale and never recommended. **Send work ⇥** opens a dialog with the\nrecommended host picked: choose the host and folder, write the task, and Start asks once more before it opens a new\ntab running `claude` or `codex --no-daemon` with the task. It never types into an agent already running. **in a pane**,\nbeside it, opens Send work as a pane that stays open, ready for the next task: it follows the fleet live (the host\nrecommended now, the folders the agents work in now), and once an agent starts it clears instead of closing. A\nsecond click focuses the one already open."
+        }
+      ]
+    },
+    {
+      "id": "where-the-numbers-come-from",
+      "title": "Where the numbers come from",
+      "blocks": [
+        {
+          "type": "list",
+          "items": [
+            "**Quotas:** the session's rate-limit readings after each reply, Claude Code's usage cache in `~/.claude.json`,\nand Anthropic's usage endpoint (for per-model quotas), called with Claude Code's own login. pace never sees the\ncredential.",
+            "**Spend:** the session's cost ledger, what `/cost` totals.",
+            "**Codex:** the `token_count` events in the session's rollout (`~/.codex/sessions/…`), read by the hook.",
+            "**pi:** estimates from each reply's cost, learned from a usage limit reached or a live feed's real readings (see\n[pi](#codex-pi-and-herdr)). pi makes no request for pace.",
+            "**Limits:** usage pace can't see (claude.ai, another machine) moves a quota with no spend recorded, which makes\na dollar look dearer. Readings are whole points, so a quota's price waits for 8 points of movement."
+          ]
+        },
+        {
+          "type": "paragraph",
+          "text": "pace has no telemetry. Its only requests are the usage-endpoint call (the one `/usage` makes) and, in warm mode\n`ping`, a one-word model call that reads the cache."
+        },
+        {
+          "type": "paragraph",
+          "text": "Files it writes in `~/.claude`: `pace-row.txt` (status-line row), and for each session `pace-state-<session>.json`\nand `pace-keys-<session>.json` (the window's feed and keys), `pace-view-<session>.command` (the window's launcher)\nand `pace-plan-<session>.json` (the plan sidebar's feed). Auto mode asks Claude to keep\n`.pace/handoff.md` in your project. In `~/.local/state/pace/`: `feeds/<host>-<session>.json` (each session's feed),\n`log/<day>/<host>-<session>.jsonl` (each session's history, a line an event) and, for Codex, `codex/<session>.json` (how far into its rollout the hook has read); for pi, `pi/<provider>.json`\n(what a window holds, as learned)."
+        }
+      ]
+    },
+    {
+      "id": "how-it-is-built",
+      "title": "How it is built",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "One hooks module keeps the data and talks to the engine. Everything else is a pure function of a snapshot and a\nclock, so every rule is tested without a live session."
+        },
+        {
+          "type": "code",
+          "text": "hooks/register.tsx     the Claude Code adapter, the only module that touches `$`: hooks, commands, state, the store\n   │  builds a Snapshot: samples, prompts, spend, cache, modes\n   ▼\ncore/model.ts          what is drawn: each quota's row, the rate against it, advice, $.pace's snapshot\n   ├─ quota.ts         readings, windows, statuses, names\n   ├─ rate.ts          the prompting rate, bars and sparklines\n   ├─ spend.ts         the shared spend, and pacing in dollars an hour\n   └─ cache.ts         the prompt cache's timer and what the next prompt costs\n   ▼\ncore/view.ts           every drawing as lines of styled segments: band, status line, pane, window, fleet\n   ├─ chart.ts         braille burn-up charts\n   ├─ hooks/band-client.tsx  the band's animation on the surface's frame clock\n   ├─ timeline.ts      the plan timeline's animation, as frames\n   ├─ hooks/plan-client.tsx  the timeline in a pane, on the surface's frame clock\n   ├─ bin/plan-viewer.ts the timeline as a tmux sidebar, run by Node\n   ├─ bin/viewer.ts    the full-screen window, run by Node in a tmux split or a terminal window\n   └─ bin/band.ts      the band or the fleet, live, in any terminal\ncore/host.ts           the feed every host writes, and the fleet: providers side by side\ncore/fleet.ts          the fleet across hosts: Herdr's agents joined to pace's and ql's feeds, three views, a pick\ncore/log.ts            the history as an append-only log, a file a day a session, checkpoints kept for good\ncore/activity.ts       activity: the log as hourly rows, a question asked of them, the chips that ask it\ncore/dims.ts           what views slice by (provider, account, harness, repo, model) and how each is named\ncore/chips.ts          chips: rows of choices to click, shared by the views that filter\ncore/auto.ts           auto mode's prompts, protocol and questions; core/run.ts is the run's machine\ncore/plan.ts           the plan's checklist as steps: done, under way, next\ncore/alerts.ts         the once-per-window warnings\nhooks/usage.ts         Claude Code's usage readings: the usage endpoint and ~/.claude.json\nhooks/files.ts         the files pace writes in ~/.claude, shared with the viewer\nadapters/codex/        the Codex adapter: rollout.ts reads the rollout and hook input, hook.ts writes the feed\nadapters/herdr/        the Herdr mod, built to plain JS by scripts/herdr.ts; fleet/, the fleet across hosts\ntesting/               claude-code/testing's describe, test and expect on Node and inside Herdr\ntypes/index.d.ts       the public contract: stored shapes and $.pace"
+        },
+        {
+          "type": "paragraph",
+          "text": "Guidelines for contributors and coding agents (architecture rules, the test-first workflow, the definition of\ndone) are in [`.agents/README.md`](.agents/README.md)."
+        }
+      ]
+    },
+    {
+      "id": "development",
+      "title": "Development",
+      "blocks": [
+        {
+          "type": "code",
+          "text": "npm install                  # once: the type declarations, TypeScript and the linter (dev tools; pace itself has no dependencies)\nclaude --plugin-dir .        # run it from this folder\nclaude plugin test .         # the tests, in Claude Code's engine\nclaude plugin validate .     # what the engine would refuse\nnpm run typecheck            # the types, strict: tsc -p . over the engine's code, the bins and the hosts' hooks\nnpm run lint                 # oxlint, under a second: correctness and suspicious code\n\n# the core suite and the adapters' tests on Node\nnode --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts\nnode --test testing/*.node-test.ts scripts/*.node-test.ts adapters/codex/*.node-test.ts adapters/pi/*.node-test.ts bin/*.node-test.ts\n\nnode scripts/herdr.ts check  # the Herdr mod, and the core suite inside Herdr's runtime"
+        },
+        {
+          "type": "paragraph",
+          "text": "A `*.test.ts` runs on every host, so it imports only its own relative files and `claude-code/testing`. A test that\nneeds Node (files, processes) is a `*.node-test.ts`, which Claude Code does not load."
+        },
+        {
+          "type": "paragraph",
+          "text": "Every change is made test first: a failing test that shows the behavior or the bug, then the smallest change that\nturns it green, then cleanup with the suite still green."
+        },
+        {
+          "type": "paragraph",
+          "text": "What is next is in [`ROADMAP.md`](ROADMAP.md); what changed is in [`CHANGELOG.md`](CHANGELOG.md)."
+        }
+      ]
+    },
+    {
+      "id": "license",
+      "title": "License",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "text": "MIT. See [LICENSE](LICENSE)."
+        }
+      ]
+    }
+  ]
+}

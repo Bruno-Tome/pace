@@ -22,6 +22,7 @@ sessions, and modes that keep a long run on pace with no one at the keyboard.
 - [Pacing across parallel sessions](#pacing-across-parallel-sessions)
 - [On pace mode](#on-pace-mode)
 - [Auto mode](#auto-mode)
+- [The tools](#the-tools)
 - [Ultra pace](#ultra-pace)
 - [Commands](#commands)
 - [Options](#options)
@@ -191,30 +192,6 @@ pane says what it does and that it spends quota on its own; it starts when you p
   An Opus session never waits on the Fable week.
 - It turns on on pace mode.
 
-## The tools
-
-Auto mode and ultra pace are driven by six tools Claude calls, not by pace reading its words. Each returns at once,
-says what changed and what to do next, and a refusal says why and that nothing changed. With no run on, a call is
-refused with how to start one.
-
-| Tool | What it does |
-| --- | --- |
-| `pace_step_done` | Marks a step of the plan done (by its number or first line); pace ticks it in the file |
-| `pace_replan` | Says the plan no longer fits; a review of it is owed once the turn is over |
-| `pace_room` | Says what the quotas leave: the headroom, the gear, the subagents allowed, a hold, the context's fill |
-| `pace_wait` | Waits on a process, a PR's checks, a file, a task, a subagent, a shell or a time, each with a maximum; never blocks |
-| `pace_block` | Parks the run on a task for you until you answer |
-| `pace_goal` | Ultra pace: claims the goal; pace runs the Check in the background and wakes the session with the result |
-
-Several calls may share one script; they apply in order and a repeated call changes nothing. Wait with `pace_wait`,
-never a script's `sleep`. Claude Code and pi register the tools natively; ACP agents, Codex and Hermes get them from
-`bin/pace-mcp.ts`, an MCP server (the proxy adds it to each ACP session; `node scripts/codex.ts install` and
-`node scripts/hermes.ts install` print the lines to add to their configs and never write them).
-
-**The `PACE:` last line is deprecated.** `PACE: NEXT`, `DONE`, `BLOCKED <why>`, `WAITING <what>`, `GOAL` and
-`REPLAN <why>` still work as a fallback where Claude cannot call a tool, and map onto the same events; a turn that made
-a tool call needs none.
-
 Auto mode, on pace mode and warm mode belong to the session you turn them on in. Another session never runs your
 plan, and `claude --resume` picks the run back up. The band and the status-line entry are yours everywhere, and the
 quotas, prompts and spend are shared, so every session paces against the same budget.
@@ -254,6 +231,30 @@ ROADMAP.md  ·  12 of 20 steps done
   ┆
   ○  6 more steps
 ```
+
+## The tools
+
+Auto mode and ultra pace are driven by six tools Claude calls, not by pace reading its words. Each returns at once,
+says what changed and what to do next, and a refusal says why and that nothing changed. With no run on, a call is
+refused with how to start one.
+
+| Tool | What it does |
+| --- | --- |
+| `pace_step_done` | Marks a step of the plan done (by its number or first line); pace ticks it in the file |
+| `pace_replan` | Says the plan no longer fits; a review of it is owed once the turn is over |
+| `pace_room` | Says what the quotas leave: the headroom, the gear, the subagents allowed, a hold, the context's fill |
+| `pace_wait` | Waits on a process, a PR's checks, a file, a task, a subagent, a shell or a time, each with a maximum; never blocks |
+| `pace_block` | Parks the run on a task for you until you answer |
+| `pace_goal` | Ultra pace: claims the goal; pace runs the Check in the background and wakes the session with the result |
+
+Several calls may share one script; they apply in order and a repeated call changes nothing. Wait with `pace_wait`,
+never a script's `sleep`. Claude Code and pi register the tools natively; ACP agents, Codex and Hermes get them from
+`bin/pace-mcp.ts`, an MCP server (the proxy adds it to each ACP session; `node scripts/codex.ts install` and
+`node scripts/hermes.ts install` print the lines to add to their configs and never write them).
+
+**The `PACE:` last line is deprecated.** `PACE: NEXT`, `DONE`, `BLOCKED <why>`, `WAITING <what>`, `GOAL` and
+`REPLAN <why>` still work as a fallback where Claude cannot call a tool, and map onto the same events; a turn that made
+a tool call needs none.
 
 ## Ultra pace
 
