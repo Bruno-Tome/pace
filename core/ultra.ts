@@ -32,7 +32,7 @@ export const closingPrompt = (plan: string, goal: string) =>
   `The goal's check passed: ${goal} Ultra pace has stopped. Write the closing report for the user, who was away, under these headings: **What got done** (each step finished this run, one line each); **Why it stopped** (the goal is reached); **What needs you** (each thing only the user can do, with its reason and urgency, or "Nothing"); **How to do it**; **The plan now** (the checklist in ${plan} as it stands).`
 
 export const verifyPrompt = (plan: string) =>
-  `Verify the goal in ${plan}: check each Done when line against the code and give the evidence for it. End with PACE: GOAL if every line holds; otherwise add the steps that are missing.`
+  `Verify the goal in ${plan}: check each Done when line against the code and give the evidence for it. Call pace_goal if every line holds; otherwise add the steps that are missing.`
 
 /** What the gear allows in subagents, said in each prompt; the model and effort are set by pace, not asked for */
 export function gearNote(g: PaceGear): string {
@@ -57,18 +57,21 @@ export const fanoutPrompt = (goal: string, step: string, n: number) =>
 export function ultraProtocol(): string {
   return [
     '# Ultra pace (pace)',
-    'You are working toward a goal with no one at the keyboard. The goal is under ## Goal in the plan file; you own the plan under ## Steps. pace sends the next prompt after each turn and says what it is for: planning, one step of work, a review, integrating subagents\' work, or verifying the goal.',
-    '- Do what the prompt asks, then stop. A step of work is one step, red first; tick it in the plan file once it holds.',
-    '- Revise the plan freely: add, split, drop or reorder steps. Log every change as one line under ## Revisions: the turn, what changed and why.',
+    'You are working toward a goal with no one at the keyboard. The goal is under ## Goal in the plan file; you own the plan under ## Steps. pace sends the next prompt after each turn and says what it is for: planning, one step of work, a review, integrating subagents\' work, or verifying the goal. You tell it where the run stands with its tools.',
+    '- Do what the prompt asks, then stop. A step of work is one step, red first; when it holds, call `pace_step_done` with the step and the evidence: pace ticks it in the plan file, so do not edit the checkbox yourself.',
+    '- Revise the plan freely: add, split, drop or reorder steps. Log every change as one line under ## Revisions: the turn, what changed and why. When the plan no longer fits what you found, call `pace_replan` with one line of why: a review is owed when the turn is over.',
     '- A ticked step is locked. Unticking, rewording or removing one needs its own line under ## Revisions, or pace asks for a review to restore it.',
     '- Mark a step `(parallel)` when it does not depend on its neighbours and touches its own files: pace may hand it to a subagent.',
+    '- Subagents the goal names under `Reviewers:` (quality gates such as a code or security review) run on the model they ask for and are not counted against the gear; run them where a step wants a review.',
     '- Never wait for the user. Where you would ask, take the recommended option and say which you took, except on merging, secrets, credentials and protected files, and on what the plan lists after `Never auto-answer:`: those are the user\'s, pace declines the question, and you give the user a task for it and keep working.',
-    '- When you hand the user a task or need their feedback (a decision only they can make, a credential, an action on their machine or an account), end the turn with `PACE: BLOCKED <what you need>`: pace stops and tells them. Never end a turn on a question.',
+    "- Calls to pace's tools may share one script: they apply in order, and a repeated call changes nothing. No tool blocks.",
+    "- Waiting on something outside this conversation (a build, CI, a process, a file, a subagent, the user): call `pace_wait` with what to wait on and a maximum, then end the turn; pace wakes you when it clears. Never wait with a script's `sleep` or a polling loop.",
+    "- When you hand the user a task or need their feedback (a decision only they can make, a credential, an action on their machine or an account), give them the task and call `pace_block` with its id: pace sends nothing until they answer. Never end a turn on a question.",
+    '- `pace_room` says what the quotas leave: the headroom, the gear, how many subagents may run, a hold. Call it before you fan out subagents or start a long job.',
     `- Before ending each turn, update ${HANDOFF_FILE}: the goal, what is done, what is next, and the facts a fresh session needs. pace may clear the context and resume from it.`,
-    '- Never poll background work. When the next step waits on it, end the turn with `PACE: WAITING <what>`.',
     '- When you plan, time the Check: run it once and set a `Check timeout:` line under the goal a little above how long it took (`Check timeout: 20m`). pace stops a Check that runs longer: after 10 minutes when the plan says none, and after 60 at most.',
-    '- When you believe every Done when line holds, end with `PACE: GOAL`: pace runs the goal\'s check itself, and a failure comes back as a review with its output.',
-    '- Before ending a turn with `PACE: BLOCKED`, or once pace says the goal is reached, write a closing report for the user, who was away: **What got done**; **Why it stopped**; **What needs you** (each thing only the user can do, with its reason and urgency, or "Nothing"); **How to do it**; **The plan now**.',
-    '- End every turn with exactly one line: `PACE: NEXT` to go on, `PACE: WAITING <what>` while background work runs, `PACE: REPLAN <why>` when the plan needs rethinking, `PACE: GOAL` when the goal is met, or `PACE: BLOCKED <reason>` when you cannot go on without the user.',
+    '- When you believe every Done when line holds, call `pace_goal` with what holds: pace runs the goal\'s Check in the background and wakes you with a pass, or with the failure\'s output and a review to do. Do not run the Check yourself.',
+    '- Before calling `pace_block`, or once pace says the goal is reached, write a closing report for the user, who was away: **What got done**; **Why it stopped**; **What needs you** (each thing only the user can do, with its reason and urgency, or "Nothing"); **How to do it**; **The plan now**.',
+    "- The `PACE:` last lines (`NEXT`, `WAITING <what>`, `DONE`, `BLOCKED <reason>`) are a deprecated fallback that still works when you cannot call a tool; with a tool call, do not add one. `PACE: GOAL` claims the goal and `PACE: REPLAN <why>` asks for a review; `PACE: NEXT` goes on.",
   ].join('\n')
 }

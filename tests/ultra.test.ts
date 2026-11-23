@@ -18,7 +18,7 @@ describe('ultra pace\'s prompts', () => {
 
   test('its instructions are fixed text, so the system prompt stays cached, and name every marker', () => {
     expect(ultraProtocol()).toBe(ultraProtocol())
-    for (const m of ['PACE: NEXT', 'PACE: WAITING', 'PACE: GOAL', 'PACE: REPLAN', 'PACE: BLOCKED', '## Revisions', '(parallel)', '.pace/handoff.md']) {
+    for (const m of ['pace_step_done', 'pace_wait', 'pace_goal', 'pace_replan', 'pace_block', 'PACE: GOAL', '## Revisions', '(parallel)', '.pace/handoff.md']) {
       expect(ultraProtocol()).toContain(m)
     }
   })

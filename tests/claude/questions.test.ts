@@ -24,7 +24,7 @@ const declined = (r: any, topic: string) => {
   expect(r.deny).toContain(topic)
   expect(r.deny).toMatch(/give the user a task/i)
   expect(r.deny).toMatch(/keep working/i)
-  expect(r.deny).toContain('PACE: BLOCKED')
+  expect(r.deny).toContain('pace_block')
   expect(r.deny).toMatch(/only (when|if) nothing else is left/i)
   expect(r.result).toBeUndefined()
 }

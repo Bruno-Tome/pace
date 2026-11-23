@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceGear } from '../types'
-import { HANDOFF_FILE } from '../core/auto.ts'
+import { HANDOFF_FILE, neverAnswerMessage, protocol } from '../core/auto.ts'
+import { TOOLS } from '../core/tools.ts'
 import {
   closingPrompt,
   FANOUT_DIR,
@@ -44,7 +45,7 @@ describe('the prompts ultra pace sends', () => {
   })
 
   test('verifying asks for the PACE: GOAL line', () => {
-    expect(verifyPrompt(PLAN)).toContain('PACE: GOAL')
+    expect(verifyPrompt(PLAN)).toContain('pace_goal')
   })
 })
 
@@ -79,10 +80,10 @@ describe('ultra pace\'s instructions', () => {
     expect(ultraProtocol()).toBe(ultraProtocol())
   })
 
-  test('they name the handoff file and every PACE line', () => {
+  test('they name the handoff file and every tool, the PACE lines as the fallback', () => {
     const p = ultraProtocol()
     expect(p).toContain(HANDOFF_FILE)
-    for (const l of ['PACE: NEXT', 'PACE: WAITING', 'PACE: REPLAN', 'PACE: GOAL', 'PACE: BLOCKED']) expect(p).toContain(l)
+    for (const l of ['pace_step_done', 'pace_wait', 'pace_replan', 'pace_goal', 'pace_block', 'PACE: GOAL', 'PACE: REPLAN']) expect(p).toContain(l)
   })
 
   test('the work prompt names the reviewers a goal asks for, and says they are not counted against the gear', () => {
@@ -108,5 +109,31 @@ describe('ultra pace\'s instructions', () => {
     expect(p).toContain('Check timeout:')
     expect(p).toContain('10 minutes')
     expect(p).toContain('60')
+  })
+})
+
+describe('the protocol is the tools', () => {
+  const both = [['auto mode', protocol()], ['ultra pace', ultraProtocol()]] as const
+  for (const [name, text] of both) {
+    test(`${name}'s instructions say what to call when, with no file to look up`, () => {
+      for (const t of ['pace_step_done', 'pace_wait', 'pace_block']) expect(text).toContain(t)
+      expect(text).toMatch(/never .*sleep|sleep.*never/i)
+      expect(text).toMatch(/polling loop|poll/i)
+      expect(text).toMatch(/several pace calls|more than one pace call|one script/i)
+      expect(text).toMatch(/markers? .*(deprecated|fallback)|fallback/i)
+    })
+  }
+  test("ultra pace's instructions add replan, goal, room and the reviewers", () => {
+    const t = ultraProtocol()
+    for (const n of ['pace_replan', 'pace_goal', 'pace_room', 'Reviewers:']) expect(t).toContain(n)
+  })
+  test('declining a question points to pace_block, and the verify prompt to pace_goal', () => {
+    expect(neverAnswerMessage('merge')).toContain('pace_block')
+    expect(verifyPrompt(PLAN)).toContain('pace_goal')
+  })
+  test("a tool's description needs no file read: pace_wait says never to sleep, every one is a sentence or more", () => {
+    const wait = TOOLS.find(t => t.name === 'pace_wait')!
+    expect(wait.description).toMatch(/sleep/)
+    for (const t of TOOLS) expect(t.description.length).toBeGreaterThan(80)
   })
 })

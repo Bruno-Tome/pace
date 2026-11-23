@@ -126,19 +126,20 @@ describe('auto mode', () => {
 
   test('its instructions are fixed text, so the system prompt stays cached', () => {
     expect(protocol()).toBe(protocol())
-    expect(protocol()).toMatch(/PACE: NEXT/)
+    expect(protocol()).toMatch(/pace_step_done/)
     expect(protocol()).toMatch(/subagent/i)
     expect(protocol()).toMatch(/\.pace\/handoff\.md/)
   })
 
   test('its instructions ask for a closing report before DONE or BLOCKED', () => {
     const p = protocol()
-    expect(p).toMatch(/before .*PACE: DONE.*PACE: BLOCKED|before .*PACE: BLOCKED.*PACE: DONE/i)
+    expect(p).toMatch(/closing report/i)
     for (const part of ['What got done', 'Why it stopped', 'What needs you', 'urgency', 'How to do it', 'The plan now']) expect(p).toContain(part)
   })
 
   test('its instructions say to wait for background work, never poll it', () => {
-    expect(protocol()).toContain('PACE: WAITING')
+    expect(protocol()).toContain('pace_wait')
+    expect(protocol()).toMatch(/never .*sleep/i)
   })
 
   test('its instructions say which questions pace does not answer, so a declined one is no surprise', () => {
@@ -170,8 +171,8 @@ describe('a turn left waiting on the user', () => {
     expect('why' in d && d.why).toContain('waiting on you')
   })
 
-  test('its instructions say to end with PACE: BLOCKED when it hands you a task or needs your feedback', () => {
-    expect(protocol()).toMatch(/hand the user a task or need their feedback[^\n]*PACE: BLOCKED/)
+  test('its instructions say to call pace_block when it hands you a task or needs your feedback', () => {
+    expect(protocol()).toMatch(/hand the user a task or need their feedback[^\n]*pace_block/)
   })
 })
 

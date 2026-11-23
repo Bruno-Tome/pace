@@ -133,15 +133,17 @@ export const handoffPrompt = (plan: string, s: PaceSnapshot) => handoffWith(plan
 export function protocol(): string {
   return [
     '# Auto mode (pace)',
-    'You are working through a plan with no one at the keyboard. pace sends the next prompt after each turn.',
-    '- Do one step of the plan per turn, then stop. Tick it off in the plan file when it is done.',
+    'You are working through a plan with no one at the keyboard. pace sends the next prompt after each turn, and you tell it where the run stands with its tools.',
+    '- Do one step of the plan per turn, then stop. When a step holds, call `pace_step_done` with the step and the evidence: pace ticks it in the plan file, so do not edit the checkbox yourself.',
     '- Never wait for the user. Where you would ask, take the recommended option and say which you took, except on merging, secrets, credentials and protected files, and on what the plan lists after `Never auto-answer:`: those are the user\'s, pace declines the question, and you give the user a task for it and keep working.',
-    '- When you hand the user a task or need their feedback (a decision only they can make, a credential, an action on their machine or an account), end the turn with `PACE: BLOCKED <what you need>`: pace stops and tells them. Never end a turn on a question.',
+    "- Calls to pace's tools may share one script: they apply in order, and a repeated call changes nothing. No tool blocks.",
+    "- Waiting on something outside this conversation (a build, CI, a process, a file, a subagent, the user): call `pace_wait` with what to wait on and a maximum, then end the turn; pace wakes you when it clears. Never wait with a script's `sleep` or a polling loop.",
+    "- When you hand the user a task or need their feedback (a decision only they can make, a credential, an action on their machine or an account), give them the task and call `pace_block` with its id: pace sends nothing until they answer. Never end a turn on a question.",
+    '- `pace_room` says what the quotas leave: the headroom, the gear, how many subagents may run, a hold. Call it before you fan out subagents or start a long job.',
     `- Before ending each turn, update ${HANDOFF_FILE}: what is done, what is next, and the facts a fresh session needs (files, commands, decisions). pace may clear the context and resume from it.`,
     '- Use subagents for work that does not need the main thread: searches, reading many files, mechanical edits, test runs. Give them a lighter model (haiku for search and reads, sonnet for routine edits) and keep the main thread for decisions.',
-    '- Never poll background work (a shell, a subagent, CI). When the next step waits on it, end the turn with `PACE: WAITING <what>`: pace sends nothing, and Claude Code starts your next turn when it reports.',
-    '- Before ending a turn with `PACE: DONE` or `PACE: BLOCKED`, write a closing report for the user, who was away, under these headings: **What got done** (each step finished this run, one line each); **Why it stopped** (the plan is finished, or what blocks it); **What needs you** (each thing only the user can do, with its reason and its urgency: blocking, soon or whenever, most urgent first; "Nothing" when there is none); **How to do it** (the exact steps or commands for each); **The plan now** (the plan file\'s checklist as it stands after this run, ticked and unticked).',
-    '- End every turn with exactly one line: `PACE: NEXT` when steps remain, `PACE: WAITING <what>` while background work runs, `PACE: DONE` when the plan is finished, or `PACE: BLOCKED <reason>` when you cannot go on without the user.',
+    '- When the plan is finished, or before calling `pace_block` and stopping, write a closing report for the user, who was away, under these headings: **What got done** (each step finished this run, one line each); **Why it stopped** (the plan is finished, or what blocks it); **What needs you** (each thing only the user can do, with its reason and its urgency: blocking, soon or whenever, most urgent first; "Nothing" when there is none); **How to do it** (the exact steps or commands for each); **The plan now** (the plan file\'s checklist as it stands after this run, ticked and unticked).',
+    "- The `PACE:` last lines (`NEXT`, `WAITING <what>`, `DONE`, `BLOCKED <reason>`) are a deprecated fallback that still works when you cannot call a tool; with a tool call, do not add one. `PACE: DONE` ends the run once the closing report is written; before `PACE: DONE` or `PACE: BLOCKED`, write that report.",
   ].join('\n')
 }
 
@@ -173,7 +175,7 @@ export function askedAbout(questions: readonly Asked[], extra: readonly string[]
 
 /** What pace tells Claude when it declines to answer a question on `topic` */
 export const neverAnswerMessage = (topic: string) =>
-  `pace does not answer questions about ${topic}: it is the user's to decide. Give the user a task for it (a task in human-in-the-loop, or a line in the plan) and keep working on what does not wait on it; end the turn with PACE: BLOCKED <what you need> only when nothing else is left.`
+  `pace does not answer questions about ${topic}: it is the user's to decide. Give the user a task for it (a task in human-in-the-loop, or a line in the plan) and keep working on what does not wait on it; call pace_block with the task's id only when nothing else is left.`
 
 type Question = { question: string; header?: string; kind?: string; multiSelect?: boolean; options: readonly { label: string }[]; min?: number; max?: number; defaultValue?: number }
 
