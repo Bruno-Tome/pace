@@ -20,6 +20,8 @@ function install(): void {
   } catch {
     console.log(`✔ pace installed in Hermes: ${dir}. Enable it with: hermes plugins enable pace`)
   }
+  // The agent's way to tell a run where it stands: pace's tools as an MCP server. Added by hand; this never writes config.yaml
+  console.log(`\nTo let Hermes call pace's tools, add this to ~/.hermes/config.yaml:\n\nmcp_servers:\n  pace:\n    command: ${process.execPath}\n    args: ["${join(root, 'bin/pace-mcp.ts')}"]\n    env:\n      PACE_MCP_KEY: hermes`)
   console.log('  Bot mode: auto mode sends its prompts into the chat once plugins.entries.pace.allow_gateway_injection is true in ~/.hermes/config.yaml')
 }
 

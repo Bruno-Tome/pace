@@ -31,6 +31,16 @@ describe('installing pace in Hermes', () => {
     expect(readFileSync(join(dir, 'hermes.log'), 'utf8').trim()).toBe('plugins enable pace')
   })
 
+  test('prints the mcp_servers lines that give Hermes pace\'s tools, and never writes its config', () => {
+    const dir = home()
+    const r = install(dir)
+    expect(r.stdout).toContain('mcp_servers:')
+    expect(r.stdout).toContain('pace:')
+    expect(r.stdout).toContain(join(import.meta.dirname, '../bin/pace-mcp.ts'))
+    expect(r.stdout).toContain('PACE_MCP_KEY: hermes')
+    expect(existsSync(join(dir, '.hermes/config.yaml'))).toBe(false)
+  })
+
   test('installs again over itself', () => {
     const dir = home()
     install(dir)

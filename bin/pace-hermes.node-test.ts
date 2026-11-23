@@ -1,7 +1,7 @@
 // The Hermes bridge end to end: the plugin's events in as JSON lines, the feed and the answers out, in a scratch home.
 // Run by Node: `node --test bin/pace-hermes.node-test.ts`.
 
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,13 +20,14 @@ delete process.env.HC_TERMINAL_ID
 delete process.env.TMUX
 
 /** Runs the bridge, sends the plugin's events a line each, and collects what it answers */
-async function bridge(dir: string, events: object[]): Promise<any[]> {
+async function bridge(dir: string, events: (object | (() => unknown))[]): Promise<any[]> {
   const child = spawn(process.execPath, [BIN], { env: { ...process.env, HOME: dir } })
   const exited = new Promise(r => child.on('exit', r))
   setTimeout(() => child.kill(), 15_000).unref()
   let text = ''
   child.stdout.on('data', d => { text += d })
-  for (const e of events as { id?: number }[]) {
+  for (const e of events as ({ id?: number } | (() => unknown))[]) {
+    if (typeof e === 'function') { await e(); continue }
     child.stdin.write(JSON.stringify(e) + '\n')
     for (let t = 0; t < 60 && e.id != null && !text.includes(`"id":${e.id},`); t++) await new Promise(r => setTimeout(r, 50))
   }
@@ -78,48 +79,86 @@ describe('pace for Hermes', () => {
     expect(said.find(m => m.id === 2).result.text).toContain('Hermes (bot) has no window of its own; the charts open here')
   })
 
-  // Written after the code: the bridge's handler is the same few lines as burst's, which has no test of its own either
+  /** A folder with a plan in it, where a session runs */
+  const work = () => { const dir = mkdtempSync(join(tmpdir(), 'pace-work-')); writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n- [ ] two\n'); return dir }
+  const startIn = (cwd: string) => ({ method: 'session/new', params: { session: 'h1', cwd, mode: 'session' } })
+  const cmd = (id: number, args: string) => ({ id, method: '_pace/command', params: { session: 'h1', args } })
+  const text = (got: any[], id: number) => got.find(m => m.id === id).result.text
+
   test('/pace auto ignore <model> sets the run\'s ignored week and says so; off takes it away', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
-    const got = await bridge(dir, [
-      start(), usage,
-      { id: 1, method: '_pace/command', params: { session: 'h1', args: 'ignore fable' } },
-      { id: 2, method: '_pace/command', params: { session: 'h1', args: 'auto PLAN.md' } },
-      { id: 3, method: '_pace/command', params: { session: 'h1', args: 'auto ignore Fable' } },
-    ])
-    expect(got.find(m => m.id === 1).result.text).toContain('Unknown argument')
-    expect(got.find(m => m.id === 3).result.text).toContain('The run ignores the fable week')
+    const cwd = work()
+    const got = await bridge(dir, [startIn(cwd), usage, cmd(1, 'ignore fable'), cmd(2, 'auto PLAN.md'), cmd(3, 'auto ignore Fable')])
+    expect(text(got, 1)).toContain('Unknown argument')
+    expect(text(got, 3)).toContain('The run ignores the fable week')
     expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: 'PLAN.md', ignore: ['fable'] })
-    const off = await bridge(dir, [start(), usage, { id: 4, method: '_pace/command', params: { session: 'h1', args: 'auto ignore fable off' } }])
-    expect(off.find(m => m.id === 4).result.text).toContain('The run counts the fable week again')
+    const off = await bridge(dir, [startIn(cwd), usage, cmd(4, 'auto ignore fable off')])
+    expect(text(off, 4)).toContain('The run counts the fable week again')
     expect(feedIn(dir).snapshot.auto!.ignore).toBeUndefined()
   })
 
   test('/pace status says where the run is, or how to start one', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
-    const got = await bridge(dir, [
-      start(), usage,
-      { id: 1, method: '_pace/command', params: { session: 'h1', args: 'status' } },
-      { id: 2, method: '_pace/command', params: { session: 'h1', args: 'auto PLAN.md' } },
-      { id: 3, method: '_pace/command', params: { session: 'h1', args: 'status' } },
-    ])
-    expect(got.find(m => m.id === 1).result.text).toContain('No run under way')
-    expect(got.find(m => m.id === 3).result.text).toBe('Auto mode ▶ PLAN.md · turn 1/40 · /pace auto off stops it')
+    const got = await bridge(dir, [startIn(work()), usage, cmd(1, 'status'), cmd(2, 'auto PLAN.md'), cmd(3, 'status')])
+    expect(text(got, 1)).toContain('No run under way')
+    expect(text(got, 3)).toContain('Auto mode ▶ PLAN.md')
+  })
+
+  test('a plan that is not there is refused, and no run starts; one is started by its name on disk', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const got = await bridge(dir, [startIn(work()), usage, cmd(1, 'auto ROADMAP'), cmd(2, 'auto plan.md')])
+    expect(text(got, 1)).toContain('ROADMAP')
+    expect(text(got, 2)).toBe('Auto mode on: PLAN.md')
+    expect(got.filter(m => m.method === '_pace/inject').length).toBe(1)
   })
 
   test('auto mode sends the next prompt into the session, or the bot\'s chat, after each turn', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
-    writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
     const got = await bridge(dir, [
-      { method: 'session/new', params: { session: 'h1', cwd: dir, mode: 'bot', key: 'agent:main:telegram:dm:42' } },
-      usage,
-      { id: 1, method: '_pace/command', params: { session: 'h1', args: 'auto PLAN.md' } },
+      { method: 'session/new', params: { session: 'h1', cwd: work(), mode: 'bot', key: 'agent:main:telegram:dm:42' } },
+      usage, cmd(1, 'auto PLAN.md'),
       { method: 'turn_end', params: { session: 'h1', answer: 'Step one done.\nPACE: NEXT' } },
     ])
     const sent = got.filter(m => m.method === '_pace/inject').map(m => m.params)
     expect(sent[0]).toMatchObject({ session: 'h1', key: 'agent:main:telegram:dm:42' })
-    expect(sent[0].text).toContain('Work through the plan in PLAN.md')
+    expect(sent[0].text).toContain('# Auto mode (pace)')
+    expect(sent[0].text).toContain('PLAN.md')
     expect(sent.at(-1).text).toBe('Continue with the next unfinished step of PLAN.md.')
+  })
+
+  test('ultra pace is not in Hermes yet, and starts nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const got = await bridge(dir, [startIn(work()), usage, cmd(1, 'ultra PLAN.md')])
+    expect(text(got, 1)).toContain('Ultra pace is not in Hermes')
+    expect(got.filter(m => m.method === '_pace/inject')).toEqual([])
+  })
+
+  test('a turn that made no pace call is nudged once', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const got = await bridge(dir, [startIn(work()), usage, cmd(1, 'auto PLAN.md'), { method: 'turn_end', params: { session: 'h1', answer: 'Thought about it.' } }, { method: 'turn_end', params: { session: 'h1', answer: 'Still thinking.' } }])
+    const sent = got.filter(m => m.method === '_pace/inject').map(m => m.params.text)
+    expect(sent.length).toBe(2)
+    expect(sent[1]).toContain('Say what you did with a pace tool')
+  })
+
+  test('the agent\'s calls on pace\'s MCP server reach the run: a step done is ticked, and the turn is not nudged', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const cwd = work()
+    const mcp = (name: string, args: object) => {
+      const line = JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } }) + '\n'
+      const r = spawnSync(process.execPath, [join(import.meta.dirname, 'pace-mcp.ts')], { input: line, encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: dir, PACE_MCP_DIR: join(dir, '.local/state/pace/mcp'), PACE_MCP_KEY: 'hermes' } })
+      return JSON.parse(r.stdout.trim().split('\n').at(-1)!).result
+    }
+    let answer: any
+    const got = await bridge(dir, [
+      startIn(cwd), usage, cmd(1, 'auto PLAN.md'),
+      async () => { await new Promise(r => setTimeout(r, 300)); answer = mcp('pace_step_done', { step: 1, evidence: 'did it' }) },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Done with one.' } },
+    ])
+    expect(answer.content[0].text).toContain('Ticked step 1')
+    expect(readFileSync(join(cwd, 'PLAN.md'), 'utf8')).toContain('- [x] one')
+    const sent = got.filter(m => m.method === '_pace/inject').map(m => m.params.text)
+    expect(sent.at(-1)).toContain('Continue with the next unfinished step of PLAN.md')
   })
 
   test('a background call (compression, Mixture of Agents) refreshes the figures, and leaves the session\'s context alone', async () => {

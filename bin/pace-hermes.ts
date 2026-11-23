@@ -5,16 +5,17 @@
 // answers on stdout: a command's reply by its id, and `_pace/inject` for the plugin to send into the session or the
 // bot's chat (auto mode's next prompt). Session mode is `hermes chat`; bot mode is Hermes's messaging gateway.
 
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 
 import type { PaceSample } from '../types'
-import { route, stepOf, continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore } from '../core/api.ts'
+import { autoOfRun, drive, idle, markerEvents, protocol, roomRunOf, route, runner, runOfAuto, type Run, type Runner } from '../core/api.ts'
+import { revisionsOf, stepsOf } from '../core/plan.ts'
+import { roomOf } from '../core/throttle.ts'
 import { emailOfJwt, soleAccount } from '../core/account.ts'
 import { accountFor, accountForIdentity } from '../adapters/account.ts'
-import { statusText } from '../core/status.ts'
 import { commandOf } from '../core/command.ts'
 import { feedFile, type PaceFeed, type PaceProvider } from '../core/host.ts'
 import { eventsOf } from '../core/log.ts'
@@ -22,11 +23,14 @@ import { meter, type Metered } from '../core/meter.ts'
 import { snapshotOf } from '../core/model.ts'
 import { cacheTtlOf, hermesHost, quotaOf, readingsOf, type HermesWindow } from '../adapters/hermes/events.ts'
 import { appendLog, pruneLog, readFeeds, writeFeed } from '../adapters/log.ts'
+import { diskFiles as files } from '../adapters/mcp/disk.ts'
+import { fileHost, pump } from '../adapters/mcp/state.ts'
+import { nodeRunHost } from '../adapters/run-host.ts'
 import { liveFeeds, openView } from '../adapters/views.ts'
 
 type Mode = 'session' | 'bot'
 /** A Hermes session: where it runs, the quota it spends now, and its feed on each quota it has spent, so a move between Claude and ChatGPT keeps both */
-type Session = { cwd: string; mode: Mode; key?: string; provider?: PaceProvider; feed: PaceFeed | null; feeds: Map<PaceProvider, PaceFeed>; prompted: number }
+type Session = { cwd: string; mode: Mode; key?: string; provider?: PaceProvider; feed: PaceFeed | null; feeds: Map<PaceProvider, PaceFeed>; prompted: number; run?: { runner: Runner; applied: { n: number }; protocol: boolean } }
 
 const home = homedir()
 const sessions = new Map<string, Session>()
@@ -109,69 +113,87 @@ function setAuto(id: string, auto: PaceFeed['snapshot']['auto'] | null): void {
 /** A prompt for the plugin to send into the session, or the bot's chat */
 const inject = (id: string, text: string) => say({ method: '_pace/inject', params: { session: id, ...(sessionOf(id).key ? { key: sessionOf(id).key } : {}), text } })
 
+/** pace's tools' server (bin/pace-mcp.ts) shares the run through this folder and key, which Hermes's config names: one run at a time is served */
+const MCP_DIR = join(home, '.local/state/pace/mcp')
+const MCP_KEY = 'hermes'
+let runSession: string | null = null
+
+const textOf = (path: string): string => { try { return readFileSync(path, 'utf8') } catch { return '' } }
+const planPath = (s: Session, plan: string) => (plan.startsWith('/') ? plan : join(s.cwd, plan))
+
+/** A session's run: core/run.ts's machine on the Node host, its prompts injected into the session or the chat, stored in the feed; rebuilt `from` a run, else from the feed */
+function runOf(id: string, from?: Run): NonNullable<Session['run']> {
+  const s = sessionOf(id)
+  if (s.run && !from) return s.run
+  const applied = { n: 0 }
+  const entry = { runner: undefined as unknown as Runner, applied, protocol: false }
+  const room = () => roomOf(snapshotOf(s.feed?.snapshot ?? ({} as PaceFeed['snapshot']), Date.now()), undefined, s.feed?.snapshot.auto ? roomRunOf(s.feed.snapshot.auto) : {})
+  const inner = nodeRunHost({
+    cwd: s.cwd || process.cwd(),
+    // A prompt goes after the command's answer
+    send: async text => { setTimeout(() => { const first = entry.protocol; entry.protocol = false; inject(id, first ? `${protocol()}\n\n${text}` : text); void entry.runner.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' }).catch(() => {}) }, 0) },
+    say: () => {},
+  }, {
+    run: () => entry.runner.state(),
+    save: async r => { setAuto(id, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
+    dispatch: e => { void entry.runner.dispatch(e).catch(() => {}) },
+    answer: () => {},
+  })
+  const host = fileHost(files, MCP_DIR, MCP_KEY, inner, { room, steps: () => stepsOf(textOf(planPath(s, entry.runner.state().plan)), false), applied: () => applied.n })
+  entry.runner = runner(host, room, from ?? (s.feed?.snapshot.auto ? runOfAuto(s.feed.snapshot.auto) : idle()))
+  s.run = entry
+  return entry
+}
+
+/** The tools' calls the agent made, applied to the run in order */
+setInterval(() => {
+  const e = runSession ? sessions.get(runSession)?.run : undefined
+  if (e) void pump(files, MCP_DIR, MCP_KEY, e.runner, e.applied).catch(() => 0)
+}, 300).unref()
+
 /** `/pace <args>` in a session, carried out; what to say back */
-function command(id: string, args: string): string {
+async function command(id: string, args: string): Promise<string> {
   const s = sessionOf(id)
   const feed = s.feed ?? record(id)
   if (!feed) return 'pace paces a Claude or ChatGPT sign-in: this session has not used one yet'
   const a = route(commandOf(args), hermesHost(s.mode, where()))
-  const auto = feed.snapshot.auto ?? null
   switch (a.kind) {
     case 'say': case 'refresh': case 'prefs': return a.text
     case 'open': return openView({ home, feed, feedPath: join(home, fileOf(id, feed.provider)), hostName: 'Hermes', others: () => othersOf(id) }, a)
-    case 'auto':
-      setAuto(id, { plan: a.plan, turns: 1, max: a.max })
-      inject(id, `${protocol()}\n\n${startPrompt(a.plan)}`)
-      return `Auto mode on: ${a.plan}`
-    case 'resume':
-      if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
-      setAuto(id, resumed(auto))
-      inject(id, `${protocol()}\n\n${continuePrompt(auto.plan, snapshotOf(feed.snapshot, Date.now()))}`)
-      return `Auto mode resumed: ${auto.plan}`
-    case 'stop':
-      setAuto(id, null)
-      return a.text
-    case 'burst': {
-      if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
-      const { burst: _, ...rest } = auto
-      setAuto(id, a.on ? { ...rest, burst: true } : rest)
-      return a.on ? 'Burst on' : 'Burst off'
-    }
-    case 'status': return statusText(auto, { now: Date.now() })
-    case 'ignore':
-      if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
-      setAuto(id, withIgnore(auto, a.model, a.on))
-      return ignoreText(a.model, a.on)
     case 'ultra': return 'Ultra pace is not in Hermes yet'
     case 'close': return 'Hermes has no pane of pace\'s own to close'
     case 'preview': return 'Ultra pace\'s preview is not in Hermes yet'
+    default: {
+      const stored = feed.snapshot.auto ?? null
+      const d = await drive(a, {
+        cwd: s.cwd || process.cwd(), now: Date.now(), stored,
+        list: async dir => { try { return readdirSync(dir) } catch { return [] } },
+        read: async p => textOf(p),
+      })
+      if (!d) return 'pace does not know this command in Hermes'
+      const first = d.events[0]
+      if (first) {
+        const starts = first.kind === 'start'
+        const e = starts ? runOf(id, idle()) : d.plan && stored ? runOf(id, runOfAuto({ ...stored, plan: d.plan })) : runOf(id)
+        if (starts || first.kind === 'resume') { e.protocol = true; runSession = id }
+        for (const ev of d.events) await e.runner.dispatch(ev)
+      }
+      return d.say
+    }
   }
 }
 
-/** Auto mode at a turn's end: core/auto.ts decides; the next prompt goes into the session or the chat */
-function afterTurn(id: string, answer: string): void {
+/** A turn's end: the run's events, the tools' calls first, then the marker fallback for a turn that made none */
+async function afterTurn(id: string, answer: string): Promise<void> {
   const s = sessionOf(id)
-  const auto = s.feed?.snapshot.auto
-  if (!s.feed || !auto || auto.paused) return
-  const host = hermesHost(s.mode, where())
-  const step = stepOf(decide({ auto, snap: snapshotOf(s.feed.snapshot, Date.now()), answer, aborted: false }), host, Date.now())
-  if (step.kind === 'send') {
-    setAuto(id, { ...auto, turns: auto.turns + 1 })
-    inject(id, step.prompt)
-    return
-  }
-  if (step.kind === 'hold') {
-    setAuto(id, { ...auto, heldUntil: step.until })
-    setTimeout(() => {
-      const a = sessionOf(id).feed?.snapshot.auto
-      if (!a) return
-      const { heldUntil: _, ...rest } = a
-      setAuto(id, rest)
-      afterTurn(id, '')
-    }, Math.max(0, step.until - Date.now())).unref()
-    return
-  }
-  setAuto(id, step.kind === 'pause' ? { ...auto, paused: true, why: step.message } : null)
+  const e = s.run
+  if (!e || e.runner.state().phase === 'idle' || e.runner.state().phase === 'done') return
+  await pump(files, MCP_DIR, MCP_KEY, e.runner, e.applied).catch(() => 0)
+  const now = Date.now()
+  const r = e.runner
+  if (!r.state().turn) await r.dispatch({ at: now, kind: 'turn.start', owner: 'other' })
+  const text = textOf(planPath(s, r.state().plan))
+  for (const ev of markerEvents(answer, { at: now, steps: stepsOf(text, false), mode: r.state().mode, why: 'answer', revision: revisionsOf(text) })) await r.dispatch(ev)
 }
 
 createInterface({ input: process.stdin }).on('line', line => {
@@ -230,8 +252,8 @@ createInterface({ input: process.stdin }).on('line', line => {
         for (const [sid, s] of sessions) if (s.provider === q) record(sid)
         break
       }
-      case 'turn_end': afterTurn(id, String(p.answer ?? '')); break
-      case '_pace/command': say({ id: m.id, result: { text: command(id, String(p.args ?? '')) } }); break
+      case 'turn_end': void afterTurn(id, String(p.answer ?? '')).catch(() => {}); break
+      case '_pace/command': { const reply = m.id; void command(id, String(p.args ?? '')).then(t => say({ id: reply, result: { text: t } }), e => say({ id: reply, result: { text: `pace: ${(e as Error).message}` } })); break }
     }
   } catch (e) {
     if (m.id != null) say({ id: m.id, result: { text: `pace: ${(e as Error).message}` } })
