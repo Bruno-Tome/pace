@@ -119,6 +119,11 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
   defect it found, or a Revisions line saying none was.
 - **The engine suite** (`claude plugin test .`) has failed once under load with every test passing: rerun it once
   before believing a red. Do not run two suites at once; this machine runs other sessions.
+- **Engine tests are CPU-bound against the engine's 5 s limit** (`session.start` alone is ~270 ms, a fake minute ~18 ms):
+  keep each test cheap, with a short fake span (`shortCache` for a 5-minute cache), few prompts and no loop of
+  `ui.advance`; put what a rule needs in a Node test. The test world holds a `ROADMAP.md` in the session folder.
+  `tests/claude/idle.test.ts` holds an idle minute's budget of engine calls: keep it.
+- **Line numbers in steps** point at the code as the plan was written; find the function by its name.
 
 ## Decisions taken for this run
 
@@ -164,8 +169,15 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
 - [x] **A plan file that is there, by its real name.** `/pace auto ROADMAP` started a run on a file that does not
       exist, and prompts named one plan `ROADMAP.md`, `ROADMAP.MD` and `roadmap.md`. Red in a `tests/claude/` test:
       a missing file is refused, and `ROADMAP.MD` is stored as `ROADMAP.md`, the name on disk, for auto and ultra.
+- [ ] **One resolver for a plan's name.** `planOnDisk` (Claude's walk of the path against `fs.list`, in
+      `hooks/register.tsx`) moves into `core/plan.ts` as `resolvePlan(list, cwd, typed)` over a `list(dir)` the host
+      supplies, returning the plan by its name on disk or why there is none, with the files it could mean. Claude Code
+      calls it; Codex, pi, ACP and Hermes call it from their start command in their group B steps, so every host
+      refuses a missing plan and keeps one name. Red: a Node test over a fake `list` (the cases of
+      `tests/claude/plan-file.test.ts`: another case, a folder in the path, an absolute path, a name without its
+      extension, two files that differ only in case); the Claude test stays green.
 - [ ] **Resume and an empty plan.** `/pace auto resume` and `/pace ultra resume` on a plan that has gone say so; a
-      plan with no unticked step (auto) or no `## Goal` (ultra) is refused with what it needs. Red first.
+      plan with no unticked step (auto) or no `## Goal` (ultra) is refused with what it needs. Red first. The name of a plan that has gone is the one the run kept (`resolvePlan`).
 - [ ] **One mode at a time.** Starting auto mode while ultra pace runs, or the other way, queued both prompts with no
       turn between them (6 times). Starting one stops the other first, and says so in the toast.
 - [ ] **The Check's time limit from the plan.** `hooks/register.tsx:856` holds it at 10 minutes; a Check of 11m40s
@@ -198,11 +210,13 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       test; types, CHANGELOG and README.
 - [ ] **`/pace status`.** "What command enables ultra?" and "where were we?" were asked during the runs. A toast with
       the mode, the plan, the step, the gear, the turn and the command to resume or stop; with no run, how to start
-      one. Red: `tests/command.test.ts` and a `tests/claude/` test.
+      one. Red: `tests/command.test.ts` and a `tests/claude/` test. `/pace auto status` and `/pace ultra status` (a usage
+      error since *Keywords are not plans*) say to use `/pace status`.
 - [ ] **The band's I/O out of the render.** `snapshot()` in the `AbovePrompt` render reads the feeds folder and the log
       once a minute and runs `prune()` once a day, inside the render. Red: a `tests/claude/` test that a render makes
       no `$.fs` call; the shared feeds are refreshed in the background (on the minute, on `turn.complete`) and the
-      render reads what is cached; `prune()` runs at session start, in the background.
+      render reads what is cached; `prune()` runs at session start, in the background. The render's `fs.*` budget (none)
+      joins `tests/claude/idle.test.ts`, which holds the idle minute's budget of engine calls.
 
 ### B. Runs driven by tools
 
@@ -293,7 +307,7 @@ pace holds the run's state.
       become Claude Code's `RunHost` and carry out `step`'s effects through `runEffects`, and the contract suite runs
       on it; `lockBroken` (`:1124`) retires once ticks are pace's own. Red: the
       `tests/claude/` autopilot and ultrapilot suites unchanged and green, and a test that a branch checkout during a
-      run raises no lock.
+      run raises no lock; its start command resolves the plan with `resolvePlan`.
 - [ ] **The tools registered.** At `session.start` in every session, from `core/tools.ts`: `pace_step_done`,
       `pace_replan`, `pace_room`, `pace_wait`, `pace_block`, `pace_goal`, answered by `tool.call` hooks, pinned with `tool.describe`
       (`isDeferred: false`), refused with a plain message while no run is on. Red: `tests/claude/` that each is
@@ -335,16 +349,18 @@ pace holds the run's state.
       out, as `adapters/acp/` does for ACP), and the contract suite on the server's port.
 - [ ] **ACP on the run and the tools.** `bin/pace-acp.ts` runs on `core/run.ts`, adds the server to `session/new`,
       `session/load` and `session/resume` (`adapters/acp/proxy.ts:58-62`, stdio form `{name, command, args, env}`)
-      and starts the turn a cleared wait asks for. Red: `adapters/acp/proxy.test.ts`, `bin/pace-acp.node-test.ts`.
+      and starts the turn a cleared wait asks for; a plan named in a start command goes through `resolvePlan`. Red:
+      `adapters/acp/proxy.test.ts`, `bin/pace-acp.node-test.ts`.
 - [ ] **Codex on the run and the tools.** `adapters/codex/hook.ts:264` runs on `core/run.ts`; `scripts/codex.ts install`
       prints the `[mcp_servers.pace]` lines to add (it never writes `~/.codex/config.toml`); the Stop hook says a
-      cleared wait within its budget (`HOOK_BUDGET_MS`), else at the next turn. Red: the hook's and the install's
-      tests.
+      cleared wait within its budget (`HOOK_BUDGET_MS`), else at the next turn; a plan named in a start command goes
+      through `resolvePlan`. Red: the hook's and the install's tests.
 - [ ] **pi on the run and the tools.** `adapters/pi/extension.ts:378` runs on `core/run.ts`, and the extension registers
-      the six tools natively from `core/tools.ts` (pi has no MCP). Red: `adapters/pi/extension.node-test.ts`, and
+      the six tools natively from `core/tools.ts` (pi has no MCP); a plan named in a start command goes through
+      `resolvePlan`. Red: `adapters/pi/extension.node-test.ts`, and
       the contract suite on pi's port.
 - [ ] **Hermes on the run and the tools.** `bin/pace-hermes.ts:144` runs on `core/run.ts`; the tools travel over the
-      existing bridge, or the install prints the `mcp_servers` lines; the ADR's choice. Red: the bridge's tests.
+      existing bridge, or the install prints the `mcp_servers` lines; the ADR's choice; a plan named in a start command goes through `resolvePlan`. Red: the bridge's tests.
 - [ ] **The markers deprecated.** README (auto mode, ultra pace, the tools), `.agents/ultra-pace.md` rewritten for
       tools, CHANGELOG. *(review)*
 
@@ -355,14 +371,17 @@ pace holds the run's state.
       Pure `core/readme.ts`: the document's type (title, sections by id, blocks: paragraph, list, code, table as rows
       and columns, link), a validator that names the path of what is wrong, and `render(doc)` to Markdown. Red first:
       `tests/readme.test.ts` renders a small fixture document to the exact Markdown, rejects a table row of the wrong
-      width and a duplicate section id, and a Node test (`scripts/readme.node-test.ts`) renders today's `README.json`
-      and compares it to `README.md` byte for byte (red until the migration is lossless). Green: `scripts/readme.ts`
-      migrates today's `README.md` into `README.json` once (a one-off, not product code; the render of the result
-      equals the original, so nothing is lost), then `scripts/readme.ts` writes `README.md` and `--check` fails when
-      it is stale; `--check` joins *Checks* in `.agents/README.md`, `scripts/goal-check.sh` and CI. Why: a section is
-      an object, so parallel subagents edit different sections with no merge conflict, a test reads a table as rows,
-      and the document is typed. `.agents/README.md` stays Markdown (it is read by agents through AGENTS.md); say so in
-      the commit. From here on every step that says README edits `README.json` and regenerates.
+      width and a duplicate section id. Why: a section is an object, so parallel subagents edit different sections
+      with no merge conflict, a test reads a table as rows, and the document is typed.
+- [ ] **README.json holds today's README.** A one-off migration (a script in the scratchpad, not product code) reads
+      today's `README.md` into `README.json`. Red: a Node test (`scripts/readme.node-test.ts`) renders `README.json`
+      and compares it to `README.md` byte for byte, red until the migration is lossless. From here on every step that
+      says README edits `README.json`.
+- [ ] **README.md generated, and checked.** `scripts/readme.ts` writes `README.md` from `README.json` (its first line
+      says it is generated) and `--check` fails when it is stale; `--check` joins *Checks* in `.agents/README.md`, CI
+      and `scripts/goal-check.sh`, which also requires `README.json`, `core/readme.ts` and `scripts/readme.ts`. Red: a
+      Node test that a stale `README.md` fails `--check` and a fresh one passes. `.agents/README.md` stays Markdown (it
+      is read by agents through AGENTS.md); say so in the commit.
 - [ ] **ADR 0026: tmux is the surface.** Write `.agents/decisions/0026-tmux-not-herdr.md`: Herdr leaves, every view
       opens in tmux (split, window, pane options), brnt shows tmux for free (its `@brnt_agent` option), ACP agents'
       views open in tmux too. It supersedes 0001; mark 0001 and the decisions index so. No code in this step.
@@ -380,6 +399,12 @@ pace holds the run's state.
 - [ ] **A terminal is a tmux pane.** Every host writes `$TMUX_PANE` as the feed's `terminal` where it wrote
       `HC_TERMINAL_ID` (`hooks/register.tsx`, Codex, Antigravity, pi, ACP, Hermes); old ids still parse and simply
       match no pane. Red: each host's feed test.
+- [ ] **The model in every feed.** The band's weeks follow the session's model (*Every week on the band*), but a feed
+      carries none, so the fleet, `bin/band.ts` and a harness's pane draw every week the plan has for any session.
+      `PaceFeed` gains an optional `model`, read back from older feeds; Claude Code writes `pace.model`, the other
+      hosts what they know (Codex's rollout, pi's session, ACP's `session/new` answer, Hermes's events, Antigravity's
+      status); the views pass it as `Snapshot.model`. Red: `tests/host.test.ts` for the field's read-back,
+      `tests/view.test.ts` for a feed's band by model, and each host's feed test.
 - [ ] **A view found again.** `/pace` sets `@pace_view` on the pane it opens and, next time, finds it with
       `list-panes -a` and focuses it instead of opening another; a pane that is gone is opened again. Red: for Claude
       Code a `tests/claude/` test through the world's process fakes (as `tests/claude/band.test.ts` fakes tmux); for
@@ -488,3 +513,13 @@ pace holds the run's state.
   mode (`ultra burst`), are a usage error, not a plan; `/pace status` itself is its own step.
 - 2026-11-23 · *A plan file that is there, by its real name* done for Claude Code (`planOnDisk`, pure `nameOnDisk` and `similarNames` in
   `core/plan.ts`); the test world now holds a `ROADMAP.md` in the session folder, as a missing plan is refused.
+- 2026-11-23 · reviewed after 5 steps (the suite under load, the still band, every week, keywords, plan names); none dropped or reordered, 4 added:
+- 2026-11-23 · added *One resolver for a plan's name* (A, before *Resume*): the plan-name fix walks the disk in Claude's adapter only, so it moves
+  to a pure `resolvePlan(list, cwd, typed)` in `core/plan.ts`, and the Claude run, ACP, Codex, pi and Hermes steps say their start command calls it.
+- 2026-11-23 · added *The model in every feed* (C, after *A terminal is a tmux pane*): `Snapshot.model` is set by Claude Code alone, so a feed carries
+  none and every other host's band, the fleet and a harness's pane would draw every week the plan has; `PaceFeed` gains an optional `model`.
+- 2026-11-23 · split *The README as JSON* in three (the pure core and its render; today's README migrated losslessly; `README.md` generated and
+  checked in the Checks, CI and the goal check): one step held the type, the migration, the generator and the check.
+- 2026-11-23 · notes on existing steps (first lines untouched): *Resume* names a gone plan as the run kept it; */pace status* is where `auto status` and
+  `ultra status` now point; *The band's I/O* puts its `fs.*` budget in `tests/claude/idle.test.ts`. Rules: engine tests are CPU-bound against the
+  5 s limit and must stay cheap, and line numbers in steps are as written (find the function by name).
