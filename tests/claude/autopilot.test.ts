@@ -1,7 +1,8 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BAND, H, iso, NOW, pricedReply, reply, textOf, USAGE, world } from './world.ts'
+import { BAND, H, iso, NOW, pricedReply, reply, shortCache, textOf, USAGE, world } from './world.ts'
 
+const MINUTE = 60_000
 const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
 const pace = ($: any, args: string) => $.command.run({ command: 'pace', args } as any)
 const turnEnds = ($: any, answer: string, more: object = {}) =>
@@ -50,8 +51,10 @@ test('on pace mode keeps an idle cache warm with no warm mode of your own', asyn
   const { clock, forks } = world(on)
   await start($)
   await pace($, 'on')
+  await shortCache($)
   await reply($, 100_000)
-  await clock.advance(51 * 60_000)
+  // Warm mode acts once half the 5-minute cache is gone (2.5 minutes), and pings once
+  await clock.advance(3 * 60_000)
   expect(forks.length).toBe(1)
 })
 
@@ -59,10 +62,11 @@ test('a subagent starting a turn of its own does not keep the cache from being k
   const { clock, forks } = world(on)
   await start($)
   await pace($, 'on')
+  await shortCache($)
   await reply($, 100_000)
   // A background subagent starts after the main turn ended; its turn ends without pace hearing of the main thread
   await $.turn.start({ turnId: 'sub', agentId: 'a1', prompt: 'search' } as any)
-  await clock.advance(51 * 60_000)
+  await clock.advance(3 * 60_000)
   expect(forks.length).toBe(1)
 })
 
@@ -143,16 +147,17 @@ test('auto mode holds while a quota is gassed out and picks the plan back up aft
   await start($)
   await pace($, 'auto ROADMAP.md')
   await onboard($, clock)
-  await usage($, 100, NOW + H)
+  // The window resets in 5 minutes: the hold is as long as the wait for the reset, which is what is under test
+  await usage($, 100, NOW + 5 * MINUTE)
   await turnEnds($, 'PACE: NEXT')
   expect(submitted.length).toBe(1)
   expect(notices.some(n => n.includes('holding'))).toBe(true)
   const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
   expect(textOf(await ui.drawn({ in: 'pace-band' }))).toMatch(/auto.*held/)
-  await clock.advance(30 * 60_000)
+  await clock.advance(2 * MINUTE)
   expect(submitted.length).toBe(1)
   await usage($, 0, NOW + 6 * H)
-  await clock.advance(32 * 60_000)
+  await clock.advance(5 * MINUTE)
   expect(submitted.length).toBe(2)
 })
 
@@ -161,13 +166,13 @@ test('a hold that ends during a turn of your own sends nothing on top of it: the
   await start($)
   await pace($, 'auto ROADMAP.md')
   await onboard($, clock)
-  await usage($, 100, NOW + H)
+  await usage($, 100, NOW + 5 * MINUTE)
   await turnEnds($, 'PACE: NEXT')
   expect(submitted.length).toBe(1)
   await usage($, 0, NOW + 6 * H)
   // You type a prompt while auto mode holds; the hold ends while that turn runs
   await $.turn.start({ turnId: 'mine', prompt: 'how is it going?' } as any)
-  await clock.advance(62 * 60_000)
+  await clock.advance(7 * MINUTE)
   expect(submitted.length).toBe(1)
   await turnEnds($, 'It is going well.')
   expect(submitted.length).toBe(2)

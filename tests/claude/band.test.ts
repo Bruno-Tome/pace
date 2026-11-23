@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BAND, H, iso, LIMITS, NOW, paceSnapshot, pricedReply, READER, reply, textOf, USAGE, world } from './world.ts'
+import { BAND, H, iso, LIMITS, NOW, paceSnapshot, pricedReply, READER, reply, shortCache, textOf, USAGE, world } from './world.ts'
 
 /** The usage endpoint reporting the Fable week alone: the 5-hour window keeps only the reading the session starts with */
 const FABLE_ONLY = { limits: USAGE.limits.filter(l => l.kind === 'weekly_scoped') }
@@ -188,18 +188,20 @@ test('/pace pane opens the pane tall enough for everything it shows, closed by E
 test('the band\'s third row counts the prompt cache down from the last reply, with what the next prompt costs', async ($, on) => {
   const { clock } = world(on)
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
+  await shortCache($)
   await reply($, 180_000)
-  await clock.advance(17 * 60_000)
+  await clock.advance(60_000)
   const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
   let tree: any = await ui.drawn({ in: 'pace-band' })
   expect(tree.children.length).toBe(3)
   const row = textOf(tree.children[2])
   expect(row).toContain('cache')
-  expect(row).toContain('43m')
+  // A minute into the 5-minute cache: 4 minutes left (the hour's formatting, 43m, is tests/format.test.ts's)
+  expect(row).toMatch(/ 4m(00s)? /)
   expect(row).toContain('180k')
   expect(row).toContain('18k')
   expect([...row].length).toBeLessThanOrEqual(BAND.bodyColumns)
-  await clock.advance(60 * 60_000)
+  await clock.advance(10 * 60_000)
   tree = await ui.drawn({ in: 'pace-band' })
   expect(textOf(tree.children[2])).toContain('cold')
   expect(textOf(tree.children[2])).toContain('/compact')
@@ -349,12 +351,15 @@ test('warm mode compact compacts once when an idle cache nears its end, then wai
   const { clock, commands } = world(on)
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
   await $.command.run({ command: 'pace', args: 'warm compact' } as any)
+  await shortCache($)
   await reply($, 180_000)
-  await clock.advance(49 * 60_000)
-  expect(commands).toEqual([])
+  // A 5-minute cache nears its end at half: 2 minutes in it is not yet, 3 it is
   await clock.advance(2 * 60_000)
+  expect(commands).toEqual([])
+  await clock.advance(60_000)
   expect(commands).toEqual(['compact'])
-  await clock.advance(60 * 60_000)
+  // Past the cache's end, still once
+  await clock.advance(10 * 60_000)
   expect(commands).toEqual(['compact'])
 })
 
@@ -362,24 +367,28 @@ test('warm mode ping reads the cache through a fork and restarts its timer, the 
   const { clock, forks, commands } = world(on)
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
   await $.command.run({ command: 'pace', args: 'warm ping' } as any)
+  await shortCache($)
   await reply($, 180_000)
-  await clock.advance(51 * 60_000)
+  await clock.advance(3 * 60_000)
   expect(forks.length).toBe(1)
   expect(commands).toEqual([])
   const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
   const tree: any = await ui.drawn({ in: 'pace-band' })
-  expect(textOf(tree.children[2])).toMatch(/ 5\dm /)
+  // The ping restarted the 5-minute timer at 2.5 minutes: half a minute on, 4 minutes are left, not the 2 the idle cache had
+  expect(textOf(tree.children[2])).toMatch(/ 4m\d+s /)
 })
 
 test('the band\'s rows split in one column: figures left of it, the rate or the suggestion right of it', async ($, on) => {
   const { clock } = world(on)
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
+  await shortCache($)
   for (let i = 0; i < 6; i++) {
     if (i) await clock.advance(60_000)
     await $.prompt.submit({ text: `p${i}` } as any)
   }
   await reply($, 180_000)
-  for (const [mins, cols] of [[0, 120], [57, 120], [0, 90]] as const) {
+  // Fresh, then with the 5-minute cache near its end (the hour's was 57 minutes in), then narrower
+  for (const [mins, cols] of [[0, 120], [4, 120], [0, 90]] as const) {
     await clock.advance(mins * 60_000)
     const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, bodyColumns: cols } as any })
     const tree: any = await ui.drawn({ in: 'pace-band' })
@@ -665,8 +674,9 @@ test('once the 5-hour window resets with no new reading, the band and the status
   const { status, clock } = world(on)
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
   await $.prompt.submit({ text: 'p' } as any)
-  // The 5-hour window, at 60%, resets in 2h; five minutes past it no reading of the new window has arrived
-  await clock.advance(2 * H + 5 * 60_000)
+  // The 5-hour window, at 60%, resets in 5 minutes; five minutes past it no reading of the new window has arrived
+  await $.session.measure({ context: { window: 1_000_000 }, rateLimits: [{ kind: 'five_hour', percentUsed: 60, resetsAt: iso(NOW + 5 * 60_000) }], changed: ['rateLimits'] } as any)
+  await clock.advance(10 * 60_000)
   await $.prompt.submit({ text: 'q' } as any)
   const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
   const drawn = textOf(await ui.drawn({ in: 'pace-band' }))

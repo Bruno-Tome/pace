@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { H, iso, NOW, reply, textOf, world } from './world.ts'
+import { H, iso, NOW, reply, shortCache, textOf, world } from './world.ts'
 
 const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
 const pace = ($: any, args: string) => $.command.run({ command: 'pace', args } as any)
@@ -197,10 +197,11 @@ test('the main thread runs at the gear\'s effort, and on the gear\'s model once 
   const step = async () => {
     for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'claude-opus-5-5', effort: 'high', messageCount: 1 } as any) as any) { /* drain the stream */ }
   }
+  await shortCache($)
   await reply($, 100_000)
   await step()
   // On pace mode keeps the idle cache warm: the model holds
-  await w.clock.advance(61 * 60_000)
+  await w.clock.advance(6 * 60_000)
   await step()
   // A handoff clears the context, and the cache with it
   await $.session.measure({ context: { window: 1_000_000 }, changed: ['context'] } as any)

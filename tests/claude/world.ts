@@ -110,6 +110,15 @@ export const BAND = { hasSurvey: false, isWorking: false, maxRows: 4, bodyColumn
 export const reply = ($: any, tokens: number) =>
   $.session.measure({ context: { tokens, window: 1_000_000, percent: Math.round(tokens / 10_000) }, rateLimits: LIMITS, changed: ['context'] } as any)
 
+/**
+ * A model switch that reports a 5-minute prompt cache. Its timers cross a twelfth of the fake minutes an hour's do, so a
+ * test that only needs the cache to near its end (warm mode, a cold cache) runs the clock 4 minutes, not 51: the work of
+ * a fake minute is real CPU, and a test that crosses an hour's worth runs past the engine's 5 s limit on a busy machine.
+ * The hour's own thresholds are in tests/cache.test.ts.
+ */
+export const shortCache = ($: any) =>
+  $.classic.PostModelSwitch({ from_model: 'a', to_model: 'b', requested_model: null, source: 'command', context_tokens: 0, prompt_cache_warm: true, cache_ttl: '5m', estimated_cache_write_usd: 1, pricing: 'catalog' } as any)
+
 /** A reply that also says what the session has cost so far */
 export const pricedReply = ($: any, tokens: number, usd: number) =>
   $.session.measure({ context: { tokens, window: 1_000_000, percent: Math.round(tokens / 10_000) }, rateLimits: LIMITS, cost: { usd }, changed: ['context', 'cost'] } as any)
