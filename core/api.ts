@@ -4,7 +4,8 @@
 // rule here names a harness: the answers name the host by the name it gives. Pure; times in ms.
 
 import type { PaceCacheInfo, PaceSnapshot, PaceWarmMode } from '../types'
-import { warmModeFor, type Decision } from './auto.ts'
+import { type Decision } from './auto.ts'
+import { warmModeFor } from './onpace.ts'
 import { warmAction } from './cache.ts'
 import { DEFAULT_PLAN, type PaceCommand, type ViewWhere } from './command.ts'
 import { clockAt } from './quota.ts'

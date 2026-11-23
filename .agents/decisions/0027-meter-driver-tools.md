@@ -211,3 +211,5 @@ One MCP server on stdio, `bin/pace-mcp.ts`, with the same six tools over `core/r
   both read it. The policy (`gearFor`, `shiftGears`, `startGears`, `startingGear`, `spawnAllowed`, `subagentModelFor`, `mainModelFor`, `requestModel`,
   `isReviewer`, `gearText`, `notchName`) is the driver's, in `core/gearing.ts`; the meter keeps `roomOf`, `headroomOf`, `holdOf`, `fillOf`,
   `pacingNote` and `coldAt`.
+- 2026-11-23: on pace mode and warm mode (`effortFor`, `upkeep`, `warmModeFor`) are neither the meter nor the driver: they read the meter's
+  verdicts and need no plan, so they are in `core/onpace.ts`, not `core/auto.ts`; `runsOut`, the verdict they read, is the meter's.

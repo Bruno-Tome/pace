@@ -640,3 +640,5 @@ pace holds the run's state.
 - 2026-11-23 · *The driver asks the room*, first commit of three: the gear policy (`gearFor`, `shiftGears`, `startGears`, `startingGear`, `spawnAllowed`, `subagentModelFor`, `mainModelFor`, `requestModel`, `isReviewer`, `gearText`, `notchName`) moves from
   `core/throttle.ts` to `core/gearing.ts`, the driver's, verbatim; `core/gears.ts` is neutral (the room and the policy both read it), and the room calls `gearOf` itself. Their tests move to `tests/gearing.test.ts`. Behavior unchanged (the suites' counts are as before).
   Next: on pace and warm mode (`runsOut`, `effortFor`, `upkeep`, `warmModeFor`), which read the meter and sit in `core/auto.ts`, leave it; then `statusText`, which needs `clockAt`; then `decide` and `decideUltra` ask `roomOf`, with the seams rule.
+- 2026-11-23 · *The driver asks the room*, second commit of three: on pace mode and warm mode (`effortFor`, `upkeep`, `warmModeFor`) leave `core/auto.ts` for `core/onpace.ts`, with `HEAVY`; `runsOut`, the verdict they read, goes to the meter (`core/throttle.ts`).
+  Their tests move to `tests/onpace.test.ts`. Verbatim moves; behavior unchanged.

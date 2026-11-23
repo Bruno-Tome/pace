@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceQuota, PaceSnapshot } from '../types'
-import { answerQuestions, decide, effortFor, markerOf, protocol, resumed, upkeep, warmModeFor, withIgnore } from '../core/auto.ts'
+import { answerQuestions, decide, markerOf, protocol, resumed, withIgnore } from '../core/auto.ts'
+import { upkeep } from '../core/onpace.ts'
 import { forModel, withoutIgnored } from '../core/quota.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
@@ -152,43 +153,6 @@ describe('auto mode', () => {
       { question: 'Name?', header: 'h', multiSelect: false, options: [{ label: 'X' }, { label: 'Y' }] },
       { question: 'How many?', header: 'h', kind: 'number', multiSelect: false, options: [], min: 1, max: 9, defaultValue: 3 },
     ])).toEqual({ 'Which?': 'B (Recommended)', 'Name?': 'X', 'How many?': '3' })
-  })
-})
-
-describe('on pace mode', () => {
-  test('compacts a heavy context while its cache is still warm, the cheapest moment to', () => {
-    expect(upkeep(snap({ cache: { ...snap().cache!, tokens: 650_000 } }))).toBe('compact')
-    expect(upkeep(snap())).toBeNull()
-    expect(upkeep(snap({ cache: { ...snap().cache!, tokens: 650_000, secondsLeft: 0 } }))).toBeNull()
-  })
-
-  test('keeps an idle cache warm: compacting a large context, pinging a small one, your own warm mode first', () => {
-    expect(warmModeFor({ onPace: true, warm: 'off' }, snap({ cache: { ...snap().cache!, tokens: 400_000 } }))).toBe('compact')
-    expect(warmModeFor({ onPace: true, warm: 'off' }, snap())).toBe('ping')
-    expect(warmModeFor({ onPace: true, warm: 'ping' }, snap({ cache: { ...snap().cache!, tokens: 400_000 } }))).toBe('ping')
-    expect(warmModeFor({ onPace: false, warm: 'off' }, snap())).toBe('off')
-  })
-})
-
-describe('effort in a burst', () => {
-  const burst = snap({ quotas: [quota({ rate: { ...quota().rate, level: 'burst', emptyIn: 1800 } })] })
-
-  test('thinks one level lighter while the rate would run a quota out before its reset', () => {
-    expect(effortFor(burst, 'high')).toBe('medium')
-    expect(effortFor(burst, 'max')).toBe('xhigh')
-    // Too fast with a known run-out is lighter too
-    expect(effortFor(snap({ quotas: [quota({ rate: { ...quota().rate, level: 'fast', emptyIn: 1800 } })] }), 'high')).toBe('medium')
-  })
-
-  test('keeps the effort asked once the rate is steady, and never goes below low', () => {
-    expect(effortFor(snap(), 'high')).toBe('high')
-    expect(effortFor(burst, 'low')).toBe('low')
-    expect(effortFor(burst, undefined)).toBeUndefined()
-    expect(effortFor(burst, 4000)).toBe(4000)
-  })
-
-  test('leaves the effort alone when too fast has no run-out behind it yet', () => {
-    expect(effortFor(snap({ quotas: [quota({ status: 'over', rate: { ...quota().rate, level: 'fast', emptyIn: null } })] }), 'high')).toBe('high')
   })
 })
 

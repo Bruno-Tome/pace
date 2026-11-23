@@ -96,6 +96,9 @@ export function holdOf(snap: PaceSnapshot, burst = false): Hold | null {
 /** How full the context is, 0–1; 0 when its window is not known, which would read as full */
 export const fillOf = (s: { cache: { tokens: number; window: number } | null }): number => (s.cache && s.cache.window > 0 ? s.cache.tokens / s.cache.window : 0)
 
+/** A rate known to run a quota out before its reset: a burst, or too fast with a run-out behind it */
+export const runsOut = (s: PaceSnapshot) => s.quotas.some(q => (q.rate.level === 'burst' || q.rate.level === 'fast') && q.rate.emptyIn != null)
+
 /** What the next turn should know about pacing: said in the prompt, never in the system prompt, which stays cached */
 export function pacingNote(s: PaceSnapshot): string {
   const notes: string[] = []
