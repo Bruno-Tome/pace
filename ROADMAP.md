@@ -169,7 +169,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
 - [x] **A plan file that is there, by its real name.** `/pace auto ROADMAP` started a run on a file that does not
       exist, and prompts named one plan `ROADMAP.md`, `ROADMAP.MD` and `roadmap.md`. Red in a `tests/claude/` test:
       a missing file is refused, and `ROADMAP.MD` is stored as `ROADMAP.md`, the name on disk, for auto and ultra.
-- [ ] **One resolver for a plan's name.** `planOnDisk` (Claude's walk of the path against `fs.list`, in
+- [x] **One resolver for a plan's name.** `planOnDisk` (Claude's walk of the path against `fs.list`, in
       `hooks/register.tsx`) moves into `core/plan.ts` as `resolvePlan(list, cwd, typed)` over a `list(dir)` the host
       supplies, returning the plan by its name on disk or why there is none, with the files it could mean. Claude Code
       calls it; Codex, pi, ACP and Hermes call it from their start command in their group B steps, so every host
@@ -523,3 +523,4 @@ pace holds the run's state.
 - 2026-11-23 · notes on existing steps (first lines untouched): *Resume* names a gone plan as the run kept it; */pace status* is where `auto status` and
   `ultra status` now point; *The band's I/O* puts its `fs.*` budget in `tests/claude/idle.test.ts`. Rules: engine tests are CPU-bound against the
   5 s limit and must stay cheap, and line numbers in steps are as written (find the function by name).
+- 2026-11-23 · *One resolver for a plan's name* done: `resolvePlan(list, cwd, typed)` in `core/plan.ts`; Claude Code's `planOnDisk` is one call to it.

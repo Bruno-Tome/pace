@@ -37,3 +37,59 @@ test('a name typed without its extension, or in another case, suggests the files
   expect(similarNames(entries, 'roadmap.mdx')).toEqual([])
   expect(similarNames(entries, 'nothing')).toEqual([])
 })
+
+// One resolver for every host: the folder listing is the host's (`list`), the walk and the names are the core's.
+
+type Resolved = { plan: string } | { error: string }
+const resolver = (p: typeof plan) => (p as unknown as { resolvePlan: (list: (dir: string) => Promise<string[]>, cwd: string, typed: string) => Promise<Resolved> }).resolvePlan
+
+/** A disk of these files: a folder's listing is the first name under it of each file */
+const disk = (files: string[]) => async (dir: string) => {
+  const prefix = dir.endsWith('/') ? dir : `${dir}/`
+  return [...new Set(files.filter(f => f.startsWith(prefix)).map(f => f.slice(prefix.length).split('/')[0]!))]
+}
+const FILES = ['/repo/ROADMAP.md', '/repo/PLAN.md', '/repo/docs/Plan.md', '/repo/docs/notes.txt', '/repo/old/plan.md', '/repo/old/PLAN.md']
+
+test('a plan is its name on disk, in whatever case it was typed', async () => {
+  const resolvePlan = resolver(plan)
+  for (const typed of ['ROADMAP.md', 'ROADMAP.MD', 'roadmap.md', 'Roadmap.Md']) {
+    expect(await resolvePlan(disk(FILES), '/repo', typed)).toEqual({ plan: 'ROADMAP.md' })
+  }
+})
+
+test('every folder of the path is named as it is on disk, and the path stays as typed', async () => {
+  const resolvePlan = resolver(plan)
+  expect(await resolvePlan(disk(FILES), '/repo', 'DOCS/plan.md')).toEqual({ plan: 'docs/Plan.md' })
+  expect(await resolvePlan(disk(FILES), '/repo', './docs/PLAN.MD')).toEqual({ plan: './docs/Plan.md' })
+  expect(await resolvePlan(disk(FILES), '/repo/docs', '../roadmap.md')).toEqual({ plan: '../ROADMAP.md' })
+  expect(await resolvePlan(disk(FILES), '/elsewhere', '/repo/Docs/NOTES.txt')).toEqual({ plan: '/repo/docs/notes.txt' })
+})
+
+test('a plan that is not there is refused, with where it looked and what it could mean', async () => {
+  const resolvePlan = resolver(plan)
+  const missing = await resolvePlan(disk(FILES), '/repo', 'ROADMAP') as { error: string }
+  expect(missing.error).toContain('No such plan file: ROADMAP')
+  expect(missing.error).toContain('/repo')
+  expect(missing.error).toContain('Did you mean ROADMAP.md?')
+  const nothing = await resolvePlan(disk(FILES), '/repo', 'GOAL.md') as { error: string }
+  expect(nothing.error).toContain('No such plan file: GOAL.md')
+  expect(nothing.error).not.toContain('Did you mean')
+  // A folder that is not there is the missing part, and it names no guess for the file
+  const folder = await resolvePlan(disk(FILES), '/repo', 'nodocs/Plan.md') as { error: string }
+  expect(folder.error).toContain('No such plan file: nodocs/Plan.md')
+  expect(folder.error).not.toContain('Did you mean')
+  expect('plan' in (await resolvePlan(disk([]), '/repo', 'ROADMAP.md'))).toBe(false)
+})
+
+test('two files that differ only in case are not guessed between: the exact spelling is the plan, another is refused', async () => {
+  const resolvePlan = resolver(plan)
+  expect(await resolvePlan(disk(FILES), '/repo', 'old/plan.md')).toEqual({ plan: 'old/plan.md' })
+  expect(await resolvePlan(disk(FILES), '/repo', 'old/PLAN.md')).toEqual({ plan: 'old/PLAN.md' })
+  expect('error' in (await resolvePlan(disk(FILES), '/repo', 'old/Plan.md'))).toBe(true)
+})
+
+test('a listing that fails is a plan that is not there', async () => {
+  const resolvePlan = resolver(plan)
+  const r = await resolvePlan(async () => { throw new Error('EACCES') }, '/repo', 'ROADMAP.md')
+  expect('error' in r).toBe(true)
+})

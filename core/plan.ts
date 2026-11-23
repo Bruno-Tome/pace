@@ -132,3 +132,31 @@ export function similarNames(entries: readonly string[], typed: string): string[
   const t = typed.toLowerCase()
   return entries.filter(n => n.toLowerCase().startsWith(`${t}.`))
 }
+
+/**
+ * A plan file as a run keeps it: the name it has on disk, in every folder of the path (a case-insensitive disk says
+ * `ROADMAP.MD` exists, and a run must name one plan one way), or why there is none, with the files it could mean. The
+ * path stays as it was typed, relative to `cwd` or absolute. The folder listing is the host's: `list(dir)` answers the
+ * names in a folder, and a listing that fails is a folder with nothing in it.
+ */
+export async function resolvePlan(list: (dir: string) => Promise<readonly string[]>, cwd: string, typed: string): Promise<{ plan: string } | { error: string }> {
+  const parts = typed.split('/')
+  let dir = typed.startsWith('/') ? '' : cwd
+  const real: string[] = []
+  for (const [i, part] of parts.entries()) {
+    if (part === '' || part === '.' || part === '..') {
+      real.push(part)
+      if (part === '..') dir = dir.slice(0, Math.max(0, dir.lastIndexOf('/')))
+      continue
+    }
+    const entries = await Promise.resolve(list(dir || '/')).catch((): readonly string[] => [])
+    const name = nameOnDisk(entries, part)
+    if (name === undefined) {
+      const maybe = i === parts.length - 1 ? similarNames(entries, part) : []
+      return { error: `No such plan file: ${typed} (in ${dir || '/'})${maybe.length ? `. Did you mean ${maybe.join(' or ')}?` : ''}` }
+    }
+    real.push(name)
+    dir = `${dir}/${name}`
+  }
+  return { plan: real.join('/') }
+}

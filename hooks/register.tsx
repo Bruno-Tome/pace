@@ -33,7 +33,7 @@ import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../
 import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
-import { goalOf, lockBroken, nameOnDisk, planChanges, revisionsOf, similarNames, stepsOf } from '../core/plan.ts'
+import { goalOf, lockBroken, planChanges, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
 import { coldAt, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor } from '../core/throttle.ts'
 import { closingPrompt, decideUltra, fanoutPrompt, gearNote, integratePrompt, planPrompt, ultraProtocol, workPrompt, type UltraDecision, type UltraInput } from '../core/ultra.ts'
 import { nowRow, type PlanFeed } from '../core/timeline.ts'
@@ -1277,34 +1277,8 @@ async function stopCommand($: Engine, ultra: boolean): Promise<string> {
   return ultra ? 'Ultra pace off' : 'Auto mode off'
 }
 
-/**
- * A plan file as a run keeps it: the name it has on disk, in every folder of the path (a case-insensitive disk says
- * `ROADMAP.MD` exists, and a run must name one plan one way), or why there is none. The path stays as it was typed,
- * relative to the session's folder or absolute.
- */
-async function planOnDisk($: Engine, typed: string): Promise<{ plan: string } | { error: string }> {
-  const parts = typed.split('/')
-  const absolute = typed.startsWith('/')
-  let dir = absolute ? '' : cwd
-  const real: string[] = []
-  for (const [i, part] of parts.entries()) {
-    if (part === '' || part === '.' || part === '..') {
-      real.push(part)
-      if (part === '..') dir = dir.slice(0, Math.max(0, dir.lastIndexOf('/')))
-      continue
-    }
-    const entries = (await $.fs.list(dir || '/').catch(() => [])).map(e => e.name)
-    const name = nameOnDisk(entries, part)
-    if (name === undefined) {
-      const last = i === parts.length - 1
-      const maybe = last ? similarNames(entries, part) : []
-      return { error: `No such plan file: ${typed} (in ${dir || '/'})${maybe.length ? `. Did you mean ${maybe.join(' or ')}?` : ''}` }
-    }
-    real.push(name)
-    dir = `${dir}/${name}`
-  }
-  return { plan: real.join('/') }
-}
+/** A plan file as a run keeps it, by its name on disk (`resolvePlan`, core/plan.ts), or why there is none */
+const planOnDisk = ($: Engine, typed: string) => resolvePlan(async dir => (await $.fs.list(dir)).map(e => e.name), cwd, typed)
 
 /** `/pace auto [plan] [turns]`: the first run of all shows what auto mode does before it starts */
 async function autoCommand($: Engine, typed: string, max: number): Promise<string> {
