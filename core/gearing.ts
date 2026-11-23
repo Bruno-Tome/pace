@@ -1,0 +1,125 @@
+// Ultra pace's gear policy: what a run does with the room the meter leaves it. The climb to a heavier gear (one notch at a
+// time, after two decisions), the models and subagents a gear allows, which subagents are quality gates, and the gears of a
+// host with a ladder of its own. core/gears.ts says what each notch is on a ladder; the meter's `roomOf` says which notch the
+// quotas allow. Pure.
+
+import type { PaceGear, PaceGears } from '../types'
+import { CLAUDE_LADDER, gearOf, type Bounds, type Ladder } from './gears.ts'
+import type { Headroom } from './throttle.ts'
+
+/** Decisions in a row a headroom with more room must hold before the gear climbs */
+const CLIMB_AFTER = 2
+
+/** The gears, lightest first */
+const NOTCHES = ['ease', 'cruise', 'push'] as const
+type Notch = (typeof NOTCHES)[number]
+
+/** A notch on the ladder (core/gears.ts): Claude's unless the host offers its own */
+const gearAt = (notch: Notch, b: Bounds, ladder: Ladder = CLAUDE_LADDER): PaceGear => gearOf(notch, ladder, b)
+
+/** The notch a gear sits at, by what never waits on the cache: its subagents and fan-out; `cruise` if none fits */
+function notchOf(g: PaceGear, b: Bounds, ladder: Ladder = CLAUDE_LADDER): number {
+  if (!ladder.sub) {
+    // A ladder with no subagents: told apart by model and thinking
+    const i = NOTCHES.findIndex(n => { const at = gearAt(n, b, ladder); return at.model === g.model && at.effort === g.effort })
+    return i < 0 ? 1 : i
+  }
+  const i = NOTCHES.findIndex(n => {
+    const at = gearAt(n, b, ladder)
+    return at.subagents === g.subagents && at.subagentModel === g.subagentModel && at.fanout === g.fanout
+  })
+  return i < 0 ? 1 : i
+}
+
+/**
+ * The gear for the next turn, and the streak to carry. It drops at once to less room, but climbs one notch at a time
+ * and only once more room has held for two decisions: flapping costs more than either gear. `cold`: whether the
+ * cache has lapsed or a handoff starts a fresh context; the main model changes only then, since a new model starts
+ * with a cold cache.
+ */
+export function gearFor(headroom: Headroom, bounds: Bounds, current: { gear: PaceGear; streak: number; cold: boolean }, ladder: Ladder = CLAUDE_LADDER): { gear: PaceGear; streak: number } {
+  if (headroom === 'hold') return { gear: current.gear, streak: 0 }
+  const at = notchOf(current.gear, bounds, ladder)
+  const want = NOTCHES.indexOf(headroom)
+  const streak = want > at ? current.streak + 1 : 0
+  const next = want <= at ? want : streak >= CLIMB_AFTER ? at + 1 : at
+  const gear = gearAt(NOTCHES[next]!, bounds, ladder)
+  return { gear: current.cold ? gear : { ...gear, model: current.gear.model }, streak: next > at ? 0 : streak }
+}
+
+/** The gear a run starts in: cruise, the user's model and effort, until the headroom says otherwise */
+export const startingGear = (b: Bounds, ladder: Ladder = CLAUDE_LADDER): PaceGear => gearAt('cruise', b, ladder)
+
+/** The model families pace ranks, lightest first; a model of none of them is left as named */
+const FAMILIES = ['haiku', 'sonnet', 'opus', 'fable'] as const
+const familyOf = (model: string) => FAMILIES.find(f => model.toLowerCase().includes(f))
+const rankOf = (model: string) => { const f = familyOf(model); return f ? FAMILIES.indexOf(f) : -1 }
+
+/** A subagent's model: the gear's when the caller names none or a heavier one, the caller's when it is lighter */
+export function subagentModelFor(g: PaceGear, asked: string | undefined): string {
+  if (!asked) return g.subagentModel
+  const rank = rankOf(asked)
+  return rank > rankOf(g.subagentModel) ? g.subagentModel : asked
+}
+
+/**
+ * Whether a subagent is a quality gate the goal asked for: its type is one the `Reviewers:` line names, in any case, or a
+ * plugin's agent by its short name (`pr-review-toolkit:code-reviewer` for `code-reviewer`). A reviewer is not a worker: it
+ * runs on the model it asks for and is left out of the gear's count.
+ */
+export function isReviewer(subagentType: string | undefined, reviewers: readonly string[] | undefined): boolean {
+  if (!subagentType || !reviewers?.length) return false
+  const type = subagentType.toLowerCase()
+  return reviewers.some(r => {
+    const name = r.toLowerCase()
+    return type === name || type.endsWith(`:${name}`)
+  })
+}
+
+/** Whether one more subagent may start with `running` of them at work */
+export const spawnAllowed = (g: PaceGear, running: number): boolean => running < g.subagents
+
+/**
+ * The model the main thread runs on: the gear's once the cache is cold, since a new model starts with a cold cache,
+ * and the one it last switched to until then; null for the session's own
+ */
+export const mainModelFor = (g: PaceGear, current: string | null, cold: boolean): string | null => (cold ? g.model : current)
+
+/** The model a request names: `model` where it is another family than the request's own, so a version never becomes an alias */
+export const requestModel = (model: string | null, requested: string): string =>
+  model && familyOf(model) !== familyOf(requested) ? model : requested
+
+/** The gear's notch by name, from what never waits on the cache: its subagents and fan-out */
+export const notchName = (g: PaceGear): 'push' | 'cruise' | 'ease' =>
+  NOTCHES[notchOf(g, { floor: '', ceiling: '', model: '', effort: 'high' })]!
+
+/** A gear in a few words: `push · opus xhigh · 3 agents` */
+export function gearText(g: PaceGear): string {
+  const model = familyOf(g.model) ?? g.model
+  return `${notchName(g)} · ${model} ${g.effort} · ${g.subagents} agent${g.subagents === 1 ? '' : 's'}`
+}
+
+/** The rung of `ladder` a name the user gave stands for: the first model holding it; `fallback` for none */
+const rungOf = (ladder: Ladder, name: string | undefined, fallback: string) => (name && ladder.models.find(m => m.toLowerCase().includes(name.toLowerCase()))) || fallback
+
+/**
+ * Gears for a run on a host other than Claude Code (pi, an ACP agent): cruising on the user's model and thinking,
+ * ranging from `floor` (the ladder's second rung by default, as Claude's floor is sonnet) to `ceiling` (its top)
+ */
+export function startGears(ladder: Ladder, model: string, effort: string, floor?: string, ceiling?: string): PaceGears {
+  const ms = ladder.models.length ? ladder.models : [model]
+  const bounds = { floor: rungOf(ladder, floor, ms[Math.min(1, ms.length - 1)]!), ceiling: rungOf(ladder, ceiling, ms[ms.length - 1]!), model, effort }
+  return { ...bounds, gear: gearAt('cruise', bounds, ladder), streak: 0 }
+}
+
+/**
+ * The next turn's gears, and what the host has to set for them: the model only once the cache is cold (a new model
+ * starts with a cold cache), the thinking level at once
+ */
+export function shiftGears(g: PaceGears, headroom: Headroom, ladder: Ladder, cold: boolean): { gears: PaceGears; set: { model?: string; effort?: string } } {
+  const { gear, streak } = gearFor(headroom, g, { gear: g.gear, streak: g.streak, cold }, ladder)
+  return {
+    gears: { ...g, gear, streak },
+    set: { ...(gear.model !== g.gear.model ? { model: gear.model } : {}), ...(gear.effort !== g.gear.effort ? { effort: gear.effort } : {}) },
+  }
+}

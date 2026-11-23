@@ -16,7 +16,7 @@ import * as Q from './quota.ts'
 import { bar, budgetText, buckets, rateText, scoreText, sparkline, type Cell, type RateVerdict } from './rate.ts'
 import { spentWindows } from './estimate.ts'
 import { sessionsOf, usdPerHour, usdPerPrompt } from './spend.ts'
-import { gearText, notchName } from './throttle.ts'
+import { gearText, notchName } from './gearing.ts'
 import type { FleetAgent, FleetRow } from './host.ts'
 import type { Headroom } from './throttle.ts'
 

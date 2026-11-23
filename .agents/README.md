@@ -85,7 +85,8 @@ core/rate.ts        the prompting rate; bar and sparkline primitives
 core/spend.ts       the shared spend; pacing in dollars an hour
 core/cache.ts       the prompt cache's timer and the next prompt's cost
 core/auto.ts        auto mode and on pace mode, as decisions the shell carries out
-core/throttle.ts    ultra pace's headroom and the gear it allows
+core/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds
+core/gearing.ts     ultra pace's gear policy, the driver's: the climb after two decisions, subagent and model rules, reviewers
 core/ultra.ts       ultra pace, as decisions on top of auto mode's
 core/alerts.ts      warnings, keyed so each is said once per window
 core/api.ts         the one surface hosts call (ADRs 0018, 0022): a host declares its surfaces and what it can do
@@ -143,7 +144,7 @@ types/index.d.ts    the public contract: stored shapes and `$.pace`
 ### Rules
 
 - **The meter never imports the driver.** Quotas, rate and room (`core/quota`, `rate`, `spend`, `cache`, `estimate`, `alerts`, `model`,
-  `throttle`, `gears`, `meter`) know nothing of auto mode, ultra pace or the run (`core/auto`, `ultra`, `run`, `tools`, `waits`), directly
+  `throttle`, `meter`) know nothing of auto mode, ultra pace or the run (`core/auto`, `ultra`, `gearing`, `run`, `tools`, `waits`), directly
   or through what they import: `testing/seams.node-test.ts` reads every file's imports and fails on it. [ADR 0027](decisions/0027-meter-driver-tools.md).
 - **A pure core and thin adapters.** `core/` is pure, and so are `hooks/usage.ts`, `adapters/codex/rollout.ts`,
   `adapters/pi/feed.ts`, `adapters/pi/commands.ts` and `adapters/herdr/draw.ts`. Of the rest, only `register.tsx` touches `$`; the hook, the bins, the mod and the

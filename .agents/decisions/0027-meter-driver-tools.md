@@ -207,3 +207,7 @@ One MCP server on stdio, `bin/pace-mcp.ts`, with the same six tools over `core/r
   fields need ultra pace's bounds (and a host's ladder). `gear` is the gear the headroom allows, the target; the climb to it, one
   notch after two decisions (`gearFor`), stays in the run's state. The meter's own are `holdOf`, `fillOf` and `pacingNote`, which
   `roomOf` returns and the driver used to carry.
+- 2026-11-23: `core/gears.ts` (the ladders and `gearOf`) is neither the meter nor the driver: the room's `gear` and the driver's gear policy
+  both read it. The policy (`gearFor`, `shiftGears`, `startGears`, `startingGear`, `spawnAllowed`, `subagentModelFor`, `mainModelFor`, `requestModel`,
+  `isReviewer`, `gearText`, `notchName`) is the driver's, in `core/gearing.ts`; the meter keeps `roomOf`, `headroomOf`, `holdOf`, `fillOf`,
+  `pacingNote` and `coldAt`.

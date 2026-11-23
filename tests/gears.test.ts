@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { CLAUDE_LADDER, gearOf, ladderFor } from '../core/gears.ts'
-import { shiftGears, startGears } from '../core/throttle.ts'
+import { shiftGears, startGears } from '../core/gearing.ts'
 
 describe('a provider\'s ladder', () => {
   test('ranks the models a host offers, lightest first, by the provider\'s families; one it does not know stays last in its order', () => {
