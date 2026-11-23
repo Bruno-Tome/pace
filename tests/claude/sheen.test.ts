@@ -21,12 +21,20 @@ test('the sheen crosses the whole bar, to its last cell, however wide the bar an
   }
 })
 
-test('push comes round more often than calm', () => {
-  // Frames from one sweep's start to the next, on a 48-cell bar
-  const starts = (power: (typeof POWERS)[keyof typeof POWERS]) => {
-    const at: number[] = []
-    for (let f = 13; f < 400; f++) if (sheenAt(f, 48, power)[1] === 0) at.push(f)
-    return at[1]! - at[0]!
-  }
-  expect(starts(POWERS.push)).toBeLessThan(starts(POWERS.calm) / 2)
+/** Frames at which a sweep starts on a 48-cell bar, in the first 400 */
+const sweepStarts = (power: (typeof POWERS)[keyof typeof POWERS]) => {
+  const at: number[] = []
+  for (let f = 12; f < 400; f++) if (sheenAt(f, 48, power)[1] === 0) at.push(f)
+  return at
+}
+
+// Calm used to repeat its sheen every few seconds, which kept the band's clock running in every session forever: it
+// now plays once (the band is still after it, hooks/band-client.tsx), and only ultra pace's gears go round and round.
+test('calm plays its sheen once; cruise and push come round, push more often', () => {
+  expect(sweepStarts(POWERS.calm).length).toBe(1)
+  expect(sweepStarts(POWERS.ease).length).toBe(1)
+  const cruise = sweepStarts(POWERS.cruise)
+  const push = sweepStarts(POWERS.push)
+  expect(cruise.length).toBeGreaterThan(1)
+  expect(push[1]! - push[0]!).toBeLessThan(cruise[1]! - cruise[0]!)
 })

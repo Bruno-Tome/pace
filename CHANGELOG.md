@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The band costs nothing while it is still.** Its client ticked every 80 ms in every session, forever (750 calls a
+  minute, each one drawing the band again), and the engine unmounts a client call that runs past a second, which
+  happened in five sessions at once on a busy machine. The clock now runs only while something moves: the bars filling
+  in, a sheen crossing, a too-fast warning pulsing, or an ultra gear (cruise and push keep their animation while ultra
+  pace runs). A still band makes no tick and no call. Calm plays its sheen once, and again when the figures change
+  (about 60 frames, 5 seconds, on a wide bar), where it came round every few seconds. Nothing stored changes.
 - **`/pace fleet` opens in a tmux split on every host, as `/pace split` does.** Inside tmux it runs `bin/band.ts
   --fleet` in a split beside the session in Claude Code and pi too, where it opened Claude's pane (drawing the charts,
   not the fleet) and pi's overlay; Codex, ACP and Hermes already did. Outside tmux it opens where it did.

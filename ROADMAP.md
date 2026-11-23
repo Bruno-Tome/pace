@@ -140,7 +140,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       defect. Find what each one waits on in real time (a real timer, a sleep, a poll of the world) and move it to
       the fake clock or an awaited event, at its cause; never raise a timeout. Red: run the suite under load
       (`yes > /dev/null` on every core for the run, killed after) and see them fail; green: the same run passes.
-- [ ] **The band still while nothing moves.** `hooks/band-client.tsx` ticks every 80 ms in every session forever;
+- [x] **The band still while nothing moves.** `hooks/band-client.tsx` ticks every 80 ms in every session forever;
       the engine unmounts a client call past 1 s, which happened in 5 sessions at once when the machine was busy.
       Red: a test of a pure rule (export it from the client, as `sheenAt` is) for which frames move: the fill growing,
       a sheen crossing, a pulse, an ultra gear; and a `tests/claude/` test on the fake clock counting the band's
@@ -476,3 +476,5 @@ pace holds the run's state.
   80 `yes` on 8 cores: 14 failed; after moving 9 tests to a 5-minute cache or a nearer reset: 2 to 6 fail, a different few
   each run, with passes up to 4.9 s, so the margin is the limit. Left: tests that need 20+ fake minutes (burst rate) and
   the first test of a file. Needs the user's word on the target load (see the task).
+- 2026-11-23 · *The engine suite green under load* pulled behind *The band still while nothing moves* (done): the first waits on the
+  user's word on the target load. The band's calls a minute: 750 before, 0 still, about 60 while the figures change.
