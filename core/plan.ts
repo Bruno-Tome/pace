@@ -160,3 +160,15 @@ export async function resolvePlan(list: (dir: string) => Promise<readonly string
   }
   return { plan: real.join('/') }
 }
+
+/**
+ * What a plan lacks for a run of this kind, as the refusal says it, or null when it has it: auto mode works through a
+ * checklist and needs a step not yet ticked; ultra pace works toward a goal and needs the `## Goal` block (its steps
+ * it writes itself, and a plan whose steps are all ticked is still a goal to check).
+ */
+export function planLacks(kind: 'auto' | 'ultra', markdown: string, plan: string): string | null {
+  if (kind === 'ultra') {
+    return goalOf(markdown) ? null : `${plan} has no ## Goal: ultra pace works toward one. Add the goal, its Done when lines and a Check: command`
+  }
+  return stepsOf(markdown, false).some(s => s.state !== 'done') ? null : `${plan} has no unticked step: auto mode works through a checklist of - [ ] steps`
+}

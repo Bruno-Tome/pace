@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Resume checks the plan, and an empty plan is refused.** `/pace auto resume` and `/pace ultra resume` on a plan that
+  has gone now say so ("No such plan file: ROADMAP.md …") and resume nothing, where they sent a prompt about a file
+  that was not there; a plan that lost what the run needs is refused too. Auto mode needs a step not yet ticked and
+  ultra pace a `## Goal`; a plan without them is refused at the start (before the first-run pane opens) with what it
+  needs, as it is on resume. A plan renamed in case while paused resumes under its name on disk.
 - **A plan file that is there, by its real name.** `/pace auto ROADMAP` started a run on a file that does not exist,
   and a run's prompts named one plan `ROADMAP.md`, `ROADMAP.MD` and `roadmap.md` (a case-insensitive disk says every
   spelling exists). Claude Code now refuses a plan that is not there ("No such plan file: ROADMAP (in /repo). Did you

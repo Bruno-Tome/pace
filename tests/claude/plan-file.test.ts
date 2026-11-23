@@ -103,3 +103,101 @@ test('a file that is there with no goal is still the goal\'s refusal, by its rea
   await w.clock.advance(1)
   refused(w, /PLAN\.md has no ## Goal/)
 })
+
+// Resume, and a plan with nothing for a run to do
+
+const turnEnds = ($: any, more: object = {}) =>
+  $.turn.complete({ answer: '', durationMs: 1000, isAborted: false, turnId: `t${Math.random()}`, reason: 'answer', ...more } as any)
+
+/** A run started and then interrupted: paused, its first prompt sent */
+async function pausedRun($: any, w: ReturnType<typeof world>, args: string): Promise<void> {
+  await started($, w, args)
+  await turnEnds($, { isAborted: true, reason: 'aborted' })
+  expect(w.submitted.length).toBe(1)
+  expect(runOf(w)?.paused).toBe(true)
+}
+
+/** Nothing resumed: the run is as it was, paused, and no prompt went out */
+function notResumed(w: ReturnType<typeof world>, said: RegExp): void {
+  expect(w.submitted.length).toBe(1)
+  expect(runOf(w)?.paused).toBe(true)
+  expect(w.toasts.some(t => said.test(t))).toBe(true)
+}
+
+test('auto resume on a plan that has gone says so, by the name the run kept, and resumes nothing', async ($, on) => {
+  const w = world(on)
+  await pausedRun($, w, 'auto ROADMAP.MD')
+  delete w.files['/tmp/ROADMAP.md']
+  await pace($, 'auto resume')
+  await w.clock.advance(1)
+  notResumed(w, /No such plan file: ROADMAP\.md/)
+})
+
+test('ultra resume on a plan that has gone says so too', async ($, on) => {
+  const w = world(on)
+  w.files['/tmp/PLAN.md'] = GOAL
+  await pausedRun($, w, 'ultra PLAN.md')
+  delete w.files['/tmp/PLAN.md']
+  await pace($, 'ultra resume')
+  await w.clock.advance(1)
+  notResumed(w, /No such plan file: PLAN\.md/)
+})
+
+test('auto resume on a plan whose every step is now ticked is refused with what auto mode needs', async ($, on) => {
+  const w = world(on)
+  await pausedRun($, w, 'auto ROADMAP.md')
+  w.files['/tmp/ROADMAP.md'] = '- [x] a step'
+  await pace($, 'auto resume')
+  await w.clock.advance(1)
+  notResumed(w, /ROADMAP\.md has no unticked step.*- \[ \]/)
+})
+
+test('ultra resume on a plan that lost its goal is refused with what ultra pace needs', async ($, on) => {
+  const w = world(on)
+  w.files['/tmp/PLAN.md'] = GOAL
+  await pausedRun($, w, 'ultra PLAN.md')
+  w.files['/tmp/PLAN.md'] = '- [ ] a step'
+  await pace($, 'ultra resume')
+  await w.clock.advance(1)
+  notResumed(w, /PLAN\.md has no ## Goal/)
+})
+
+test('a plan that is there and has a step left resumes, as before', async ($, on) => {
+  const w = world(on)
+  await pausedRun($, w, 'auto ROADMAP.md')
+  await pace($, 'auto resume')
+  await w.clock.advance(1)
+  expect(w.submitted.length).toBe(2)
+})
+
+for (const [what, text] of [['every step ticked', '- [x] a step\n- [x] another'], ['no checklist at all', '# Notes\nJust prose.'], ['an empty file', '']] as const) {
+  test(`auto mode does not start on a plan with no unticked step: ${what}`, async ($, on) => {
+    const w = world(on)
+    w.files['/tmp/ROADMAP.md'] = text
+    await start($)
+    await pace($, 'auto ROADMAP.md')
+    await w.clock.advance(1)
+    refused(w, /ROADMAP\.md has no unticked step/)
+  })
+}
+
+test('ultra pace starts on a plan whose steps are all ticked: its goal is what it works toward', async ($, on) => {
+  const w = world(on)
+  w.files['/tmp/PLAN.md'] = `${GOAL}\n- [x] a step`
+  await started($, w, 'ultra PLAN.md')
+  expect(runOf(w)?.plan).toBe('PLAN.md')
+  expect(w.submitted.length).toBe(1)
+})
+
+test('a plan renamed in case while the run was paused resumes under its name now on disk', async ($, on) => {
+  const w = world(on)
+  await pausedRun($, w, 'auto ROADMAP.md')
+  w.files['/tmp/Roadmap.md'] = w.files['/tmp/ROADMAP.md']!
+  delete w.files['/tmp/ROADMAP.md']
+  await pace($, 'auto resume')
+  await w.clock.advance(1)
+  expect(runOf(w)?.plan).toBe('Roadmap.md')
+  expect(w.submitted.length).toBe(2)
+  expect(w.submitted[1]).toContain('Roadmap.md')
+  expect(w.submitted[1]).not.toContain('ROADMAP.md')
+})

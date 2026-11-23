@@ -176,7 +176,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       refuses a missing plan and keeps one name. Red: a Node test over a fake `list` (the cases of
       `tests/claude/plan-file.test.ts`: another case, a folder in the path, an absolute path, a name without its
       extension, two files that differ only in case); the Claude test stays green.
-- [ ] **Resume and an empty plan.** `/pace auto resume` and `/pace ultra resume` on a plan that has gone say so; a
+- [x] **Resume and an empty plan.** `/pace auto resume` and `/pace ultra resume` on a plan that has gone say so; a
       plan with no unticked step (auto) or no `## Goal` (ultra) is refused with what it needs. Red first. The name of a plan that has gone is the one the run kept (`resolvePlan`).
 - [ ] **One mode at a time.** Starting auto mode while ultra pace runs, or the other way, queued both prompts with no
       turn between them (6 times). Starting one stops the other first, and says so in the toast.
@@ -524,3 +524,5 @@ pace holds the run's state.
   `ultra status` now point; *The band's I/O* puts its `fs.*` budget in `tests/claude/idle.test.ts`. Rules: engine tests are CPU-bound against the
   5 s limit and must stay cheap, and line numbers in steps are as written (find the function by name).
 - 2026-11-23 · *One resolver for a plan's name* done: `resolvePlan(list, cwd, typed)` in `core/plan.ts`; Claude Code's `planOnDisk` is one call to it.
+- 2026-11-23 · *Resume and an empty plan* done for Claude Code (`planLacks` in `core/plan.ts`: auto needs a step left, ultra a goal; resume resolves the plan
+  first). The other hosts' start and resume take it in their group B steps.

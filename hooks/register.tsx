@@ -33,7 +33,7 @@ import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../
 import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
-import { goalOf, lockBroken, planChanges, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
+import { goalOf, lockBroken, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
 import { coldAt, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor } from '../core/throttle.ts'
 import { closingPrompt, decideUltra, fanoutPrompt, gearNote, integratePrompt, planPrompt, ultraProtocol, workPrompt, type UltraDecision, type UltraInput } from '../core/ultra.ts'
 import { nowRow, type PlanFeed } from '../core/timeline.ts'
@@ -1285,6 +1285,8 @@ async function autoCommand($: Engine, typed: string, max: number): Promise<strin
   const found = await planOnDisk($, typed)
   if ('error' in found) return found.error
   const plan = found.plan
+  const lacks = planLacks('auto', await fileText($, plan).catch(() => ''), plan)
+  if (lacks) return lacks
   if (!((await read($, prefsA)) ?? DEFAULT_PREFS).onboarded) {
     pendingPlan = { plan, max }
     await $.ui.open({ id: AUTO_PANE, title: 'Pace · auto mode', rows: 12, focus: true, closeOnEscape: true })
@@ -1296,8 +1298,16 @@ async function autoCommand($: Engine, typed: string, max: number): Promise<strin
 
 /** `/pace auto resume` and `/pace ultra resume`: a paused or finished run picks back up, with more turns if it ran out */
 async function resumeAuto($: Engine): Promise<string> {
-  const auto = await autoOf($)
-  if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
+  const stored = await autoOf($)
+  if (!stored) return 'Auto mode is not running: /pace auto <plan file> starts it'
+  // The plan may have gone, or lost what the run needs, while it was paused: it resumes on the plan as it is on disk
+  const mode = stored.ultra ? 'ultra' : 'auto'
+  const found = await planOnDisk($, stored.plan)
+  if ('error' in found) return `${found.error}. /pace ${mode} <plan file> starts a run on another file, /pace ${mode} off ends this one`
+  const lacks = planLacks(mode, await fileText($, found.plan).catch(() => ''), found.plan)
+  if (lacks) return `${lacks}. Fix the plan and /pace ${mode} resume, or /pace ${mode} off ends this run`
+  // Named as it is on disk from here on
+  const auto = { ...stored, plan: found.plan }
   const more = auto.ultra ? ULTRA_TURNS : AUTO_TURNS
   const u = auto.ultra
   // Resumed while waiting on a fan-out: you say go on, so what the subagents did is integrated now
@@ -1343,8 +1353,10 @@ async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'ultra' }
   const found = await planOnDisk($, c.plan)
   if ('error' in found) return found.error
   const plan = found.plan
-  const goal = goalOf(await fileText($, plan).catch(() => ''))
-  if (!goal) return `${plan} has no ## Goal: ultra pace works toward one. Add the goal, its Done when lines and a Check: command`
+  const text = await fileText($, plan).catch(() => '')
+  const lacks = planLacks('ultra', text, plan)
+  if (lacks) return lacks
+  const goal = goalOf(text)!
   const ceiling = c.ceiling ?? (await modelOf($)) ?? ULTRA_FLOOR
   const models = { floor: c.floor ?? ULTRA_FLOOR, ceiling }
   const ultra: PaceUltra = {
