@@ -56,6 +56,8 @@ const nowA = atom({ plugin: 'pace', key: 'now' } as const, 0)
 const previewA = atom({ plugin: 'pace', key: 'preview' } as const, 0)
 const cacheA = atom({ plugin: 'pace', key: 'cache' } as const, null as PaceCacheInfo | null)
 const ttlA = atom({ plugin: 'pace', key: 'ttl' } as const, '1h' as PaceCacheTtl)
+/** The model the session runs on, '' until it is known: it picks the weeks the band shows */
+const modelA = atom({ plugin: 'pace', key: 'model' } as const, '')
 const pricesA = atom({ plugin: 'pace', key: 'prices' } as const, [] as number[])
 const spendA = atom({ plugin: 'pace', key: 'spend' } as const, [] as PaceSpend[])
 const splitUiA = atom({ plugin: 'pace', key: 'splitUi' } as const, {} as UiState)
@@ -234,6 +236,7 @@ async function ownSnapshot($: Engine): Promise<Snapshot> {
     auto: ((await read($, prefsA)) ?? DEFAULT_PREFS).auto ?? null,
     price: priceOf((await read($, pricesA)) ?? []),
     spend: (await read($, spendA)) ?? [],
+    ...(((await read($, modelA)) ?? '') ? { model: (await read($, modelA))! } : {}),
   }
 }
 
@@ -1019,6 +1022,15 @@ async function drawPlan($: Engine, e: RenderInput<'Pane'>): Promise<RenderElemen
 /** The session's model, which auto mode paces by: only the quotas it draws on hold or steer it */
 const modelOf = async ($: Engine): Promise<string | undefined> => $.session.model().catch(() => undefined)
 
+/** The session's model as the band reads it, '' while it is not known; written only when it changed */
+let seenModel = ''
+async function setModel($: Engine, model: string | undefined): Promise<void> {
+  const next = model ?? ''
+  if (next === seenModel) return
+  seenModel = next
+  await update($, modelA, () => next)
+}
+
 /** Carries out what auto mode decided after a turn or a hold */
 async function act($: Engine, d: Decision): Promise<void> {
   const auto = await autoOf($)
@@ -1467,6 +1479,9 @@ export const register: Register = (on, options) => {
     // A fresh set of timers before `load`, which re-arms a resumed run's hold among them
     for (const t of timers) t.cancel()
     keysTimer = undefined
+    // A new session knows its own model (or none yet): the band's weeks follow it
+    seenModel = '\0'
+    try { await setModel($, await modelOf($)) } catch {}
     timers = [
       $.clock.every(MIN, () => { void tick($).catch(() => {}) }),
       $.clock.every(15_000, () => { void cacheTick($).catch(() => {}) }),
@@ -1520,6 +1535,8 @@ export const register: Register = (on, options) => {
       await update($, ttlA, () => ttl)
       await $.store.set('ttl', ttl)
     } catch {}
+    // The weeks the band shows are the new model's
+    try { await setModel($, e.to_model); await refreshLine($) } catch {}
     return next(e)
   })
 
@@ -1550,6 +1567,8 @@ export const register: Register = (on, options) => {
   on('turn.step', async function* ($, e, next) {
     const prefs = (await read($, prefsA)) ?? DEFAULT_PREFS
     if (e.agentId === undefined && typeof e.effort === 'string') lastEffort = e.effort
+    // The model, where the session did not say it: the first main-thread request does
+    if (e.agentId === undefined && !seenModel && e.model) { try { await setModel($, e.model) } catch {} }
     const ultra = prefs.auto && !prefs.auto.paused ? prefs.auto.ultra : undefined
     let step = e
     if (e.agentId === undefined && ultra) {

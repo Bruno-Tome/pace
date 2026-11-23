@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The band shows every week.** It showed the 5-hour window and one week, and Fable's week took the all-models
+  week's place for any session, an Opus one too. It now shows the 5-hour window, the session's model's own week where
+  the plan has one for it, and the all-models week; with the model not known yet, every week the plan has. The
+  status line, its entry, the headline and the weekly advice read the same weeks, so an all-models week over pace
+  is no longer left out of them. Below 85 columns the band and the status-line row drop the week with the most room.
+  The model comes from the session at its start, a model switch and its first request; the new `pace.model` state
+  carries it (additive, nothing stored).
 - **The band costs nothing while it is still.** Its client ticked every 80 ms in every session, forever (750 calls a
   minute, each one drawing the band again), and the engine unmounts a client call that runs past a second, which
   happened in five sessions at once on a busy machine. The clock now runs only while something moves: the bars filling

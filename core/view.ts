@@ -223,7 +223,7 @@ function spendLines(s: Snapshot, now: number, wide: boolean): Line[] {
 /** The band above the prompt: one row per quota with the prompting rate against it, then the cache with the top suggestion */
 export function bandLines(s: Snapshot, now: number, cols: number): Line[] {
   const rows = rowsOf(s.samples, now)
-  const shown = bandRows(rows)
+  const shown = bandRows(rows, s.model, cols)
   const wide = cols >= 70
   const top = adviceOf(s, now)[0]
   const labelW = Math.max(5, ...shown.map(r => r.short.length))
@@ -235,7 +235,7 @@ export function bandLines(s: Snapshot, now: number, cols: number): Line[] {
   if (!shown.length) {
     return columns([[[{ t: 'usage appears after the first reply', dim: true }], rateSegs(verdictOf(s, rows, now), wide)], ...cacheRow(0)])
   }
-  const rated = ratedOf(s, rows, now)
+  const rated = ratedOf(s, rows, now, cols)
   const lay = (barWidth: number): [Line, Line][] => [
     ...rated.map(({ row, r }): [Line, Line] => [quotaLine(row, labelW, barWidth, wide), rateSegs(r, wide)]),
     ...cacheRow(barWidth),
@@ -293,7 +293,7 @@ function columns(rows: readonly [Line, Line][]): Line[] {
 export function statusRow(s: Snapshot, now: number, cols: number): Line {
   const rows = rowsOf(s.samples, now)
   const barWidth = cols >= 110 ? 14 : cols >= 85 ? 8 : 0
-  const rated = ratedOf(s, rows, now)
+  const rated = ratedOf(s, rows, now, cols)
   if (!rated.length) return [{ t: 'usage appears after the first reply', dim: true }, SEP, ...rateSegs(verdictOf(s, rows, now), cols >= 70)]
   return rated.flatMap(({ row, r }, i) => [...(i ? [SEP] : []), ...quotaLine(row, row.short.length, barWidth, false, true), { t: ' ' }, ...rateSegs(r, false)])
 }

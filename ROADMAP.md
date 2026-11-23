@@ -150,7 +150,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       `setState`s with nothing between unmount the instance. In calm the sheen plays once per change of the figures.
       The bar's cells are worked out once per props, not per frame. Say the calls a minute before and after in the
       commit.
-- [ ] **Every week on the band.** `bandRows` (`core/model.ts:49`) shows the 5-hour window and one week: Fable's week
+- [x] **Every week on the band.** `bandRows` (`core/model.ts:49`) shows the 5-hour window and one week: Fable's week
       takes the all-models week's place, for any session. Make it `bandRows(rows, model)`: the 5-hour window, the
       session's model's own week where there is one (`drawsOn`), and the all-models week. `lineText` and `statusRow`
       read `bandRows` through `ratedOf` (`core/view.ts:290-317`, `core/model.ts:286`), and so do `verdictOf` (the
@@ -478,3 +478,5 @@ pace holds the run's state.
   the first test of a file. Needs the user's word on the target load (see the task).
 - 2026-11-23 · *The engine suite green under load* pulled behind *The band still while nothing moves* (done): the first waits on the
   user's word on the target load. The band's calls a minute: 750 before, 0 still, about 60 while the figures change.
+- 2026-11-23 · *Every week on the band* done (`Snapshot.model`, `bandRows(rows, model, cols)`; the model is read at session start,
+  a switch and the first request). The user chose to make pace's per-minute tick cheaper for *The engine suite green under load*.

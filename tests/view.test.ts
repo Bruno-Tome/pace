@@ -449,3 +449,55 @@ test('a host that estimates its quotas shows each window\'s spend and reset unti
   expect(band).toContain('% after a limit is reached')
   expect(lineText(s, NOW)).toContain('5h $3.20')
 })
+
+// The band's quotas: the 5-hour window, the session's model's own week and the all-models week
+const weeksOf = (all: number, fable: number, model?: string): Snapshot => ({
+  samples: [{
+    at: NOW,
+    quotas: {
+      five_hour: { percent: 60, resetsAt: NOW + 2 * H },
+      seven_day: { percent: all, resetsAt: NOW + 72 * H },
+      seven_day_fable: { percent: fable, resetsAt: NOW + 72 * H, name: 'Fable' },
+    },
+  }],
+  prompts: [],
+  cache: null,
+  ...(model ? { model } : {}),
+})
+const textsOf = (lines: Line[]) => lines.map(l => l.map(x => x.t).join(''))
+const has = (lines: string[], label: string) => lines.some(l => l.startsWith(label))
+
+test('the band draws every week: the 5-hour window, the model\'s own week and the all-models week', () => {
+  const rows = textsOf(bandLines(weeksOf(30, 68, 'claude-fable-5-1'), NOW, 120))
+  expect(has(rows, '5h')).toBe(true)
+  expect(has(rows, 'Fable wk')).toBe(true)
+  expect(has(rows, '7d')).toBe(true)
+  // A model with no week of its own keeps the all-models week, and shows no Fable week
+  const opus = textsOf(bandLines(weeksOf(30, 68, 'claude-opus-5-5'), NOW, 120))
+  expect(has(opus, '7d')).toBe(true)
+  expect(has(opus, 'Fable wk')).toBe(false)
+})
+
+test('the band at 70 columns drops the week with the most room first, and keeps the other', () => {
+  const fable = textsOf(bandLines(weeksOf(30, 68, 'claude-fable-5-1'), NOW, 70))
+  expect(has(fable, 'Fable wk') && !has(fable, '7d')).toBe(true)
+  const all = textsOf(bandLines(weeksOf(80, 20, 'claude-fable-5-1'), NOW, 70))
+  expect(has(all, '7d') && !has(all, 'Fable wk')).toBe(true)
+  expect(has(fable, '5h') && has(all, '5h')).toBe(true)
+})
+
+test('the status-line row and its entry carry every week, the row dropping one below 85 columns', () => {
+  const s = weeksOf(30, 68, 'claude-fable-5-1')
+  const wide = plain(statusRow(s, NOW, 120).map(x => x.t).join(''))
+  expect(wide).toContain('5h ')
+  expect(wide).toContain('Fable wk ')
+  expect(wide).toContain('7d ')
+  const narrow = plain(statusRow(s, NOW, 84).map(x => x.t).join(''))
+  expect(narrow).toContain('Fable wk ')
+  expect(narrow).not.toContain('7d ')
+  // The status-line entry has no width to keep
+  const entry = lineText(s, NOW)
+  expect(entry).toContain('5h ')
+  expect(entry).toContain('Fable wk ')
+  expect(entry).toContain('7d ')
+})

@@ -24,7 +24,7 @@ test('the band shows the 5-hour and Fable bars and calls a burst on an on-pace w
   expect(drawn).toContain('▲ burst · out in 20m at this rate')
   expect(drawn).not.toContain('too fast')
   expect(drawn).not.toContain('%/h')
-  expect(status[status.length - 1]).toBe('5h 60% ▲ burst · out in 20m at this rate │ Fable wk 68% ● → —')
+  expect(status[status.length - 1]).toBe('5h 60% ▲ burst · out in 20m at this rate │ Fable wk 68% ● → — │ 7d 30% ● → —')
 })
 
 test('the band animates: the bars fill in, then a sheen sweeps across them, its text unchanged', async ($, on) => {
@@ -121,14 +121,14 @@ test('placement above leaves the status-line row empty', { options: { placement:
   expect(files[ROW]).toBe('')
 })
 
-test('the band is the pane in brief: one bar row per quota, the 5-hour first, the Fable week under it, the cache last', async ($, on) => {
+test('the band is the pane in brief: one bar row per quota, the 5-hour first, the Fable week, the all-models week, the cache last', async ($, on) => {
   world(on)
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
   const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
   const tree: any = await ui.drawn({ in: 'pace-band' })
   // The quotas, then the cache
-  expect(tree.children.length).toBe(3)
-  const [five, week] = tree.children.map(textOf)
+  expect(tree.children.length).toBe(4)
+  const [five, week, all] = tree.children.map(textOf)
   expect(five).toContain('5h ')
   expect(five).toContain('│')
   expect(five).toContain('60%')
@@ -137,6 +137,8 @@ test('the band is the pane in brief: one bar row per quota, the 5-hour first, th
   expect(week).toMatch(/[█░]{20}/)
   expect(week).toContain('68%')
   expect(week).toContain('On pace')
+  expect(all).toContain('7d ')
+  expect(all).toContain('30%')
 })
 
 test('the pane draws each quota as a chart of usage against the pace line, with a projection', async ($, on) => {
@@ -519,7 +521,7 @@ test('the next prompt\'s cost shows in dollars, priced from what the session\'s 
   const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
   const tree: any = await ui.drawn({ in: 'pace-band' })
   // Warm: 12k equivalents at $2.50 a million
-  expect(textOf(tree.children[2])).toContain('$0.03')
+  expect(textOf(tree.children[3])).toContain('$0.03')
   await $.command.run({ command: 'pace', args: 'pane' } as any)
   const pane = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'Pane', requestId: 'pace', props: { bodyColumns: 100 } as any } as any)
   const drawn = textOf(await pane.drawn())
@@ -535,7 +537,7 @@ test('without priced replies the cost stays in tokens', async ($, on) => {
   await reply($, 180_000)
   await clock.advance(60_000)
   const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
-  expect(textOf((await ui.drawn({ in: 'pace-band' }) as any).children[2])).not.toContain('$')
+  expect(textOf((await ui.drawn({ in: 'pace-band' }) as any).children[3])).not.toContain('$')
 })
 
 test('parallel sessions pace together: the rate is every session\'s dollars an hour against what the quota has left', async ($, on) => {
@@ -594,6 +596,8 @@ test('prompting one model never makes another model\'s week too fast', async ($,
     if (i) await clock.advance(60_000)
     await $.prompt.submit({ text: `p${i}` } as any)
   }
+  // An Opus session does not draw on Fable's week, so the band shows it once the session switches to Fable
+  await $.classic.PostModelSwitch({ from_model: 'claude-opus-5-5', to_model: 'claude-fable-5-1', requested_model: null, source: 'command', context_tokens: 0, prompt_cache_warm: true, cache_ttl: '1h', estimated_cache_write_usd: 1, pricing: 'catalog' } as any)
   const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
   const tree: any = await ui.drawn({ in: 'pace-band' })
   const week = textOf(tree.children[1])
@@ -738,4 +742,43 @@ test('another session\'s spend with no prompt of its own (its subagents at work)
   expect(fetches()).toBe(before + 1)
   await clock.advance(30 * 60_000)
   expect(fetches()).toBe(before + 1)
+})
+
+test('the band shows the 5-hour window, the session model\'s own week and the all-models week', async ($, on) => {
+  const { status } = world(on)
+  on('session.model', () => ({ value: 'claude-fable-5-1' }))
+  await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
+  const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
+  const drawn = textOf(await ui.drawn({ in: 'pace-band' }))
+  expect(drawn).toContain('5h ')
+  expect(drawn).toContain('Fable wk ')
+  expect(drawn).toContain('68%')
+  expect(drawn).toContain('7d ')
+  expect(drawn).toContain('30%')
+  expect(status[status.length - 1]).toMatch(/^5h 60%.*│ Fable wk 68%.*│ 7d 30%/)
+})
+
+test('a session on a model with no week of its own shows the all-models week, not Fable\'s', async ($, on) => {
+  const { status } = world(on)
+  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
+  const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
+  const drawn = textOf(await ui.drawn({ in: 'pace-band' }))
+  expect(drawn).toContain('7d ')
+  expect(drawn).toContain('30%')
+  expect(drawn).not.toContain('Fable')
+  expect(status[status.length - 1]).not.toContain('Fable')
+})
+
+test('switching the model changes which week the band shows, at once', async ($, on) => {
+  const { status } = world(on)
+  on('session.model', () => ({ value: 'claude-fable-5-1' }))
+  await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
+  const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
+  expect(textOf(await ui.drawn({ in: 'pace-band' }))).toContain('Fable wk ')
+  await $.classic.PostModelSwitch({ from_model: 'claude-fable-5-1', to_model: 'claude-opus-5-5', requested_model: null, source: 'command', context_tokens: 0, prompt_cache_warm: true, cache_ttl: '1h', estimated_cache_write_usd: 1, pricing: 'catalog' } as any)
+  expect(textOf(await ui.drawn({ in: 'pace-band' }))).not.toContain('Fable')
+  expect(status[status.length - 1]).not.toContain('Fable')
+  await $.classic.PostModelSwitch({ from_model: 'claude-opus-5-5', to_model: 'claude-fable-5-1', requested_model: null, source: 'command', context_tokens: 0, prompt_cache_warm: true, cache_ttl: '1h', estimated_cache_write_usd: 1, pricing: 'catalog' } as any)
+  expect(textOf(await ui.drawn({ in: 'pace-band' }))).toContain('Fable wk ')
 })

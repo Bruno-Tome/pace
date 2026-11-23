@@ -156,6 +156,8 @@ declare module 'claude-code' {
       spend: PaceSpend[]
       /** The cache TTL a model switch last reported */
       ttl: PaceCacheTtl
+      /** The model the session runs on, empty until it is known: it picks which weeks the band shows */
+      model: string
       /** The minute clock the drawings read, so elapsed time moves without a new sample */
       now: number
       /**

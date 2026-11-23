@@ -29,6 +29,8 @@ export type Snapshot = {
   /** On pace mode, and auto mode's run */
   onPace?: boolean
   auto?: PaceAuto | null
+  /** The model the session runs on; absent where it is not known, and then every quota is one it draws on */
+  model?: string
 }
 
 /** A quota as drawn: its names, its latest reading as of now (see `asOf`), what can be shown of it and its window's length (seconds) */
@@ -45,11 +47,26 @@ export function rowsOf(samples: readonly PaceSample[], now: number): Row[] {
   })
 }
 
-/** The band's two quotas: the 5-hour window and the weekly Fable one, the all-models week standing in when there is no Fable reading */
-export function bandRows(rows: readonly Row[]): Row[] {
+/** How much of a week is left: the week with the most is the one a short band drops first */
+const weekRoom = (row: Row) => 100 - (Q.viewUsed(row.view) ?? 0)
+
+/** The width below which the band keeps one of its weeks, not both */
+export const TWO_WEEKS = 85
+
+/**
+ * The band's quotas: the 5-hour window, the weeks of the session's model (a model's own week, where the plan has one for
+ * it, see `drawsOn`), and the all-models week. Where the width is short (`cols` under 85) the week with the most room
+ * drops first, so the one that matters stays.
+ */
+export function bandRows(rows: readonly Row[], model?: string, cols?: number): Row[] {
   const five = rows.find(r => r.key === 'five_hour')
-  const week = rows.find(r => isFable(r.key)) ?? rows.find(r => r.key === 'seven_day')
-  return [five, week].filter((r): r is Row => !!r)
+  const all = rows.find(r => r.key === 'seven_day')
+  let weeks = [...rows.filter(r => r.key.startsWith('seven_day_') && Q.drawsOn(r.key, model)), ...(all ? [all] : [])]
+  if (cols !== undefined && cols < TWO_WEEKS && weeks.length > 1) {
+    const drop = weeks.reduce((a, b) => (weekRoom(b) > weekRoom(a) ? b : a))
+    weeks = weeks.filter(r => r !== drop)
+  }
+  return [five, ...weeks].filter((r): r is Row => !!r)
 }
 
 const isOver = (row: Row) => {
@@ -281,9 +298,9 @@ const SEVERITY: Record<RateVerdict['level'], number> = { idle: 0, ok: 1, brisk: 
 
 export type Rated = { row: Row; r: RateVerdict }
 
-/** The band's quotas, each with the prompting rate against it */
-export function ratedOf(s: Snapshot, rows: readonly Row[], now: number): Rated[] {
-  return bandRows(rows).map(row => ({ row, r: rateOf(s, row, now) }))
+/** The band's quotas, each with the prompting rate against it; `cols` is the width the band is drawn in, where there is one */
+export function ratedOf(s: Snapshot, rows: readonly Row[], now: number, cols?: number): Rated[] {
+  return bandRows(rows, s.model, cols).map(row => ({ row, r: rateOf(s, row, now) }))
 }
 
 /** The quota the rate hurts most: the one that runs out soonest among equals */
@@ -305,7 +322,7 @@ export function verdictOf(s: Snapshot, rows: readonly Row[], now: number): RateV
 export function adviceOf(s: Snapshot, now: number): Suggestion[] {
   const rows = rowsOf(s.samples, now)
   const worst = worstOf(ratedOf(s, rows, now))
-  const over = bandRows(rows).find(r => Q.isWeekly(r.key) && isOver(r))
+  const over = bandRows(rows, s.model).find(r => Q.isWeekly(r.key) && isOver(r))
   const priced = worst && worst.r.costPerPrompt != null
   return suggestions({
     cache: s.cache,

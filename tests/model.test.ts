@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceSample } from '../types'
-import { rateNow, rateOf, rowsOf, type Snapshot } from '../core/model.ts'
+import { adviceOf, bandRows, ratedOf, rateNow, rateOf, rowsOf, verdictOf, type Snapshot } from '../core/model.ts'
 import { addSpend } from '../core/spend.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
@@ -201,5 +201,67 @@ describe('the rate, smoothed over the last 30 seconds', () => {
   test("the level stays as reactive as it was: it is the moment's", () => {
     const s: Snapshot = { samples: [...steady, five(NOW, 40)], prompts, cache: null }
     expect(at(s, NOW).level).toBe(rateNow(s, row(s, NOW), NOW).level)
+  })
+})
+
+describe('the band shows every week', () => {
+  // The 5-hour window, the all-models week and Fable's own week, 3.6 of 7 days into each week (about half gone)
+  const plan = (five: number, all: number, fable: number): PaceSample[] => [{
+    at: NOW,
+    quotas: {
+      five_hour: { percent: five, resetsAt: NOW + 2 * H },
+      seven_day: { percent: all, resetsAt: NOW + 3.6 * 24 * H },
+      seven_day_fable: { percent: fable, resetsAt: NOW + 3.6 * 24 * H, name: 'Fable' },
+    },
+  }]
+  const keys = (samples: PaceSample[], model?: string, cols?: number) => bandRows(rowsOf(samples, NOW), model, cols).map(r => r.key)
+
+  test("a Fable session: the 5-hour window, Fable's own week and the all-models week", () => {
+    expect(keys(plan(10, 30, 68), FABLE)).toEqual(['five_hour', 'seven_day_fable', 'seven_day'])
+  })
+
+  test("a session on a model with no week of its own: the all-models week stays, Fable's does not take its place", () => {
+    expect(keys(plan(10, 30, 68), OPUS)).toEqual(['five_hour', 'seven_day'])
+  })
+
+  test('a model not known yet draws on every quota, as drawsOn says', () => {
+    expect(keys(plan(10, 30, 68))).toEqual(['five_hour', 'seven_day_fable', 'seven_day'])
+  })
+
+  test('a plan with no per-model week shows the 5-hour window and the all-models week', () => {
+    expect(keys([{ at: NOW, quotas: { five_hour: { percent: 10, resetsAt: NOW + 2 * H }, seven_day: { percent: 30, resetsAt: NOW + 3.6 * 24 * H } } }], FABLE)).toEqual(['five_hour', 'seven_day'])
+  })
+
+  test('where the width is short, the week with the most room drops first, and only one week', () => {
+    // Fable at 68% has less room than the all-models week at 30%: the all-models week goes
+    expect(keys(plan(10, 30, 68), FABLE, 84)).toEqual(['five_hour', 'seven_day_fable'])
+    // The other way round
+    expect(keys(plan(10, 80, 20), FABLE, 84)).toEqual(['five_hour', 'seven_day'])
+    // At 85 columns and over, every week stays; with one week to show, none is dropped
+    expect(keys(plan(10, 30, 68), FABLE, 85)).toEqual(['five_hour', 'seven_day_fable', 'seven_day'])
+    expect(keys([{ at: NOW, quotas: { five_hour: { percent: 10, resetsAt: NOW + 2 * H }, seven_day: { percent: 30, resetsAt: NOW + 3.6 * 24 * H } } }], FABLE, 60)).toEqual(['five_hour', 'seven_day'])
+  })
+
+  test('the rate is scored against each of them', () => {
+    const samples = plan(10, 30, 68)
+    const s: Snapshot = { samples, prompts: [NOW - 60_000], cache: null, model: FABLE }
+    expect(ratedOf(s, rowsOf(samples, NOW), NOW).map(x => x.row.key)).toEqual(['five_hour', 'seven_day_fable', 'seven_day'])
+  })
+
+  test("the headline is the worst of them: an all-models week over pace is not hidden behind Fable's", () => {
+    // The all-models week at 90% with half of it gone; Fable's and the window's are well under
+    const samples = plan(10, 90, 10)
+    const s: Snapshot = { samples, prompts: [NOW - 60_000], cache: null, model: FABLE }
+    expect(verdictOf(s, rowsOf(samples, NOW), NOW).level).toBe('fast')
+  })
+
+  test("the weekly advice follows the weeks the session draws on: the all-models week's, not another model's", () => {
+    const texts = (s: Snapshot) => adviceOf(s, NOW).map(a => a.text).join(' ')
+    const allOver = plan(10, 90, 10)
+    expect(texts({ samples: allOver, prompts: [], cache: null, model: FABLE })).toContain('All models weekly is over pace')
+    // Fable's week over pace says nothing to a session on Opus, which does not draw on it
+    const fableOver = plan(10, 30, 90)
+    expect(texts({ samples: fableOver, prompts: [], cache: null, model: OPUS })).not.toContain('Fable weekly')
+    expect(texts({ samples: fableOver, prompts: [], cache: null, model: FABLE })).toContain('Fable weekly is over pace')
   })
 })
