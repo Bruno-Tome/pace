@@ -304,8 +304,6 @@ export function statusRow(s: Snapshot, now: number, cols: number): Line {
   return rated.flatMap(({ row, r }, i) => [...(i ? [SEP] : []), ...quotaLine(row, row.short.length, barWidth, false, true), { t: ' ' }, ...rateSegs(r, false)])
 }
 
-const levelWord = (v: RateVerdict) => (v.level === 'fast' || v.level === 'burst' || v.level === 'brisk' ? ` ${levelLook(v).word}` : '')
-
 /** Plain text of a drawn line */
 const plainOf = (l: Line) => l.map(x => x.t).join('')
 

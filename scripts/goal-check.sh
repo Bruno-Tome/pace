@@ -6,7 +6,9 @@ cd "$(dirname "$0")/.." || exit 1
 fail() { echo "FAIL: $1"; exit 1; }
 step() { label=$1; shift; out=$("$@" 2>&1) || { echo "$out" | tail -25; fail "$label"; }; }
 
-step "tsc" npx --yes -p typescript@5 tsc -p .
+[ -d node_modules ] || step "npm ci" npm ci --silent
+step "tsc" npx tsc -p .
+step "oxlint" npx oxlint
 step "core suite on Node" sh -c 'node --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts'
 step "Node-only tests" sh -c 'node --test testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts'
 step "claude plugin validate" claude plugin validate .

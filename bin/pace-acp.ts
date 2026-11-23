@@ -5,17 +5,16 @@
 // never reaches the agent; auto mode's next prompts go to the agent from here. Under `agy`, pace starts it with a
 // CSRF token of its own (ANTIGRAVITY_CSRF_TOKEN), so it can ask its language server for each model's quota.
 
-import { execFileSync, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 import type { PaceGears, PaceSample } from '../types'
 import { ladderFor, type Ladder } from '../core/gears.ts'
 import { headroomOf, shiftGears, startGears } from '../core/throttle.ts'
-import { plainText, plansFor, route, stepOf, viewLines, type Host, type PaceAction } from '../core/api.ts'
+import { route, stepOf, type Host, type PaceAction } from '../core/api.ts'
 import { statusText } from '../core/ultra.ts'
 import { continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore } from '../core/auto.ts'
 import { commandOf } from '../core/command.ts'
@@ -30,7 +29,6 @@ import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../adapters/log.ts
 import { liveFeeds, openView } from '../adapters/views.ts'
 
 const ASK_EVERY_MS = 60_000
-const TEXT_COLS = 90
 
 /** The arguments: the host and provider pace meters for (from the agent's name when not given), and the agent's command */
 function argsOf(argv: readonly string[]): { host: PaceHost; provider: PaceProvider; command: string[] } {

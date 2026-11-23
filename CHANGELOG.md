@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Every bin is type-checked, strictly, and linted.** `tsc -p .` covered neither `bin/` nor the hosts' hooks and extensions, so
+  the edits of the last steps to `bin/pace-acp.ts`, `bin/pace-hermes.ts`, `adapters/codex/hook.ts` and `adapters/pi/extension.ts`
+  were never checked. It now includes them (`@types/node`, in a new `package.json` that lists dev tools only: `@types/node`,
+  `typescript`, `oxlint`; `npm install` once), with `noImplicitReturns`, `noUnusedLocals`, `noUnusedParameters`,
+  `noFallthroughCasesInSwitch`, `noImplicitOverride`, `allowUnreachableCode: false`, `noUncheckedSideEffectImports`,
+  `verbatimModuleSyntax` and `erasableSyntaxOnly` (what Node needs to run the `.ts` files by stripping types) on, and `npm run lint`
+  (oxlint, under a second over the repo, `.oxlintrc.json`: correctness and suspicious code as errors, the Herdr code left out
+  until it is deleted). What they found and is fixed: `afterTurn` in the Hermes bridge returned a value from a `void` function,
+  three functions with a path that returned nothing, dead imports and helpers in `bin/pace-acp.ts`, the Antigravity hook,
+  `core/view.ts` and three engine tests, and `new Array(n)`. `testing/node-free.node-test.ts` keeps `process`, `Buffer`, timers
+  and `node:` imports out of `hooks/`, `core/` and the engine tests, which `tsc` refused before `@types/node` made them
+  known everywhere. CI runs the lint. Not on: `exactOptionalPropertyTypes` (19 errors, most against the engine's own prop
+  types) and `noPropertyAccessFromIndexSignature` (398).
 - **The band's render makes no file call.** The render read the other harnesses' feeds, the log and the account file
   itself whenever the last read was a minute old, and a minute's tick that came a few milliseconds under a minute
   after the last read skipped its own and left it to the next render; the day's pruning ran there too. The feeds are

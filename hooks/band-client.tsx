@@ -126,10 +126,14 @@ function drawLine(Text: any, segs: readonly Seg[], f: number, power: Power = CAL
 
   segs.forEach((s, i) => {
     const span = inBar.get(i)
-    if (s.aura && power.spark) return text(s.t.replace('▶', SPARKS[Math.floor(f / 2) % SPARKS.length]!), { ...s, color: 'warning', bold: true })
+    if (s.aura && power.spark) {
+      text(s.t.replace('▶', SPARKS[Math.floor(f / 2) % SPARKS.length]!), { ...s, color: 'warning', bold: true })
+      return
+    }
     if (!span) {
       const dim = s.dim || (s.pulse && Math.floor(f / PULSE) % 2 === 1)
-      return text(s.t, { ...s, dim })
+      text(s.t, { ...s, dim })
+      return
     }
     // Cell index of this run's first cell within its bar, and the bar's width
     const lengths = segs.slice(span[0], span[1] + 1).map(x => x.t.length)

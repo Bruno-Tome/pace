@@ -11,7 +11,7 @@ These are not optional. A change that skips one is not done.
 
 1. **Red first.** No production code without a failing test that asks for it. See
    [Test-driven development](#test-driven-development-red-first).
-2. **Green on every host.** Claude Code (`claude plugin test .`, `claude plugin validate .`, `tsc -p .`), Node (the
+2. **Green on every host.** Claude Code (`claude plugin test .`, `claude plugin validate .`, `npm run typecheck`, `npm run lint`), Node (the
    core suite and the Node-only tests) and Herdr (`node scripts/herdr.ts check`) pass before a change is called
    done; the commands are under [Checks](#checks). Run them and read the output; never claim a result you did not
    see.
@@ -190,8 +190,9 @@ Write code that reads like the code around it.
 - **Types carry the meaning.** Use the `Pace*` contract types at the edges and narrow unions (`RateLevel`,
   `Status`) over strings and booleans. Use `null` for "not known yet" and say so in the doc comment. Avoid `any`
   outside the engine boundary in `register.tsx`.
-- **No new dependencies.** pace runs on the engine and Node's standard library. Adding a package needs a strong
-  reason and the user's agreement.
+- **No new dependencies.** pace runs on the engine and Node's standard library: `package.json` lists dev tools only
+  (`@types/node`, `typescript`, `oxlint`), never something pace loads. Adding a package needs a strong reason and
+  the user's agreement.
 - **UI text is short and plain.** Sentence case, no jargon, numbers with their unit (`26 of 17%/h`, `out in
   1h04m`). Red and flashing are for the one thing that needs action now; everything else is calm.
 - **Docs move with the code.** A change the user can see updates the README and the changelog in the same
@@ -202,7 +203,9 @@ Write code that reads like the code around it.
 ```
 claude plugin test .                    # Claude Code: every *.test.ts, in the engine
 claude plugin validate .
-npx -y -p typescript tsc -p .           # tsc: the core, the Claude adapter, the pure adapter files
+npm install                             # once: @types/node, TypeScript, oxlint (dev tools only)
+npm run typecheck                       # tsc -p .: the core, the Claude adapter, the bins and every host's hook, strict
+npm run lint                            # oxlint (.oxlintrc.json): correctness and suspicious code, in under a second
 node --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts      # the core suite on Node
 node --test testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts  # Node-only
 node scripts/herdr.ts check             # Herdr: the mod, the core suite in a check-only mod, and each of the
@@ -217,7 +220,7 @@ Herdr mod builds from import only relative `.ts` files, never `node:` or a packa
 - [ ] A test was written first and seen to fail for the right reason.
 - [ ] `claude plugin test .` passes, with the new test among the passes.
 - [ ] `claude plugin validate .` passes.
-- [ ] `tsc -p .` is clean.
+- [ ] `npm run typecheck` and `npm run lint` are clean.
 - [ ] The core suite and the Node-only tests pass on Node, and `node scripts/herdr.ts check` passes.
 - [ ] The README and `CHANGELOG.md` say what changed, if a user or another mod can see it.
 - [ ] The diff holds only what the task asked for.

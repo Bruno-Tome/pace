@@ -442,7 +442,7 @@ export default function pace(pi: Pi): void {
   }
 
   pi.on('before_agent_start', e => {
-    if (!prev) return
+    if (!prev) return undefined
     if (prefsIn(join(homedir(), PREFS_FILE)).onPace) {
       const level = pi.getThinkingLevel()
       const lower = thinkingFor(level, runsOut(snapshotOf(prev.snapshot, Date.now())))
@@ -454,6 +454,7 @@ export default function pace(pi: Pi): void {
     // Auto mode's instructions, a section of the system prompt while it runs: fixed text, so the cache keeps it
     const auto = prev.snapshot.auto
     if (auto && !auto.paused && typeof e?.systemPrompt === 'string') return { systemPrompt: `${e.systemPrompt}\n\n${protocol()}` }
+    return undefined
   })
 
   pi.on('session_start', (_e, ctx) => {

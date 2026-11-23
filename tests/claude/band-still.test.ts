@@ -52,6 +52,8 @@ function mount(first: { lines: object[][]; ultra?: string }) {
     /** The frame clock moves `n` frames: each live timer fires, then a redraw if it set state */
     frames: (n: number) => {
       for (let i = 0; i < n; i++) {
+        // A firing timer may clear itself: the loop runs over a copy
+        // oxlint-disable-next-line unicorn/no-useless-spread
         for (const t of [...timers]) { count.ticks++; t.fn() }
         if (dirty) render(0)
       }

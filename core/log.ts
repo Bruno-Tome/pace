@@ -318,7 +318,7 @@ export class History {
   /** Drops the days past keeping */
   forget(now: number): void {
     const first = logDays(now)[0]!
-    for (const map of [this.days, this.open] as Map<string, unknown>[]) for (const day of [...map.keys()]) if (day < first) map.delete(day)
+    for (const map of [this.days, this.open] as Map<string, unknown>[]) for (const day of map.keys()) if (day < first) map.delete(day)
   }
 
   private id(o: object): number {

@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { BAND, H, iso, LIMITS, NOW, paceSnapshot, pricedReply, READER, reply, shortCache, textOf, USAGE, world } from './world.ts'
+import { BAND, H, iso, NOW, paceSnapshot, pricedReply, READER, reply, shortCache, textOf, USAGE, world } from './world.ts'
 
 /** The usage endpoint reporting the Fable week alone: the 5-hour window keeps only the reading the session starts with */
 const FABLE_ONLY = { limits: USAGE.limits.filter(l => l.kind === 'weekly_scoped') }

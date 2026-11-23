@@ -559,10 +559,12 @@ done) are in [`.agents/README.md`](.agents/README.md).
 ## Development
 
 ```
+npm install                  # once: the type declarations, TypeScript and the linter (dev tools; pace itself has no dependencies)
 claude --plugin-dir .        # run it from this folder
 claude plugin test .         # the tests, in Claude Code's engine
 claude plugin validate .     # what the engine would refuse
-tsc -p .                     # the types
+npm run typecheck            # the types, strict: tsc -p . over the engine's code, the bins and the hosts' hooks
+npm run lint                 # oxlint, under a second: correctness and suspicious code
 
 # the core suite and the adapters' tests on Node
 node --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts

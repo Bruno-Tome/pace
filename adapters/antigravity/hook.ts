@@ -20,7 +20,6 @@ import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, re
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import type { PaceSample } from '../../types'
 import { plainText, route, viewLines, type Host, type PaceAction, type PaceView, liveOf } from '../../core/api.ts'
 import { commandOf } from '../../core/command.ts'
 import { FEED_STALE, FEEDS_DIR, feedOf, type PaceFeed } from '../../core/host.ts'
@@ -48,15 +47,6 @@ const LOCK_WAIT_MS = 2000
 const LOCK_STALE_MS = 10_000
 
 const answer = (o: object) => process.stdout.write(JSON.stringify(o))
-
-/** A command's output; '' when it fails or is not there */
-function run(cmd: string, args: readonly string[]): string {
-  try {
-    return execFileSync(cmd, args, { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] })
-  } catch {
-    return ''
-  }
-}
 
 function writeAtomically(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true })

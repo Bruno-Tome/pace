@@ -25,8 +25,8 @@ const DOT = [
 export function chart(trajectory: Trajectory | null, now: At, width: number, height: number): Run[][] {
   const PW = width * 2
   const PH = height * 4
-  const bits = Array.from({ length: height }, () => new Array<number>(width).fill(0))
-  const layer = Array.from({ length: height }, () => new Array<Layer>(width).fill('empty'))
+  const bits = Array.from({ length: height }, () => Array.from({ length: width }, () => 0))
+  const layer = Array.from({ length: height }, () => Array.from({ length: width }, (): Layer => 'empty'))
 
   const plot = (x: number, y: number, l: Layer) => {
     if (x < 0 || x >= PW || y < 0 || y >= PH) return

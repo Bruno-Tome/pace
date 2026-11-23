@@ -156,7 +156,8 @@ function afterTurn(id: string, answer: string): void {
   const step = stepOf(decide({ auto, snap: snapshotOf(s.feed.snapshot, Date.now()), answer, aborted: false }), host, Date.now())
   if (step.kind === 'send') {
     setAuto(id, { ...auto, turns: auto.turns + 1 })
-    return inject(id, step.prompt)
+    inject(id, step.prompt)
+    return
   }
   if (step.kind === 'hold') {
     setAuto(id, { ...auto, heldUntil: step.until })

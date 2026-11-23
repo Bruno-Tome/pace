@@ -2,7 +2,20 @@
   "extends": "./.claude-plugin/types/tsconfig.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
-    "noEmit": true
+    "noEmit": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "noUncheckedSideEffectImports": true,
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true,
+    "typeRoots": [".claude-plugin/types", "node_modules/@types"],
+    "types": ["claude-code", "claude-code-tools", "claude-code-mcp", "node"]
   },
   "include": [
     "hooks",
@@ -33,6 +46,14 @@
     "adapters/herdr/open.ts",
     "adapters/herdr/open.test.ts",
     "testing/load.ts",
-    "adapters/herdr/seed.ts"
+    "adapters/herdr/seed.ts",
+    "bin/*.ts",
+    "adapters/*.ts",
+    "adapters/codex/*.ts",
+    "adapters/pi/*.ts",
+    "adapters/antigravity/*.ts"
+  ],
+  "exclude": [
+    "**/*.node-test.ts"
   ]
 }

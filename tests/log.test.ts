@@ -146,7 +146,7 @@ describe('the days the log keeps', () => {
   })
 
   test('deletes only the day folders older than that', () => {
-    expect(expiredDays(['2026-10-28', '2026-10-29', '2026-11-06', 'junk'], NOW + 0 * DAY)).toEqual(['2026-10-28'])
+    expect(expiredDays(['2026-10-28', '2026-10-29', '2026-11-06', 'junk'], NOW)).toEqual(['2026-10-28'])
   })
 })
 

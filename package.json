@@ -1,0 +1,16 @@
+{
+  "name": "pace",
+  "private": true,
+  "type": "module",
+  "description": "Development tools for pace (type declarations, the type checker, the linter). pace itself runs on the engine and Node with no dependencies.",
+  "scripts": {
+    "lint": "oxlint",
+    "typecheck": "tsc -p .",
+    "check": "npm run typecheck && npm run lint"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "oxlint": "^1.95.0",
+    "typescript": "^5.9.3"
+  }
+}

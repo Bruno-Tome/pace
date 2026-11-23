@@ -10,6 +10,7 @@ const layerAt = (rows: ReturnType<typeof chart>, row: number, col: number) => {
     if (col < c + run.t.length) return run.layer
     c += run.t.length
   }
+  return undefined
 }
 
 describe('chart', () => {

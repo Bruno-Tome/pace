@@ -18,7 +18,7 @@ async function onboard($: any, clock: any): Promise<void> {
 }
 
 test('warns once per window as a quota nears its end and when it is gassed out, in a toast and a notification', async ($, on) => {
-  const { notices, toasts, clock } = world(on)
+  const { notices, toasts } = world(on)
   await start($)
   await usage($, 82)
   await usage($, 83)
@@ -29,7 +29,7 @@ test('warns once per window as a quota nears its end and when it is gassed out, 
 })
 
 test('on pace mode compacts a heavy context after a turn while its cache is warm', async ($, on) => {
-  const { commands, clock } = world(on)
+  const { commands } = world(on)
   await start($)
   await pace($, 'on')
   await reply($, 300_000)

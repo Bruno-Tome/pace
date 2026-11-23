@@ -228,7 +228,7 @@ the run waited, 3 of which said `PACE: WAITING`), 21 plan turns on plans that ha
 and never checked, two false locks after a checkout. From here the model tells pace what it did through tools, and
 pace holds the run's state.
 
-- [ ] **Every bin type-checked.** `tsconfig.json` includes neither `bin/` nor `adapters/views.ts`: include them and fix
+- [x] **Every bin type-checked.** `tsconfig.json` includes neither `bin/` nor `adapters/views.ts`: include them and fix
       what `tsc` finds, so the new fleet bin is checked. The check that fails today is the red.
 - [ ] **ADR 0027: the meter and the driver, and runs driven by tools.** Write it: the two modules and the one
       question between them (the room); the run as a state machine in `core/`, moved by tool calls and pace's events
@@ -601,3 +601,10 @@ pace holds the run's state.
 - 2026-11-23 · *The band's I/O out of the render* done: `refreshShared` (the feeds, the account, the log, once a minute and one read at a time; forced by the tick and `/pace refresh`) is called from `refreshLine`,
   `/pace pane` and the split's start; `snapshot()` reads `shared.feeds` and no file; `prune()` also runs at session start. The render's file calls reproduce deterministically only at a session's first draw (nothing read yet);
   the jitter that made the tick skip its read does not exist in the fake clock, so that case is covered by the tick-forcing test (mutation-checked both ways). The Pane render's plan reads (`feedOf`) are not touched: the step names the band.
+- 2026-11-23 · *Every bin type-checked* done, and the user (mid-turn) asked for it strict, with `@types/node` and a fast linter ("the less work the better"): `package.json` (dev tools only, `"type": "module"` so
+  Node does not warn on stderr), `@types/node@24` (CI's Node; types `import.meta.main`), `typescript@5` (latest is a 7.x native port, left alone), `oxlint` with `.oxlintrc.json` (correctness and suspicious as errors;
+  off: `no-control-regex` (ANSI), `no-shadow` (21 sites, idiomatic here), `no-array-sort`/`-reverse`, `consistent-function-scoping`, `require-yield` in tests; the Herdr code is ignored until its step deletes it).
+  `tsconfig.json` includes `bin/*.ts`, the hosts' hooks and `adapters/*.ts` and turns on the stricter flags (not `exactOptionalPropertyTypes`: 19 errors, 5 against the engine's own prop types, nor
+  `noPropertyAccessFromIndexSignature`: 398). The red was 201 errors with no Node types; a hand-written declaration file got it to 0 before the user asked for `@types/node` and was deleted. Real finding: Hermes's
+  `afterTurn` returned a boolean from a `void` function. New `testing/node-free.node-test.ts` (mutation-checked) keeps Node's names out of engine code, which `tsc` used to refuse and no longer can. `scripts/goal-check.sh`
+  and CI run the lint; the Check installs with `npm ci` when `node_modules` is missing.

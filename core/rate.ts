@@ -127,7 +127,7 @@ export function sparkline(values: readonly number[], max = Math.max(0, ...values
 
 /** Counts of prompts in `n` buckets of `bucketMs`, oldest first, the last ending at `now` */
 export function buckets(prompts: readonly number[], now: number, n: number, bucketMs: number): number[] {
-  const out = new Array<number>(n).fill(0)
+  const out = Array.from({ length: n }, () => 0)
   for (const t of prompts) {
     const back = Math.floor((now - t) / bucketMs)
     if (back >= 0 && back < n) out[n - 1 - back] = (out[n - 1 - back] ?? 0) + 1

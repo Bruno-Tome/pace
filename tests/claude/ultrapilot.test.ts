@@ -311,17 +311,6 @@ test('/pace ultra resume on a run waiting on its fan-out goes on to integrate wh
 
 const WITH = (line: string) => PLAN.replace('Check: `claude plugin test .`', `Check: \`claude plugin test .\`\n${line}`)
 
-/** Ultra pace started on a plan with this line after its Check, and the goal claimed */
-async function claimed($: any, w: ReturnType<typeof world>, line?: string, edited?: string): Promise<void> {
-  w.files['/tmp/PLAN.md'] = line ? WITH(line) : PLAN
-  await start($)
-  await pace($, 'ultra PLAN.md')
-  await (await mountOnboarding($)).press({ key: 'pace-auto-start' })
-  await w.clock.advance(1)
-  if (edited) w.files['/tmp/PLAN.md'] = WITH(edited)
-  await turnEnds($, 'Every line holds.\nPACE: GOAL')
-}
-
 const MIN = 60_000
 
 /** The goal claimed while the check is still to run: the turn's end is not awaited, so the clock can move under the check */
