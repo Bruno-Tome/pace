@@ -79,6 +79,10 @@ Done when:
   docs beyond the authorship lines (`plugin.json`, `marketplace.json`'s owner, `LICENSE`, the install line), a test
   says so, and the README's install, requirements and command table match the code (a test compares the table to
   `USAGE`)
+- The README is data: `README.json` (sections, install, requirements, the command table as rows, each a typed block) is
+  the one source, edited by section; `README.md`, which GitHub and the marketplace render, is generated from it by
+  `scripts/readme.ts` and says so at its top; a test fails when the two differ, and the command table's rows are
+  checked against `USAGE` as data, with no Markdown parsed
 - The hooks and bins quote every argument they hand tmux or a shell, and the security pass is logged under Revisions
 - Every check under *Checks* in `.agents/README.md` passes, and CHANGELOG.md *Unreleased* lists every change
 
@@ -346,6 +350,19 @@ pace holds the run's state.
 
 ### C. Herdr out, tmux and ACP in
 
+- [ ] **The README as JSON.** *(the user, 2026-11-23)* `README.json` becomes the source and `README.md` its generated
+      view (GitHub, npm and the marketplace still render `README.md`, so it stays, marked "generated, do not edit").
+      Pure `core/readme.ts`: the document's type (title, sections by id, blocks: paragraph, list, code, table as rows
+      and columns, link), a validator that names the path of what is wrong, and `render(doc)` to Markdown. Red first:
+      `tests/readme.test.ts` renders a small fixture document to the exact Markdown, rejects a table row of the wrong
+      width and a duplicate section id, and a Node test (`scripts/readme.node-test.ts`) renders today's `README.json`
+      and compares it to `README.md` byte for byte (red until the migration is lossless). Green: `scripts/readme.ts`
+      migrates today's `README.md` into `README.json` once (a one-off, not product code; the render of the result
+      equals the original, so nothing is lost), then `scripts/readme.ts` writes `README.md` and `--check` fails when
+      it is stale; `--check` joins *Checks* in `.agents/README.md`, `scripts/goal-check.sh` and CI. Why: a section is
+      an object, so parallel subagents edit different sections with no merge conflict, a test reads a table as rows,
+      and the document is typed. `.agents/README.md` stays Markdown (it is read by agents through AGENTS.md); say so in
+      the commit. From here on every step that says README edits `README.json` and regenerates.
 - [ ] **ADR 0026: tmux is the surface.** Write `.agents/decisions/0026-tmux-not-herdr.md`: Herdr leaves, every view
       opens in tmux (split, window, pane options), brnt shows tmux for free (its `@brnt_agent` option), ACP agents'
       views open in tmux too. It supersedes 0001; mark 0001 and the decisions index so. No code in this step.
@@ -395,7 +412,7 @@ pace holds the run's state.
 - [ ] **Herdr deleted.** Remove `adapters/herdr/`, `scripts/herdr.ts` and its test, `testing/herdr.ts`,
       `tests/claude/herdr.test.ts`, the tsconfig entries, the Herdr check in `.agents/README.md`'s definition of done and `core/account.ts`'s note on Herdr's missing TextEncoder
       (keep the code if it still serves; say so). The whole suite stays green with nothing skipped.
-- [ ] **Docs without Herdr.** README (views, the fleet, install), `.agents/README.md` (the architecture list, the
+- [ ] **Docs without Herdr.** README (`README.json`: views, the fleet, install; then `scripts/readme.ts`), `.agents/README.md` (the architecture list, the
       guardrail and check that named `scripts/herdr.ts`), `.agents/hosts.md`, the playbook's host table,
       `.agents/live-test.md`, `.agents/antigravity.md`, `.claude/skills/changing-pace/SKILL.md`, and CHANGELOG
       *Unreleased*. Herdr feeds' old terminal ids are noted as ageing out. ADRs keep their
@@ -415,7 +432,8 @@ pace holds the run's state.
       was run under Revisions.
 - [ ] **The command table matches `USAGE`.** A Node test reads the README's command table and `core/command.ts`'s
       `USAGE` and fails on a command in one and not the other. Red: it fails on today's README, or it passes and the
-      step says so.
+      step says so. It reads the table from `README.json` as rows (no Markdown parsed) and compares each row's command
+      to `USAGE`'s.
 - [ ] **Security pass** *(review)*. Review the hooks and bins for what someone else's machine would run: the Check runs through
       `sh -c` from the captured plan line, tmux commands built from feed values (quote every argument, never
       interpolate a feed's text into a shell string), files written under `~`. Fix with tests what is found.
@@ -447,3 +465,14 @@ pace holds the run's state.
   contract suite for every host, a seams test; turns told apart by `prompt.submit`'s origin, subagents by
   `agent.report`, what still runs by `Stop`'s `background_tasks`; API errors retried, the user's turns theirs,
   subagents' pace calls refused, stored waits armed again on resume.
+- 2026-11-23 · restructured (the user): the README becomes data: `README.json` is the source, `README.md` generated
+  from it (a pure `core/readme.ts`, `scripts/readme.ts` with `--check` in the Checks and CI); one step at the head of C,
+  before the steps that edit the README, and the command-table test reads rows from the JSON. Assumed: the root README
+  only (`.agents/README.md` stays Markdown for agents), and `README.md` kept as a generated view for GitHub.
+- 2026-11-23 · plan turn: checked the 62 steps against every *Done when* line (band, keywords, plan file, Check limit, tools,
+  state machine, seams, Code Mode, hosts, Herdr, fresh install, security); each has a step, none added, dropped or reordered.
+- 2026-11-23 · work on *The engine suite green under load* (not ticked): no test waits in real time; they are CPU-bound against
+  the engine's 5 s limit (a fake minute is ~45 ms of pace's tick and cache work, `session.start` ~270 ms warm, ~550 cold).
+  80 `yes` on 8 cores: 14 failed; after moving 9 tests to a 5-minute cache or a nearer reset: 2 to 6 fail, a different few
+  each run, with passes up to 4.9 s, so the margin is the limit. Left: tests that need 20+ fake minutes (burst rate) and
+  the first test of a file. Needs the user's word on the target load (see the task).
