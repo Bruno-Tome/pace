@@ -1,30 +1,13 @@
 // Opening pace in Herdr from a host's /pace: the herdr-app commands that put a view of the pace mod beside the
-// terminal the session runs in. Pure; the hosts run the commands.
+// terminal the session runs in. Pure; the hosts run the commands. Which view, and its key, are core/viewspec.ts's.
 
-import type { PaceProvider } from '../../core/host.ts'
-
-/** A view of the pace mod, as the props of its pane: a harness's charts, one agent's band, or the fleet panel */
-/** A pace pane in Herdr: a quota's charts (its provider, and its account when known), an agent's band, the fleet */
-export type HerdrView = { view: 'pane'; provider: PaceProvider; account?: string } | { view: 'band'; terminal: string } | { view: 'panel' } | { view: 'activity' }
-
-/**
- * What /pace opens in Herdr, by its argument: the harness's charts for `/pace`, `split`, `pane` and `window`, the band
- * for `band`, the fleet for `fleet`; null for what is not a view. In Herdr every view goes through it first
- * (.agents/decisions/0001-herdr-first.md)
- */
-export function paceViewOf(arg: string, provider: PaceProvider, terminal: string, account?: string): HerdrView | null {
-  if (arg === '' || arg === 'split' || arg === 'pane' || arg === 'window') return { view: 'pane', provider, ...(account ? { account } : {}) }
-  if (arg === 'band') return { view: 'band', terminal }
-  if (arg === 'fleet') return { view: 'panel' }
-  if (arg === 'activity') return { view: 'activity' }
-  return null
-}
+import { viewKey, type ViewSpec } from '../../core/viewspec.ts'
 
 /**
  * The commands that open `view` beside `terminal`: focus its pane, then split it, a band under its agent and the
  * rest to the right. `pane.split` takes a pane, not a terminal; focusing the terminal first makes its pane the one.
  */
-export function herdrOpen(terminal: string, view: HerdrView): string[][] {
+export function herdrOpen(terminal: string, view: ViewSpec): string[][] {
   return [
     ['herdr-app', 'do', 'pane.focus', JSON.stringify({ terminal })],
     ['herdr-app', 'do', 'pane.split', JSON.stringify({ direction: view.view === 'band' ? 'down' : 'right', mod: 'pace', props: view })],
@@ -40,13 +23,6 @@ export function herdrOpen(terminal: string, view: HerdrView): string[][] {
 /** The shared state's key for the pace panes open, `{ [pane]: viewKey }` */
 export const PANES_KEY = 'pace.panes'
 
-/** A view's key in the registry: `pane:claude`, `band:t8`, `panel` */
-export function viewKey(view: HerdrView): string {
-  if (view.view === 'pane') return `pane:${view.provider}${view.account ? `:${view.account}` : ''}`
-  if (view.view === 'band') return `band:${view.terminal}`
-  return view.view
-}
-
 /** The registry as stored, what of it parses */
 function registryOf(v: unknown): Record<string, string> {
   if (typeof v !== 'object' || v == null || Array.isArray(v)) return {}
@@ -54,7 +30,7 @@ function registryOf(v: unknown): Record<string, string> {
 }
 
 /** The command that focuses the pane already showing `view`; null when none is recorded */
-export function herdrReuse(registry: unknown, view: HerdrView): string[] | null {
+export function herdrReuse(registry: unknown, view: ViewSpec): string[] | null {
   const key = viewKey(view)
   const pane = Object.entries(registryOf(registry)).find(([, k]) => k === key)?.[0]
   return pane ? ['herdr-app', 'do', 'pane.focus', JSON.stringify({ pane })] : null
@@ -83,6 +59,3 @@ export function registryIn(sharedText: string): Record<string, string> {
     return {}
   }
 }
-
-/** What an opener answers when the view was already open and is focused */
-export const ALREADY_OPEN = 'Pace is already open in Herdr'

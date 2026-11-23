@@ -17,7 +17,7 @@ import { stripTypeScriptTypes } from 'node:module'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, posix } from 'node:path'
 
-import type { HerdrView } from '../adapters/herdr/open.ts'
+import type { ViewSpec } from '../core/viewspec.ts'
 import { loadFeeds } from '../testing/load.ts'
 
 const root = join(import.meta.dirname, '..')
@@ -154,7 +154,7 @@ function checkMods(): void {
 }
 
 /** The load check's cases: a view and one of its steps (see `steps` in adapters/herdr/main.ts) */
-const LOAD: readonly { what: string; view: HerdrView; step: number }[] = [
+const LOAD: readonly { what: string; view: ViewSpec; step: number }[] = [
   { what: 'panel: the fleet', view: { view: 'panel' }, step: 0 },
   { what: 'Claude\'s charts', view: { view: 'pane', provider: 'claude' }, step: 0 },
   { what: 'Codex\'s charts', view: { view: 'pane', provider: 'codex' }, step: 0 },

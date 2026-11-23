@@ -1,10 +1,9 @@
 // How Herdr shows view.ts's segments: each semantic color as the theme's ANSI color, the one a terminal would show,
 // so the band looks the same in a panel as beside the prompt. Pure.
 
-import type { FleetAgent, PaceProvider } from '../../core/host.ts'
-import type { HerdrView } from './open.ts'
-import { formatDuration } from '../../core/quota.ts'
-import type { AgentStatus, Seg } from '../../core/view.ts'
+import type { PaceProvider } from '../../core/host.ts'
+import type { ViewSpec } from '../../core/viewspec.ts'
+import type { Seg } from '../../core/view.ts'
 
 /** A segment's look in a panel */
 export type Style = { color: string; bold: boolean; pulse: boolean }
@@ -34,8 +33,8 @@ export function colsFor(width: number, size: number): number {
 
 const PROVIDERS: readonly PaceProvider[] = ['claude', 'codex', 'antigravity']
 
-/** The view a copy's props ask for (a `HerdrView`, as /pace opens it); the fleet panel for none, or for props it cannot read */
-export function viewOf(props: unknown): HerdrView {
+/** The view a copy's props ask for (a `ViewSpec`, as /pace opens it); the fleet panel for none, or for props it cannot read */
+export function viewOf(props: unknown): ViewSpec {
   const p = typeof props === 'object' && props != null ? (props as Record<string, unknown>) : {}
   if (p.view === 'band' && typeof p.terminal === 'string' && p.terminal) return { view: 'band', terminal: p.terminal }
   if (p.view === 'activity') return { view: 'activity' }
@@ -48,14 +47,6 @@ export function viewOf(props: unknown): HerdrView {
 /** The rows a pane `height` px tall holds at `line` px a row, the padding taken off */
 export function rowsFor(height: number, line: number): number {
   return Math.max(1, Math.floor((height - 2 * PAD_Y) / line))
-}
-
-const STATUSES: readonly AgentStatus[] = ['working', 'blocked', 'done', 'idle']
-
-/** What the agent in `terminal` is doing, by Herdr's status of it (what an agent reports, ql's included); none when Herdr does not say */
-export function statusOf(agents: readonly { address: string; status: unknown }[], terminal: string | undefined): AgentStatus | undefined {
-  const status = terminal ? agents.find(a => a.address === terminal)?.status : undefined
-  return STATUSES.includes(status as AgentStatus) ? (status as AgentStatus) : undefined
 }
 
 /** A run of a bar's cells, to draw as a block: filled, empty, or the clock's tick */
@@ -73,15 +64,3 @@ export function barOf(s: Seg): Bar | null {
 
 /** A column's width at text `size` px, as `colsFor` counts it */
 export const colWidth = (size: number) => size * 0.6
-
-/** The agents still open: one whose Herdr terminal is gone has ended with it; one outside Herdr (no terminal) stays */
-export function openAgents(agents: readonly FleetAgent[], terminals: readonly { address: string }[]): FleetAgent[] {
-  const open = new Set(terminals.map(t => t.address))
-  return agents.filter(a => a.terminal == null || open.has(a.terminal))
-}
-
-/** How old the figures drawn at `drawnAt` are, once a minute or more, so a view that stopped redrawing says so */
-export function ageOf(drawnAt: number, now: number): Seg | null {
-  const seconds = (now - drawnAt) / 1000
-  return seconds < 60 ? null : { t: `figures from ${formatDuration(seconds).replace(/ /g, '')} ago`, color: 'warning' }
-}

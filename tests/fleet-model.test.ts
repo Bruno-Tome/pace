@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { byProvider, byRepo, byUrgency, fleetModel, groupLines, memberLine, qlFeedOf, recommendLine, type FleetMember, type HerdrAgent, type QlSession } from '../core/fleet.ts'
+import { byProvider, byRepo, byUrgency, fleetModel, groupLines, memberLine, openAgents, qlFeedOf, recommendLine, statusOf, type FleetMember, type LiveAgent, type QlSession } from '../core/fleet.ts'
 import type { PaceFeed } from '../core/host.ts'
 import type { Snapshot } from '../core/model.ts'
 import type { Line } from '../core/view.ts'
@@ -21,8 +21,8 @@ const pace = (over: Partial<PaceFeed>): PaceFeed => ({
   version: 1, host: 'claude', provider: 'claude', session: 's', cwd: '/work/pace', at: NOW, snapshot: quotas(30, 30), ...over,
 })
 
-const herdr = (over: Partial<HerdrAgent>): HerdrAgent => ({
-  address: 't1', status: 'working', app: 'claude-code', title: 'claude', cwd: '/work/pace', branch: 'main', ctx: null, ...over,
+const live = (over: Partial<LiveAgent>): LiveAgent => ({
+  terminal: 't1', status: 'working', app: 'claude-code', title: 'claude', cwd: '/work/pace', branch: 'main', ctx: null, ...over,
 })
 
 const ql = (over: Partial<QlSession>): QlSession => ({
@@ -57,7 +57,7 @@ describe('the agents', () => {
     const m = fleetModel({
       pace: [pace({ host: 'codex', provider: 'codex', session: 'c', terminal: 't2' }), pace({ host: 'pi', provider: 'codex', session: 'p', terminal: 't3' })],
       ql: [],
-      agents: [herdr({ address: 't2', app: 'codex' }), herdr({ address: 't3', app: 'pi' })],
+      agents: [live({ terminal: 't2', app: 'codex' }), live({ terminal: 't3', app: 'pi' })],
       now: NOW,
     })
     expect(m.agents.find(a => a.key === 't3')).toMatchObject({ host: 'pi', provider: 'codex' })
@@ -68,22 +68,22 @@ describe('the agents', () => {
     const m = fleetModel({
       pace: [pace({ host: 'codex', provider: 'codex', session: 'c', terminal: 't2', context: { tokens: 50_000, window: 200_000 } })],
       ql: [ql({})],
-      agents: [herdr({ address: 't2', app: 'codex', status: 'blocked', cwd: '/work/ql', branch: 'fix' })],
+      agents: [live({ terminal: 't2', app: 'codex', status: 'blocked', cwd: '/work/ql', branch: 'fix' })],
       now: NOW,
     })
     expect(m.agents).toEqual([{
-      key: 't2', address: 't2', host: 'codex', provider: 'codex', session: 'c', title: 'claude', state: 'blocked', since: NOW - 5 * MIN,
+      key: 't2', terminal: 't2', host: 'codex', provider: 'codex', session: 'c', title: 'claude', state: 'blocked', since: NOW - 5 * MIN,
       cwd: '/work/ql', repo: 'me/ql', branch: 'fix', context: 25, edited: 2, read: 3, stale: false,
     }])
   })
 
   test("Herdr's status wins over a feed's; a Claude agent's context comes from its ctx label when no feed has it", () => {
-    const m = fleetModel({ pace: [], ql: [ql({ terminal: 't1', state: 'done' })], agents: [herdr({ ctx: 64 })], now: NOW })
+    const m = fleetModel({ pace: [], ql: [ql({ terminal: 't1', state: 'done' })], agents: [live({ ctx: 64 })], now: NOW })
     expect(m.agents[0]).toMatchObject({ host: 'claude', provider: 'claude', state: 'working', context: 64 })
   })
 
   test('an agent no feed knows: its folder for a repo, Herdr for the rest; a host with no quotas has no provider', () => {
-    const m = fleetModel({ pace: [], ql: [], agents: [herdr({ address: 't5', app: 'gemini', cwd: '/work/site', branch: null })], now: NOW })
+    const m = fleetModel({ pace: [], ql: [], agents: [live({ terminal: 't5', app: 'gemini', cwd: '/work/site', branch: null })], now: NOW })
     expect(m.agents[0]).toMatchObject({ host: 'gemini', provider: null, repo: 'site', branch: null, context: null, edited: 0, since: null })
   })
 
@@ -94,7 +94,7 @@ describe('the agents', () => {
       agents: [],
       now: NOW,
     })
-    expect(m.agents.map(a => [a.key, a.address, a.host, a.state])).toEqual([['codex-out', null, 'codex', 'done']])
+    expect(m.agents.map(a => [a.key, a.terminal, a.host, a.state])).toEqual([['codex-out', null, 'codex', 'done']])
   })
 })
 
@@ -105,7 +105,7 @@ describe('the providers', () => {
       pace({ host: 'codex', provider: 'codex', session: 'b', terminal: 't2', snapshot: quotas(10, 38) }),
     ],
     ql: [],
-    agents: [herdr({}), herdr({ address: 't2', app: 'codex', status: 'idle' })],
+    agents: [live({}), live({ terminal: 't2', app: 'codex', status: 'idle' })],
     now: NOW,
   })
 
@@ -122,7 +122,7 @@ describe('the providers', () => {
     const tie = fleetModel({
       pace: [pace({ session: 'a', terminal: 't1' }), pace({ host: 'codex', provider: 'codex', session: 'b', terminal: 't2' })],
       ql: [],
-      agents: [herdr({ status: 'working' }), herdr({ address: 't2', app: 'codex', status: 'done' })],
+      agents: [live({ status: 'working' }), live({ terminal: 't2', app: 'codex', status: 'done' })],
       now: NOW,
     })
     expect(tie.recommended?.provider).toBe('codex')
@@ -144,10 +144,10 @@ describe('the views', () => {
     pace: [pace({ session: 'a', terminal: 't1', snapshot: quotas(20, 20) })],
     ql: [],
     agents: [
-      herdr({ address: 't1', status: 'working', cwd: '/work/pace', branch: 'main' }),
-      herdr({ address: 't2', status: 'done', cwd: '/work/pace', branch: 'main', ctx: 85 }),
-      herdr({ address: 't3', status: 'blocked', cwd: '/work/ql', branch: 'main' }),
-      herdr({ address: 't4', status: 'working', app: 'gemini', cwd: '/work/site', branch: 'dev' }),
+      live({ terminal: 't1', status: 'working', cwd: '/work/pace', branch: 'main' }),
+      live({ terminal: 't2', status: 'done', cwd: '/work/pace', branch: 'main', ctx: 85 }),
+      live({ terminal: 't3', status: 'blocked', cwd: '/work/ql', branch: 'main' }),
+      live({ terminal: 't4', status: 'working', app: 'gemini', cwd: '/work/site', branch: 'dev' }),
     ],
     now: NOW,
   })
@@ -166,7 +166,7 @@ describe('the views', () => {
         pace({ host: 'codex', provider: 'codex', account: 'bbbb000011112222', session: 'b', terminal: 't2', snapshot: quotas(70, 70) }),
       ],
       ql: [],
-      agents: [herdr({ address: 't1', app: 'codex', title: 'codex' }), herdr({ address: 't2', app: 'codex', title: 'codex' })],
+      agents: [live({ terminal: 't1', app: 'codex', title: 'codex' }), live({ terminal: 't2', app: 'codex', title: 'codex' })],
       now: NOW,
     })
     expect(byProvider(two).map(g => [g.title, g.agents.map(a => a.key)])).toEqual([
@@ -195,7 +195,7 @@ describe('the views', () => {
 const text = (line: Line) => line.map(s => s.t).join('')
 
 const member = (over: Partial<FleetMember>): FleetMember => ({
-  key: 't2', address: 't2', host: 'codex', provider: 'codex', title: 'codex', state: 'blocked', since: NOW - 5 * MIN,
+  key: 't2', terminal: 't2', host: 'codex', provider: 'codex', title: 'codex', state: 'blocked', since: NOW - 5 * MIN,
   cwd: '/work/ql', repo: 'me/ql', branch: 'fix', context: 25, edited: 2, read: 3, stale: false, ...over,
 })
 
@@ -218,10 +218,29 @@ describe('drawing the fleet', () => {
   })
 
   test("a provider's group: its quotas as pace draws them, then its agents; a repo shared by two flagged", () => {
-    const m = fleetModel({ pace: [pace({ session: 'a', terminal: 't1' })], ql: [], agents: [herdr({}), herdr({ address: 't2' })], now: NOW })
+    const m = fleetModel({ pace: [pace({ session: 'a', terminal: 't1' })], ql: [], agents: [live({}), live({ terminal: 't2' })], now: NOW })
     const lines = groupLines(byProvider(m)[0]!, NOW, 100).map(text)
     expect(lines[0]).toBe('Claude · room to push')
     expect(lines.filter(l => l.startsWith('  ● working')).length).toBe(2)
     expect(text(groupLines(byRepo(m)[0]!, NOW, 100)[0]!)).toBe('pace · main · 2 agents on one tree')
+  })
+})
+
+describe('an agent\'s status in a terminal', () => {
+  test('is the status the terminal\'s agent reports, among the ones pace draws', () => {
+    const agents = [{ terminal: 't7', status: 'blocked' }, { terminal: 't8', status: 'unknown' }]
+    expect(statusOf(agents, 't7')).toBe('blocked')
+    expect(statusOf(agents, 't8')).toBeUndefined()
+    expect(statusOf(agents, 't9')).toBeUndefined()
+    expect(statusOf(agents, undefined)).toBeUndefined()
+  })
+})
+
+describe('the agents the fleet lists', () => {
+  const agent = (session: string, terminal: string | null) => ({ host: 'claude' as const, session, terminal, cwd: '/w', at: 0, context: null })
+
+  test('leave out one whose terminal is gone: its session ended with it; one with no terminal stays', () => {
+    const listed = openAgents([agent('open', 't8'), agent('closed', 't17'), agent('outside', null)], ['t8', 't2'])
+    expect(listed.map(a => a.session)).toEqual(['open', 'outside'])
   })
 })

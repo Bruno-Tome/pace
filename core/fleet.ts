@@ -10,8 +10,8 @@ import { FEED_STALE, fleetOf, type FleetRow, type PaceFeed, type PaceProvider, P
 import { FIVE_HOURS, formatDuration } from './quota.ts'
 import { providerLines, STATUS_LOOK, type AgentStatus, type Line, type Seg } from './view.ts'
 
-/** What the fleet reads of a Herdr agent: `agents()` joined with its pane's folder and branch and its ctx label */
-export type HerdrAgent = { address: string; status: string; app: string | null; title: string; cwd: string | null; branch: string | null; ctx: number | null }
+/** What the fleet reads of an agent live in a terminal pane: what it reports of itself, joined with the pane's folder and branch */
+export type LiveAgent = { terminal: string; status: string; app: string | null; title: string; cwd: string | null; branch: string | null; ctx: number | null }
 
 /** What the fleet reads of a ql feed (`~/.local/state/ql/feeds/<host>-<session>.json`) */
 export type QlSession = {
@@ -53,7 +53,7 @@ export type FleetMember = {
   /** Its terminal, or `<host>-<session>` for one outside Herdr */
   key: string
   /** Herdr's terminal; null outside Herdr */
-  address: string | null
+  terminal: string | null
   host: string
   /** Whose quotas it draws on; null for a host pace does not read */
   provider: PaceProvider | null
@@ -112,12 +112,12 @@ const providerOf = (host: string): PaceProvider | null => (host === 'claude' || 
 const stateOf = (s: string): AgentStatus => (STATUSES.includes(s as AgentStatus) ? (s as AgentStatus) : 'idle')
 const newest = <T extends { at: number }>(list: readonly T[]): T | undefined => list.reduce<T | undefined>((a, b) => (a && a.at >= b.at ? a : b), undefined)
 
-function memberOf(key: string, address: string | null, host: string, a: HerdrAgent | null, p: PaceFeed | undefined, q: QlSession | undefined): FleetMember {
+function memberOf(key: string, terminal: string | null, host: string, a: LiveAgent | null, p: PaceFeed | undefined, q: QlSession | undefined): FleetMember {
   const cwd = a?.cwd ?? q?.cwd ?? p?.cwd ?? ''
   const context = p?.context ? Math.round((p.context.tokens / p.context.window) * 100) : a?.ctx ?? null
   return {
     // A feed names the quota its session spends: pi's is Codex's or Claude's, by its sign-in
-    key, address, host, provider: p?.provider ?? providerOf(host), ...(p ? { session: p.session } : {}), title: a?.title ?? host,
+    key, terminal, host, provider: p?.provider ?? providerOf(host), ...(p ? { session: p.session } : {}), title: a?.title ?? host,
     state: stateOf(a?.status ?? q?.state ?? ''), since: q?.since ?? null,
     cwd, repo: q?.repo || repoOf(cwd), branch: a?.branch ?? null, context,
     edited: q?.edited ?? 0, read: q?.read ?? 0, stale: false,
@@ -151,12 +151,12 @@ const rank = (a: FleetProvider, b: FleetProvider) =>
   Number(a.stale) - Number(b.stale) || ROOM.indexOf(a.row.headroom) - ROOM.indexOf(b.row.headroom) || b.left - a.left || a.working - b.working
 
 /** The fleet: every agent, every provider, and where the next piece of work goes */
-export function fleetModel(input: { pace: readonly PaceFeed[]; ql: readonly QlSession[]; agents: readonly HerdrAgent[]; now: number }): FleetModel {
+export function fleetModel(input: { pace: readonly PaceFeed[]; ql: readonly QlSession[]; agents: readonly LiveAgent[]; now: number }): FleetModel {
   const { now } = input
   const pace = input.pace.filter(f => f.at >= now - FEED_STALE)
   const ql = input.ql.filter(f => f.at >= now - FEED_STALE)
   const inHerdr = input.agents.map(a => memberOf(
-    a.address, a.address, hostOf(a.app), a, newest(pace.filter(f => f.terminal === a.address)), newest(ql.filter(f => f.terminal === a.address)),
+    a.terminal, a.terminal, hostOf(a.app), a, newest(pace.filter(f => f.terminal === a.terminal)), newest(ql.filter(f => f.terminal === a.terminal)),
   ))
   // Outside Herdr: a live feed with no terminal, pace's and ql's of one session together
   const outside = new Map<string, { host: string; p?: PaceFeed; q?: QlSession; at: number }>()
@@ -253,4 +253,18 @@ export function groupLines(g: FleetGroup, now: number, cols: number): Line[] {
     : [[{ t: g.title, bold: true }, ...(g.clash ? [DOT, { t: `${n} agents on one tree`, color: 'warning' }] : [])]]
   if (g.provider?.stale) head[0] = [...head[0]!, DOT, { t: 'stale: no reading in 5 hours', dim: true }]
   return [...head, ...(n ? g.agents.map(a => [{ t: '  ' }, ...memberLine(a, now)]) : [[{ t: '  no agents', dim: true }]])]
+}
+
+const STATUSES_SAID: readonly AgentStatus[] = ['working', 'blocked', 'done', 'idle']
+
+/** What the agent in `terminal` is doing, by the status its terminal reports of it (what an agent says, ql's included); none when it says nothing pace draws */
+export function statusOf(agents: readonly { terminal: string; status: unknown }[], terminal: string | undefined): AgentStatus | undefined {
+  const status = terminal ? agents.find(a => a.terminal === terminal)?.status : undefined
+  return STATUSES_SAID.includes(status as AgentStatus) ? (status as AgentStatus) : undefined
+}
+
+/** The agents still open: one whose terminal is gone has ended with it; one outside a terminal (none) stays */
+export function openAgents<T extends { terminal: string | null }>(agents: readonly T[], open: readonly string[]): T[] {
+  const live = new Set(open)
+  return agents.filter(a => a.terminal == null || live.has(a.terminal))
 }

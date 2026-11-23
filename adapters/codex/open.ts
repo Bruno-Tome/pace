@@ -9,7 +9,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import type { PaceProvider } from '../../core/host.ts'
-import { ALREADY_OPEN, herdrOpen, herdrReuse, paceViewOf, registryIn, sharedFile } from '../herdr/open.ts'
+import { herdrOpen, herdrReuse, registryIn, sharedFile } from '../herdr/open.ts'
+import { ALREADY_OPEN, paceViewOf } from '../../core/viewspec.ts'
 
 const run = (argv: readonly string[]) => execFileSync(argv[0]!, argv.slice(1), { stdio: 'ignore', timeout: 5000 })
 

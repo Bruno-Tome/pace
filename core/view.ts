@@ -1300,3 +1300,9 @@ export function activityScreen(rows: readonly ActivityRow[], q: ActivityQuery, o
   const result = activityQuery(rows, q, o.now, { zone: o.zone, ...(o.accounts ? { accounts: o.accounts } : {}) })
   return { lines: [...top.lines, [], ...activityLines(result, { cols: o.cols, rows: o.rows - top.lines.length - 1 })], hits: top.hits, chips }
 }
+
+/** How old the figures drawn at `drawnAt` are, once a minute or more, so a view that stopped redrawing says so */
+export function ageOf(drawnAt: number, now: number): Seg | null {
+  const seconds = (now - drawnAt) / 1000
+  return seconds < 60 ? null : { t: `figures from ${Q.formatDuration(seconds).replace(/ /g, '')} ago`, color: 'warning' }
+}

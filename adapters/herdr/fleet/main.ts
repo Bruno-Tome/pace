@@ -19,9 +19,10 @@ import { agents, closeOverlay, exec, home, openOverlay, panes, props, readTextFi
 import { barOf, colsFor, colWidth, PAD, PAD_Y, styleOf, type Bar } from '../draw.ts'
 import { HerdrLog, todaysLog } from '../log.ts'
 import { claimOf } from '../open.ts'
-import { afterStart, openSendPane, SEND_PANES_KEY, sendForm, type SendHost } from '../send.ts'
+import { openSendPane, SEND_PANES_KEY } from '../send.ts'
+import { afterStart, sendForm, type SendHost } from '../../../core/send.ts'
 import { SEED } from './seed.ts'
-import { byProvider, byRepo, byUrgency, fleetModel, groupLines, memberLine, PROVIDER_NAME, QL_FEEDS_DIR, qlFeedOf, recommendLine, type FleetGroup, type FleetModel, type HerdrAgent, type QlSession } from '../../../core/fleet.ts'
+import { byProvider, byRepo, byUrgency, fleetModel, groupLines, memberLine, PROVIDER_NAME, QL_FEEDS_DIR, qlFeedOf, recommendLine, type FleetGroup, type FleetModel, type LiveAgent, type QlSession } from '../../../core/fleet.ts'
 import { FEEDS_DIR, type PaceFeed, type PaceProvider } from '../../../core/host.ts'
 import type { Line } from '../../../core/view.ts'
 
@@ -60,18 +61,18 @@ const parsed = (text: string): unknown => {
 }
 
 /** Herdr's agents as the fleet reads them: each with its pane's folder and branch, and its ctx label */
-function herdrAgents(): HerdrAgent[] {
+function herdrAgents(): LiveAgent[] {
   const byTerminal = new Map(panes().filter((p: any) => p.terminal).map((p: any) => [p.terminal, p]))
   const labels = new Map(terminals().map((k: any) => [k.address, k.labels ?? {}]))
   return agents().map((a: any) => {
     const pane: any = byTerminal.get(a.address)
     const ctx = Number((labels.get(a.address) as any)?.ctx)
-    return { address: a.address, status: a.status, app: a.app, title: a.title, cwd: pane?.cwd ?? null, branch: pane?.branch ?? null, ctx: Number.isFinite(ctx) ? ctx : null }
+    return { terminal: a.address, status: a.status, app: a.app, title: a.title, cwd: pane?.cwd ?? null, branch: pane?.branch ?? null, ctx: Number.isFinite(ctx) ? ctx : null }
   })
 }
 
 /** What render compares to tell Herdr's agents changed: who, doing what, where, how full */
-const signature = (list: readonly HerdrAgent[]) => list.map(a => `${a.address}:${a.status}:${a.cwd}:${a.branch}:${a.ctx}`).join('|')
+const signature = (list: readonly LiveAgent[]) => list.map(a => `${a.terminal}:${a.status}:${a.cwd}:${a.branch}:${a.ctx}`).join('|')
 
 function barBlock(bar: Bar, color: string, key: string): any {
   const w = bar.cells * colWidth(SIZE)
@@ -98,7 +99,7 @@ function button(key: string, label: string, t: Record<string, string>, onClick: 
 }
 
 /** A group as drawn: its head lines, and each agent's line with the terminal a click goes to */
-type Drawn = { key: string; head: Line[]; members: { line: Line; address: string | null }[] }
+type Drawn = { key: string; head: Line[]; members: { line: Line; terminal: string | null }[] }
 
 export default class Fleet extends View {
   tab: Tab = 'provider'
@@ -236,7 +237,7 @@ export default class Fleet extends View {
   }
 
   /** The model and what each group draws, from the feeds read and Herdr's agents now */
-  work(now: number, live: readonly HerdrAgent[]): void {
+  work(now: number, live: readonly LiveAgent[]): void {
     this.seen = signature(live)
     // Nothing the fleet shows changed (the same feeds, agents, tab, width and minute): nothing is worked out again
     const key = `${this.tab}|${this.cols}|${Math.floor(now / 60_000)}|${this.seen}|q${this.qlVersion}|${this.pace.map(f => this.idOf(f)).join()}`
@@ -247,7 +248,7 @@ export default class Fleet extends View {
     this.drawn = groups.map((g, i) => {
       const lines = groupLines(g, now, this.cols)
       const head = g.agents.length ? lines.slice(0, lines.length - g.agents.length) : lines
-      return { key: `${this.tab}-${i}`, head, members: g.agents.map(a => ({ line: [{ t: '  ' }, ...memberLine(a, now)], address: a.address })) }
+      return { key: `${this.tab}-${i}`, head, members: g.agents.map(a => ({ line: [{ t: '  ' }, ...memberLine(a, now)], terminal: a.terminal })) }
     })
   }
 
@@ -275,8 +276,8 @@ export default class Fleet extends View {
       ...this.drawn.flatMap(g => [
         div().id(`gap-${g.key}`).h(LINE / 2),
         ...g.head.map((l, i) => lineOf(l, t, `${g.key}-head-${i}`)),
-        ...g.members.map((m, i) => (m.address
-          ? lineOf(m.line, t, `${g.key}-m-${i}`).cursor_pointer().hover((s: any) => s.bg(t.hover)).on_click(() => run('agent.focus', { terminal: m.address }))
+        ...g.members.map((m, i) => (m.terminal
+          ? lineOf(m.line, t, `${g.key}-m-${i}`).cursor_pointer().hover((s: any) => s.bg(t.hover)).on_click(() => run('agent.focus', { terminal: m.terminal }))
           : lineOf(m.line, t, `${g.key}-m-${i}`))),
       ]),
     ]

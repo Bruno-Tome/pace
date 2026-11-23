@@ -20,12 +20,14 @@ import { View, div } from 'gpui-kit'
 import { h_flex, v_flex } from 'gpui-base'
 import { agents, exec, home, panes, props, readTextFile, run, setShared, settings, shared, terminals, theme, watchFolder } from 'herdr'
 
-import { ageOf, barOf, colsFor, colWidth, openAgents, PAD, PAD_Y, rowsFor, statusOf, styleOf, viewOf, type Bar } from './draw.ts'
+import { barOf, colsFor, colWidth, PAD, PAD_Y, rowsFor, styleOf, viewOf, type Bar } from './draw.ts'
 import { HerdrLog, todaysLog } from './log.ts'
-import { claimOf, PANES_KEY, viewKey, type HerdrView } from './open.ts'
+import { claimOf, PANES_KEY } from './open.ts'
+import { viewKey, type ViewSpec } from '../../core/viewspec.ts'
+import { openAgents, statusOf } from '../../core/fleet.ts'
 import { SEED } from './seed.ts'
 import { agentOf, FEED_STALE, FEEDS_DIR, feedFor, fleetOf, PROVIDER_NAME, type FleetAgent, type FleetRow, type PaceFeed, type PaceProvider } from '../../core/host.ts'
-import { activityLines, agentLine, bandLines, fittedLayout, NO_FLEET, paneLines, providerLines, type Line } from '../../core/view.ts'
+import { activityLines, ageOf, agentLine, bandLines, fittedLayout, NO_FLEET, paneLines, providerLines, type Line } from '../../core/view.ts'
 import { activityChips, activityQuery, DEFAULT_QUERY, pressed, type ActivityQuery, type ActivityRow } from '../../core/activity.ts'
 import type { Accounts } from '../../core/account.ts'
 import type { ChipRow } from '../../core/chips.ts'
@@ -72,7 +74,7 @@ function button(key: string, label: string, t: Record<string, string>, onClick: 
  * Opens a view of this mod as a pane, below `terminal`'s pane when given one, else beside the focused pane; a pane
  * already showing it is focused instead
  */
-function openPane(view: HerdrView, terminal?: string): void {
+function openPane(view: ViewSpec, terminal?: string): void {
   const open = Object.entries((shared(PANES_KEY) ?? {}) as Record<string, string>).find(([, k]) => k === viewKey(view))
   if (open && panes().some((p: { pane: string }) => p.pane === open[0])) {
     run('pane.focus', { pane: open[0] })
@@ -97,7 +99,7 @@ function accountsOf(text: string): Accounts {
 const notDrawn = (error: unknown): Line[] => [[{ t: `not drawn: ${String(error)}`, color: 'error' }]]
 
 export default class Pace extends View {
-  view: HerdrView = { view: 'panel' }
+  view: ViewSpec = { view: 'panel' }
   feeds: PaceFeed[] = []
   cols = 60
   rows = 40
@@ -308,7 +310,7 @@ export default class Pace extends View {
   agentRow(a: FleetAgent, now: number, t: Record<string, string>): any {
     const key = `agent-${a.host}-${a.session}`
     const terminal = a.terminal ?? undefined
-    const line: Line = [{ t: '  ' }, ...agentLine(a, now, statusOf(agents(), terminal))]
+    const line: Line = [{ t: '  ' }, ...agentLine(a, now, statusOf(agents().map((a: { address: string; status: unknown }) => ({ terminal: a.address, status: a.status })), terminal))]
     return h_flex().id(key).justify_between()
       .child(lineOf(line, t, `${key}-line`))
       .when(!!terminal, (el: any) => el
@@ -334,7 +336,7 @@ export default class Pace extends View {
           button(`charts-${id}`, 'charts ⇥', t, () => openPane({ view: 'pane', provider, ...(account ? { account } : {}) })),
         ]),
         ...lines.slice(1).map((l, i) => lineOf(l, t, `quota-${id}-${i}`)),
-        ...openAgents(on, terminals()).map(a => this.agentRow(a, now, t)),
+        ...openAgents(on, terminals().map((k: { address: string }) => k.address)).map(a => this.agentRow(a, now, t)),
         ]
       }),
     ]

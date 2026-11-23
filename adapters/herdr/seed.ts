@@ -4,9 +4,9 @@
 
 import type { ActivityQuery, ActivityRow } from '../../core/activity.ts'
 import type { PaceFeed } from '../../core/host.ts'
-import type { HerdrView } from './open.ts'
+import type { ViewSpec } from '../../core/viewspec.ts'
 
 /** A check's starting state: the view, its columns and rows, the feeds, the step to draw; activity's rows and question */
-export type Seed = { view: HerdrView; cols: number; rows: number; feeds: readonly PaceFeed[]; step: number; activity?: ActivityRow[]; query?: ActivityQuery }
+export type Seed = { view: ViewSpec; cols: number; rows: number; feeds: readonly PaceFeed[]; step: number; activity?: ActivityRow[]; query?: ActivityQuery }
 
 export const SEED: Seed | null = null
