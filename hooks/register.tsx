@@ -34,7 +34,7 @@ import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
 import { goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
 import { coldAt, roomOf, type Room } from '../core/throttle.ts'
-import { claudeRunHost, newHostState, type RunEngine } from './run-host.ts'
+import { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type RunEngine } from '../core/run-host.ts'
 import { statusText } from '../core/status.ts'
 import { nowRow, type PlanFeed } from '../core/timeline.ts'
 import { mergeModelPrompts, mergePrompts } from '../core/rate.ts'
@@ -903,7 +903,6 @@ let mainModel: string | null = null
 const PREVIEW_MS = 20_000
 /** How long the goal's check may run */
 /** Lines of the check's output a failed check's review carries */
-const CHECK_TAIL = 40
 /** The pending end of a hold or a wait: one at a time */
 let holdTimer: { cancel: () => void } | undefined
 /** The session's working directory, where a plan's relative path starts */
@@ -952,7 +951,7 @@ async function progressed($: Engine, plan: string): Promise<boolean | undefined>
 }
 
 /**
- * The run: core/run.ts's machine, carried out by Claude Code's host (hooks/run-host.ts). The commands are its events; the turn hooks still decide through
+ * The run: core/run.ts's machine, carried out by Claude Code's host (core/run-host.ts). The commands are its events; the turn hooks still decide through
  * the legacy path until their own step, and a run they save without the machine's state is lifted onto it again (`runOfAuto`) at the next command.
  */
 let hostState = newHostState()
@@ -1021,7 +1020,7 @@ async function runnerOf($: Engine, stored?: PaceAuto | null): Promise<Runner> {
 
 /** Claude Code's host for the run, over this call's engine and the state it keeps between calls */
 function hostFor($: Engine): RunHost {
-  return claudeRunHost(engineOf($), {
+  return engineRunHost(engineOf($), {
     run: () => currentRun,
     save: async s => { currentRun = s; await setAuto($, s.phase === 'idle' || (s.phase === 'done' && !s.closing) ? null : autoOfRun(s)) },
     dispatch: e => (async () => {
@@ -1315,7 +1314,6 @@ const doneCount = (markdown: string) => stepsOf(markdown, false).filter(s => s.s
 const AT_WORK = new Set(['pending', 'running', 'waiting'])
 
 /** The last lines of a check's output a review is handed */
-const CHECK_TAIL_CHARS = 20_000
 
 /**
  * Runs the goal's check as captured at the start, outside the permission prompts: an edited Check: line changes nothing.
@@ -1327,7 +1325,6 @@ async function runCheck($: Engine, command: string, plan: string, minutes: numbe
   if (goalOf(await fileText($, plan).catch(() => ''))?.check !== command) {
     $.ui.toast(`pace: the plan's Check: line changed; ultra pace runs the one captured at the start: ${command}`)
   }
-  const tailOf = (out: string) => out.trimEnd().split('\n').slice(-CHECK_TAIL).join('\n')
   const child = $.process.spawn({ argv: ['sh', '-c', command] })
   const it = child[Symbol.asyncIterator]()
   let out = ''
@@ -1351,11 +1348,7 @@ async function runCheck($: Engine, command: string, plan: string, minutes: numbe
     })()
   })
   timer?.cancel()
-  if (outcome.timedOut) {
-    return { ok: false, ended: 'timeout', tail: `The check took longer than ${minutes} minutes and was stopped (its limit is the plan's Check timeout: line, ten minutes when there is none).${out.trim() ? ` The end of its output so far:\n${tailOf(out)}` : ''}` }
-  }
-  if (outcome.error !== undefined) return { ok: false, ended: 'unstarted', tail: `The check could not start: ${outcome.error}` }
-  return { ok: outcome.code === 0, ended: outcome.code === 0 ? 'pass' : 'fail', tail: tailOf(out) }
+  return checkEnd(outcome, out, minutes)
 }
 
 /** A subagent out on the fan-out reported: once the last has, the run decides again */

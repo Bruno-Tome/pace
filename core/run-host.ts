@@ -6,6 +6,20 @@ import type { Effect, Run, RunEvent, RunHost, Timer, ToolResult, WaitItem } from
 import { describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
 import { checkMinutes, revisionsOf, stepsOf, tickStep } from '../core/plan.ts'
 
+/** How many lines of a Check's output a review is handed, and how many characters of it are kept while it runs */
+export const CHECK_TAIL = 40
+export const CHECK_TAIL_CHARS = 20_000
+
+/** How a Check ended, in the words a review or a wake carries: a pass or a failure with the end of its output, a timeout at the plan's limit, a Check that could not start */
+export function checkEnd(o: { code: number | null; timedOut?: true; error?: string }, out: string, minutes: number): { ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted' } {
+  const tailOf = (s: string) => s.trimEnd().split('\n').slice(-CHECK_TAIL).join('\n')
+  if (o.timedOut) {
+    return { ok: false, ended: 'timeout', tail: `The check took longer than ${minutes} minutes and was stopped (its limit is the plan's Check timeout: line, ten minutes when there is none).${out.trim() ? ` The end of its output so far:\n${tailOf(out)}` : ''}` }
+  }
+  if (o.error !== undefined) return { ok: false, ended: 'unstarted', tail: `The check could not start: ${o.error}` }
+  return { ok: o.code === 0, ended: o.code === 0 ? 'pass' : 'fail', tail: tailOf(out) }
+}
+
 /** What the host uses of the engine */
 export type RunEngine = {
   now(): Promise<number>
@@ -43,7 +57,7 @@ export type RunPorts = {
 export type HostState = { pending: { cancel(): void } | undefined; timers: Map<Timer, { cancel(): void }>; polls: Map<string, () => void>; checking: number; checkDone: Promise<void> | undefined }
 export const newHostState = (): HostState => ({ pending: undefined, timers: new Map(), polls: new Map(), checking: 0, checkDone: undefined })
 
-export function claudeRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHostState()): RunHost {
+export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHostState()): RunHost {
   const { timers, polls } = st
   const emit = async (make: (at: number) => RunEvent) => { await p.dispatch(make(await eng.now())) }
 

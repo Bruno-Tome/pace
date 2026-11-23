@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { idle, runner, type Run, type RunEvent, type ToolResult } from '../core/api.ts'
 import type { Room } from '../core/throttle.ts'
-import { claudeRunHost, type RunEngine, type RunPorts } from '../hooks/run-host.ts'
+import { checkEnd, engineRunHost, type RunEngine, type RunPorts } from '../core/run-host.ts'
 import { runContract, tee } from '../testing/run-contract.ts'
 
 const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }
@@ -55,7 +55,7 @@ function setup(over: Partial<RunPorts> = {}, files?: Record<string, string>) {
     run: () => current, save: async s => { saved.push(s); current = s }, dispatch: e => { events.push(e) }, answer: r => { answers.push(r) },
     runCheck: async () => ({ ended: 'pass', tail: '' }), fanoutPrompt: (g, s, n) => g + '|' + s + '|' + n, ...over,
   }
-  const host = claudeRunHost(f.eng, ports)
+  const host = engineRunHost(f.eng, ports)
   return { ...f, host, events, answers, saved, setRun: (r: Run) => { current = r } }
 }
 const ultraRun = (over: Partial<Run> = {}): Run => ({ ...idle(), mode: 'ultra', plan: 'PLAN.md', phase: 'running', max: 40, ultra: { goal: 'ship', check: 'npm test', phase: 'work', sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0, models: { floor: 'sonnet', ceiling: 'opus' }, gear: { model: 'opus', effort: 'high', subagents: 2, subagentModel: 'sonnet', fanout: true } }, ...over })
@@ -306,8 +306,31 @@ describe('Claude Code\'s run host: a fan-out', () => {
   runContract('Claude Code', port => {
     const s = setup({}, { ...files })
     let r: ReturnType<typeof runner>
-    const host = claudeRunHost(s.eng, { run: () => r.state(), save: async () => {}, dispatch: e => { void r.dispatch(e) }, answer: () => {}, runCheck: () => new Promise(() => {}), fanoutPrompt: () => '' })
+    const host = engineRunHost(s.eng, { run: () => r.state(), save: async () => {}, dispatch: e => { void r.dispatch(e) }, answer: () => {}, runCheck: () => new Promise(() => {}), fanoutPrompt: () => '' })
     r = runner(tee(host, port), () => ROOM, idle())
     return r
   })
 }
+
+describe('how a Check ended, in words', () => {
+  test('a pass and a failure carry the end of the output, forty lines at most', () => {
+    const out = Array.from({ length: 60 }, (_x, i) => 'line ' + i).join('\n') + '\n'
+    const pass = checkEnd({ code: 0 }, out, 10)
+    expect(pass).toMatchObject({ ok: true, ended: 'pass' })
+    expect(pass.tail.split('\n').length).toBe(40)
+    expect(pass.tail.endsWith('line 59')).toBe(true)
+    expect(checkEnd({ code: 1 }, 'boom', 10)).toEqual({ ok: false, ended: 'fail', tail: 'boom' })
+  })
+  test('a timeout says how long the limit was, and what the output was so far', () => {
+    const r = checkEnd({ code: null, timedOut: true }, 'half done', 20)
+    expect(r).toMatchObject({ ok: false, ended: 'timeout' })
+    expect(r.tail).toContain('took longer than 20 minutes')
+    expect(r.tail).toContain('half done')
+    expect(checkEnd({ code: null, timedOut: true }, '', 20).tail).not.toContain('so far')
+  })
+  test('a Check that could not start says why, and is not a failure of the code', () => {
+    const r = checkEnd({ code: null, error: 'spawn sh ENOENT' }, '', 10)
+    expect(r).toMatchObject({ ok: false, ended: 'unstarted' })
+    expect(r.tail).toContain('could not start: spawn sh ENOENT')
+  })
+})
