@@ -195,7 +195,9 @@ plan, and `claude --resume` picks the run back up. The band and the status-line 
 quotas, prompts and spend are shared, so every session paces against the same budget.
 
 Its instructions are a fixed system-prompt section, so the prompt cache keeps them. Live pacing notes ride in each
-prompt instead. `/pace auto off` stops it; an interrupt pauses it until `/pace auto resume`.
+prompt instead. `/pace auto off` stops it; an interrupt pauses it until `/pace auto resume`. `/pace status` says where
+a run is, in a toast: the mode, the plan, the step it is on and how many are done, the turn, ultra pace's phase and gear,
+burst and the weeks it ignores, and the command to resume or stop it; with no run, how to start one.
 
 ### The plan's timeline
 
@@ -299,6 +301,7 @@ gassed out. The onboarding pane says so before the first run.
 | `/pace window` | The charts in a macOS terminal window of their own |
 | `/pace fleet` | Every harness's quotas, side by side: in a tmux split beside Claude, as `/pace split` opens the charts (`bin/band.ts --fleet`) |
 | `/pace refresh` | Reads every source again |
+| `/pace status` | Where the run is, in a toast: mode, plan, step, turn, gear, and the command to resume or stop it; with no run, how to start one |
 | `/pace on`, `/pace off` | On pace mode |
 | `/pace auto [plan] [turns]`, `auto off`, `auto resume` | Auto mode; the plan defaults to `ROADMAP.md` |
 | `/pace auto burst`, `auto burst off` | Auto mode stops holding for pacing; only a gassed-out quota holds |

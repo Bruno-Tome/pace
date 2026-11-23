@@ -211,7 +211,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       ultra pace's decisions (`forModel`), stored as an additive `ignore?: string[]` on `PaceAuto`, shown on the band
       as ignored, read back from older prefs. Red: `tests/command.test.ts`, `tests/auto.test.ts`, a prefs read-back
       test; types, CHANGELOG and README.
-- [ ] **`/pace status`.** "What command enables ultra?" and "where were we?" were asked during the runs. A toast with
+- [x] **`/pace status`.** "What command enables ultra?" and "where were we?" were asked during the runs. A toast with
       the mode, the plan, the step, the gear, the turn and the command to resume or stop; with no run, how to start
       one. Red: `tests/command.test.ts` and a `tests/claude/` test. `/pace auto status` and `/pace ultra status` (a usage
       error since *Keywords are not plans*) say to use `/pace status`.
@@ -569,3 +569,6 @@ pace holds the run's state.
 - 2026-11-23 · *A model's week ignored* done: `/pace auto ignore <model> [off]` sets `ignore` on the run (`withIgnore`, `ignoreText`); `forModel` and `withoutIgnored` in `core/auto.ts`
   drop that model's own week, `headroomOf` takes the run's `ignore`, and `decideUltra` leaves the week out of its pacing note; the band says `ignoring fable wk`. Claude Code, pi, Codex,
   Hermes and ACP carry it. Codex's and Hermes's tests came after their code, ACP's call has none (as burst's). The command does not check the model against the plan's readings: a name with no week does nothing.
+- 2026-11-23 · *`/pace status`* done: `statusText` in `core/ultra.ts` (the mode, plan, step, turn, phase, gear, burst, ignored weeks, and the command to resume or stop, or how to start one), `{ kind: 'status' }` from
+  `commandOf` and `route`; `auto status` and `ultra status` point to it. Claude Code reads the step from the plan; the other hosts say it without one. The Codex, pi and Hermes tests were written before the wiring
+  but first seen passing, then checked by breaking the call; ACP's call has no test of its own.

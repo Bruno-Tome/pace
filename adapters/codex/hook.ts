@@ -19,6 +19,7 @@ import { dirname, join } from 'node:path'
 
 import type { PaceAuto } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
+import { statusText } from '../../core/ultra.ts'
 import { continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore } from '../../core/auto.ts'
 import { commandOf } from '../../core/command.ts'
 import { feedFile, type PaceFeed } from '../../core/host.ts'
@@ -255,6 +256,7 @@ function command(home: string, feed: PaceFeed, args: string): Output {
         ? 'Burst on: auto mode no longer holds for pacing, only for a quota gassed out. /pace auto burst off brings the holds back'
         : 'Burst off: auto mode holds again while the rate would gas a quota out')
     }
+    case 'status': return block(statusText(auto, { now: Date.now() }))
     case 'ignore':
       if (!auto) return block(NOT_RUNNING)
       withAuto(home, feed, withIgnore(auto, a.model, a.on))

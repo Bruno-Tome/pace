@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`/pace status`.** "What command enables ultra?" and "where were we?" were asked in the middle of a run, with nothing to
+  answer them. `/pace status` now says, in a toast, where the run is: the mode, the plan, the step it is on (the first
+  one not done, with how many are done), the turn, ultra pace's phase and gear, burst and the weeks it ignores, whether
+  it is paused, held until when or waiting, and the command to resume or stop it; with no run, how to start one. It
+  changes nothing and sends the model nothing. `/pace auto status` and `/pace ultra status` (a usage error since
+  *Keywords are not plans*) now say to use it. Claude Code, Codex, pi, ACP and Hermes; the step is read from the plan in
+  Claude Code only.
 - **A model's week ignored.** A Fable week gassed out held a run that was working on another model's quota, and a week
   over pace took ultra pace's gear down though the run did not spend it. `/pace auto ignore <model>` (`fable`, or a
   model id; `off` takes it back) now takes that model's own week out of auto mode's and ultra pace's decisions: its

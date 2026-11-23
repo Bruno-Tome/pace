@@ -57,6 +57,21 @@ describe('/pace and its arguments, as a command', () => {
     expect(USAGE).toContain('auto ignore <model> [off]')
   })
 
+  test('status says where the run is: one command, whatever the mode', () => {
+    expect(commandOf('status')).toEqual({ kind: 'status' })
+    expect(commandOf('  STATUS ')).toEqual({ kind: 'status' })
+    expect(USAGE).toContain('status')
+  })
+
+  test('auto status and ultra status say to use /pace status, and keep saying the word is a keyword', () => {
+    for (const mode of ['auto', 'ultra']) {
+      const c = commandOf(`${mode} status`)
+      expect(c.kind).toBe('error')
+      expect((c as { text: string }).text).toContain('Use /pace status')
+      expect((c as { text: string }).text).toContain('keyword')
+    }
+  })
+
   test('ultra pace: a plan, turns and the models it may use; off, resume and preview', () => {
     expect(commandOf('ultra')).toEqual({ kind: 'ultra', plan: DEFAULT_PLAN, max: ULTRA_TURNS })
     expect(commandOf('ultra PLAN.md 20 haiku..opus')).toEqual({ kind: 'ultra', plan: 'PLAN.md', max: 20, floor: 'haiku', ceiling: 'opus' })

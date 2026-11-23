@@ -16,6 +16,7 @@ import type { PaceGears, PaceSample } from '../types'
 import { ladderFor, type Ladder } from '../core/gears.ts'
 import { headroomOf, shiftGears, startGears } from '../core/throttle.ts'
 import { plainText, plansFor, route, stepOf, viewLines, type Host, type PaceAction } from '../core/api.ts'
+import { statusText } from '../core/ultra.ts'
 import { continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore } from '../core/auto.ts'
 import { commandOf } from '../core/command.ts'
 import { feedFile, HOSTS, PROVIDERS, type PaceFeed, type PaceHost, type PaceProvider } from '../core/host.ts'
@@ -195,6 +196,7 @@ async function paceCommand(session: string, args: string): Promise<string> {
       setAuto(session, a.on ? { ...rest, burst: true } : rest)
       return a.on ? 'Burst on' : 'Burst off'
     }
+    case 'status': return statusText(auto, { now: Date.now() })
     case 'ignore':
       if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
       setAuto(session, withIgnore(auto, a.model, a.on))

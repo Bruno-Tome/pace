@@ -269,6 +269,13 @@ describe('auto mode in Codex', () => {
     expect(out(run(homeWith(), prompt('/pace auto ignore fable'))).reason).toContain('not running')
   })
 
+  test('/pace status says where the run is, or how to start one, and sends the model nothing', () => {
+    const r = out(run(homeWith({ auto: running }), prompt('/pace status')))
+    expect(r.decision).toBe('block')
+    expect(r.reason).toBe('Auto mode ▶ PLAN.md · turn 1/40 · /pace auto off stops it')
+    expect(out(run(homeWith(), prompt('/pace status'))).reason).toContain('No run under way')
+  })
+
   test('/pace auto off ends it', () => {
     const home = homeWith({ auto: running })
     expect(out(run(home, prompt('/pace auto off'))).reason).toBe('Auto mode off')

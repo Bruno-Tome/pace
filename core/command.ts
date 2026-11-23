@@ -9,7 +9,7 @@ export const DEFAULT_PLAN = 'ROADMAP.md'
 export const AUTO_TURNS = 40
 export const ULTRA_TURNS = 80
 
-export const USAGE = 'split | pane | window | band | fleet | activity | refresh | timeline | close | on | off | auto [plan] [turns] | auto off | auto resume | auto burst [off] | auto ignore <model> [off] | ultra [plan] [turns] [floor..ceiling] | ultra off | ultra resume | ultra preview | plan [file] [file] | hide | show | line on | line off | warm compact | warm ping | warm off'
+export const USAGE = 'split | pane | window | band | fleet | activity | refresh | status | timeline | close | on | off | auto [plan] [turns] | auto off | auto resume | auto burst [off] | auto ignore <model> [off] | ultra [plan] [turns] [floor..ceiling] | ultra off | ultra resume | ultra preview | plan [file] [file] | hide | show | line on | line off | warm compact | warm ping | warm off'
 
 /** Where a view opens: '' for the host's own choice */
 export type ViewWhere = '' | 'split' | 'pane' | 'window' | 'band' | 'fleet' | 'activity'
@@ -17,7 +17,7 @@ export type ViewWhere = '' | 'split' | 'pane' | 'window' | 'band' | 'fleet' | 'a
 /** What `/pace` asks for */
 export type PaceCommand =
   | { kind: 'view'; where: ViewWhere }
-  | { kind: 'refresh' | 'timeline' | 'close' | 'resume' | 'preview' }
+  | { kind: 'refresh' | 'timeline' | 'close' | 'resume' | 'preview' | 'status' }
   | { kind: 'onPace'; on: boolean }
   | { kind: 'band'; show: boolean }
   | { kind: 'line'; on: boolean }
@@ -62,7 +62,7 @@ const IGNORE_USAGE = 'Use /pace auto ignore <model> [off]'
 
 const keywordError = (mode: 'auto' | 'ultra', word: string): PaceCommand => ({
   kind: 'error',
-  text: `"${word}" is a keyword, not a plan file. ${mode === 'auto' ? AUTO_USAGE : ULTRA_USAGE}; /pace auto burst [off] sets burst and /pace auto ignore <model> [off] ignores a model's week, ultra pace's runs too; a file of that name is ./${word}`,
+  text: `"${word}" is a keyword, not a plan file. ${word === 'status' ? 'Use /pace status to see where the run is. ' : ''}${mode === 'auto' ? AUTO_USAGE : ULTRA_USAGE}; /pace auto burst [off] sets burst and /pace auto ignore <model> [off] ignores a model's week, ultra pace's runs too; a file of that name is ./${word}`,
 })
 
 /** `ignore <model> [on|off]`: the model in lower case, a family (`fable`) or an id; the run's, so the same under ultra pace */
@@ -104,7 +104,7 @@ export function commandOf(args: string): PaceCommand {
   const raw = args.trim().replace(/\s+/g, ' ')
   const arg = raw.toLowerCase()
   if (VIEWS.includes(arg as ViewWhere)) return { kind: 'view', where: arg as ViewWhere }
-  if (arg === 'refresh' || arg === 'timeline' || arg === 'close') return { kind: arg }
+  if (arg === 'refresh' || arg === 'timeline' || arg === 'close' || arg === 'status') return { kind: arg }
   if (arg === 'on' || arg === 'off') return { kind: 'onPace', on: arg === 'on' }
   if (arg === 'show' || arg === 'hide') return { kind: 'band', show: arg === 'show' }
   if (arg === 'line on' || arg === 'line off') return { kind: 'line', on: arg === 'line on' }

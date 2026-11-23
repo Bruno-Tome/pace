@@ -68,6 +68,8 @@ export type PaceAction =
   | { kind: 'stop'; ultra: boolean; text: string }
   | { kind: 'burst'; on: boolean }
   | { kind: 'ignore'; model: string; on: boolean }
+  /** Say where the run is: `statusText` on the host's own run */
+  | { kind: 'status' }
 
 const has = (h: Host, s: Surface) => h.surfaces.includes(s)
 const can = (h: Host, d: Drive) => h.drives.includes(d)
@@ -165,6 +167,7 @@ export function route(c: PaceCommand, h: Host): PaceAction {
     case 'auto': return can(h, 'prompt') ? { kind: 'auto', plan: c.plan, max: c.max } : noAuto(h)
     case 'resume': return can(h, 'prompt') ? { kind: 'resume' } : noAuto(h)
     case 'burst': return can(h, 'prompt') ? { kind: 'burst', on: c.on } : noAuto(h)
+    case 'status': return can(h, 'prompt') ? { kind: 'status' } : noAuto(h)
     case 'ignore': return can(h, 'prompt') ? { kind: 'ignore', model: c.model, on: c.on } : noAuto(h)
   }
 }

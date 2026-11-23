@@ -492,3 +492,31 @@ test('/pace auto ignore with no run under way says there is none', async ($, on)
   expect(toasts.some(t => t.includes('not running'))).toBe(true)
   expect((stored['session:session-a'] as any)?.auto ?? null).toBeNull()
 })
+
+test('/pace status with no run says how to start one', async ($, on) => {
+  const { submitted, toasts } = world(on)
+  await start($)
+  await pace($, 'status')
+  expect(toasts.at(-1)).toBe('No run under way. /pace auto [plan file] [turns] starts auto mode; /pace ultra [plan file] [turns] [floor..ceiling] starts ultra pace')
+  expect(submitted).toEqual([])
+})
+
+test('/pace status says where the run is: mode, plan, step, turn and how to stop it; it changes nothing', async ($, on) => {
+  const { submitted, stored, toasts, files } = world(on)
+  files['/tmp/ROADMAP.md'] = '# Plan\n\n- [x] One\n- [ ] **Draw the band.** And its sheen\n- [ ] Three\n'
+  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: { plan: 'ROADMAP.md', turns: 5, max: 40 } }
+  await start($)
+  await pace($, 'status')
+  expect(toasts.at(-1)).toBe('Auto mode ▶ ROADMAP.md · step: Draw the band (1 of 3 done) · turn 5/40 · /pace auto off stops it')
+  expect(submitted).toEqual([])
+  expect((stored['session:session-a'] as any).auto).toEqual({ plan: 'ROADMAP.md', turns: 5, max: 40 })
+})
+
+test('/pace status on a paused run says how to resume it', async ($, on) => {
+  const { stored, toasts } = world(on)
+  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: { plan: 'ROADMAP.md', turns: 5, max: 40, paused: true, why: 'You interrupted' } }
+  await start($)
+  await pace($, 'status')
+  expect(toasts.at(-1)).toContain('⏸ paused')
+  expect(toasts.at(-1)).toContain('/pace auto resume continues it, /pace auto off ends it')
+})

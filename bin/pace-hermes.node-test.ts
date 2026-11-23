@@ -95,6 +95,18 @@ describe('pace for Hermes', () => {
     expect(feedIn(dir).snapshot.auto!.ignore).toBeUndefined()
   })
 
+  test('/pace status says where the run is, or how to start one', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const got = await bridge(dir, [
+      start(), usage,
+      { id: 1, method: '_pace/command', params: { session: 'h1', args: 'status' } },
+      { id: 2, method: '_pace/command', params: { session: 'h1', args: 'auto PLAN.md' } },
+      { id: 3, method: '_pace/command', params: { session: 'h1', args: 'status' } },
+    ])
+    expect(got.find(m => m.id === 1).result.text).toContain('No run under way')
+    expect(got.find(m => m.id === 3).result.text).toBe('Auto mode ▶ PLAN.md · turn 1/40 · /pace auto off stops it')
+  })
+
   test('auto mode sends the next prompt into the session, or the bot\'s chat, after each turn', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
     writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')

@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path'
 
 import type { PaceAuto, PaceGears } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
+import { statusText } from '../../core/ultra.ts'
 import { continuePrompt, decide, ignoreText, protocol, resumed, runsOut, startPrompt, upkeep, withIgnore } from '../../core/auto.ts'
 import { commandOf, DEFAULT_PLAN, USAGE } from '../../core/command.ts'
 import { learn, type Capacities } from '../../core/estimate.ts'
@@ -266,6 +267,7 @@ export default function pace(pi: Pi): void {
           ? 'Burst on: auto mode no longer holds for pacing, only for a quota gassed out. /pace auto burst off brings the holds back'
           : 'Burst off: auto mode holds again while the rate would gas a quota out')
       }
+      case 'status': return say(statusText(prev?.snapshot.auto ?? null, { now: Date.now() }))
       case 'ignore': {
         const auto = prev?.snapshot.auto
         if (!auto) return say(NOT_RUNNING)

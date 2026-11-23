@@ -435,6 +435,19 @@ describe('auto mode in pi', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
+  test('/pace status says where the run is, and how to start one when there is none', async () => {
+    home()
+    const { pi, fire, drawn, pace } = fakePi()
+    extension(pi)
+    await pace('status')
+    expect(drawn.notes.at(-1)).toContain('No run under way. /pace auto [plan file] [turns] starts auto mode')
+    await pace('auto PLAN.md')
+    await pace('status')
+    expect(drawn.notes.at(-1)).toBe('Auto mode ▶ PLAN.md · turn 1/40 · /pace auto off stops it')
+    expect(drawn.sent.length).toBe(1)
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
   test('/pace auto off ends the run', async () => {
     const dir = home()
     const { pi, fire, drawn, pace } = fakePi()

@@ -35,7 +35,7 @@ import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
 import { checkMinutes, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
 import { coldAt, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor } from '../core/throttle.ts'
-import { closingPrompt, decideUltra, fanoutPrompt, gearNote, integratePrompt, planPrompt, ultraProtocol, workPrompt, type UltraDecision, type UltraInput } from '../core/ultra.ts'
+import { closingPrompt, decideUltra, fanoutPrompt, gearNote, integratePrompt, planPrompt, statusText, ultraProtocol, workPrompt, type UltraDecision, type UltraInput } from '../core/ultra.ts'
 import { nowRow, type PlanFeed } from '../core/timeline.ts'
 import { mergeModelPrompts, mergePrompts } from '../core/rate.ts'
 import { addSpend, mergeSpend, spendModel } from '../core/spend.ts'
@@ -1418,6 +1418,13 @@ async function ignoreCommand($: Engine, model: string, on: boolean): Promise<str
   return ignoreText(model, on)
 }
 
+/** `/pace status`: where the run is, and how to resume or stop it; changes nothing */
+async function statusCommand($: Engine): Promise<string> {
+  const auto = await autoOf($)
+  const steps = auto ? stepsOf(await fileText($, auto.plan).catch(() => ''), false) : []
+  return statusText(auto, { steps, now: await $.clock.now() })
+}
+
 /** `/pace ultra preview`: ultra pace's push on the band for a while */
 async function previewCommand($: Engine): Promise<string> {
   await update($, previewA, () => 0)
@@ -1472,6 +1479,7 @@ async function paceCommand($: Engine, args: string, columns: number): Promise<st
     case 'resume': return resumeAuto($)
     case 'burst': return burstCommand($, a.on)
     case 'ignore': return ignoreCommand($, a.model, a.on)
+    case 'status': return statusCommand($)
     case 'auto': return autoCommand($, a.plan, a.max)
     case 'ultra': return ultraCommand($, a)
     case 'preview': return previewCommand($)
