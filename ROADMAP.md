@@ -262,6 +262,11 @@ pace holds the run's state.
 - [ ] **The driver asks the room.** `decide` and `decideUltra` read `roomOf` instead of the quotas, the cache and the
       resets (`core/auto.ts:86-102`). Red: a test that the driver imports nothing of the meter but `roomOf`; the
       auto and ultra suites unchanged and green.
+      Review (after *The room, the meter's one answer*): the driver and the hosts import more than `roomOf` from `core/throttle.ts` today: `core/ultra.ts` takes `gearFor`, `gearText`, `coldAt`, `headroomOf` and
+      `pacingNote`; `hooks/register.tsx` takes `isReviewer`, `mainModelFor`, `notchName`, `requestModel`, `spawnAllowed`, `startingGear` and `subagentModelFor`; pi and ACP take `shiftGears`, `startGears` and `ladderFor`. The red (the driver imports
+      only `roomOf`) cannot pass until the gear policy, what a run does with a room, is the driver's: those functions (the climb after two decisions, the subagent and model rules, the reviewers) move to `core/ultra.ts` and the hosts reach them
+      through `core/api.ts`; the meter keeps `roomOf`, `headroomOf` (the fleet reads it), `holdOf`, `fillOf`, `pacingNote`, `coldAt` and `core/gears.ts`' ladders and `gearOf`, which the room's `gear` needs. One function maps a run onto `RoomRun`
+      (its `burst`, `ignore` and ultra pace's bounds, a host's ladder), so `decide`, `decideUltra` and `pace_room` ask the same question. This is two steps' work: if the run's rules allow a split, the room swap and the gear policy's move are two commits.
 - [ ] **The tools' contract.** `core/tools.ts`: the six tools' names, JSON Schema inputs, results and descriptions,
       once, for every host; a result says what changed and what to do next, and a refusal says why. `pace_step_done`
       names a step by its number or first line (an ambiguous one refused); calling it for a ticked step answers that
@@ -474,6 +479,9 @@ pace holds the run's state.
 - [ ] **Herdr deleted.** Remove `adapters/herdr/`, `scripts/herdr.ts` and its test, `testing/herdr.ts`,
       `tests/claude/herdr.test.ts`, the tsconfig entries, the Herdr check in `.agents/README.md`'s definition of done and `core/account.ts`'s note on Herdr's missing TextEncoder
       (keep the code if it still serves; say so). The whole suite stays green with nothing skipped.
+      Review (after *Every bin type-checked*): the tooling names Herdr too, and the Check's Herdr grep would find it: `tsconfig.json`'s `adapters/herdr/*` and `testing/herdr.ts` includes, and `.oxlintrc.json`'s ignore patterns
+      for `adapters/herdr/**`, `scripts/herdr*` and `testing/herdr.ts`, go with it. With them gone `tsconfig.json` can cover the rest by globs: `scripts/*.ts`, `testing/*.ts` and every `*.node-test.ts` are outside `tsc` today and, measured on
+      2026-11-23 with `@types/node`, are clean except `adapters/pi/extension.node-test.ts` (26 errors: its fake pi is not pi's type, a cast). Red: `tsc` over them.
 - [ ] **Docs without Herdr.** README (`README.json`: views, the fleet, install; then `scripts/readme.ts`), `.agents/README.md` (the architecture list, the
       guardrail and check that named `scripts/herdr.ts`), `.agents/hosts.md`, the playbook's host table,
       `.agents/live-test.md`, `.agents/antigravity.md`, `.claude/skills/changing-pace/SKILL.md`, and CHANGELOG
@@ -492,6 +500,8 @@ pace holds the run's state.
       what the README gets wrong: requirements (Node, tmux), what each `/pace` command does, what is stored where, and
       where a contributor gets `.claude-plugin/types` for `tsc` (it is laid by Claude Code, not committed). Log what
       was run under Revisions.
+      Review (after *Every bin type-checked*): the folder now has a `package.json` and a lockfile, dev tools only; the install must work with no `node_modules` (the hooks run in the engine, the bins on Node with no import of a package), and the
+      README says `npm install` is for contributors.
 - [ ] **The command table matches `USAGE`.** A Node test reads the README's command table and `core/command.ts`'s
       `USAGE` and fails on a command in one and not the other. Red: it fails on today's README, or it passes and the
       step says so. It reads the table from `README.json` as rows (no Markdown parsed) and compares each row's command
@@ -621,3 +631,9 @@ pace holds the run's state.
   `decide` calls `holdOf` and `fillOf` for now, so there is one copy, and *The driver asks the room* swaps them for `roomOf`. `run` is `{ burst, ignore, gear?: { bounds, ladder } }`, not the whole `PaceAuto` the step named: the gear
   needs ultra pace's bounds, and the driver maps its run onto it (ADR 0027 amended). `gear` is the target gear for the headroom; the climb after two decisions stays in the run. Red: eight tests on a stub, one per field and the
   burst, ignore and other-model cases; mutation-checked six ways (the notes, the hold, the headroom and the model each ignoring the run, burst ignored, subagents on a hold).
+- 2026-11-23 · review after five steps (*The band's I/O out of the render* to *The room, the meter's one answer*): no step added, dropped, reordered or reworded (first lines untouched, as the run's rules ask); three notes added to unticked steps.
+  *The driver asks the room*: the driver and the hosts import a dozen gear-policy functions from `core/throttle.ts` (`gearFor`, `shiftGears`, `spawnAllowed`, `subagentModelFor`, `mainModelFor`, `requestModel`, `isReviewer`, …), so its red (the driver
+  imports only `roomOf`) needs that policy moved into the driver and reached by hosts through `core/api.ts`, with one function mapping a run onto `RoomRun`; it is two steps' work and would be two commits. *Herdr deleted*: `tsconfig.json` and
+  `.oxlintrc.json` name Herdr (the Check's grep would find them), and once they are cleaned the 25 files outside `tsc` (`scripts/`, `testing/`, the Node-only tests) can join by glob: measured, they are clean but for one test's fake pi (26 errors).
+  *A fresh install*: the folder has a `package.json` now; the install must need no `node_modules`. Checked and unchanged: every item under *Done when* still has its step or is done; the Check (`scripts/goal-check.sh`) exists, runs the lint and
+  names `testing/seams.node-test.ts`; the next step is *The driver asks the room*.
