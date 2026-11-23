@@ -104,6 +104,10 @@ reads (status from `quota.ts`, rate level from `rateOf`), never a second opinion
 **Burst.** With `/pace auto burst` on, `quotaRoom(quota, burst)` is `push` for every quota but one `gassedOut`, which holds:
 the rate is the person's call, as for auto mode's own holds.
 
+**The room.** `roomOf(snap, model, run)` (`core/throttle.ts`, ADR 0027) is the one answer the meter gives the driver: the headroom, the gear it
+allows within the run's bounds and its subagents, a hold and its why (`holdOf`), the context's fill and the cache (`fillOf`), and the pacing notes
+(`pacingNote`). `run` is `burst`, `ignore` and ultra pace's bounds; the weeks of other models and ignored ones are in none of it.
+
 **Ignored weeks.** With `/pace auto ignore <model>` the run's `ignore` names models whose own week (`seven_day_<family>`) is left
 out: `forModel(snap, model, ignore)` drops it, so `headroomOf`, auto mode's holds and the prompts' pacing notes never
 see it. The 5-hour window and the all-models week stay, and the band still draws the week and says it is ignored.

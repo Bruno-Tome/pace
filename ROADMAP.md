@@ -252,7 +252,7 @@ pace holds the run's state.
       nothing from `hooks/`, `adapters/` or `bin/`. Behavior unchanged: the suite proves it.
       Review: `withoutIgnored` (the run's `ignore` applied to a snapshot, `core/auto.ts`) moves into the meter with `forModel`, which takes it as its
       third argument since *A model's week ignored*; `core/ultra.ts` stops calling it once its pacing note comes from `roomOf`.
-- [ ] **The room, the meter's one answer.** A pure `roomOf(snapshot, model, auto)` returning headroom, gear,
+- [x] **The room, the meter's one answer.** A pure `roomOf(snapshot, model, auto)` returning headroom, gear,
       subagents allowed, a hold and its why (gassed out, a pacing hold), the context's fill and the cache (for a
       handoff), and the pacing notes (`pacingNote`, `core/auto.ts:106-111`). Red: `tests/throttle.test.ts` for each
       field from a snapshot.
@@ -617,3 +617,7 @@ pace holds the run's state.
   the seams are `testing/seams.node-test.ts`, not `tests/seams.test.ts`: a `*.test.ts` runs in the engine, which cannot read files, so the test that reads every file's imports is Node-only (`scripts/goal-check.sh` and the *driver through
   `core/api.ts`* step name it). Red: the meter reached the driver by `throttle`, `gears` and `meter`; the rule is checked through what a module imports, so `gears` and `meter`, which reached it through `host.ts`, were caught too. The second rule
   (`core/` imports nothing from `hooks/`, `adapters/` or `bin/`) already held and passes from the start, as a guard. Mutation-checked three ways. `core/ultra.ts` still calls `withoutIgnored` for its pacing note until *The driver asks the room*.
+- 2026-11-23 · *The room, the meter's one answer* done: `roomOf(snapshot, model, run)`, `Room`, `Hold` and `RoomRun` in `core/throttle.ts`, with `holdOf`, `fillOf` and `pacingNote` moved there from `core/auto.ts` (the meter cannot import the driver);
+  `decide` calls `holdOf` and `fillOf` for now, so there is one copy, and *The driver asks the room* swaps them for `roomOf`. `run` is `{ burst, ignore, gear?: { bounds, ladder } }`, not the whole `PaceAuto` the step named: the gear
+  needs ultra pace's bounds, and the driver maps its run onto it (ADR 0027 amended). `gear` is the target gear for the headroom; the climb after two decisions stays in the run. Red: eight tests on a stub, one per field and the
+  burst, ignore and other-model cases; mutation-checked six ways (the notes, the hold, the headroom and the model each ignoring the run, burst ignored, subagents on a hold).

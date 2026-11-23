@@ -9,7 +9,8 @@
 
 import { AUTO_TURNS } from './command.ts'
 import type { PaceAuto, PaceSnapshot, PaceWarmMode } from '../types'
-import { clockAt, forModel, formatDuration } from './quota.ts'
+import { forModel } from './quota.ts'
+import { fillOf, holdOf, pacingNote } from './throttle.ts'
 
 export const HANDOFF_FILE = '.pace/handoff.md'
 
@@ -19,8 +20,6 @@ const MIN = 60_000
 const HEAVY = 0.6
 /** A cold context this large costs more to read again than a handoff costs to start over */
 const COLD_LARGE = 100_000
-/** How long auto mode holds before looking again at a rate that would gas a quota out */
-const PACING_HOLD = 15 * MIN
 /** How long auto mode waits on background work before checking in, in case it hung without reporting */
 const WAIT_CHECK = 15 * MIN
 /** Turns in a row without progress before auto mode stops prompting */
@@ -49,9 +48,6 @@ export function markerOf(answer: string): Marker {
 
 /** How long to wait after `stalls` turns in a row without progress: 5 minutes, doubling, at most half an hour */
 const stallWait = (stalls: number) => Math.min(STALL_WAIT_MAX, STALL_WAIT * 2 ** (stalls - STALL_LIMIT))
-
-/** How full the context is, 0–1; 0 when its window is not known, which would read as full */
-const fill = (s: { cache: { tokens: number; window: number } | null }) => (s.cache && s.cache.window > 0 ? s.cache.tokens / s.cache.window : 0)
 
 /** `stalls`: turns in a row without progress, carried to the next decision */
 export type Decision =
@@ -97,30 +93,16 @@ export function decide(i: DecideInput): Decision {
   if (marker.kind === 'done') return { kind: 'stop', why: `Plan done: ${auto.plan}` }
   if (marker.kind === 'blocked') return { kind: 'stop', why: `Blocked: ${marker.reason ?? 'no reason given'}` }
   if (auto.turns >= auto.max) return { kind: 'stop', why: `Reached ${auto.max} turns: /pace auto resume for more` }
-  const out = snap.quotas.find(q => q.status === 'gassedOut' && q.resetsAt != null)
-  if (out) return { kind: 'hold', until: out.resetsAt! + MIN, why: `Gassed out: ${out.name} resets at ${clockAt(out.resetsAt!, out.resetsAt! - snap.at >= 86400_000)}` }
   // In burst the rate is the person's call: only a quota already gassed out holds
-  const fast = auto.burst ? undefined : snap.quotas.find(q => q.rate.level === 'fast')
-  if (fast) {
-    const when = fast.rate.emptyIn != null ? ` gasses out in ${formatDuration(fast.rate.emptyIn)}` : ' runs out before it resets'
-    return { kind: 'hold', until: snap.at + PACING_HOLD, why: `Pacing: at this rate ${fast.name}${when}` }
-  }
+  const hold = holdOf(snap, auto.burst)
+  if (hold) return { kind: 'hold', until: hold.until, why: hold.why }
   // Background work reports by starting a turn of its own: prompting meanwhile only spends turns
   const stalls = i.progressed == null ? (auto.stalls ?? 0) : i.progressed ? 0 : (auto.stalls ?? 0) + 1
   if (marker.kind === 'waiting') return { kind: 'wait', until: snap.at + WAIT_CHECK, why: `Waiting on ${marker.reason ?? 'background work'}`, stalls }
   if (i.progressed === false && stalls >= STALL_LIMIT) return { kind: 'wait', until: snap.at + stallWait(stalls), why: `No progress in ${stalls} turns: waiting for background work to report`, stalls }
   const c = snap.cache
-  if (c && (fill(snap) >= HEAVY || (c.secondsLeft === 0 && c.tokens >= COLD_LARGE))) return { kind: 'handoff', prompt: handoffPrompt(auto.plan, snap), stalls }
+  if (c && (fillOf(snap) >= HEAVY || (c.secondsLeft === 0 && c.tokens >= COLD_LARGE))) return { kind: 'handoff', prompt: handoffPrompt(auto.plan, snap), stalls }
   return { kind: 'continue', prompt: continuePrompt(auto.plan, snap), stalls }
-}
-
-/** What the next turn should know about pacing: said in the prompt, never in the system prompt, which stays cached */
-export function pacingNote(s: PaceSnapshot): string {
-  const notes: string[] = []
-  const over = s.quotas.find(q => q.key !== 'five_hour' && (q.status === 'over' || q.rate.level === 'burst'))
-  if (over) notes.push(`${over.name} is over pace: hand searches, reads and routine edits to subagents on a lighter model (haiku, sonnet).`)
-  if (s.quotas.some(q => q.rate.level === 'brisk' || q.rate.level === 'burst')) notes.push('Spending is brisk: do fewer, fuller steps.')
-  return notes.length ? ` Pace: ${notes.join(' ')}` : ''
 }
 
 export const startPrompt = (plan: string) =>
@@ -208,13 +190,13 @@ export function effortFor<T extends string | number | undefined>(s: PaceSnapshot
 
 /** On pace mode after a turn: compact a heavy context while the cache is warm, when reading it is cheapest */
 export function upkeep(s: PaceSnapshot): 'compact' | null {
-  return s.cache && s.cache.secondsLeft > 0 && fill(s) >= HEAVY ? 'compact' : null
+  return s.cache && s.cache.secondsLeft > 0 && fillOf(s) >= HEAVY ? 'compact' : null
 }
 
 /** The warm mode in force: yours when set, else on pace mode's own, compacting a large context and pinging a small one */
 export function warmModeFor(o: { onPace: boolean; warm: PaceWarmMode }, s: { cache: { tokens: number; window: number } | null }): PaceWarmMode {
   if (o.warm !== 'off' || !o.onPace) return o.warm
-  return fill(s) >= 0.3 ? 'compact' : 'ping'
+  return fillOf(s) >= 0.3 ? 'compact' : 'ping'
 }
 
 /** A run picked back up: running again, the next turn counted, more turns when it ran out */

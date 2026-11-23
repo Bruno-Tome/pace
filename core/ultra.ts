@@ -6,10 +6,10 @@
 // handoffs.
 
 import type { PaceAuto, PaceGear, PaceUltra } from '../types'
-import { decide, HANDOFF_FILE, markerOf, pacingNote, type Decision, type DecideInput } from './auto.ts'
+import { decide, HANDOFF_FILE, markerOf, type Decision, type DecideInput } from './auto.ts'
 import type { Step } from './plan.ts'
 import { clockAt, withoutIgnored } from './quota.ts'
-import { coldAt, gearFor, gearText, headroomOf } from './throttle.ts'
+import { coldAt, gearFor, gearText, headroomOf, pacingNote } from './throttle.ts'
 
 /** Work turns between reviews of the plan against the goal */
 export const REVIEW_EVERY = 5

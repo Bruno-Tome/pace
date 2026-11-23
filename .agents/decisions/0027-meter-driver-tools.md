@@ -203,3 +203,7 @@ One MCP server on stdio, `bin/pace-mcp.ts`, with the same six tools over `core/r
 
 - 2026-11-23: the seams test is `testing/seams.node-test.ts`, not `tests/seams.test.ts`: a `*.test.ts` runs in the engine, which cannot
   read files, so the test that reads every file's imports is Node-only. `forModel` and `withoutIgnored` live in `core/quota.ts`.
+- 2026-11-23: `roomOf`'s `run` is `{ burst, ignore, gear?: { bounds, ladder } }`, not `burst` and `ignore` alone: its `gear` and `subagents`
+  fields need ultra pace's bounds (and a host's ladder). `gear` is the gear the headroom allows, the target; the climb to it, one
+  notch after two decisions (`gearFor`), stays in the run's state. The meter's own are `holdOf`, `fillOf` and `pacingNote`, which
+  `roomOf` returns and the driver used to carry.

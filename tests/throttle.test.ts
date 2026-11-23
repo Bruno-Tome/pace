@@ -2,7 +2,8 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceGear, PaceQuota, PaceSnapshot } from '../types'
 import * as throttle from '../core/throttle.ts'
-import { coldAt, gearFor, headroomOf, mainModelFor, requestModel, spawnAllowed, subagentModelFor, type GearBounds } from '../core/throttle.ts'
+import { clockAt, formatDuration } from '../core/quota.ts'
+import { coldAt, gearFor, headroomOf, mainModelFor, requestModel, roomOf, spawnAllowed, subagentModelFor, type GearBounds } from '../core/throttle.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
 const H = 3600_000
@@ -237,5 +238,89 @@ describe('a model\'s week ignored', () => {
 
   test('with only the ignored week to read there is nothing to push on', () => {
     expect(headroomOf(snap([fableFast]), undefined, false, ['fable'])).toBe('cruise')
+  })
+})
+
+describe('the room, the meter\'s one answer', () => {
+  const MIN = 60_000
+  const BOUNDS: GearBounds = { floor: 'sonnet', ceiling: 'opus', model: 'claude-opus-5-5', effort: 'high' }
+  const ULTRA = { gear: { bounds: BOUNDS } }
+  const FABLE = 'claude-fable-5-2'
+  const fableWeek = (over: Partial<PaceQuota> = {}, rate: Partial<PaceQuota['rate']> = {}) => quota({ key: 'seven_day_fable', name: 'Week · Fable', ...over }, rate)
+  const withCache = (s: PaceSnapshot, over: Partial<NonNullable<PaceSnapshot['cache']>> = {}): PaceSnapshot =>
+    ({ ...s, cache: { tokens: 200_000, window: 1_000_000, ttl: '1h', secondsLeft: 3000, nextWarm: 20_000, nextCold: 400_000, nextWarmUsd: null, nextColdUsd: null, ...over } })
+
+  test('the headroom, and with the run\'s bounds the gear it allows and the subagents that gear lets run', () => {
+    const push = roomOf(snap([quota({ status: 'under' })]), undefined, ULTRA)
+    expect(push).toMatchObject({ headroom: 'push', subagents: 3 })
+    expect(push.gear).toMatchObject({ subagents: 3, fanout: true })
+    expect(roomOf(snap([quota({ status: 'onPace' })]), undefined, ULTRA)).toMatchObject({ headroom: 'cruise', subagents: 2 })
+    const ease = roomOf(snap([quota({ status: 'over' })]), undefined, ULTRA)
+    expect(ease).toMatchObject({ headroom: 'ease', subagents: 1 })
+    expect(ease.gear).toMatchObject({ subagentModel: 'haiku' })
+    // On a hold nothing runs: no gear, no subagents
+    expect(roomOf(snap([quota({ status: 'gassedOut', percent: 100 })]), undefined, ULTRA)).toMatchObject({ headroom: 'hold', gear: null, subagents: 0 })
+  })
+
+  test('with no bounds, auto mode\'s: the headroom and no gear, and nothing limiting the subagents', () => {
+    const room = roomOf(snap([quota({ status: 'under' })]), undefined)
+    expect(room).toMatchObject({ headroom: 'push', gear: null, subagents: null })
+    expect(roomOf(snap([quota({ status: 'gassedOut', percent: 100 })]), undefined)).toMatchObject({ headroom: 'hold', gear: null, subagents: null })
+  })
+
+  test('a quota gassed out holds until its reset and a minute, saying which and when it resets', () => {
+    const resetsAt = NOW + 3 * H
+    expect(roomOf(snap([quota({ status: 'gassedOut', percent: 100, resetsAt })]), undefined).hold)
+      .toEqual({ kind: 'gassedOut', until: resetsAt + MIN, why: `Gassed out: 5-hour window resets at ${clockAt(resetsAt, false)}` })
+    // A reset a day or more away is said with its day
+    const week = NOW + 3 * 24 * H
+    expect(roomOf(snap([quota({ key: 'seven_day', name: 'Week · all models', status: 'gassedOut', percent: 100, resetsAt: week })]), undefined).hold)
+      .toMatchObject({ kind: 'gassedOut', why: `Gassed out: Week · all models resets at ${clockAt(week, true)}` })
+  })
+
+  test('a rate that would gas a quota out holds for 15 minutes, saying in how long, or that it runs out before it resets', () => {
+    const fast = (emptyIn: number | null) => snap([quota({ status: 'over' }, { level: 'fast', emptyIn })])
+    expect(roomOf(fast(1800), undefined).hold).toEqual({ kind: 'pacing', until: NOW + 15 * MIN, why: `Pacing: at this rate 5-hour window gasses out in ${formatDuration(1800)}` })
+    expect(roomOf(fast(null), undefined).hold).toMatchObject({ kind: 'pacing', why: 'Pacing: at this rate 5-hour window runs out before it resets' })
+    // A quota gassed out is held for before one that is only going to be
+    const both = snap([quota({ status: 'over' }, { level: 'fast', emptyIn: 1800 }), quota({ key: 'seven_day', name: 'Week · all models', status: 'gassedOut', percent: 100, resetsAt: NOW + 3 * H })])
+    expect(roomOf(both, undefined).hold).toMatchObject({ kind: 'gassedOut' })
+  })
+
+  test('in burst the rate is the person\'s call: a fast quota no longer holds, a gassed-out one still does, and the headroom is push', () => {
+    const fast = snap([quota({ status: 'over' }, { level: 'fast', emptyIn: 1800 })])
+    expect(roomOf(fast, undefined).headroom).toBe('hold')
+    expect(roomOf(fast, undefined, { burst: true })).toMatchObject({ headroom: 'push', hold: null })
+    const out = snap([quota({ status: 'gassedOut', percent: 100, resetsAt: NOW + 3 * H })])
+    expect(roomOf(out, undefined, { burst: true })).toMatchObject({ headroom: 'hold', hold: { kind: 'gassedOut' } })
+  })
+
+  test('the context\'s fill and the cache, as of the snapshot, for a handoff', () => {
+    const s = snap([quota()])
+    expect(roomOf(withCache(s, { tokens: 600_000 }), undefined)).toMatchObject({ fill: 0.6, cold: false, cache: { tokens: 600_000, window: 1_000_000 } })
+    // A window not known reads as empty, not full; a lapsed cache, or none, is cold
+    expect(roomOf(withCache(s, { window: 0 }), undefined).fill).toBe(0)
+    expect(roomOf(withCache(s, { secondsLeft: 0 }), undefined).cold).toBe(true)
+    expect(roomOf(s, undefined)).toMatchObject({ fill: 0, cache: null, cold: true })
+  })
+
+  test('the pacing notes: a week over pace sends work to lighter subagents, a brisk rate asks for fewer, fuller steps, a calm one says nothing', () => {
+    const over = snap([quota(), quota({ key: 'seven_day', name: 'Week · all models', status: 'over' })])
+    expect(roomOf(over, undefined).notes).toBe(' Pace: Week · all models is over pace: hand searches, reads and routine edits to subagents on a lighter model (haiku, sonnet).')
+    expect(roomOf(snap([quota({}, { level: 'brisk' })]), undefined).notes).toBe(' Pace: Spending is brisk: do fewer, fuller steps.')
+    expect(roomOf(snap([quota()]), undefined).notes).toBe('')
+  })
+
+  test('a model\'s own week the session is not on, or the run ignores, is in no field of the room', () => {
+    const out = snap([quota({ status: 'under' }), fableWeek({ status: 'gassedOut', percent: 100, resetsAt: NOW + 3 * H })])
+    expect(roomOf(out, FABLE)).toMatchObject({ headroom: 'hold', hold: { kind: 'gassedOut' } })
+    expect(roomOf(out, 'claude-sonnet-5-5')).toMatchObject({ headroom: 'push', hold: null })
+    expect(roomOf(out, FABLE, { ignore: ['fable'] })).toMatchObject({ headroom: 'push', hold: null, notes: '' })
+    // The model not known yet draws on every quota: the ignored week is still the one left out
+    expect(roomOf(out, undefined, { ignore: ['fable'] })).toMatchObject({ headroom: 'push', hold: null })
+    const over = snap([quota({ status: 'under' }), fableWeek({ status: 'over' }, { level: 'burst', emptyIn: 1800 })])
+    expect(roomOf(over, FABLE)).toMatchObject({ headroom: 'ease' })
+    expect(roomOf(over, FABLE).notes).toContain('Week · Fable is over pace')
+    expect(roomOf(over, FABLE, { ignore: ['fable'] })).toMatchObject({ headroom: 'push', notes: '' })
   })
 })
