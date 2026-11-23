@@ -58,6 +58,17 @@ describe('the driver and the meter', () => {
   })
 })
 
+describe('the hosts and the driver', () => {
+  /** What a host reaches the driver by: core/api.ts, the one surface of ADR 0018. The gear policy and on pace mode are the driver's too */
+  const BEHIND_API = [...DRIVER, 'core/onpace.ts']
+
+  test('no host imports the run, auto mode, ultra pace, the gear policy, the tools or the waits except through core/api.ts', () => {
+    const hosts = ['hooks', 'adapters', 'bin'].flatMap(sources).filter(f => !/\.(node-)?test\.tsx?$/.test(f))
+    const found = hosts.flatMap(f => importsOf(f).filter(i => BEHIND_API.includes(i)).map(i => `${f} imports ${i}`))
+    expect(found).toEqual([])
+  })
+})
+
 describe('the pure core', () => {
   test('core/ imports nothing from hooks/, adapters/ or bin/', () => {
     const found = sources('core').flatMap(f => importsOf(f).filter(i => /^(hooks|adapters|bin)\//.test(i)).map(i => `${f} imports ${i}`))

@@ -11,11 +11,10 @@ import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 
 import type { PaceSample } from '../types'
-import { route, stepOf } from '../core/api.ts'
+import { route, stepOf, continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore } from '../core/api.ts'
 import { emailOfJwt, soleAccount } from '../core/account.ts'
 import { accountFor, accountForIdentity } from '../adapters/account.ts'
 import { statusText } from '../core/status.ts'
-import { continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore } from '../core/auto.ts'
 import { commandOf } from '../core/command.ts'
 import { feedFile, type PaceFeed, type PaceProvider } from '../core/host.ts'
 import { eventsOf } from '../core/log.ts'
@@ -143,7 +142,9 @@ function command(id: string, args: string): string {
       if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
       setAuto(id, withIgnore(auto, a.model, a.on))
       return ignoreText(a.model, a.on)
-    default: return 'Not in Hermes yet'
+    case 'ultra': return 'Ultra pace is not in Hermes yet'
+    case 'close': return 'Hermes has no pane of pace\'s own to close'
+    case 'preview': return 'Ultra pace\'s preview is not in Hermes yet'
   }
 }
 

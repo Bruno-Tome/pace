@@ -94,7 +94,7 @@ core/run.ts         the run as a state machine, step(state, event, room) → { s
 core/tools.ts       the six tools a run is driven by: names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
 core/waits.ts       what a run can wait on, as data: each kind's probe, its reading parsed, what clears it by an event
 core/alerts.ts      warnings, keyed so each is said once per window
-core/api.ts         the one surface hosts call (ADRs 0018, 0022): a host declares its surfaces and what it can do
+core/api.ts         the one surface hosts call, the driver and RunHost/runEffects too (ADRs 0018, 0022): a host declares its surfaces and what it can do
                     to its agent; route() turns a /pace command into what it does there, stepOf() auto mode's
                     decision, warmStep() warm mode's, viewLines() any view for any surface
 core/meter.ts       what a host meters (prompts, readings, spend, cache, context), into its session's feed; the feed

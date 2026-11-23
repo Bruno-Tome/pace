@@ -14,10 +14,8 @@ import { createInterface } from 'node:readline'
 import type { PaceGears, PaceSample } from '../types'
 import { ladderFor, type Ladder } from '../core/gears.ts'
 import { headroomOf } from '../core/throttle.ts'
-import { shiftGears, startGears } from '../core/gearing.ts'
-import { route, stepOf, type Host, type PaceAction } from '../core/api.ts'
+import { route, stepOf, shiftGears, startGears, continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore, type Host, type PaceAction } from '../core/api.ts'
 import { statusText } from '../core/status.ts'
-import { continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore } from '../core/auto.ts'
 import { commandOf } from '../core/command.ts'
 import { feedFile, HOSTS, PROVIDERS, type PaceFeed, type PaceHost, type PaceProvider } from '../core/host.ts'
 import { eventsOf } from '../core/log.ts'
@@ -200,7 +198,8 @@ async function paceCommand(session: string, args: string): Promise<string> {
       if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
       setAuto(session, withIgnore(auto, a.model, a.on))
       return ignoreText(a.model, a.on)
-    default: return 'Not over ACP yet'
+    case 'close': return 'ACP has no pane of pace\'s own to close'
+    case 'preview': return 'Ultra pace\'s preview is not over ACP yet'
   }
 }
 

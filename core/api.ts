@@ -5,6 +5,8 @@
 
 import type { PaceCacheInfo, PaceSnapshot, PaceWarmMode } from '../types'
 import { type Decision } from './auto.ts'
+import type { Effect, Run } from './run.ts'
+import type { WaitItem } from './waits.ts'
 import { warmModeFor } from './onpace.ts'
 import { warmAction } from './cache.ts'
 import { DEFAULT_PLAN, type PaceCommand, type ViewWhere } from './command.ts'
@@ -257,3 +259,55 @@ export const plainText = (lines: readonly Line[]) => lines.map(l => l.map(x => x
 
 /** The plans a timeline shows: those named, else auto mode's, else the roadmap */
 export const plansFor = (feed: PaceFeed, files: readonly string[]): string[] => (files.length ? [...files] : [feed.snapshot.auto?.plan ?? DEFAULT_PLAN])
+
+// The driver, for every host: auto mode, ultra pace, the gear policy, on pace mode, the run and its tools. A host imports none of
+// these modules but through here (testing/seams.node-test.ts holds it).
+export * from './auto.ts'
+export * from './ultra.ts'
+export * from './gearing.ts'
+export * from './onpace.ts'
+export * from './run.ts'
+export * from './tools.ts'
+export * from './waits.ts'
+
+/**
+ * What a host does for a run: one method for each kind of effect a step gives, the state stored by `store` before any other. A method may be
+ * asynchronous; `runEffects` awaits each before the next. `send` puts a prompt into the session (after `/clear` when `clear`); `recall` takes back one
+ * still queued; `arm` sets a timer that comes back as a `timer` event, `poll` the probes of a wait (its items' `probeOf`) that come back as `wait.item` events.
+ */
+export type RunHost = {
+  store(state: Run): void | Promise<void>
+  send(prompt: string, clear?: boolean): void | Promise<void>
+  recall(): void | Promise<void>
+  tick(index: number): void | Promise<void>
+  answer(result: { ok: boolean; text: string }): void | Promise<void>
+  arm(timer: 'hold' | 'stall' | 'retry', at: number): void | Promise<void>
+  disarm(timer: 'hold' | 'stall' | 'retry' | 'all'): void | Promise<void>
+  poll(id: string, items: WaitItem[]): void | Promise<void>
+  unpoll(id: string): void | Promise<void>
+  check(revision: number): void | Promise<void>
+  killCheck(): void | Promise<void>
+  fanout(steps: string[]): void | Promise<void>
+  toast(text: string): void | Promise<void>
+}
+
+/** Carries out a step's effects on a host, in order: the `store` the step puts first stores `state`, then each effect runs once the one before is done */
+export async function runEffects(state: Run, effects: readonly Effect[], host: RunHost): Promise<void> {
+  for (const e of effects) {
+    switch (e.kind) {
+      case 'store': await host.store(state); break
+      case 'send': await host.send(e.prompt, e.clear); break
+      case 'recall': await host.recall(); break
+      case 'tick': await host.tick(e.index); break
+      case 'answer': await host.answer(e.result); break
+      case 'arm': await host.arm(e.timer, e.at); break
+      case 'disarm': await host.disarm(e.timer); break
+      case 'poll': await host.poll(e.id, e.items); break
+      case 'unpoll': await host.unpoll(e.id); break
+      case 'check': await host.check(e.revision); break
+      case 'killCheck': await host.killCheck(); break
+      case 'fanout': await host.fanout(e.steps); break
+      case 'toast': await host.toast(e.text); break
+    }
+  }
+}

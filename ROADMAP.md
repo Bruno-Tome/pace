@@ -318,7 +318,7 @@ pace holds the run's state.
       on the way becomes a named test.
       Review: a generated `PaceAuto` with every optional field set (`burst`, `ignore`, `neverAnswer`, `reviewers`, `checkTimeout`, …) keeps every field a transition did
       not change. Claude Code's `running()` lists the fields it carries by hand and `ignore` was one more to remember, with no test to fail had it been forgotten.
-- [ ] **The driver through `core/api.ts`.** Hosts import auto mode, ultra pace, the run and the tools only from
+- [x] **The driver through `core/api.ts`.** Hosts import auto mode, ultra pace, the run and the tools only from
       `core/api.ts` (today `hooks/register.tsx`, `adapters/pi/extension.ts`, `adapters/codex/hook.ts`,
       `bin/pace-acp.ts` and `bin/pace-hermes.ts` import `core/auto.ts` or `core/throttle.ts` directly), with the
       `RunHost` port and `runEffects(effects, host)` carrying out a step's effects in order, the state stored first.
@@ -673,3 +673,6 @@ pace holds the run's state.
 - 2026-11-23 · Review after five steps (the tools' contract, auto mode's rules, who started a turn, start/stop/resume, ultra pace's rules with the invariants): the machine is built and the rest is wiring. Changes: (1) *The `PACE:` markers as events* added before *Claude Code runs on `core/run.ts`*: the five hosts each read the model's last line today and the machine takes events, so one shared mapping (the fallback the ADR keeps) is
   built once, with `markerOf`'s tests behind it, instead of five times in the host steps; (2) *Claude Code runs on `core/run.ts`* also ports the cases of `tests/ultra.test.ts` and `tests/auto.test.ts` to `step` and has `/pace status` read the run's step; (3) *The markers deprecated* ends with retiring `decide` and `decideUltra` once the last host is on the run;
   (4) *The run's state stored and read back* takes the `PaceAuto` fields-kept review. Steps kept as they are: the three tool steps (`pace_step_done`…) keep their registration and engine work, their answers and schemas being done in `core/tools.ts`; the `Done when` list is unchanged. No first line changed or moved.
+- 2026-11-23 · *The driver through `core/api.ts`* done: `core/api.ts` re-exports the driver and holds `RunHost` and `runEffects`; the five hosts import auto mode, ultra pace, the gear policy and on pace mode only from it. Red: a seams rule that failed on eleven imports (register, codex, pi, ACP, Hermes), and `tests/api.test.ts` on `runEffects` (four tests, mutation-checked, four killed;
+  the seams rule killed by a scratch import). The review: ACP lacked `close` and `preview`, Hermes `ultra`, `close` and `preview` (their `default` answered 'Not … yet' to them), and pi's `carry` was a void switch that never failed on a missing kind; each host now names every kind, with what it cannot carry said, and adding a kind to `PaceAction` fails `tsc` in all five (shown with a scratch kind: six errors).
+  Left for their steps: the hosts' own use of `decide`, `resumed` and `continuePrompt` through the new import, which the host steps replace with `step` and `runEffects`.

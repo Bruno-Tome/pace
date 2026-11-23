@@ -16,9 +16,7 @@ import { dirname, join } from 'node:path'
 import type { PaceAuto, PaceGears } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
 import { statusText } from '../../core/status.ts'
-import { continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore } from '../../core/auto.ts'
 import { runsOut } from '../../core/throttle.ts'
-import { upkeep } from '../../core/onpace.ts'
 import { commandOf, DEFAULT_PLAN, USAGE } from '../../core/command.ts'
 import { learn, type Capacities } from '../../core/estimate.ts'
 import { FEED_STALE, feedFile, fleetOf, type PaceFeed, type PaceProvider } from '../../core/host.ts'
@@ -27,11 +25,10 @@ import { snapshotOf } from '../../core/model.ts'
 import { stepsOf } from '../../core/plan.ts'
 import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line } from '../../core/view.ts'
 import { openInHerdr } from '../codex/open.ts'
-import { HOST_PREFS, route, stepOf, warmStep, type Host, type HostPrefs, type PaceAction, liveOf } from '../../core/api.ts'
+import { HOST_PREFS, route, stepOf, warmStep, liveOf, continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore, upkeep, shiftGears, startGears, type Host, type HostPrefs, type PaceAction } from '../../core/api.ts'
 import { PI_THINKING, thinkingFor } from './commands.ts'
 import { ladderFor, type Ladder } from '../../core/gears.ts'
 import { coldAt, headroomOf } from '../../core/throttle.ts'
-import { shiftGears, startGears } from '../../core/gearing.ts'
 import { emailOfJwt, soleAccount } from '../../core/account.ts'
 import { accountFor } from '../account.ts'
 import { appendLog, pruneLog, readFeeds, sessionFeeds, writeFeed } from '../log.ts'
@@ -315,7 +312,10 @@ export default function pace(pi: Pi): void {
           ...planLines(stepsOf(planText(ctx.cwd, plan), false), { plan, auto: prev?.snapshot.auto?.plan === plan ? prev.snapshot.auto : null, cols: width, now: Date.now() }),
         ]))
         else overlay(ctx, width => (prev ? paneLines(prev.snapshot, Date.now(), paneLayout(Math.max(40, width - 4))) : [[{ t: 'pace has no quota to pace on this sign-in', dim: true }]]))
+        return
       }
+      // Every kind is named above: a kind added to PaceAction that pi does not carry fails here, in tsc
+      default: { const unnamed: never = action; return unnamed }
     }
   }
 

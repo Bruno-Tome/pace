@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
-import { plainText, plansFor, route, stepOf, viewLines, warmStep, type Host, type WarmStepInput, ACTIVITY_WHERE, liveOf } from '../core/api.ts'
+import { plainText, plansFor, route, runEffects, stepOf, viewLines, warmStep, type Host, type RunHost, type WarmStepInput, ACTIVITY_WHERE, liveOf } from '../core/api.ts'
+import { idle, step, type Effect } from '../core/run.ts'
 import type { PaceFeed } from '../core/host.ts'
 import { snapshotOf } from '../core/model.ts'
 import { commandOf } from '../core/command.ts'
@@ -232,5 +233,60 @@ describe('a view drawn live in a terminal', () => {
     expect(liveOf('pane', '/h/f.json')).toEqual({ bin: 'bin/band.ts', args: ['--pane', '/h/f.json'] })
     expect(liveOf('band', '/h/f.json')).toEqual({ bin: 'bin/band.ts', args: ['/h/f.json'] })
     expect(liveOf('fleet', '/h/f.json')).toEqual({ bin: 'bin/band.ts', args: ['--fleet'] })
+  })
+})
+
+describe('a step\'s effects, carried out through the host\'s port', () => {
+  /** A port that notes each call, in order */
+  const fake = () => {
+    const calls: string[] = []
+    const host: RunHost = {
+      store: s => { calls.push('store ' + s.phase) },
+      send: (prompt, clear) => { calls.push('send ' + (clear ? 'clear ' : '') + prompt.slice(0, 8)) },
+      recall: () => { calls.push('recall') },
+      tick: i => { calls.push('tick ' + i) },
+      answer: r => { calls.push('answer ' + r.ok) },
+      arm: (t, at) => { calls.push('arm ' + t + ' ' + at) },
+      disarm: t => { calls.push('disarm ' + t) },
+      poll: id => { calls.push('poll ' + id) },
+      unpoll: id => { calls.push('unpoll ' + id) },
+      check: r => { calls.push('check ' + r) },
+      killCheck: () => { calls.push('killCheck') },
+      fanout: s => { calls.push('fanout ' + s.join()) },
+      toast: t => { calls.push('toast ' + t.slice(0, 8)) },
+    }
+    return { calls, host }
+  }
+  const room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' } as const
+
+  test('the state is stored before the first effect, and the effects then run in the order the step gave', async () => {
+    const { state, effects } = step(idle(), { at: NOW, kind: 'start', plan: 'PLAN.md', max: 10, lacks: null }, room)
+    const { calls, host } = fake()
+    await runEffects(state, effects, host)
+    expect(calls).toEqual(['store running', 'toast Auto mod', 'send Work thr'])
+  })
+
+  test('each kind of effect goes to its own method of the port', async () => {
+    const effects: Effect[] = [
+      { kind: 'send', prompt: 'prompt!!', clear: true }, { kind: 'recall' }, { kind: 'tick', index: 3 }, { kind: 'answer', result: { ok: false, text: 'x' } },
+      { kind: 'arm', timer: 'hold', at: 5 }, { kind: 'disarm', timer: 'all' }, { kind: 'poll', id: 'w1', items: [] }, { kind: 'unpoll', id: 'w1' },
+      { kind: 'check', revision: 2 }, { kind: 'killCheck' }, { kind: 'fanout', steps: ['a', 'b'] }, { kind: 'toast', text: 'toasted!' },
+    ]
+    const { calls, host } = fake()
+    await runEffects(idle(), effects, host)
+    expect(calls).toEqual(['send clear prompt!!', 'recall', 'tick 3', 'answer false', 'arm hold 5', 'disarm all', 'poll w1', 'unpoll w1', 'check 2', 'killCheck', 'fanout a,b', 'toast toasted!'])
+  })
+
+  test('a port that is asynchronous is awaited, so a later effect never starts before an earlier one is done', async () => {
+    const log: string[] = []
+    const slow: RunHost = { ...fake().host, send: async () => { await Promise.resolve(); await Promise.resolve(); log.push('sent') }, toast: () => { log.push('toasted') } }
+    await runEffects(idle(), [{ kind: 'send', prompt: 'p' }, { kind: 'toast', text: 't' }], slow)
+    expect(log).toEqual(['sent', 'toasted'])
+  })
+
+  test('a state with no change stores nothing: only an effect list that starts with store stores', async () => {
+    const { calls, host } = fake()
+    await runEffects(idle(), [{ kind: 'toast', text: 'only a toast' }], host)
+    expect(calls).toEqual(['toast only a t'])
   })
 })
