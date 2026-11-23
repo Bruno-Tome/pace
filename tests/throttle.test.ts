@@ -215,3 +215,27 @@ describe('burst means push', () => {
     expect(roomOfQuota(quota({ status: 'gassedOut', percent: 100 }), true)).toBe('hold')
   })
 })
+
+describe('a model\'s week ignored', () => {
+  const fableOut = quota({ key: 'seven_day_fable', name: 'Week · Fable', status: 'gassedOut', percent: 100 })
+  const fableFast = quota({ key: 'seven_day_fable', name: 'Week · Fable', status: 'over' }, { level: 'fast', emptyIn: 1800 })
+
+  test('the room leaves the ignored week out: a Fable week gassed out or too fast no longer holds', () => {
+    for (const week of [fableOut, fableFast]) {
+      expect(headroomOf(snap([quota({ status: 'under' }), week]), 'claude-fable-5-2')).toBe('hold')
+      expect(headroomOf(snap([quota({ status: 'under' }), week]), 'claude-fable-5-2', false, ['fable'])).toBe('push')
+      // The session's model not known yet: every quota counts, so the ignored week is the only one left out
+      expect(headroomOf(snap([quota({ status: 'under' }), week]), undefined, false, ['fable'])).toBe('push')
+    }
+  })
+
+  test('the other quotas still set it, in burst too', () => {
+    expect(headroomOf(snap([quota({ status: 'over' }), fableOut]), 'claude-fable-5-2', false, ['fable'])).toBe('ease')
+    expect(headroomOf(snap([quota({ status: 'gassedOut', percent: 100 }), fableFast]), 'claude-fable-5-2', true, ['fable'])).toBe('hold')
+    expect(headroomOf(snap([quota({ status: 'over' }), fableOut]), 'claude-fable-5-2', true, ['fable'])).toBe('push')
+  })
+
+  test('with only the ignored week to read there is nothing to push on', () => {
+    expect(headroomOf(snap([fableFast]), undefined, false, ['fable'])).toBe('cruise')
+  })
+})

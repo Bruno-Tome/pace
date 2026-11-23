@@ -408,6 +408,33 @@ describe('auto mode in pi', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
+  test('/pace auto ignore <model> keeps the run from holding for that model\'s week; off brings the hold back', async () => {
+    const dir = home(true)
+    const path = join(dir, feedFile('codex', 'c1'))
+    const now = Date.now()
+    const codex = JSON.parse(readFileSync(path, 'utf8'))
+    // The window has room; the model's own week is gassed out
+    codex.snapshot.samples = [{ at: now - 60_000, quotas: { five_hour: { percent: 40, resetsAt: now + 2 * 3600_000 }, seven_day_gpt: { percent: 100, resetsAt: now + 3 * 86400_000 } } }]
+    writeFileSync(path, JSON.stringify(codex))
+    const { pi, fire, drawn, pace } = fakePi()
+    extension(pi)
+    await pace('auto PLAN.md')
+    await pace('auto ignore gpt')
+    expect(feedIn(dir).snapshot.auto).toMatchObject({ ignore: ['gpt'] })
+    expect(drawn.notes.at(-1)).toBe('The run ignores the gpt week: auto mode and ultra pace decide without it. /pace auto ignore gpt off puts it back')
+    await fire('message_end', reply({ text: 'PACE: NEXT' }))
+    await fire('agent_settled')
+    // The start and the next step: no hold
+    expect(drawn.sent.length).toBe(2)
+    expect(feedIn(dir).snapshot.auto!.heldUntil).toBeUndefined()
+    await pace('auto ignore gpt off')
+    expect(feedIn(dir).snapshot.auto!.ignore).toBeUndefined()
+    await fire('message_end', reply({ text: 'PACE: NEXT' }))
+    await fire('agent_settled')
+    expect(feedIn(dir).snapshot.auto!.heldUntil).toBeGreaterThan(Date.now())
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
   test('/pace auto off ends the run', async () => {
     const dir = home()
     const { pi, fire, drawn, pace } = fakePi()

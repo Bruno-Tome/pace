@@ -501,3 +501,14 @@ test('the status-line row and its entry carry every week, the row dropping one b
   expect(entry).toContain('Fable wk ')
   expect(entry).toContain('7d ')
 })
+
+test('the band names the models whose weeks a run ignores, and says nothing while none is', () => {
+  const run = { plan: 'ROADMAP.md', turns: 3, max: 20 }
+  const modes = (auto: typeof run & { ignore?: string[] }) => plainLine(bandLines({ ...STATE, auto }, NOW, 120).at(-1))
+  expect(modes({ ...run, ignore: ['fable'] })).toContain('auto  ▶ ROADMAP.md · turn 3/20 · ignoring fable wk')
+  expect(modes({ ...run, ignore: ['fable', 'opus'] })).toContain('· ignoring fable, opus wk')
+  expect(modes(run)).not.toContain('ignoring')
+  // An ultra run, and the split's status row (the key that turns it off last)
+  expect(plainLine(bandLines({ ...STATE, auto: { ...ULTRA_RUN, ignore: ['fable'] } }, NOW, 120).at(-1))).toContain('turn 4/80 · ignoring fable wk')
+  expect(plain(screen({ ...STATE, auto: { ...run, ignore: ['fable'] } }, NOW, 100, 60)).split('\n')[1]).toContain('turn 3/20 · ignoring fable wk · [a] off')
+})

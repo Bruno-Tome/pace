@@ -44,6 +44,19 @@ describe('/pace and its arguments, as a command', () => {
     expect(commandOf('auto a b c')).toEqual({ kind: 'error', text: 'Use /pace auto [plan file] [turns], /pace auto off or /pace auto resume' })
   })
 
+  test('auto ignore <model> takes a model\'s week out of the run, and off puts it back; the model is read in lower case', () => {
+    expect(commandOf('auto ignore fable')).toEqual({ kind: 'ignore', model: 'fable', on: true })
+    expect(commandOf('auto ignore fable on')).toEqual({ kind: 'ignore', model: 'fable', on: true })
+    expect(commandOf('AUTO Ignore Fable OFF')).toEqual({ kind: 'ignore', model: 'fable', on: false })
+    expect(commandOf('auto ignore claude-fable-5-2')).toEqual({ kind: 'ignore', model: 'claude-fable-5-2', on: true })
+    // Without a model, with two, or with on and off for the model, it says what it takes
+    for (const c of ['auto ignore', 'auto ignore off', 'auto ignore fable opus', 'auto ignore fable 12']) {
+      expect(`${c}: ${commandOf(c).kind}`).toBe(`${c}: error`)
+    }
+    expect(commandOf('auto ignore')).toEqual({ kind: 'error', text: 'Use /pace auto ignore <model> [off]' })
+    expect(USAGE).toContain('auto ignore <model> [off]')
+  })
+
   test('ultra pace: a plan, turns and the models it may use; off, resume and preview', () => {
     expect(commandOf('ultra')).toEqual({ kind: 'ultra', plan: DEFAULT_PLAN, max: ULTRA_TURNS })
     expect(commandOf('ultra PLAN.md 20 haiku..opus')).toEqual({ kind: 'ultra', plan: 'PLAN.md', max: 20, floor: 'haiku', ceiling: 'opus' })
@@ -82,7 +95,7 @@ describe('a turn count', () => {
 
 describe('a keyword is never a plan', () => {
   // `/pace auto on` started a run on a plan file named "on"
-  const KEYWORDS = ['on', 'off', 'resume', 'burst', 'status']
+  const KEYWORDS = ['on', 'off', 'resume', 'burst', 'status', 'ignore']
   const planOf = (c: ReturnType<typeof commandOf>) => (c.kind === 'auto' || c.kind === 'ultra' ? c.plan : undefined)
 
   test('after auto or ultra, a keyword that does not mean something there is a usage error, not a plan', () => {
@@ -96,9 +109,12 @@ describe('a keyword is never a plan', () => {
         }
       }
     }
-    // Burst is set with auto, on the run under way, ultra pace's too
+    // Burst is set with auto, on the run under way, ultra pace's too; so is the model whose week it ignores
     expect(commandOf('ultra burst').kind).toBe('error')
     expect(commandOf('ultra burst off').kind).toBe('error')
+    const ignored = commandOf('ultra ignore fable')
+    expect(ignored.kind).toBe('error')
+    expect((ignored as { text: string }).text).toContain('/pace auto ignore <model> [off]')
   })
 
   test('a keyword with more after it is not a plan with turns', () => {

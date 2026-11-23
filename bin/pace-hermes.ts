@@ -14,7 +14,7 @@ import type { PaceSample } from '../types'
 import { route, stepOf } from '../core/api.ts'
 import { emailOfJwt, soleAccount } from '../core/account.ts'
 import { accountFor, accountForIdentity } from '../adapters/account.ts'
-import { continuePrompt, decide, protocol, resumed, startPrompt } from '../core/auto.ts'
+import { continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore } from '../core/auto.ts'
 import { commandOf } from '../core/command.ts'
 import { feedFile, type PaceFeed, type PaceProvider } from '../core/host.ts'
 import { eventsOf } from '../core/log.ts'
@@ -137,6 +137,10 @@ function command(id: string, args: string): string {
       setAuto(id, a.on ? { ...rest, burst: true } : rest)
       return a.on ? 'Burst on' : 'Burst off'
     }
+    case 'ignore':
+      if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
+      setAuto(id, withIgnore(auto, a.model, a.on))
+      return ignoreText(a.model, a.on)
     default: return 'Not in Hermes yet'
   }
 }

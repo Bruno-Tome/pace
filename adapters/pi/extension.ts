@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path'
 
 import type { PaceAuto, PaceGears } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
-import { continuePrompt, decide, protocol, resumed, runsOut, startPrompt, upkeep } from '../../core/auto.ts'
+import { continuePrompt, decide, ignoreText, protocol, resumed, runsOut, startPrompt, upkeep, withIgnore } from '../../core/auto.ts'
 import { commandOf, DEFAULT_PLAN, USAGE } from '../../core/command.ts'
 import { learn, type Capacities } from '../../core/estimate.ts'
 import { FEED_STALE, feedFile, fleetOf, type PaceFeed, type PaceProvider } from '../../core/host.ts'
@@ -266,6 +266,13 @@ export default function pace(pi: Pi): void {
           ? 'Burst on: auto mode no longer holds for pacing, only for a quota gassed out. /pace auto burst off brings the holds back'
           : 'Burst off: auto mode holds again while the rate would gas a quota out')
       }
+      case 'ignore': {
+        const auto = prev?.snapshot.auto
+        if (!auto) return say(NOT_RUNNING)
+        setAuto(ctx, withIgnore(auto, action.model, action.on))
+        if (action.on && auto.heldUntil != null) endHold()
+        return say(ignoreText(action.model, action.on))
+      }
       case 'ultra': {
         const ladder = piLadder(ctx)
         if (!ladder || !ctx.model?.id) return say('Ultra pace needs a model pace can see the ladder of')
@@ -353,10 +360,10 @@ export default function pace(pi: Pi): void {
   }
 
   /** Ultra pace's next gear, carried out: the thinking level at once, the model once the cache is cold */
-  function shift(ctx: Ctx, g: PaceGears, snap: ReturnType<typeof snapshotOf>, now: number, burst = false): PaceGears {
+  function shift(ctx: Ctx, g: PaceGears, snap: ReturnType<typeof snapshotOf>, now: number, burst = false, ignore?: readonly string[]): PaceGears {
     const ladder = piLadder(ctx)
     if (!ladder) return g
-    const { gears, set } = shiftGears(g, headroomOf(snap, ctx.model?.id, burst), ladder, coldAt(snap, now))
+    const { gears, set } = shiftGears(g, headroomOf(snap, ctx.model?.id, burst, ignore), ladder, coldAt(snap, now))
     if (set.effort) pi.setThinkingLevel(set.effort)
     const model = set.model && ctx.model ? ctx.modelRegistry.find?.(ctx.model.provider, set.model) : undefined
     if (model) void pi.setModel?.(model)
@@ -369,7 +376,7 @@ export default function pace(pi: Pi): void {
     if (!prev || !was || was.paused || was.heldUntil != null || was.waitingUntil != null) return
     const now = Date.now()
     // Ultra pace's gear shifts at every turn's end, whatever auto mode decides next
-    const auto = was.gears ? { ...was, gears: shift(ctx, was.gears, snapshotOf(prev.snapshot, now), now, was.burst) } : was
+    const auto = was.gears ? { ...was, gears: shift(ctx, was.gears, snapshotOf(prev.snapshot, now), now, was.burst, was.ignore) } : was
     const d = decide({ auto, snap: snapshotOf(prev.snapshot, now), answer: said, aborted: interrupted })
     const step = stepOf(d, piHost(), now)
     if (step.kind === 'send') {

@@ -80,3 +80,11 @@ test('the reviewers a goal named read back with the run; a run stored before the
   expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: ULTRA } }).auto?.ultra?.reviewers).toBeUndefined()
   for (const bad of ['code-reviewer', 7, [1], null, []]) expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: { ...ULTRA, reviewers: bad } } }).auto?.ultra).toEqual(ULTRA)
 })
+
+test('the models a run ignores read back; a run stored without them is not ignoring any, and what is no list of names is dropped', () => {
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ignore: ['fable', 'opus'] } }).auto).toEqual({ ...RUN, ignore: ['fable', 'opus'] })
+  expect(prefsFrom({}, { at: 0, auto: RUN }).auto).toEqual(RUN)
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ignore: [] } }).auto).toEqual(RUN)
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ignore: 'fable' } }).auto).toEqual(RUN)
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ignore: ['fable', 7] } }).auto).toEqual(RUN)
+})

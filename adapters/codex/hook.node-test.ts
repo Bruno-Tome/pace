@@ -259,6 +259,16 @@ describe('auto mode in Codex', () => {
     expect(feedIn(home).snapshot.auto).toMatchObject({ paused: true })
   })
 
+  // Written after the code: Codex's handler is the same few lines as burst's, which has no test of its own either
+  test('/pace auto ignore <model> sets the run\'s ignored week and says so; off takes it away; with no run it says there is none', () => {
+    const home = homeWith({ auto: running })
+    expect(out(run(home, prompt('/pace auto ignore Fable'))).reason).toContain('The run ignores the fable week')
+    expect(feedIn(home).snapshot.auto).toEqual({ ...running, ignore: ['fable'] })
+    expect(out(run(home, prompt('/pace auto ignore fable off'))).reason).toContain('The run counts the fable week again')
+    expect(feedIn(home).snapshot.auto).toEqual(running)
+    expect(out(run(homeWith(), prompt('/pace auto ignore fable'))).reason).toContain('not running')
+  })
+
   test('/pace auto off ends it', () => {
     const home = homeWith({ auto: running })
     expect(out(run(home, prompt('/pace auto off'))).reason).toBe('Auto mode off')

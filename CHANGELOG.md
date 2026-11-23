@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **A model's week ignored.** A Fable week gassed out held a run that was working on another model's quota, and a week
+  over pace took ultra pace's gear down though the run did not spend it. `/pace auto ignore <model>` (`fable`, or a
+  model id; `off` takes it back) now takes that model's own week out of auto mode's and ultra pace's decisions: its
+  holds, the gear's room, and the pacing notes in the prompts. The 5-hour window and the all-models week still count,
+  a hold under way ends at once, and the band keeps drawing the week and says `ignoring fable wk` under its figures.
+  Claude Code, Codex, pi, ACP and Hermes; `ignore` on the run in prefs and feeds: additive, older runs read as none.
 - **Burst means push.** `/pace auto burst` stopped auto mode holding for pacing, but under ultra pace a quota over pace
   or bursting still took the gear down to ease, so a run told to spend now slowed itself. In burst the headroom is now
   push whatever the rate, and only a quota already gassed out holds: Claude Code, pi and ACP. The gear still climbs one

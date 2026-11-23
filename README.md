@@ -176,6 +176,12 @@ pane says what it does and that it spends quota on its own; it starts when you p
   under way ends at once) and only waits out a quota that is already gassed out. `/pace auto burst off` undoes it.
   Under ultra pace burst keeps the gear in push too: the room is push whatever the rate, and only a gassed-out quota
   holds.
+- `/pace auto ignore <model>` takes that model's own week out of the run's decisions, auto mode's and ultra pace's:
+  a week of `fable` (or a model id) that is gassed out, running too fast or over pace no longer holds the run, takes
+  the gear down or shows in the pacing notes in its prompts, while the 5-hour window and the all-models week still do.
+  A hold under way ends at once. The band keeps drawing the week and says `ignoring fable wk` after the run's figures;
+  `/pace auto ignore <model> off` puts it back. It is set on the run under way, so a new run starts counting every
+  week again.
 - It answers Claude's questions with the recommended option.
 - It has Claude hand searches and routine edits to subagents on lighter models, and keep `.pace/handoff.md` up to
   date. When the context gets heavy, or is cold and large, pace clears it and resumes from that file.
@@ -266,7 +272,8 @@ or a `PACE: REPLAN <why>`), or a turn integrating subagents' work.
   | ease | over pace, or a burst | the floor model, one effort lighter, 1 subagent on haiku |
   | hold | too fast, or gassed out | auto mode holds |
 
-  In burst (`/pace auto burst`) the room is push unless a quota is already gassed out, whatever its rate.
+  In burst (`/pace auto burst`) the room is push unless a quota is already gassed out, whatever its rate. A week the
+  run ignores (`/pace auto ignore <model>`) is left out of the room altogether.
 
   It drops a gear at once but climbs one gear at a time, after two decisions in a row. The main model changes only on
   a cold cache, at a handoff, since a new model starts with the cache cold. `sonnet..opus` after the turn count sets
@@ -295,6 +302,7 @@ gassed out. The onboarding pane says so before the first run.
 | `/pace on`, `/pace off` | On pace mode |
 | `/pace auto [plan] [turns]`, `auto off`, `auto resume` | Auto mode; the plan defaults to `ROADMAP.md` |
 | `/pace auto burst`, `auto burst off` | Auto mode stops holding for pacing; only a gassed-out quota holds |
+| `/pace auto ignore <model>`, `auto ignore <model> off` | The run decides without that model's own week (`fable`, or a model id); the band still shows it |
 | `/pace ultra [plan] [turns] [floor..ceiling]`, `ultra off`, `ultra resume` | Ultra pace: works toward the plan's goal until its check passes |
 | `/pace timeline` | The plans' timelines in a split under the Pace split while one is open (again: closes it), else as `/pace plan` opens them; the split's `[t]` button |
 | `/pace plan [file] [file]` | The plan's timeline in a sidebar (a tmux split, or a pane): the files named, side by side for two; else the roadmap beside an ultra run's plan, auto mode's plan, or `ROADMAP.md` |

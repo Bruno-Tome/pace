@@ -255,11 +255,13 @@ function modesLine(s: Snapshot, now: number, extra: readonly Seg[] = [], keyed =
   const mode = a?.ultra ? 'ultra' : 'auto'
   const hint = (cmd: string, key: string): Seg => ({ t: ` · ${keyed ? key : `/pace ${cmd}`}`, dim: true })
   const off = hint(`${mode} off`, `[${mode[0]}] off`)
-  if (a?.paused) return [{ t: `${mode.padEnd(5)} ⏸ paused`, color: 'warning', bold: true }, { t: ` · ${a.plan}`, dim: true }, ...extra, hint(`${mode} resume`, '[a] resume')]
+  const ignoring = ignoringSegs(a)
+  if (a?.paused) return [{ t: `${mode.padEnd(5)} ⏸ paused`, color: 'warning', bold: true }, { t: ` · ${a.plan}`, dim: true }, ...ignoring, ...extra, hint(`${mode} resume`, '[a] resume')]
   if (a?.heldUntil != null) {
     return [
       { t: `${mode.padEnd(5)} ⏸ held until ${Q.clockAt(a.heldUntil, a.heldUntil - now >= 86400_000)}`, color: 'warning', bold: true },
       { t: ` · ${a.why ?? ''}`, dim: true },
+      ...ignoring,
       ...extra,
       off,
     ]
@@ -271,14 +273,18 @@ function modesLine(s: Snapshot, now: number, extra: readonly Seg[] = [], keyed =
       { t: 'ultra ▶ ', color: tense ? 'warning' : 'success', bold: true, aura: true },
       { t: `${gearText(u.gear)} · turn ${a.turns}/${a.max}`, dim: true },
       ...ultraCheck(a),
+      ...ignoring,
       ...extra,
       off,
     ]
   }
-  if (a) return [{ t: 'auto  ▶ ', color: 'success', bold: true }, { t: `${a.plan} · turn ${a.turns}/${a.max}`, dim: true }, ...extra, off]
+  if (a) return [{ t: 'auto  ▶ ', color: 'success', bold: true }, { t: `${a.plan} · turn ${a.turns}/${a.max}`, dim: true }, ...ignoring, ...extra, off]
   if (s.onPace) return [{ t: 'on pace ●', color: 'success' }, { t: ' compacts heavy contexts, keeps the cache warm', dim: true }, ...extra, hint('off', '[p] off')]
   return null
 }
+
+/** The models whose own weeks a run ignores, after its figures: ` · ignoring fable wk`; nothing while it ignores none */
+const ignoringSegs = (a: PaceAuto | null | undefined): Seg[] => (a?.ignore?.length ? [{ t: ` · ignoring ${a.ignore.join(', ')} wk`, dim: true }] : [])
 
 /** An ultra run's failed checks in a row, in the warning color; nothing while none failed */
 const ultraCheck = (a: PaceAuto): Seg[] => (a.ultra?.checkFails ? [{ t: ` · check failed ${a.ultra.checkFails}×`, color: 'warning' }] : [])

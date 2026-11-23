@@ -20,9 +20,10 @@ export type PaceWarmMode = 'off' | 'compact' | 'ping'
 /**
  * Auto mode's run: the plan file, the turns taken and allowed; `neverAnswer`: the topics the plan's `Never auto-answer:` line
  * named at the start, beside the ones pace never answers (merging, secrets, credentials, protected files); while it holds or waits, until when and why; and the
- * turns in a row that made no progress; `burst`: never hold for pacing, only for a quota gassed out
+ * turns in a row that made no progress; `burst`: never hold for pacing, only for a quota gassed out; `ignore`: the models
+ * whose own weeks (a family such as `fable`, or an id, in lower case) the run leaves out of its decisions, which the band still shows
  */
-export type PaceAuto = { plan: string; turns: number; max: number; neverAnswer?: string[]; heldUntil?: number; waitingUntil?: number; why?: string; paused?: boolean; stalls?: number; burst?: true; ultra?: PaceUltra; gears?: PaceGears }
+export type PaceAuto = { plan: string; turns: number; max: number; neverAnswer?: string[]; heldUntil?: number; waitingUntil?: number; why?: string; paused?: boolean; stalls?: number; burst?: true; ignore?: string[]; ultra?: PaceUltra; gears?: PaceGears }
 
 /**
  * Ultra pace's gears on a host other than Claude Code (pi, an ACP agent), where `/pace ultra` works through a plan as

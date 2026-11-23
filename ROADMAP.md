@@ -207,7 +207,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       name `roomOf` goes to group B), give `headroomOf` the run's `burst`. Red in `tests/throttle.test.ts`: with
       `burst` the headroom is push unless a quota is gassed out. README's ultra
       table and the burst lines say it.
-- [ ] **A model's week ignored.** `/pace auto ignore <model> [off]`: that model's own week leaves auto mode's and
+- [x] **A model's week ignored.** `/pace auto ignore <model> [off]`: that model's own week leaves auto mode's and
       ultra pace's decisions (`forModel`), stored as an additive `ignore?: string[]` on `PaceAuto`, shown on the band
       as ignored, read back from older prefs. Red: `tests/command.test.ts`, `tests/auto.test.ts`, a prefs read-back
       test; types, CHANGELOG and README.
@@ -566,3 +566,6 @@ pace holds the run's state.
   the `agent.spawn` hook lets a reviewer through unlowered and uncounted). The prefs read-back test and the design doc line came after the code.
 - 2026-11-23 · *Burst means push* done: `quotaRoom(q, burst)` (the per-quota function, renamed and exported so `roomOf` is free for group B) and `headroomOf(snap, model, burst)`; `decideUltra`,
   pi and ACP pass the run's `burst`. A pi test covers the downshift that burst now prevents; ACP's call has none yet (its downshift needs a feed set-up the ACP tests lack).
+- 2026-11-23 · *A model's week ignored* done: `/pace auto ignore <model> [off]` sets `ignore` on the run (`withIgnore`, `ignoreText`); `forModel` and `withoutIgnored` in `core/auto.ts`
+  drop that model's own week, `headroomOf` takes the run's `ignore`, and `decideUltra` leaves the week out of its pacing note; the band says `ignoring fable wk`. Claude Code, pi, Codex,
+  Hermes and ACP carry it. Codex's and Hermes's tests came after their code, ACP's call has none (as burst's). The command does not check the model against the plan's readings: a name with no week does nothing.

@@ -356,3 +356,26 @@ describe("a goal's Reviewers", () => {
     expect(goal('Reviewers: ,').reviewers).toBeUndefined()
   })
 })
+
+describe('a model\'s week ignored', () => {
+  const fableOver = snap({ quotas: [quota({ status: 'under' }), quota({ key: 'seven_day_fable', name: 'Week · Fable', status: 'over' }, { level: 'burst', emptyIn: 1800 })] })
+  const FABLE = 'claude-fable-5-2'
+
+  test('a Fable week over pace takes the gear down, until the run ignores it', () => {
+    expect(decideUltra(input({ snap: fableOver, model: FABLE })).ultra.gear.subagents).toBeLessThan(CRUISE.subagents)
+    // The 5-hour window under pace has room to push: the gear climbs one notch once that has held for two decisions, as in burst
+    expect(decideUltra(input({ snap: fableOver, model: FABLE, auto: run({}, { ignore: ['fable'] }) })).ultra).toMatchObject({ gear: CRUISE, headroomStreak: 1 })
+  })
+
+  test('the next prompt says nothing of pacing for the ignored week', () => {
+    expect(prompt(decideUltra(input({ snap: fableOver, model: FABLE })))).toContain('Week · Fable is over pace')
+    const d = decideUltra(input({ snap: fableOver, model: FABLE, auto: run({}, { ignore: ['fable'] }) }))
+    expect(prompt(d)).not.toContain('Fable')
+  })
+
+  test('a Fable week gassed out holds an ultra run, unless it is ignored', () => {
+    const out = snap({ quotas: [quota({ status: 'under' }), quota({ key: 'seven_day_fable', name: 'Week · Fable', status: 'gassedOut', percent: 100 })] })
+    expect(decideUltra(input({ snap: out, model: FABLE })).kind).toBe('hold')
+    expect(decideUltra(input({ snap: out, model: FABLE, auto: run({}, { ignore: ['fable'] }) })).kind).toBe('continue')
+  })
+})

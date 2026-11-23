@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceQuota, PaceSnapshot } from '../types'
-import { answerQuestions, decide, effortFor, markerOf, protocol, resumed, upkeep, warmModeFor } from '../core/auto.ts'
+import { answerQuestions, decide, effortFor, forModel, markerOf, protocol, resumed, upkeep, warmModeFor, withIgnore, withoutIgnored } from '../core/auto.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
 const H = 3600_000
@@ -216,6 +216,68 @@ describe('burst', () => {
     expect(decide({ auto: { ...AUTO, burst: true }, snap: fast, answer: '', aborted: false }).kind).toBe('continue')
     const out = snap({ quotas: [quota({ status: 'gassedOut', percent: 100 })] })
     expect(decide({ auto: { ...AUTO, burst: true }, snap: out, answer: '', aborted: false }).kind).toBe('hold')
+  })
+})
+
+describe('a model\'s week ignored', () => {
+  const FABLE = 'claude-fable-5-2'
+  const week = (over: Partial<PaceQuota> = {}) => quota({ key: 'seven_day_fable', name: 'Week · Fable', ...over })
+  const ignoring = { ...AUTO, ignore: ['fable'] }
+  const decided = (auto: typeof AUTO & { ignore?: string[] }, s: PaceSnapshot, model: string | undefined = FABLE) => decide({ auto, snap: s, answer: '', aborted: false, model })
+
+  test('a run holds for the Fable week gassed out, until it ignores it', () => {
+    const out = snap({ quotas: [quota(), week({ status: 'gassedOut', percent: 100 })] })
+    expect(decided(AUTO, out).kind).toBe('hold')
+    expect(decided(ignoring, out).kind).toBe('continue')
+  })
+
+  test('nor does it hold for the Fable week running too fast', () => {
+    const fast = snap({ quotas: [quota(), week({ status: 'over', rate: { ...quota().rate, level: 'fast', emptyIn: 1800 } })] })
+    expect(decided(AUTO, fast).kind).toBe('hold')
+    expect(decided(ignoring, fast).kind).toBe('continue')
+  })
+
+  test('the next prompt leaves the week out of what it says about pacing', () => {
+    const over = snap({ quotas: [quota(), week({ status: 'over' })] })
+    const said = (d: ReturnType<typeof decide>) => ('prompt' in d ? d.prompt : '')
+    expect(decided(AUTO, over).kind).toBe('continue')
+    expect(said(decided(AUTO, over))).toContain('Week · Fable is over pace')
+    expect(decided(ignoring, over).kind).toBe('continue')
+    expect(said(decided(ignoring, over))).not.toContain('Fable')
+  })
+
+  test('the other quotas still hold the run: only that week is out of its decisions', () => {
+    const windowOut = snap({ quotas: [quota({ status: 'gassedOut', percent: 100 }), week()] })
+    expect(decided(ignoring, windowOut).kind).toBe('hold')
+    const allOut = snap({ quotas: [quota(), quota({ key: 'seven_day', name: 'Week · all models', status: 'gassedOut', percent: 100 })] })
+    expect(decided(ignoring, allOut).kind).toBe('hold')
+  })
+
+  test('a model that has no week in the plan, or is not this session\'s, changes nothing', () => {
+    const out = snap({ quotas: [quota(), week({ status: 'gassedOut', percent: 100 })] })
+    expect(decided({ ...AUTO, ignore: ['opus'] }, out).kind).toBe('hold')
+    expect(decided({ ...AUTO, ignore: [] }, out).kind).toBe('hold')
+  })
+
+  test('forModel drops only the model\'s own week, by the family or the id the person typed, and the session\'s model still filters', () => {
+    const all = snap({ quotas: [quota(), quota({ key: 'seven_day', name: 'Week · all models' }), week(), quota({ key: 'seven_day_opus', name: 'Week · Opus' })] })
+    const keys = (s: PaceSnapshot) => s.quotas.map(q => q.key)
+    expect(keys(forModel(all, undefined, ['fable']))).toEqual(['five_hour', 'seven_day', 'seven_day_opus'])
+    expect(keys(forModel(all, undefined, ['claude-fable-5-2']))).toEqual(['five_hour', 'seven_day', 'seven_day_opus'])
+    expect(keys(forModel(all, 'claude-opus-5-5', ['fable']))).toEqual(['five_hour', 'seven_day', 'seven_day_opus'])
+    expect(keys(forModel(all, 'claude-opus-5-5', ['opus']))).toEqual(['five_hour', 'seven_day'])
+    expect(keys(forModel(all, undefined, undefined))).toEqual(keys(all))
+    expect(keys(withoutIgnored(all, ['fable', 'opus']))).toEqual(['five_hour', 'seven_day'])
+    expect(withoutIgnored(all, [])).toBe(all)
+  })
+
+  test('ignoring adds the model once, in lower case; off takes it out; an empty list is left out, not stored', () => {
+    expect(withIgnore(AUTO, 'Fable', true)).toEqual({ ...AUTO, ignore: ['fable'] })
+    expect(withIgnore(withIgnore(AUTO, 'fable', true), 'FABLE', true)).toEqual({ ...AUTO, ignore: ['fable'] })
+    expect(withIgnore({ ...AUTO, ignore: ['fable'] }, 'opus', true)).toEqual({ ...AUTO, ignore: ['fable', 'opus'] })
+    expect(withIgnore({ ...AUTO, ignore: ['fable', 'opus'] }, 'fable', false)).toEqual({ ...AUTO, ignore: ['opus'] })
+    expect('ignore' in withIgnore({ ...AUTO, ignore: ['fable'] }, 'fable', false)).toBe(false)
+    expect(withIgnore(AUTO, 'fable', false)).toEqual(AUTO)
   })
 })
 

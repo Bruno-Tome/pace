@@ -34,9 +34,12 @@ export function quotaRoom(q: PaceQuota, burst = false): Headroom {
   return 'push'
 }
 
-/** The room the tightest quota `model` draws on leaves, in `burst` push unless one is gassed out; `cruise` with no quota to read */
-export function headroomOf(snap: PaceSnapshot, model: string | undefined, burst = false): Headroom {
-  const rooms = forModel(snap, model).quotas.map(q => quotaRoom(q, burst))
+/**
+ * The room the tightest quota `model` draws on leaves, in `burst` push unless one is gassed out; `cruise` with no quota
+ * to read. A week the run `ignore`s sets none.
+ */
+export function headroomOf(snap: PaceSnapshot, model: string | undefined, burst = false, ignore?: readonly string[]): Headroom {
+  const rooms = forModel(snap, model, ignore).quotas.map(q => quotaRoom(q, burst))
   if (!rooms.length) return 'cruise'
   return rooms.reduce((a, b) => (ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a))
 }

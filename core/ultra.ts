@@ -6,7 +6,7 @@
 // handoffs.
 
 import type { PaceGear, PaceUltra } from '../types'
-import { decide, HANDOFF_FILE, markerOf, pacingNote, type Decision, type DecideInput } from './auto.ts'
+import { decide, HANDOFF_FILE, markerOf, pacingNote, withoutIgnored, type Decision, type DecideInput } from './auto.ts'
 import type { Step } from './plan.ts'
 import { coldAt, gearFor, headroomOf } from './throttle.ts'
 
@@ -123,14 +123,14 @@ export function decideUltra(i: UltraInput): UltraDecision {
 
   const cold = base.kind === 'handoff' || coldAt(i.snap, i.snap.at)
   const bounds = { ...u.models, model: i.model ?? u.models.ceiling, effort: i.effort }
-  const { gear, streak } = gearFor(headroomOf(i.snap, i.model, i.auto.burst), bounds, { gear: u.gear, streak: u.headroomStreak, cold })
+  const { gear, streak } = gearFor(headroomOf(i.snap, i.model, i.auto.burst, i.auto.ignore), bounds, { gear: u.gear, streak: u.headroomStreak, cold })
   ultra = { ...ultra, phase, gear, headroomStreak: streak }
   // With room to push and a step just done, the parallel steps ahead go to subagents while the main thread waits
   const parallel = (i.steps ?? []).filter(s => s.state !== 'done' && s.parallel).slice(0, gear.subagents).map(s => s.text)
   if (phase === 'work' && base.kind === 'continue' && ticked && gear.fanout && parallel.length) {
     return { kind: 'fanout', steps: parallel, ultra: { ...ultra, phase: 'fanout', fanout: { agentIds: [], steps: parallel } } }
   }
-  prompt += pacingNote(i.snap) + gearNote(gear)
+  prompt += pacingNote(withoutIgnored(i.snap, i.auto.ignore)) + gearNote(gear)
   if (base.kind === 'handoff') return { kind: 'handoff', prompt: `Resume from ${HANDOFF_FILE}: it says what is done, what is next and what you need to know. The goal: ${u.goal} Then: ${prompt}`, stalls: base.stalls, ultra }
   return { kind: 'continue', prompt, stalls: base.stalls, ultra }
 }

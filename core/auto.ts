@@ -72,14 +72,37 @@ export type Decision =
  */
 export type DecideInput = { auto: PaceAuto; snap: PaceSnapshot; answer: string; aborted: boolean; model?: string; progressed?: boolean }
 
-/** The snapshot as a session on `model` sees it: only the quotas it draws on */
-export const forModel = (s: PaceSnapshot, model: string | undefined): PaceSnapshot =>
-  model ? { ...s, quotas: s.quotas.filter(q => drawsOn(q.key, model)) } : s
+/** Whether a run's `ignore` names a quota: a model's own week, by the family (`fable`) or the id a person typed */
+const isIgnored = (key: string, ignore: readonly string[]) => key.startsWith('seven_day_') && ignore.some(m => drawsOn(key, m))
+
+/** The snapshot without the weeks of the models a run ignores; the snapshot itself when it ignores none */
+export const withoutIgnored = (s: PaceSnapshot, ignore: readonly string[] | undefined): PaceSnapshot =>
+  ignore?.length ? { ...s, quotas: s.quotas.filter(q => !isIgnored(q.key, ignore)) } : s
+
+/** The snapshot as a session on `model` sees it, with the weeks its run ignores left out: only the quotas it draws on */
+export const forModel = (s: PaceSnapshot, model: string | undefined, ignore?: readonly string[]): PaceSnapshot =>
+  withoutIgnored(model ? { ...s, quotas: s.quotas.filter(q => drawsOn(q.key, model)) } : s, ignore)
+
+/** The run told to ignore, or to count again, a model's own week: the model in lower case, listed once, the list left out when empty */
+export function withIgnore(a: PaceAuto, model: string, on: boolean): PaceAuto {
+  const name = model.toLowerCase()
+  const { ignore: was = [], ...rest } = a
+  const ignore = on ? [...new Set([...was, name])] : was.filter(m => m !== name)
+  return ignore.length ? { ...rest, ignore } : rest
+}
+
+/** What `/pace auto ignore <model> [off]` tells the person, in the toast every host shows */
+export const ignoreText = (model: string, on: boolean): string => {
+  const name = model.toLowerCase()
+  return on
+    ? `The run ignores the ${name} week: auto mode and ultra pace decide without it. /pace auto ignore ${name} off puts it back`
+    : `The run counts the ${name} week again`
+}
 
 /** What auto mode does after a turn, or after a hold */
 export function decide(i: DecideInput): Decision {
   const { auto } = i
-  const snap = forModel(i.snap, i.model)
+  const snap = forModel(i.snap, i.model, auto.ignore)
   if (i.aborted) return { kind: 'pause', why: 'You interrupted: /pace auto resume picks the plan back up' }
   const marker = markerOf(i.answer)
   if (marker.kind === 'done') return { kind: 'stop', why: `Plan done: ${auto.plan}` }

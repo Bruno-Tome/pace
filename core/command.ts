@@ -9,7 +9,7 @@ export const DEFAULT_PLAN = 'ROADMAP.md'
 export const AUTO_TURNS = 40
 export const ULTRA_TURNS = 80
 
-export const USAGE = 'split | pane | window | band | fleet | activity | refresh | timeline | close | on | off | auto [plan] [turns] | auto off | auto resume | auto burst [off] | ultra [plan] [turns] [floor..ceiling] | ultra off | ultra resume | ultra preview | plan [file] [file] | hide | show | line on | line off | warm compact | warm ping | warm off'
+export const USAGE = 'split | pane | window | band | fleet | activity | refresh | timeline | close | on | off | auto [plan] [turns] | auto off | auto resume | auto burst [off] | auto ignore <model> [off] | ultra [plan] [turns] [floor..ceiling] | ultra off | ultra resume | ultra preview | plan [file] [file] | hide | show | line on | line off | warm compact | warm ping | warm off'
 
 /** Where a view opens: '' for the host's own choice */
 export type ViewWhere = '' | 'split' | 'pane' | 'window' | 'band' | 'fleet' | 'activity'
@@ -27,6 +27,7 @@ export type PaceCommand =
   | { kind: 'ultra'; plan: string; max: number; floor?: string; ceiling?: string }
   | { kind: 'stop'; ultra: boolean }
   | { kind: 'burst'; on: boolean }
+  | { kind: 'ignore'; model: string; on: boolean }
   | { kind: 'error'; text: string }
 
 const VIEWS: readonly ViewWhere[] = ['', 'split', 'pane', 'window', 'band', 'fleet', 'activity']
@@ -40,13 +41,13 @@ const tooMany = (n: string | undefined) => n != null && !(Number(n) <= MAX_TURNS
 const TOO_MANY = `A run takes at most ${MAX_TURNS} turns`
 
 /**
- * The words a person types after `auto` or `ultra` that are not a plan file: on, off, resume, burst and status, and
- * ultra pace's preview. Where one means something it is read as that; anywhere else it is a usage error, never a
+ * The words a person types after `auto` or `ultra` that are not a plan file: on, off, resume, burst, ignore and status,
+ * and ultra pace's preview. Where one means something it is read as that; anywhere else it is a usage error, never a
  * plan (`/pace auto on` started a run on a file named "on"). A file of that name is `./on` or `on.md`.
  */
 const KEYWORDS: Record<'auto' | 'ultra', readonly string[]> = {
-  auto: ['on', 'off', 'resume', 'burst', 'status'],
-  ultra: ['on', 'off', 'resume', 'burst', 'status', 'preview'],
+  auto: ['on', 'off', 'resume', 'burst', 'ignore', 'status'],
+  ultra: ['on', 'off', 'resume', 'burst', 'ignore', 'status', 'preview'],
 }
 
 /** The keyword a command's first word is, case aside; undefined for a plan file */
@@ -57,17 +58,26 @@ const keywordIn = (mode: 'auto' | 'ultra', rest: string): string | undefined => 
 
 const AUTO_USAGE = 'Use /pace auto [plan file] [turns], /pace auto off or /pace auto resume'
 const ULTRA_USAGE = 'Use /pace ultra [plan file] [turns] [floor..ceiling], /pace ultra off or /pace ultra resume'
+const IGNORE_USAGE = 'Use /pace auto ignore <model> [off]'
 
 const keywordError = (mode: 'auto' | 'ultra', word: string): PaceCommand => ({
   kind: 'error',
-  text: `"${word}" is a keyword, not a plan file. ${mode === 'auto' ? AUTO_USAGE : ULTRA_USAGE}; /pace auto burst [off] sets burst; a file of that name is ./${word}`,
+  text: `"${word}" is a keyword, not a plan file. ${mode === 'auto' ? AUTO_USAGE : ULTRA_USAGE}; /pace auto burst [off] sets burst and /pace auto ignore <model> [off] ignores a model's week, ultra pace's runs too; a file of that name is ./${word}`,
 })
+
+/** `ignore <model> [on|off]`: the model in lower case, a family (`fable`) or an id; the run's, so the same under ultra pace */
+function ignoreOf(arg: string): PaceCommand {
+  const m = /^ignore ([\w.-]+)(?: (on|off))?$/.exec(arg)
+  if (!m || m[1] === 'on' || m[1] === 'off') return { kind: 'error', text: IGNORE_USAGE }
+  return { kind: 'ignore', model: m[1]!, on: m[2] !== 'off' }
+}
 
 function autoOf(rest: string): PaceCommand {
   const arg = rest.toLowerCase()
   if (arg === 'off') return { kind: 'stop', ultra: false }
   if (arg === 'resume') return { kind: 'resume' }
   if (/^burst( on| off)?$/.test(arg)) return { kind: 'burst', on: !arg.endsWith('off') }
+  if (arg === 'ignore' || arg.startsWith('ignore ')) return ignoreOf(arg)
   const word = keywordIn('auto', rest)
   if (word) return keywordError('auto', word)
   const m = /^(\S+)(?:\s+(\d+))?$/.exec(rest || DEFAULT_PLAN)

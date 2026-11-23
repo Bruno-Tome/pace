@@ -28,7 +28,7 @@ import { repoOfGitDir } from '../core/dims.ts'
 import { ALREADY_OPEN, herdrOpen, herdrReuse, paceViewOf, registryIn, sharedFile } from '../adapters/herdr/open.ts'
 import { ACCOUNTS_FILE, KEY_FILE, keysFile, planFeedFile, ROW_FILE, stateFile, viewFile } from './files.ts'
 import { isSessionKey, isStale, prefsFrom, sessionKey, sessionOf, sharedOf } from '../core/prefs.ts'
-import { answerQuestions, askedAbout, continuePrompt, decide, effortFor, forModel, HANDOFF_FILE, neverAnswerMessage, pacingNote, protocol, startPrompt, upkeep, warmModeFor, type Decision } from '../core/auto.ts'
+import { answerQuestions, askedAbout, continuePrompt, decide, effortFor, forModel, HANDOFF_FILE, ignoreText, neverAnswerMessage, pacingNote, protocol, startPrompt, upkeep, warmModeFor, withIgnore, type Decision } from '../core/auto.ts'
 import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../core/cache.ts'
 import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
@@ -897,7 +897,7 @@ async function setAuto($: Engine, auto: PaceAuto | null): Promise<void> {
 }
 
 /** Auto mode's run, without a hold, a wait or a pause */
-const running = (a: PaceAuto): PaceAuto => ({ plan: a.plan, turns: a.turns, max: a.max, ...(a.stalls ? { stalls: a.stalls } : {}), ...(a.burst ? { burst: true } : {}), ...(a.neverAnswer ? { neverAnswer: a.neverAnswer } : {}), ...(a.ultra ? { ultra: a.ultra } : {}) })
+const running = (a: PaceAuto): PaceAuto => ({ plan: a.plan, turns: a.turns, max: a.max, ...(a.stalls ? { stalls: a.stalls } : {}), ...(a.burst ? { burst: true } : {}), ...(a.ignore ? { ignore: a.ignore } : {}), ...(a.neverAnswer ? { neverAnswer: a.neverAnswer } : {}), ...(a.ultra ? { ultra: a.ultra } : {}) })
 
 /** A file's text, its path relative to the session's working directory; empty when it is not there */
 async function fileText($: Engine, path: string): Promise<string> {
@@ -1383,7 +1383,7 @@ async function resumeAuto($: Engine): Promise<string> {
   const { fanout: _, ...rest } = u ?? ({} as PaceUltra)
   const ultra = u && out ? { ultra: { ...rest, phase: 'integrate' as const } } : {}
   await setAuto($, { ...running(auto), ...ultra, turns: auto.turns + 1, max: auto.turns >= auto.max ? auto.turns + more : auto.max })
-  const snap = forModel(published ?? snapshotOf(await snapshot($), await $.clock.now()), await modelOf($))
+  const snap = forModel(published ?? snapshotOf(await snapshot($), await $.clock.now()), await modelOf($), auto.ignore)
   const prompt = !u ? continuePrompt(auto.plan, snap)
     : `${out ? integratePrompt(auto.plan, out.steps) : workPrompt(auto.plan, u.reviewers)}${pacingNote(snap)}${gearNote(u.gear)}`
   await submitSoon($, prompt)
@@ -1404,6 +1404,18 @@ async function burstCommand($: Engine, on: boolean): Promise<string> {
   return on
     ? 'Burst on: auto mode no longer holds for pacing, only for a quota gassed out. /pace auto burst off brings the holds back'
     : 'Burst off: auto mode holds again while the rate would gas a quota out'
+}
+
+/** `/pace auto ignore <model> [off]`: the run decides without that model's own week; a hold under way ends at once, to be decided again without it */
+async function ignoreCommand($: Engine, model: string, on: boolean): Promise<string> {
+  const auto = await autoOf($)
+  if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
+  await setAuto($, withIgnore(auto, model, on))
+  if (on && auto.heldUntil != null) {
+    holdTimer?.cancel()
+    timers.push($.clock.after(0, () => { void endHold($).catch(() => {}) }))
+  }
+  return ignoreText(model, on)
 }
 
 /** `/pace ultra preview`: ultra pace's push on the band for a while */
@@ -1459,6 +1471,7 @@ async function paceCommand($: Engine, args: string, columns: number): Promise<st
     case 'stop': return stopCommand($, a.ultra)
     case 'resume': return resumeAuto($)
     case 'burst': return burstCommand($, a.on)
+    case 'ignore': return ignoreCommand($, a.model, a.on)
     case 'auto': return autoCommand($, a.plan, a.max)
     case 'ultra': return ultraCommand($, a)
     case 'preview': return previewCommand($)

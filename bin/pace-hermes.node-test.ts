@@ -78,6 +78,23 @@ describe('pace for Hermes', () => {
     expect(said.find(m => m.id === 2).result.text).toContain('Hermes (bot) has no window of its own; the charts open here')
   })
 
+  // Written after the code: the bridge's handler is the same few lines as burst's, which has no test of its own either
+  test('/pace auto ignore <model> sets the run\'s ignored week and says so; off takes it away', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const got = await bridge(dir, [
+      start(), usage,
+      { id: 1, method: '_pace/command', params: { session: 'h1', args: 'ignore fable' } },
+      { id: 2, method: '_pace/command', params: { session: 'h1', args: 'auto PLAN.md' } },
+      { id: 3, method: '_pace/command', params: { session: 'h1', args: 'auto ignore Fable' } },
+    ])
+    expect(got.find(m => m.id === 1).result.text).toContain('Unknown argument')
+    expect(got.find(m => m.id === 3).result.text).toContain('The run ignores the fable week')
+    expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: 'PLAN.md', ignore: ['fable'] })
+    const off = await bridge(dir, [start(), usage, { id: 4, method: '_pace/command', params: { session: 'h1', args: 'auto ignore fable off' } }])
+    expect(off.find(m => m.id === 4).result.text).toContain('The run counts the fable week again')
+    expect(feedIn(dir).snapshot.auto!.ignore).toBeUndefined()
+  })
+
   test('auto mode sends the next prompt into the session, or the bot\'s chat, after each turn', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
     writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')

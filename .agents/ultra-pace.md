@@ -90,7 +90,7 @@ lose at the reset; over pace is quota you will run out of before it.
 
 ### Headroom → gear
 
-`hooks/throttle.ts` (pure) owns the rule. `headroomOf(snap, model, burst)` reads the quotas the session's model draws on
+`hooks/throttle.ts` (pure) owns the rule. `headroomOf(snap, model, burst, ignore)` reads the quotas the session's model draws on
 (`forModel`) and takes the **tightest**: the one with the least room. It is the same verdict every other surface
 reads (status from `quota.ts`, rate level from `rateOf`), never a second opinion.
 
@@ -103,6 +103,10 @@ reads (status from `quota.ts`, rate level from `rateOf`), never a second opinion
 
 **Burst.** With `/pace auto burst` on, `quotaRoom(quota, burst)` is `push` for every quota but one `gassedOut`, which holds:
 the rate is the person's call, as for auto mode's own holds.
+
+**Ignored weeks.** With `/pace auto ignore <model>` the run's `ignore` names models whose own week (`seven_day_<family>`) is left
+out: `forModel(snap, model, ignore)` drops it, so `headroomOf`, auto mode's holds and the prompts' pacing notes never
+see it. The 5-hour window and the all-models week stay, and the band still draws the week and says it is ignored.
 
 `gearFor(headroom, bounds, current)` returns a `PaceGear = { model, effort, subagents, subagentModel, fanout }`.
 

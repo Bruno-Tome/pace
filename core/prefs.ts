@@ -79,6 +79,7 @@ export function autoOf(v: unknown): PaceAuto | null {
     ...(v.paused === true ? { paused: true } : {}),
     ...(v.burst === true ? { burst: true } : {}),
     ...(isStrings(v.neverAnswer) && v.neverAnswer.length ? { neverAnswer: v.neverAnswer } : {}),
+    ...(isStrings(v.ignore) && v.ignore.length ? { ignore: v.ignore } : {}),
     ...(ultra ? { ultra } : {}),
     ...(gears ? { gears } : {}),
   }

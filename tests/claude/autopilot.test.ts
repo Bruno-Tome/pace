@@ -457,3 +457,38 @@ test('dollars a subagent on another model earned count toward that model, not th
   const spend = stored.spend as { usd: number; m?: string }[]
   expect(spend.at(-1)).toMatchObject({ m: 'claude-haiku-5-5' })
 })
+
+test('/pace auto ignore <model> ends a hold at once, keeps the run from holding for that week, and says so; off brings the week back', async ($, on) => {
+  const { submitted, stored, toasts, clock } = world(on)
+  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: { plan: 'ROADMAP.md', turns: 5, max: 40, heldUntil: NOW + 15 * MINUTE, why: 'Pacing: at this rate Week · Fable gasses out in 1h 26m' } }
+  await start($)
+  await pace($, 'auto ignore Fable')
+  await clock.advance(1)
+  const auto = () => (stored['session:session-a'] as any).auto
+  expect(auto()).toMatchObject({ ignore: ['fable'] })
+  expect(auto().heldUntil).toBeUndefined()
+  expect(submitted.length).toBe(1)
+  expect(toasts.some(t => t.includes('ignores the fable week'))).toBe(true)
+  await pace($, 'auto ignore fable off')
+  expect(auto().ignore).toBeUndefined()
+  expect(toasts.some(t => t.includes('counts the fable week again'))).toBe(true)
+})
+
+test('a run keeps ignoring a week through its turns, auto mode\'s and ultra pace\'s', async ($, on) => {
+  const { submitted, stored, clock } = world(on)
+  await start($)
+  await pace($, 'auto ROADMAP.md')
+  await onboard($, clock)
+  await pace($, 'auto ignore fable')
+  await turnEnds($, 'step one\nPACE: NEXT')
+  expect(submitted.length).toBe(2)
+  expect((stored['session:session-a'] as any).auto).toMatchObject({ ignore: ['fable'], turns: 2 })
+})
+
+test('/pace auto ignore with no run under way says there is none', async ($, on) => {
+  const { toasts, stored } = world(on)
+  await start($)
+  await pace($, 'auto ignore fable')
+  expect(toasts.some(t => t.includes('not running'))).toBe(true)
+  expect((stored['session:session-a'] as any)?.auto ?? null).toBeNull()
+})
