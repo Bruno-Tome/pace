@@ -1188,20 +1188,48 @@ async function decideAndAct($: Engine, auto: PaceAuto, answer: string, aborted: 
 }
 
 /** Runs the goal's check as captured at the start, outside the permission prompts: an edited Check: line changes nothing */
-/** The longest the engine lets `$.process.run` take, in minutes */
-const ENGINE_RUN_MINUTES = 10
+/** The last lines of a check's output a review is handed */
+const CHECK_TAIL_CHARS = 20_000
 
+/**
+ * Runs the goal's check as captured at the start, outside the permission prompts: an edited Check: line changes nothing.
+ * It is spawned, not run: `$.process.run` stops at ten minutes whatever it is asked, and pace's own timer holds the
+ * plan's limit instead (`minutes`), leaving the child's loop to kill it. A check that outlasts the limit and one that
+ * could not start are told apart.
+ */
 async function runCheck($: Engine, command: string, plan: string, minutes: number): Promise<{ ok: boolean; tail: string }> {
   if (goalOf(await fileText($, plan).catch(() => ''))?.check !== command) {
     $.ui.toast(`pace: the plan's Check: line changed; ultra pace runs the one captured at the start: ${command}`)
   }
-  try {
-    // `$.process.run` stops at ten minutes whatever it is asked: a longer limit waits for the Check to be spawned on pace's own timer
-    const r = await $.process.run(['sh', '-c', command], { timeoutMs: Math.min(minutes, ENGINE_RUN_MINUTES) * 60_000 })
-    return { ok: r.exitCode === 0, tail: `${r.stdout}${r.stderr}`.trimEnd().split('\n').slice(-CHECK_TAIL).join('\n') }
-  } catch (e) {
-    return { ok: false, tail: `The check did not finish within ${minutes} minutes, or could not start: ${String(e)}` }
+  const tailOf = (out: string) => out.trimEnd().split('\n').slice(-CHECK_TAIL).join('\n')
+  const child = $.process.spawn({ argv: ['sh', '-c', command] })
+  const it = child[Symbol.asyncIterator]()
+  let out = ''
+  let timer: { cancel: () => void } | undefined
+  const outcome = await new Promise<{ code: number | null; timedOut?: true; error?: string }>(resolve => {
+    timer = $.clock.after(minutes * 60_000, () => {
+      // Leaving the loop kills the child; the answer does not wait for it to be gone
+      void Promise.resolve(it.return?.(undefined as never)).catch(() => {})
+      resolve({ code: null, timedOut: true })
+    })
+    void (async () => {
+      try {
+        for (;;) {
+          const r = await it.next()
+          if (r.done) return resolve({ code: r.value?.code ?? null })
+          out = (out + r.value.text).slice(-CHECK_TAIL_CHARS)
+        }
+      } catch (e) {
+        resolve({ code: null, error: String(e instanceof Error ? e.message : e) })
+      }
+    })()
+  })
+  timer?.cancel()
+  if (outcome.timedOut) {
+    return { ok: false, tail: `The check took longer than ${minutes} minutes and was stopped (its limit is the plan's Check timeout: line, ten minutes when there is none).${out.trim() ? ` The end of its output so far:\n${tailOf(out)}` : ''}` }
   }
+  if (outcome.error !== undefined) return { ok: false, tail: `The check could not start: ${outcome.error}` }
+  return { ok: outcome.code === 0, tail: tailOf(out) }
 }
 
 /** Carries out what ultra pace decided: the check and the fan-out here, everything else as auto mode does */

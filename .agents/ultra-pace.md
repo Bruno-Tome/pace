@@ -20,6 +20,7 @@ Done when:
 - CI runs tsc, validate and test on every push
 - CHANGELOG has a 1.0.0 section
 Check: `tsc -p . && claude plugin validate . && claude plugin test .`
+Check timeout: 20m (the Check runs in about 12 minutes on this machine)
 
 ## Steps
 - [x] Write the CI workflow
@@ -34,6 +35,8 @@ Check: `tsc -p . && claude plugin validate . && claude plugin test .`
 
 - *Done when* lines are plain bullets, never checkboxes, so they never count as steps. `stepsOf` skips the `Goal`
   and `Revisions` sections.
+- `Check timeout:` is how long the Check may run (`20m`, `1h`, `90s`; words after it are ignored): 10 minutes when the
+  line is missing, 60 at most. It is captured at the start with the check, and the planner times the Check and sets it.
 - `(parallel)` marks a step that does not depend on its neighbours and touches its own files: pace may hand it to a
   subagent (see [Fan-out](#fan-out)).
 - **The check command is captured when the user starts the run** and kept in prefs. pace runs only that copy, outside
@@ -61,8 +64,11 @@ a broken lock.
 `GOAL`.
 
 **The goal check:** on `GOAL`, `decideUltra` returns `{ kind: 'check'; command }`. The shell runs the stored command
-with a timeout and decides again with `{ ok, tail }`: ok stops with *Goal reached*; a failure starts a `review` whose
-prompt carries the last ~40 lines of output, so the failure becomes steps.
+as a spawned child (`$.process.spawn`, not `$.process.run`, which the engine stops at ten minutes) on pace's own timer
+at the plan's limit, and decides again with `{ ok, tail }`: ok stops with *Goal reached*; a failure starts a `review`
+whose prompt carries the last ~40 lines of output, so the failure becomes steps. A Check that outlasts its limit is
+stopped (the loop over the child is left, which kills it) and the review says it took longer than the limit; one that
+could not start says why.
 
 **Guards,** each a stop with its reason: 3 failed checks in a row; 3 reviews in a row with no new tick; the turn cap
 (`ULTRA_TURNS = 80`, `/pace ultra resume` extends it).

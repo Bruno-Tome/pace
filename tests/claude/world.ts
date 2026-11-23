@@ -49,25 +49,44 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
   const registered: any[] = []
   on('command.register', (_$: unknown, e: { name: string }) => { registered.push(e); return { value: { command: e.name } } })
   const runs: string[][] = []
-  /** What a command run through `sh -c` (ultra pace's goal check) answers */
-  const shell = { exitCode: 0, stdout: '', stderr: '' }
+  /**
+   * What a command spawned through `sh -c` (ultra pace's goal check) does: how long it takes in fake time (it prints a
+   * dot a minute, where leaving the loop stops it), what it prints and how it ends; or why it cannot start. `stopped`:
+   * the loop was left before its end, which kills a real child
+   */
+  const shell = { exitCode: 0, stdout: '', stderr: '', takes: 0, cannotStart: '', stopped: false }
   /** What `git rev-parse --git-common-dir` answers: none, outside git */
   const git = { commonDir: '' }
   /** Programs that fail when run: herdr-app missing, say */
   const failing = new Set<string>()
   /** Milliseconds the clock moves while tmux opens a split: real time, in which timers fire */
   const slow = { split: 0 }
-  /** The time limit each `sh -c` run (ultra pace's goal check) was given, in milliseconds */
-  const checkTimeouts: (number | undefined)[] = []
-  on('process.run', async (_$: unknown, e: { argv: string[]; init?: { timeoutMs?: number } }) => {
+  on('process.run', async (_$: unknown, e: { argv: string[] }) => {
     runs.push(e.argv)
-    if (e.argv[0] === 'sh') checkTimeouts.push(e.init?.timeoutMs)
     if (failing.has(e.argv[0]!)) return { value: { exitCode: 1, stdout: '', stderr: 'not found' } }
     if (e.argv[1] === 'split-window' && slow.split) await clock.advance(slow.split)
-    if (e.argv[0] === 'sh') return { value: { ...shell } }
     if (e.argv[0] === 'git') return { value: git.commonDir ? { exitCode: 0, stdout: `${git.commonDir}\n`, stderr: '' } : { exitCode: 128, stdout: '', stderr: 'not a git repository' } }
     const stdout = e.argv[0] === '/usr/bin/which' ? '/opt/node/bin/node\n' : e.argv[1] === 'split-window' ? '%7\n' : ''
     return { value: { exitCode: 0, stdout, stderr: '' } }
+  })
+  on('process.spawn', async function* (_$: unknown, e: { argv: string[] }) {
+    runs.push(e.argv)
+    if (e.argv[0] !== 'sh') return { value: { code: 0, signal: null } }
+    // A child that cannot start rejects the caller's first pull: a hook denies the call with the reason
+    if (shell.cannotStart) return { deny: shell.cannotStart }
+    let finished = false
+    try {
+      for (let left = shell.takes; left > 0; left -= 60_000) {
+        await clock.sleep(Math.min(left, 60_000))
+        yield { stream: 'stdout' as const, text: '.' }
+      }
+      if (shell.stdout) yield { stream: 'stdout' as const, text: shell.stdout }
+      if (shell.stderr) yield { stream: 'stderr' as const, text: shell.stderr }
+      finished = true
+      return { value: { code: shell.exitCode, signal: null } }
+    } finally {
+      if (!finished) shell.stopped = true
+    }
   })
   const spawns: { prompt: string; description?: string; model?: string }[] = []
   on('agent.spawn', (_$: unknown, e: { prompt: string; description?: string; model?: string }) => {
@@ -94,7 +113,7 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
   on('ui.open', (_$: unknown, e: unknown) => { opens.push(e); return { value: { isPlaced: true } } })
   on('ui.close', () => ({ value: undefined }))
   on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Box', props: { key: 'native' }, children: [] }) as any)
-  return { stored, status, clock, checkTimeouts, files, opens, runs, failing, shell, git, slow, spawns, commands, forks, toasts, registered, notices, submitted, fetches: () => fetches }
+  return { stored, status, clock, files, opens, runs, failing, shell, git, slow, spawns, commands, forks, toasts, registered, notices, submitted, fetches: () => fetches }
 }
 
 /** Every string in a drawn tree, joined: what the terminal shows, without the styling */

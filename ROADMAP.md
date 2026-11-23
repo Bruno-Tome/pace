@@ -184,7 +184,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       failed twice with no defect. Red in `tests/ultra.test.ts` for the line as plans write it (`Check timeout: 20m`,
       and `Check timeout: 10m (about 2 minutes)` with trailing words), read with the goal, capped at 60m, 10m by
       default, and kept out of the goal's text.
-- [ ] **A Check past ten minutes.** The engine caps `$.process.run` at ten minutes, so `runCheck`
+- [x] **A Check past ten minutes.** The engine caps `$.process.run` at ten minutes, so `runCheck`
       (`hooks/register.tsx:1132`) moves to `$.process.spawn` with pace's own timer, killed at the plan's limit. Red in
       `tests/claude/`: a Check of 12 fake minutes under a 20m limit passes; a timeout says "took longer than 20
       minutes"; a Check that could not start says why. The ultra-pace instructions tell the planner to time the
@@ -530,3 +530,5 @@ pace holds the run's state.
   the diagnosis was not in the repo, so the red covers each way two prompts could queue: a replaced run's unsent prompt, a start mid-turn, and the other mode's run.
 - 2026-11-23 · *The Check's time limit from the plan* done: `Check timeout:` read by `goalOf`, captured on the run as `checkTimeout`, read back strictly by prefs.
   The engine rejects a `$.process.run` over ten minutes, so a longer limit is only read and kept until *A Check past ten minutes* (the next step) spawns the Check.
+- 2026-11-23 · *A Check past ten minutes* done: `runCheck` spawns the Check on pace's own timer at the plan's limit; a timeout and a Check that could not start are told apart,
+  and the protocol tells the planner to time the Check. The test world mocks `process.spawn` (a stand-in answers `{ value }` or `{ deny }`, and a throw is a skipped hook).

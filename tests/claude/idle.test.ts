@@ -12,11 +12,14 @@ async function idle(minutes: number, cache = true) {
   const calls: Record<string, number> = {}
   const spy = ((name: string, ...rest: any[]) => {
     const fn = rest[rest.length - 1]
-    const counted = (a: any, e: any, ...r: any[]) => {
+    const count = (e: any) => {
       const what = (e && (e.path ?? e.key ?? e.name ?? (e.argv && e.argv.slice(0, 2).join(' ')))) ?? ''
       for (const k of [name, `${name} ${what}`]) calls[k] = (calls[k] ?? 0) + 1
-      return fn(a, e, ...r)
     }
+    // A streaming event's hook is an async generator and must stay one
+    const counted = fn.constructor.name === 'AsyncGeneratorFunction'
+      ? async function* (a: any, e: any, ...r: any[]) { count(e); return yield* fn(a, e, ...r) }
+      : (a: any, e: any, ...r: any[]) => { count(e); return fn(a, e, ...r) }
     return (on as any)(name, ...rest.slice(0, -1), counted)
   }) as any
   let on: any

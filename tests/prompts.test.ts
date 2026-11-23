@@ -84,4 +84,13 @@ describe('ultra pace\'s instructions', () => {
     expect(p).toContain(HANDOFF_FILE)
     for (const l of ['PACE: NEXT', 'PACE: WAITING', 'PACE: REPLAN', 'PACE: GOAL', 'PACE: BLOCKED']) expect(p).toContain(l)
   })
+
+  test('they tell the planner to time the Check and set its limit, and say what the limits are', () => {
+    // A Check of 11m40s was stopped at ten minutes with no defect: the plan says how long its Check may run
+    const p = ultraProtocol()
+    expect(p).toMatch(/time the Check/i)
+    expect(p).toContain('Check timeout:')
+    expect(p).toContain('10 minutes')
+    expect(p).toContain('60')
+  })
 })

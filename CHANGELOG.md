@@ -2,13 +2,17 @@
 
 ## Unreleased
 
+- **A Check past ten minutes.** The engine stops `$.process.run` at ten minutes whatever it is asked, so a Check of
+  11m40s failed twice with no defect. Ultra pace now spawns the Check (`$.process.spawn`) on its own timer at the
+  plan's `Check timeout:` (an hour at most, ten minutes when there is none) and leaves the child's loop to kill it. A
+  Check that outlasts its limit is stopped and the review says "The check took longer than 20 minutes and was stopped",
+  with the end of its output so far; one that could not start says "The check could not start: …". The planner's
+  instructions tell it to time the Check and set the line.
 - **The Check's time limit comes from the plan.** A Check of 11m40s failed twice with no defect: ten minutes was the
   only limit, and a plan could not say otherwise. A `Check timeout:` line in the goal (`Check timeout: 20m`, `1h`,
   `90s`, with any words after it) is now read with the goal, kept to an hour, ten minutes when there is none, and kept
   out of the goal's text, where it used to land. Ultra pace captures it at the start with the check, so an edited line
-  changes nothing, and stores it on the run (`checkTimeout`, in minutes: additive, older runs read as ten). The
-  engine still stops a command at ten minutes, so a longer limit is read and kept and takes effect when the Check
-  runs on pace's own timer.
+  changes nothing, and stores it on the run (`checkTimeout`, in minutes: additive, older runs read as ten).
 - **One mode at a time.** Starting auto mode while ultra pace ran, or the other way, left both prompts queued with no
   turn between them (six times in a week of runs). Starting one now stops the other first and says so in the toast
   ("Ultra pace stopped. Auto mode on: …"). A prompt a run had not yet sent is taken back when that run is stopped,
