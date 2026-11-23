@@ -131,7 +131,8 @@ export function claudeRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
         started.push(step)
         if (r.agentId) ids.push(r.agentId)
       }
-      await emit(at => ({ at, kind: 'agents', ids, started }))
+      // Not awaited: the event comes back through the run's queue, which is waiting on this effect
+      void emit(at => ({ at, kind: 'agents', ids, started }))
     },
     toast: text => eng.toast(text),
   }

@@ -61,8 +61,12 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
   const failing = new Set<string>()
   /** Milliseconds the clock moves while tmux opens a split: real time, in which timers fire */
   const slow = { split: 0 }
+  /** What the probes of a wait read: ps's exit code (0 while the process runs, 1 once it is gone), and gh's exit and JSON */
+  const probe = { ps: 0, gh: { code: 0, stdout: '[]' } }
   on('process.run', async (_$: unknown, e: { argv: string[] }) => {
     runs.push(e.argv)
+    if (e.argv[0] === 'ps') return { value: { exitCode: probe.ps, stdout: '', stderr: '' } }
+    if (e.argv[0] === 'gh') return { value: { exitCode: probe.gh.code, stdout: probe.gh.stdout, stderr: '' } }
     if (failing.has(e.argv[0]!)) return { value: { exitCode: 1, stdout: '', stderr: 'not found' } }
     if (e.argv[1] === 'split-window' && slow.split) await clock.advance(slow.split)
     if (e.argv[0] === 'git') return { value: git.commonDir ? { exitCode: 0, stdout: `${git.commonDir}\n`, stderr: '' } : { exitCode: 128, stdout: '', stderr: 'not a git repository' } }
@@ -115,7 +119,7 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
   on('ui.open', (_$: unknown, e: unknown) => { opens.push(e); return { value: { isPlaced: true } } })
   on('ui.close', () => ({ value: undefined }))
   on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Box', props: { key: 'native' }, children: [] }) as any)
-  return { registeredTools, stored, status, clock, files, opens, runs, failing, shell, git, slow, spawns, commands, forks, toasts, registered, notices, submitted, fetches: () => fetches }
+  return { probe, registeredTools, stored, status, clock, files, opens, runs, failing, shell, git, slow, spawns, commands, forks, toasts, registered, notices, submitted, fetches: () => fetches }
 }
 
 /** Every string in a drawn tree, joined: what the terminal shows, without the styling */

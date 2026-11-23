@@ -927,3 +927,43 @@ describe('ultra pace, what its own decision tests held (ported from tests/ultra.
     expect(sent(next.effects)[0]!.prompt).toContain('Work toward the goal')
   })
 })
+
+describe('what a turn the engine started clears, a block, and a start under a turn', () => {
+  const waitOn = (items: unknown[]) => ({ kind: 'tool', call: { tool: 'pace_wait', items, any: false }, steps: STEPS })
+
+  test('an item cleared quietly clears its wait with no prompt that says so; the turn that cleared it goes on as any turn', () => {
+    const s = play([START, PACE_TURN, waitOn([{ kind: 'task', task: 't1', max: 600 }]), END]).state
+    const out = play([{ kind: 'turn.start', owner: 'other' }, { kind: 'wait.item', id: 'w1', index: 0, text: 'task t1 was answered', quiet: true }], room(), s)
+    expect(out.state.wait).toBe(null)
+    expect(out.state.wake).toBe(null)
+    expect(sent(out.all)).toEqual([])
+    expect(sent(play([{ ...END, progressed: true }], room(), out.state).effects)[0]!.prompt).toContain('Continue with the next unfinished step')
+  })
+
+  test('a quiet item beside a loud one: only the loud one is said', () => {
+    const s = play([START, PACE_TURN, waitOn([{ kind: 'task', task: 't1', max: 600 }, { kind: 'time', max: 30 }]), END]).state
+    const a = play([{ kind: 'wait.item', id: 'w1', index: 0, text: 'task t1 was answered', quiet: true }, { kind: 'wait.item', id: 'w1', index: 1, text: '30 s is up' }], room(), s)
+    expect(sent(a.effects)[0]!.prompt).toContain('30 s is up')
+  })
+
+  test('a turn that is not pace\'s own lifts a block: the answer to the task it was parked on', () => {
+    const parked = play([START, PACE_TURN, { kind: 'tool', call: { tool: 'pace_block', task: 't1', why: 'x' }, steps: STEPS }, END]).state
+    expect(parked.phase).toBe('parked')
+    const out = play([{ kind: 'turn.start', owner: 'other' }], room(), parked)
+    expect(out.state.block).toBe(null)
+    expect(out.state.phase).toBe('running')
+  })
+
+  test('a start while a turn is under way sends nothing, and the turn\'s end sends the first prompt', () => {
+    const a = play([{ ...START, turnUnderway: true }])
+    expect(sent(a.effects)).toEqual([])
+    expect(a.state.turn).not.toBe(null)
+    expect(sent(play([{ ...END, progressed: true }], room(), a.state).effects).length).toBe(1)
+  })
+
+  test('a second claim while the Check runs says it is running, and a goal in a plan with no Check can still be claimed', () => {
+    const claimed = play([U_START, PACE_TURN, { kind: 'tool', call: { tool: 'pace_goal', summary: 's' }, steps: STEPS, revision: 1 }, END]).state
+    const again = play([{ kind: 'tool', call: { tool: 'pace_goal', summary: 's' }, steps: STEPS }], room(), claimed)
+    expect(answered(again.effects)[0]!.text).toContain('already running')
+  })
+})

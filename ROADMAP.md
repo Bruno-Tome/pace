@@ -359,27 +359,27 @@ pace holds the run's state.
 - [x] **`pace_step_done`, `pace_replan` and `pace_room`.** `pace_step_done(step, evidence)` is refused for a step the
       plan does not have, and pace ticks it in the plan file itself; `pace_replan(why)` owes a review; `pace_room()`
       answers from `roomOf`. Red: `tests/claude/` through the tool calls.
-- [ ] **`pace_wait`.** Returns at once with the wait's id; it never blocks, so a Code Mode script calling it is never
+- [x] **`pace_wait`.** Returns at once with the wait's id; it never blocks, so a Code Mode script calling it is never
       cut at 10 minutes. One wait at a time, of one or more items, cleared when all of them clear (or any, if asked);
       a new `pace_wait` replaces the one set, and the old one's wakes are dropped by id. The kinds pace polls: a
       process id, a PR's checks (`gh pr checks <n> --json bucket,name,state` through `$.process`), a file, a time; each
       with a maximum and a poll interval within the playbook's rule. The session is woken with what happened, cleared
       or timed out, after the turn under way ends. Red: `tests/claude/` on the fake clock, one test per kind, one
       timeout, a replaced wait's late wake, and a wake held until a turn ends.
-- [ ] **`pace_wait` on what a turn clears: a task, a subagent, a background shell.** A subagent's item clears on its
+- [x] **`pace_wait` on what a turn clears: a task, a subagent, a background shell.** A subagent's item clears on its
       `agent.report` (`claude-code/index.d.ts:457`, by `agentId`, any status). A task, a subagent or a background shell
       clears on the turn Claude Code or human-in-the-loop starts for it (pace's `prompt.submit` sees it) and pace sends
       no prompt of its own; pace never calls `list_tasks`, which would take the answer from Claude. Red:
       `tests/claude/`, one test per kind, a task answered, a subagent that reported before the wait was set, and that
       no prompt of pace's goes out on the turn that clears it.
 
-- [ ] **`pace_block`.** Parks the run on a task id with no prompt sent while parked; the turn human-in-the-loop starts
+- [x] **`pace_block`.** Parks the run on a task id with no prompt sent while parked; the turn human-in-the-loop starts
       with the answer resumes it. Red: `tests/claude/`.
-- [ ] **`pace_goal`.** Returns at once (a second call while one runs answers with the one under way) and runs the Check detached (the spawn from group A), then wakes the session
+- [x] **`pace_goal`.** Returns at once (a second call while one runs answers with the one under way) and runs the Check detached (the spawn from group A), then wakes the session
       with PASS, or with the failing output and a review owed; a Check under way when the module unloads is run again
       on resume. The Check runs for the run's own limit (`checkMinutes(ultra.checkTimeout)`) on pace's own timer, as `runCheck` does, and what wakes the session tells a pass, a failure, a timeout and a Check that could not start apart. Red: `tests/claude/` with each of them and an interrupted Check.
 
-- [ ] **The turn's end.** A turn that ended with no pace tool call: nudged once ("say what you did with a pace tool"),
+- [x] **The turn's end.** A turn that ended with no pace tool call: nudged once ("say what you did with a pace tool"),
       then read as continue; the `PACE:` markers map onto the same events as a fallback. A compaction, an interrupt or
       a task's answer resumes from the stored state. Red: `tests/claude/` for each, and that a run with steps never
       gets the plan prompt again.
@@ -709,3 +709,6 @@ pace holds the run's state.
 - 2026-11-23 · *The tools registered* and *`pace_step_done`, `pace_replan` and `pace_room`* done together, the machine and the contract being ready: at `session.start` the six tools of `core/tools.ts` are registered with `isDeferred: false` (listed from the first prompt; no `tool.describe` hook was needed, the spec carries it) and each is served by a `tool.call` hook on `mcp__pace__<name>` that reads the call (`callOf`: a subagent's, an unknown field, a wrong type, each refused with why),
   refuses with how to start a run when none is on, and otherwise steps the machine and answers with its answer (the step ticked in the file by pace, a replan's review owed and carried into the next prompt, the room's text). A script's calls queue and apply in order. Eleven tests in `tests/claude/tools.test.ts` (red first, 11 failures) also cover `pace_wait` (returns at once with its id; the run waits; a time wakes it), `pace_block` and `pace_goal`'s refusal in auto mode; their own steps keep what is specific to them (the engine's tasks, subagents and shells; the Check detached).
   A pace call proves its turn has begun, so a call with no turn heard is taken as pace's own (found by the first replan test: a nudge went out after a turn that had made a call). `tests/claude/world.ts` gained a `tool.register` handler. Not mutation-checked: the hook is thin over the machine and the contract, which are.
+- 2026-11-23 · *`pace_wait`*, *`pace_wait` on what a turn clears*, *`pace_block`*, *`pace_goal`* and *The turn's end* done together, the machine, the host and the registration being there: twenty tests in `tests/claude/tools.test.ts` (red first: three failed, the rest already held) cover a wait on a process, a PR's checks, a file and a time each cleared, a timeout, a replaced wait's late wake, a wake held to a turn's end, a subagent's report (and one heard before the wait), a task or shell cleared by the turn the engine starts (task-notification), a block lifted by the answer's turn,
+  a wait re-armed after a reload (and one past its maximum timed out), the Check detached with a pass, a failure and a second claim, the nudge once and a compaction. Changes the tests forced: the run's events are now applied one at a time on the run as the last left it (`runQueue`), and the machinery reads the run from the store, not the atom, which a timer's or a probe's hook may see as it was (the atom is for the views; found by the failing-Check test, which lost its wake to a stale copy);
+  a wait item cleared by a notification is `quiet` (the turn says it itself, so no prompt of pace's does; the notification carries no task id, so every task and shell item of the wait clears: the engine does not say which); `rearm` runs at load; `start` carries `turnUnderway`; any turn that is not pace's lifts a block; a Check the model starts with the tool no longer holds the turn hook, one a marker starts still does. The Check's own "interrupted on unload is run again" is `rearm`'s, tested in `tests/run.test.ts`. Five machine tests, mutation-checked.

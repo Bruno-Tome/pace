@@ -34,7 +34,8 @@ export type TurnOwner = PaceTurnOwner
 
 export type RunEvent = { at: number } & (
   /** `lacks`: what the plan lacks (planLacks, resolvePlan), null when it has what the run needs */
-  | { kind: 'start'; plan: string; max: number; lacks: string | null; burst?: true; ignore?: string[]; neverAnswer?: string[]; ultra?: UltraStart }
+  /** `turnUnderway`: a turn is running as the run starts (the user's, say): the run sends nothing on top of it */
+  | { kind: 'start'; plan: string; max: number; lacks: string | null; turnUnderway?: true; burst?: true; ignore?: string[]; neverAnswer?: string[]; ultra?: UltraStart }
   | { kind: 'stop' }
   | { kind: 'resume'; lacks: string | null }
   /** A tool call that passed its schema, with the plan's steps as they are now and its revision (the count of lines under ## Revisions) */
@@ -48,7 +49,8 @@ export type RunEvent = { at: number } & (
   | { kind: 'agents'; ids: string[]; started?: string[] }
   | { kind: 'report'; agentId: string }
   /** An item of the wait `id` cleared, or reached its maximum */
-  | { kind: 'wait.item'; id: string; index: number; text: string; timedOut?: boolean }
+  /** `quiet`: cleared by a turn the engine starts for it, which says so itself: no prompt of pace's says it again */
+  | { kind: 'wait.item'; id: string; index: number; text: string; timedOut?: boolean; quiet?: true }
   | { kind: 'check.finished'; result: 'pass' | 'fail' | 'timeout' | 'unstarted'; revision: number; current: number; allTicked: boolean; output?: string }
   | { kind: 'compaction' }
   /** The run is over: the plan is done (the marker fallback's `DONE` in auto mode); `why` is what is said */
@@ -256,7 +258,7 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
     case 'pace_goal': {
       const u = s.ultra
       if (!u) return refuse("pace_goal is ultra pace's: this is an auto mode run, which ends when the plan's last step is ticked.")
-      if (s.check) return refuse('The Check is already running.')
+      if (s.check) return refuse('The Check is already running: pace wakes you with what it says.')
       fx.push({ kind: 'answer', result: goalResult() })
       if (u.check) {
         fx.push({ kind: 'check', revision })
@@ -423,10 +425,11 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
         return advance({ ...idle(), turn: s.turn }, { ...e, lacks: null }, room, fx, s.mode !== (e.ultra ? 'ultra' : 'auto') ? s.mode : undefined)
       }
       const u = e.ultra
-      const base: Run = { ...idle(), plan: e.plan, max: e.max, phase: 'running', turn: s.turn, mode: u ? 'ultra' : 'auto',
+      const underway = s.turn ?? (e.turnUnderway ? { owner: 'other' as const, calls: 0, progressed: false } : null)
+      const base: Run = { ...idle(), plan: e.plan, max: e.max, phase: 'running', turn: underway, mode: u ? 'ultra' : 'auto',
         ...(u ? { ultra: { goal: u.goal, check: u.check, models: u.models, gear: u.gear, phase: u.phase, sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0, ...(u.checkTimeout ? { checkTimeout: u.checkTimeout } : {}), ...(u.reviewers ? { reviewers: u.reviewers } : {}) } } : {}), ...(e.burst ? { burst: true as const } : {}), ...(e.ignore ? { ignore: e.ignore } : {}), ...(e.neverAnswer ? { neverAnswer: e.neverAnswer } : {}) }
       fx.push(toast(startText(base.mode, e.plan, stoppedMode)))
-      if (s.turn) return base
+      if (underway) return base
       const first = u ? (u.phase === 'plan' ? planPrompt(e.plan) : workPrompt(e.plan, u.reviewers) + gearNote(u.gear)) : startPrompt(e.plan)
       return send({ ...base, turns: 0 }, fx, first)
     }
@@ -449,7 +452,8 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
     }
     case 'tool': return tool(s, e.call, e.steps, room, at, fx, e.revision)
     case 'turn.start': {
-      const lifted = e.owner === 'user' && s.block
+      // The answer to a task parked on arrives as a turn of the user's or the engine's: either lifts the block
+      const lifted = e.owner !== 'pace' && s.block
       return { ...s, turn: { owner: e.owner, calls: 0, progressed: false }, sent: false, block: lifted ? null : s.block, phase: lifted ? 'running' : s.phase }
     }
     case 'turn.end': {
@@ -495,10 +499,11 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
     case 'wait.item': {
       const w = s.wait
       if (!w || w.id !== e.id) return s
-      const cleared = { ...w.cleared, [e.index]: e.text + (e.timedOut ? ' (timed out)' : '') }
+      const cleared = { ...w.cleared, [e.index]: e.quiet ? '' : e.text + (e.timedOut ? ' (timed out)' : '') }
       if (!w.any && Object.keys(cleared).length < w.items.length) return { ...s, wait: { ...w, cleared } }
       fx.push({ kind: 'unpoll', id: w.id })
-      const woke: Run = { ...s, wait: null, wake: Object.keys(cleared).map(Number).sort((a, b) => a - b).map(i => cleared[i]!), phase: 'running' }
+      const woke: Run = { ...s, wait: null, wake: Object.keys(cleared).map(Number).sort((a, b) => a - b).map(i => cleared[i]!).filter(Boolean), phase: 'running' }
+      if (!woke.wake!.length) woke.wake = null
       return proceed(woke, room, at, fx)
     }
     case 'check.finished': {

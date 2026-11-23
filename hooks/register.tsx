@@ -19,7 +19,7 @@ import type { ElementConstructor, EngineInterface as Engine, Register, RenderEle
 import type { Pace, PaceAuto, PaceCacheInfo, PaceCacheTtl, PaceGear, PaceSnapshot, PacePrefs, PaceReading, PaceSample, PaceSpend, PaceUltra, PaceWarmMode } from '../types'
 import { alertsOf } from '../core/alerts.ts'
 import { AUTO_TURNS, commandOf, DEFAULT_PLAN, ULTRA_TURNS, USAGE, type PaceCommand } from '../core/command.ts'
-import { route, ACTIVITY_WHERE, callOf, idle, markerEvents, NO_RUN, runner, TOOLS, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, liveOf, answerQuestions, askedAbout, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, fanoutPrompt, ultraProtocol, type Host, type PaceAction, type Surface } from '../core/api.ts'
+import { route, ACTIVITY_WHERE, callOf, clearedBy, idle, markerEvents, NO_RUN, rearm, runEffects, runner, TOOLS, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, type RunHost, liveOf, answerQuestions, askedAbout, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, fanoutPrompt, ultraProtocol, type Host, type PaceAction, type Surface } from '../core/api.ts'
 import { accountId, numbered, type Accounts } from '../core/account.ts'
 import { FEED_STALE, FEEDS_DIR, feedFile, feedOf as parseFeed, type PaceFeed } from '../core/host.ts'
 import { checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, History, LOG_DIR, logDays, logFile, logText, parseLog, slimSnapshot, type LogEntry, type LogEvent, type LogHead } from '../core/log.ts'
@@ -833,6 +833,13 @@ async function load($: Engine): Promise<void> {
   const auto = (await read($, prefsA))?.auto
   const until = auto?.heldUntil ?? auto?.waitingUntil
   if (until != null) await holdUntil($, until)
+  // A wait and a Check that were under way when the module unloaded are armed and run again, so no wake is lost to the unload
+  if (auto && (auto.run?.wait || auto.run?.check)) {
+    const r = await runnerOf($)
+    const { effects, events } = rearm(r.state(), await $.clock.now())
+    await runEffects(r.state(), effects.filter(x => x.kind !== 'arm'), hostFor($))
+    for (const e of events) await r.dispatch(e)
+  }
 }
 
 /** Other sessions' modes a month after they last changed them: a session ends without saying so */
@@ -908,6 +915,16 @@ async function autoOf($: Engine): Promise<PaceAuto | null> {
   return ((await read($, prefsA)) ?? DEFAULT_PREFS).auto ?? null
 }
 
+/**
+ * The run as stored, for what moves it: read from the store, which every hook sees alike, not from the atom, which the hook of a timer, a probe or the Check may see
+ * as it was when it began. The views read the atom, as they always did.
+ */
+async function storedAutoOf($: Engine): Promise<PaceAuto | null> {
+  const stored = await $.store.get(sessionKey(spendId))
+  if (stored !== undefined) return prefsFrom(await $.store.get('prefs'), stored).auto ?? null
+  return autoOf($)
+}
+
 async function setAuto($: Engine, auto: PaceAuto | null): Promise<void> {
   await setPrefs($, p => ({ ...p, auto }))
   if (planSplit) await writePlanFeed($).catch(() => {})
@@ -969,11 +986,40 @@ async function roomFor($: Engine, auto: PaceAuto | null): Promise<Room> {
   return roomOf(snap, await modelOf($), auto ? roomRunOf(auto) : {})
 }
 
-/** A runner on the run stored in the prefs (or `stored`, named another way): its events step the machine and its effects go out on the host */
+/** The events of the run apply one at a time, in order, each on the run as the last one left it: a timer, a probe, the Check and a turn's end never overwrite one another */
+let runQueue: Promise<unknown> = Promise.resolve()
+
+/**
+ * A runner on the run stored in the prefs (or `stored`, named another way, for its first event): each event is stepped on the run as it stands when its turn
+ * comes, and its effects go out on the host. `state()` is the run as the last event left it.
+ */
 async function runnerOf($: Engine, stored?: PaceAuto | null): Promise<Runner> {
-  const auto = stored === undefined ? await autoOf($) : stored
-  currentRun = auto ? runOfAuto(auto) : idle()
-  const host = claudeRunHost(engineOf($), {
+  const host = hostFor($)
+  let override = stored
+  const at = async () => (override === undefined ? await storedAutoOf($) : override)
+  let last = (await at()) ? runOfAuto((await at())!) : idle()
+  return {
+    state: () => last,
+    dispatch(e) {
+      const run = runQueue.then(async () => {
+        const auto = await at()
+        override = undefined
+        currentRun = auto ? runOfAuto(auto) : idle()
+        const room = await roomFor($, auto)
+        const r = runner(host, () => room, currentRun)
+        const effects = await r.dispatch(e)
+        last = r.state()
+        return effects
+      })
+      runQueue = run.catch(() => undefined)
+      return run
+    },
+  }
+}
+
+/** Claude Code's host for the run, over this call's engine and the state it keeps between calls */
+function hostFor($: Engine): RunHost {
+  return claudeRunHost(engineOf($), {
     run: () => currentRun,
     save: async s => { currentRun = s; await setAuto($, s.phase === 'idle' || (s.phase === 'done' && !s.closing) ? null : autoOfRun(s)) },
     dispatch: e => (async () => {
@@ -987,8 +1033,6 @@ async function runnerOf($: Engine, stored?: PaceAuto | null): Promise<Runner> {
     runCheck: (command, plan, minutes) => { $.ui.toast(`pace: running the goal's check: ${command}`); return runCheck($, command, plan, minutes) },
     fanoutPrompt,
   }, hostState)
-  const room = await roomFor($, auto)
-  return runner(host, () => room, currentRun)
 }
 
 /** Steps the run by a command's event; the toasts of what it does are the command's answer, not said twice */
@@ -999,6 +1043,33 @@ async function runCommand($: Engine, e: (at: number) => RunEvent, stored?: PaceA
   try { await r.dispatch(e(await $.clock.now())) } finally { muted = false; inCommand = false }
 }
 
+/** Subagents heard to report: a wait set after a report clears at once */
+const reportedAgents = new Set<string>()
+
+/** A subagent's report clears its item of the wait set, by id, whatever it reports */
+async function subagentReported($: Engine, agentId: string, status?: string): Promise<void> {
+  reportedAgents.add(agentId)
+  const w = (await storedAutoOf($))?.run?.wait
+  if (!w) return
+  const r = await runnerOf($)
+  for (const [index, item] of w.items.entries()) {
+    const text = w.cleared[index] === undefined ? clearedBy(item, { kind: 'subagent', agent: agentId, ...(status ? { status } : {}) }) : null
+    if (text) await r.dispatch({ at: await $.clock.now(), kind: 'wait.item', id: w.id, index, text })
+  }
+}
+
+/** A turn the engine started for a background task, a shell or a human-in-the-loop task: its items clear, and the turn says so itself */
+async function notified($: Engine): Promise<void> {
+  const w = (await storedAutoOf($))?.run?.wait
+  if (!w || !w.items.some(i => i.kind === 'task' || i.kind === 'shell')) return
+  const r = await runnerOf($)
+  // The turn is coming: what clears is held to its end, and nothing is sent on top of it
+  if (!r.state().turn) await r.dispatch({ at: await $.clock.now(), kind: 'turn.start', owner: 'other' })
+  for (const [index, item] of w.items.entries()) {
+    if (w.cleared[index] === undefined && (item.kind === 'task' || item.kind === 'shell')) await r.dispatch({ at: await $.clock.now(), kind: 'wait.item', id: w.id, index, text: '', quiet: true })
+  }
+}
+
 /** The tools' calls wait in turn: a script's calls apply in order, one at a time, each on the run as the last left it */
 let toolChain: Promise<unknown> = Promise.resolve()
 
@@ -1007,11 +1078,16 @@ async function paceTool($: Engine, name: string, e: Record<string, unknown>): Pr
   const { tool: _tool, tool_use_id: _id, consent: _consent, agentId, ...input } = e
   const read = callOf(name, input, typeof agentId === 'string' ? agentId : undefined)
   if ('result' in read) return { deny: read.result.text }
-  const auto = await autoOf($)
+  const auto = await storedAutoOf($)
   if (!auto) return { deny: NO_RUN.text }
   const text = await fileText($, auto.plan).catch(() => '')
   const r = await runnerOf($)
   const effects = await r.dispatch({ at: await $.clock.now(), kind: 'tool', call: read.call, steps: stepsOf(text, false), revision: revisionsOf(text) })
+  // A subagent that reported before the wait was set has nothing more to say
+  const set = r.state().wait
+  if (read.call.tool === 'pace_wait' && set) {
+    for (const [index, item] of set.items.entries()) if (item.kind === 'subagent' && reportedAgents.has(item.agent)) await r.dispatch({ at: await $.clock.now(), kind: 'wait.item', id: set.id, index, text: clearedBy(item, { kind: 'subagent', agent: item.agent })! })
+  }
   const answer = effects.find(x => x.kind === 'answer')
   if (!answer || answer.kind !== 'answer') return { result: '' }
   return answer.result.ok ? { result: answer.result.text } : { deny: answer.result.text }
@@ -1046,10 +1122,9 @@ async function startAuto($: Engine, plan: string, max: number, ultra?: PaceUltra
   // A turn under way ends by deciding: a prompt now would queue on top of it, and the turn's end sends the next one
   const r = await runnerOf($, null)
   inCommand = true
-  if (working) await r.dispatch({ at: await $.clock.now(), kind: 'turn.start', owner: 'other' })
   // Last, with nothing awaited after it: a prompt sent while the command's hook still runs is refused and lost (the host sends it once the hook has returned)
   await r.dispatch({
-    at: await $.clock.now(), kind: 'start', plan, max, lacks: null, ...(never.length ? { neverAnswer: never } : {}),
+    at: await $.clock.now(), kind: 'start', plan, max, lacks: null, ...(working ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}),
     ...(ultra ? { ultra: { goal: ultra.goal, check: ultra.check, models: ultra.models, gear: ultra.gear, phase: 'plan' as const, ...(ultra.reviewers ? { reviewers: ultra.reviewers } : {}), ...(ultra.checkTimeout ? { checkTimeout: ultra.checkTimeout } : {}) } } : {}),
   })
   inCommand = false
@@ -1186,7 +1261,7 @@ async function reportMissing($: Engine, r: Runner): Promise<void> {
 
 /** A hold or a wait is over: fresh figures, then the run decides again, with no turn to judge */
 async function endHold($: Engine): Promise<void> {
-  const auto = await autoOf($)
+  const auto = await storedAutoOf($)
   if (!auto || auto.paused || (auto.heldUntil == null && auto.waitingUntil == null)) return
   // A turn under way ends by deciding: the run knows it is under way, and does not prompt on top of it
   if (!working) await refreshAll($)
@@ -1197,7 +1272,7 @@ async function endHold($: Engine): Promise<void> {
 
 /** The turn that has begun, said to the run: its prompt was pace's if one was in flight, else it is another's (the user's, a background task's) */
 async function turnStarted($: Engine): Promise<void> {
-  if (!(await autoOf($))) return
+  if (!(await storedAutoOf($))) return
   const r = await runnerOf($)
   await r.dispatch({ at: await $.clock.now(), kind: 'turn.start', owner: r.state().sent ? 'pace' : 'other' })
 }
@@ -1222,7 +1297,8 @@ async function afterTurn($: Engine, answer: string, aborted: boolean): Promise<v
       lock: auto.ultra ? lockBroken(planChanges(before, text), revisionsOf(text) > revisionsOf(before)) : [],
     })
     for (const e of events) await r.dispatch(e.kind === 'turn.end' ? { ...e, ...(model ? { model } : {}), effort: lastEffort } : e)
-    await checkSettled()
+    // A Check the model started with the tool is detached and wakes the session; one a marker started holds the turn, as it always did
+    if (events.some(e => e.kind === 'tool' && e.call.tool === 'pace_goal')) await checkSettled()
     return
   }
   if (prefs.onPace && upkeep(published!) === 'compact') {
@@ -1673,6 +1749,7 @@ export const register: Register = (on, options) => {
       active.delete(e.agentId)
       const r = await next(e)
       try { await fanoutReported($, e.agentId) } catch {}
+      try { await subagentReported($, e.agentId, e.reason) } catch {}
       return r
     }
     working = false
@@ -1749,6 +1826,7 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: PLAN_PANE }, async ($, e) => drawPlan($, e))
 
   on('prompt.submit', async ($, e, next) => {
+    if (e.origin?.kind === 'task-notification') { try { await notified($) } catch {} }
     if (!e.command && !e.isMeta) {
       warmActions = 0
       try {
