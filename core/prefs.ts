@@ -125,6 +125,7 @@ export function runOf(v: unknown): PaceRun | null {
     ...(typeof v.model === 'string' ? { model: v.model } : {}),
     ...(EFFORTS.includes(v.effort as PaceGear['effort']) ? { effort: v.effort as PaceGear['effort'] } : {}),
     ...(v.verify === true ? { verify: true as const } : {}),
+    ...(v.closing === true ? { closing: true as const } : {}),
     ...(isObject(l) && typeof l.prompt === 'string' ? { last: { prompt: l.prompt, ...(l.clear === true ? { clear: true as const } : {}) } } : {}),
     ...(isObject(d) && typeof d.reason === 'string' ? { due: { reason: d.reason, ...(typeof d.tail === 'string' ? { tail: d.tail } : {}) } } : {}),
     ...(typeof v.step === 'string' ? { step: v.step } : {}),

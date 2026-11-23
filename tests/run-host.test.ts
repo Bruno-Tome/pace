@@ -273,7 +273,7 @@ describe('Claude Code\'s run host: a fan-out', () => {
     await s.host.fanout(['Left', 'Right'])
     expect(s.spawned.map(x => x.prompt)).toEqual(['ship|Left|1', 'ship|Right|2'])
     expect(s.spawned[0]!.model).toBe('sonnet')
-    expect(s.events).toEqual([{ at: 1_000_000, kind: 'agents', ids: ['agent-1', 'agent-2'] }])
+    expect(s.events).toEqual([{ at: 1_000_000, kind: 'agents', ids: ['agent-1', 'agent-2'], started: ['Left', 'Right'] }])
   })
 
   test('a subagent that was denied or did not start is left out', async () => {
@@ -281,10 +281,18 @@ describe('Claude Code\'s run host: a fan-out', () => {
     s.setRun(ultraRun())
     s.eng.spawnAgent = async () => ({ deny: 'no' })
     await s.host.fanout(['Left'])
-    expect(s.events).toEqual([{ at: 1_000_000, kind: 'agents', ids: [] }])
+    expect(s.events).toEqual([{ at: 1_000_000, kind: 'agents', ids: [], started: [] }])
     s.eng.spawnAgent = async () => ({ deny: 'no', agentId: 'agent-x' })
     await s.host.fanout(['Left'])
     expect((s.events[1] as { ids: string[] }).ids).toEqual([])
+  })
+
+  test('a subagent that started but came back with no id (a remote one) is out all the same: the check-in covers it', async () => {
+    const s = setup()
+    s.setRun(ultraRun())
+    s.eng.spawnAgent = async () => ({})
+    await s.host.fanout(['Left', 'Right'])
+    expect(s.events).toEqual([{ at: 1_000_000, kind: 'agents', ids: [], started: ['Left', 'Right'] }])
   })
 })
 

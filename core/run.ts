@@ -6,6 +6,7 @@
 import type { PaceGear, PaceRun, PaceTurnOwner, PaceUltra } from '../types'
 import type { PaceAuto } from '../types'
 import { AUTO_TURNS, ULTRA_TURNS } from './command.ts'
+import { clockOf as clockAt } from './status.ts'
 import { continueWith, HANDOFF_FILE, ignoreText, markerOf, withIgnore, handoffWith, needsHandoff, startPrompt, stallWait, STALL_LIMIT } from './auto.ts'
 import { gearFor } from './gearing.ts'
 import type { Step } from './plan.ts'
@@ -19,6 +20,9 @@ import {
 import { describeItem, endsAtMax, type WaitItem } from './waits.ts'
 
 /** Failed checks in a row, and reviews in a row with no new step done, before an ultra pace run stops */
+const WAIT_CHECK = 15 * 60_000
+/** How long pace waits on subagents out on a fan-out before checking in, in case one hung without reporting */
+const FANOUT_CHECK = 15 * 60_000
 const CHECK_FAILS = 3
 const QUIET_REVIEWS = 3
 
@@ -37,9 +41,11 @@ export type RunEvent = { at: number } & (
   | { kind: 'tool'; call: ToolCall; steps: readonly Step[]; revision?: number }
   | { kind: 'turn.start'; owner: TurnOwner }
   /** `running`: a script, a shell, a subagent or a monitor still running; `progressed`: the plan or the handoff file changed */
-  | { kind: 'turn.end'; why: 'answer' | 'error' | 'interrupt'; running: boolean; progressed?: boolean; model?: string; effort?: PaceGear['effort']; steps?: readonly Step[] }
+  /** `ticked`: the turn ticked a step in the plan (a model that edits the file itself); `lock`: ticked steps it changed with no revision logged; `waitingOn`: what a script or shell it left running is for */
+  | { kind: 'turn.end'; why: 'answer' | 'error' | 'interrupt'; running: boolean; progressed?: boolean; ticked?: boolean; lock?: readonly string[]; waitingOn?: string; model?: string; effort?: PaceGear['effort']; steps?: readonly Step[] }
   /** Subagents sent out on a fan-out, and one reporting */
-  | { kind: 'agents'; ids: string[] }
+  /** `started`: the steps whose subagents started (one that came back with no id, a remote one, is still out; the check-in covers it); absent: those with an id */
+  | { kind: 'agents'; ids: string[]; started?: string[] }
   | { kind: 'report'; agentId: string }
   /** An item of the wait `id` cleared, or reached its maximum */
   | { kind: 'wait.item'; id: string; index: number; text: string; timedOut?: boolean }
@@ -120,7 +126,7 @@ function send(s: Run, fx: Effect[], prompt: string, clear = false): Run {
  * What to do when nothing is in the way of the next prompt: a turn is not under way and none is in flight; the run is not
  * parked, at its cap, held by the room, waiting (a wait set, work running) or stalled. `t` is a turn's end.
  */
-function proceed(s: Run, room: Room, at: number, fx: Effect[], t?: { running: boolean; progressed: boolean }): Run {
+function proceed(s: Run, room: Room, at: number, fx: Effect[], t?: { running: boolean; progressed: boolean; waitingOn?: string }): Run {
   if (s.turn || s.sent) return s
   if (s.block) return { ...s, phase: 'parked' }
   if (s.turns >= s.max) {
@@ -132,27 +138,34 @@ function proceed(s: Run, room: Room, at: number, fx: Effect[], t?: { running: bo
   const fan = s.ultra?.phase === 'fanout' ? s.ultra.fanout : undefined
   if (fan && fan.agentIds.length !== (fan.reported?.length ?? 0)) return { ...s, phase: 'waiting' }
   if (room.hold) {
-    fx.push({ kind: 'arm', timer: 'hold', at: room.hold.until }, toast(room.hold.why))
+    fx.push({ kind: 'arm', timer: 'hold', at: room.hold.until }, toast('Auto mode holding until ' + clockAt(room.hold.until, room.hold.until - at >= 86400_000) + '. ' + room.hold.why))
     return { ...s, phase: 'held', hold: { until: room.hold.until, why: room.hold.why } }
   }
-  if (s.wait || s.check || t?.running) return { ...s, phase: 'waiting' }
+  if (s.wait || s.check) return { ...s, phase: 'waiting' }
+  if (t?.running) {
+    // Work still running reports by starting a turn of its own; pace checks in after a while, in case it hung without reporting
+    const until = at + WAIT_CHECK
+    const why = 'Waiting on ' + (t.waitingOn ?? 'background work')
+    fx.push({ kind: 'arm', timer: 'stall', at: until }, toast('auto mode sends nothing until ' + clockAt(until, false) + ' or a turn of its own. ' + why))
+    return { ...s, phase: 'waiting', until, why }
+  }
   if (t && !t.progressed && !s.wake && s.stalls >= STALL_LIMIT) {
     const until = at + stallWait(s.stalls)
     const why = 'No progress in ' + s.stalls + ' turns: waiting for background work to report'
-    fx.push({ kind: 'arm', timer: 'stall', at: until }, toast(why))
+    fx.push({ kind: 'arm', timer: 'stall', at: until }, toast('auto mode sends nothing until ' + clockAt(until, false) + ' or a turn of its own. ' + why))
     // Under ultra pace the quiet turn also owes a review of the plan, carried until pace prompts again
     return { ...s, phase: 'waiting', until, why, ...(s.ultra && !s.reviews ? { reviews: 1, due: { reason: 'the last turn made no progress' } } : {}) }
   }
   const go = drop(s, 'hold', 'why', 'until')
   if (go.wake) return send({ ...go, wake: null }, fx, go.wake.join('; ') + '. Continue with the next unfinished step of ' + go.plan + '.' + room.notes)
-  if (go.ultra) return ultraSend(go, room, fx)
+  if (go.ultra) return ultraSend(go, room, at, fx)
   if (go.reviews > 0) return send(drop({ ...go, reviews: go.reviews - 1 }, 'due'), fx, REVIEW(go.plan, go.due))
   if (needsHandoff(room)) return send(go, fx, handoffWith(go.plan, room.notes), true)
   return send(go, fx, continueWith(go.plan, room.notes))
 }
 
 /** Ultra pace's next prompt: a review owed or due, integrating a fan-out, verifying a claimed goal, or the next step, at the gear the room allows */
-function ultraSend(s: Run, room: Room, fx: Effect[]): Run {
+function ultraSend(s: Run, room: Room, at: number, fx: Effect[]): Run {
   const u = s.ultra!
   const plan = s.plan
   let ultra: PaceUltra = u
@@ -179,9 +192,6 @@ function ultraSend(s: Run, room: Room, fx: Effect[]): Run {
   } else if (s.verify) {
     phase = 'verify'
     prompt = verifyPrompt(plan)
-  } else if (u.phase === 'plan') {
-    phase = 'plan'
-    prompt = planPrompt(plan)
   } else {
     phase = 'work'
     prompt = workPrompt(plan, u.reviewers)
@@ -194,8 +204,10 @@ function ultraSend(s: Run, room: Room, fx: Effect[]): Run {
   const steps = (s.parallel ?? []).slice(0, gear.subagents)
   const rest: Run = drop({ ...s, reviews, ultra, ...(phase === 'verify' ? {} : {}) }, 'due', 'verify', 'hold', 'why')
   if (phase === 'work' && s.ticked && gear.fanout && steps.length) {
-    fx.push({ kind: 'fanout', steps })
-    return { ...rest, ultra: { ...ultra, phase: 'fanout', fanout: { agentIds: [], steps } }, phase: 'waiting' }
+    const until = at + FANOUT_CHECK
+    const why = 'Waiting on ' + steps.length + ' subagents'
+    fx.push({ kind: 'fanout', steps }, { kind: 'arm', timer: 'stall', at: until }, toast(steps.length + ' subagents out on parallel steps; the main thread waits for their reports'))
+    return { ...rest, ultra: { ...ultra, phase: 'fanout', fanout: { agentIds: [], steps } }, phase: 'waiting', until, why }
   }
   prompt += room.notes + gearNote(gear)
   if (heavy) return send(rest, fx, 'Resume from ' + HANDOFF_FILE + ': it says what is done, what is next and what you need to know. The goal: ' + u.goal + ' Then: ' + prompt, true)
@@ -264,17 +276,21 @@ const MARKED = /^PACE: (NEXT|DONE|BLOCKED|WAITING|GOAL|REPLAN)\b/m
  * `REPLAN` owes a review in ultra pace (auto mode reads it as `NEXT`); no marker is a turn that made no pace call. A turn that ended on an error or an
  * interrupt is that, whatever it said. Deprecated, like the markers: the tools are the way.
  */
-export function markerEvents(answer: string, o: { at: number; steps: readonly Step[]; mode: Run['mode']; why?: 'answer' | 'error' | 'interrupt'; revision?: number }): RunEvent[] {
+export function markerEvents(answer: string, o: { at: number; steps: readonly Step[]; mode: Run['mode']; why?: 'answer' | 'error' | 'interrupt'; revision?: number; progressed?: boolean; ticked?: boolean; lock?: readonly string[]; running?: boolean }): RunEvent[] {
   const { at, steps } = o
   if (o.why && o.why !== 'answer') return [{ at, kind: 'turn.end', why: o.why, running: false }]
   const m = markerOf(answer)
-  const end = (extra: { running?: boolean; progressed?: boolean } = {}): RunEvent => ({ at, kind: 'turn.end', why: 'answer', running: extra.running ?? false, steps, ...(extra.progressed ? { progressed: true } : {}) })
+  const end = (extra: { running?: boolean; progressed?: boolean; waitingOn?: string } = {}): RunEvent => ({
+    at, kind: 'turn.end', why: 'answer', running: extra.running ?? o.running ?? false, steps,
+    ...(extra.progressed || o.progressed ? { progressed: true } : {}), ...(o.ticked ? { ticked: true } : {}), ...(o.lock?.length ? { lock: o.lock } : {}), ...(extra.waitingOn ? { waitingOn: extra.waitingOn } : {}),
+  })
   const tool = (call: ToolCall): RunEvent => ({ at, kind: 'tool', call, steps, ...(o.revision !== undefined ? { revision: o.revision } : {}) })
   const marked = MARKED.test(answer)
   if (!marked && m.kind === 'next') return [end()]
   switch (m.kind) {
-    case 'blocked': return [tool({ tool: 'pace_block', task: 'marker', why: m.reason ?? 'no reason given' }), end()]
-    case 'waiting': return [end({ running: true })]
+    // The markers' old meaning: a turn that needs the user ends the run, which says why (pace_block parks it instead)
+    case 'blocked': return [{ at, kind: 'done', why: 'Blocked: ' + (m.reason ?? 'no reason given') }, end()]
+    case 'waiting': return [end({ running: true, ...(m.reason ? { waitingOn: m.reason } : {}) })]
     case 'done': case 'goal':
       if (o.mode === 'ultra') return [tool({ tool: 'pace_goal', summary: 'claimed with PACE: ' + m.kind.toUpperCase() }), end()]
       return m.kind === 'done' ? [{ at, kind: 'done' }, end()] : [end({ progressed: true })]
@@ -292,8 +308,11 @@ function release(s: Run, room: Room, at: number, fx: Effect[]): Run {
 
 /** An ultra pace run whose goal holds: the closing report is its last prompt */
 function finish(s: Run, fx: Effect[], why: string): Run {
-  fx.push({ kind: 'disarm', timer: 'all' }, toast(why), { kind: 'send', prompt: closingPrompt(s.plan, s.ultra?.goal ?? '') })
-  return { ...s, check: null, verify: undefined, phase: 'done', sent: true, ...(s.wait ? { wait: null } : {}) }
+  fx.push({ kind: 'disarm', timer: 'all' }, toast('Auto mode off. ' + why))
+  // The closing report is the last prompt, unless a turn is under way or a prompt waits: it would land on top
+  if (s.turn || s.sent) return { ...drop(s, 'verify'), check: null, phase: 'done', closing: true, ...(s.wait ? { wait: null } : {}) }
+  fx.push({ kind: 'send', prompt: closingPrompt(s.plan, s.ultra?.goal ?? '') })
+  return { ...drop(s, 'verify'), check: null, phase: 'done', sent: true, ...(s.wait ? { wait: null } : {}) }
 }
 
 /**
@@ -437,32 +456,38 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       // An end with no turn under way is none: nothing to judge, nothing to send
       if (!t) return s
       const n: Run = { ...s, turn: null }
+      // A goal reached under way: its closing report goes now the turn is over
+      if (n.phase === 'done' && n.closing && !n.sent) {
+        fx.push({ kind: 'send', prompt: closingPrompt(n.plan, n.ultra?.goal ?? '') })
+        return { ...drop(n, 'closing'), sent: true }
+      }
       if (!live(n) || n.phase === 'held' || n.phase === 'paused') return n
       if (e.why === 'interrupt') {
         const why = 'You interrupted: /pace auto resume picks the plan back up'
-        fx.push({ kind: 'disarm', timer: 'all' }, toast(why))
+        fx.push({ kind: 'disarm', timer: 'all' }, toast('Auto mode paused. ' + why))
         return { ...n, phase: 'paused', why }
       }
       if (e.why === 'error') {
         fx.push({ kind: 'arm', timer: 'retry', at: at + BACK_OFF })
         return n
       }
-      if (t && t.owner !== 'pace') return proceed(n, room, at, fx)
+      if (t && t.owner !== 'pace') return proceed(n, room, at, fx, { running: e.running, progressed: true, ...(e.waitingOn ? { waitingOn: e.waitingOn } : {}) })
       const progressed = !!t?.progressed || e.progressed === true
+      const ticked = !!t.ticked || e.ticked === true
       const waiting = !!n.wait || e.running || !!n.block || !!n.wake
       const stalls = progressed ? 0 : waiting ? n.stalls : n.stalls + 1
       const u = n.ultra
       const m: Run = {
-        ...n, stalls, ticked: t ? !!t.ticked : n.ticked,
+        ...n, stalls, ticked, ...(e.lock?.length ? { reviews: n.reviews + 1, due: { reason: 'ticked steps changed with no revision logged (' + e.lock.join('; ') + '): restore them, or log why under ## Revisions' } } : {}),
         ...(e.steps ? { parallel: e.steps.filter(x => x.state !== 'done' && x.parallel).map(x => x.text) } : {}),
         ...(e.model ? { model: e.model } : {}), ...(e.effort ? { effort: e.effort } : {}),
-        ...(u ? { ultra: { ...u, quietReviews: t?.ticked ? 0 : u.quietReviews, sinceReview: u.sinceReview + (u.phase === 'work' ? 1 : 0) } } : {}),
+        ...(u ? { ultra: { ...u, quietReviews: ticked ? 0 : u.quietReviews, sinceReview: u.sinceReview + (u.phase === 'work' ? 1 : 0) } } : {}),
       }
       if (!progressed && !waiting && stalls < STALL_LIMIT) {
         fx.push({ kind: 'send', prompt: NUDGE(m.plan) })
         return { ...m, sent: true, last: { prompt: NUDGE(m.plan) } }
       }
-      return proceed(m, room, at, fx, { running: e.running, progressed })
+      return proceed(m, room, at, fx, { running: e.running, progressed, ...(e.waitingOn ? { waitingOn: e.waitingOn } : {}) })
     }
     case 'wait.item': {
       const w = s.wait
@@ -477,13 +502,13 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       const u = s.ultra
       if (!s.check || !u) return s
       const ran = { ...s, check: null }
-      if (e.result === 'pass' && e.revision === e.current && e.allTicked) return finish(ran, fx, 'Goal reached: ' + u.goal)
+      // The plan's own Check is what says the goal holds, on the plan as it stands
+      if (e.result === 'pass' && e.revision === e.current) return finish(ran, fx, 'Goal reached: ' + u.goal)
       // A step changed while the Check ran: its pass is stale, never taken for done
       if (e.result === 'pass' && e.revision !== e.current) {
         fx.push({ kind: 'check', revision: e.current })
         return { ...s, check: { revision: e.current } }
       }
-      if (e.result === 'pass') return proceed({ ...ran, reviews: s.reviews + 1, due: { reason: 'the goal\'s check passed with steps still unticked' } }, room, at, fx)
       const checkFails = u.checkFails + 1
       if (checkFails >= CHECK_FAILS) {
         const why = 'The goal\'s check failed ' + CHECK_FAILS + ' times in a row: ' + (e.output?.trim().split('\n').pop() ?? e.result)
@@ -496,9 +521,10 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
     case 'agents': {
       const f = s.ultra?.fanout
       if (!s.ultra || !f) return s
-      const sent: Run = { ...s, ultra: { ...s.ultra, fanout: { ...f, agentIds: e.ids } } }
+      const started = e.started ?? (e.ids.length ? f.steps : [])
+      const sent: Run = { ...s, ultra: { ...s.ultra, fanout: { ...f, agentIds: e.ids, steps: started } } }
       // None started: nothing to wait for, so the main thread takes the next step itself
-      return e.ids.length ? sent : proceed(sent, room, at, fx)
+      return started.length ? sent : proceed(sent, room, at, fx)
     }
     case 'report': {
       const f = s.ultra?.fanout
@@ -510,7 +536,7 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       if (!live(s)) return s
       if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
       if (s.check) fx.push({ kind: 'killCheck' })
-      fx.push({ kind: 'disarm', timer: 'all' }, toast(e.why ?? 'Plan done: ' + s.plan))
+      fx.push({ kind: 'disarm', timer: 'all' }, toast('Auto mode off. ' + (e.why ?? 'Plan done: ' + s.plan)))
       return { ...s, phase: 'done', wait: null, check: null }
     }
     case 'burst': {

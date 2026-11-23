@@ -19,7 +19,7 @@ import type { ElementConstructor, EngineInterface as Engine, Register, RenderEle
 import type { Pace, PaceAuto, PaceCacheInfo, PaceCacheTtl, PaceGear, PaceSnapshot, PacePrefs, PaceReading, PaceSample, PaceSpend, PaceUltra, PaceWarmMode } from '../types'
 import { alertsOf } from '../core/alerts.ts'
 import { AUTO_TURNS, commandOf, DEFAULT_PLAN, ULTRA_TURNS, USAGE, type PaceCommand } from '../core/command.ts'
-import { route, ACTIVITY_WHERE, idle, runner, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, liveOf, answerQuestions, askedAbout, decide, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, closingPrompt, decideUltra, fanoutPrompt, gearNote, ultraProtocol, workPrompt, type Host, type PaceAction, type Surface, type Decision, type UltraDecision, type UltraInput } from '../core/api.ts'
+import { route, ACTIVITY_WHERE, idle, markerEvents, runner, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, liveOf, answerQuestions, askedAbout, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, fanoutPrompt, ultraProtocol, type Host, type PaceAction, type Surface } from '../core/api.ts'
 import { accountId, numbered, type Accounts } from '../core/account.ts'
 import { FEED_STALE, FEEDS_DIR, feedFile, feedOf as parseFeed, type PaceFeed } from '../core/host.ts'
 import { checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, History, LOG_DIR, logDays, logFile, logText, parseLog, slimSnapshot, type LogEntry, type LogEvent, type LogHead } from '../core/log.ts'
@@ -32,7 +32,7 @@ import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../
 import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
-import { checkMinutes, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
+import { goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
 import { coldAt, roomOf, type Room } from '../core/throttle.ts'
 import { claudeRunHost, newHostState, type RunEngine } from './run-host.ts'
 import { statusText } from '../core/status.ts'
@@ -895,8 +895,6 @@ const PREVIEW_MS = 20_000
 /** How long the goal's check may run */
 /** Lines of the check's output a failed check's review carries */
 const CHECK_TAIL = 40
-/** How long pace waits on a fan-out before checking in, in case a subagent hung */
-const FANOUT_CHECK = 15 * 60_000
 /** The pending end of a hold or a wait: one at a time */
 let holdTimer: { cancel: () => void } | undefined
 /** The session's working directory, where a plan's relative path starts */
@@ -914,9 +912,6 @@ async function setAuto($: Engine, auto: PaceAuto | null): Promise<void> {
   await setPrefs($, p => ({ ...p, auto }))
   if (planSplit) await writePlanFeed($).catch(() => {})
 }
-
-/** Auto mode's run, without a hold, a wait or a pause */
-const running = (a: PaceAuto): PaceAuto => ({ plan: a.plan, turns: a.turns, max: a.max, ...(a.stalls ? { stalls: a.stalls } : {}), ...(a.burst ? { burst: true } : {}), ...(a.ignore ? { ignore: a.ignore } : {}), ...(a.neverAnswer ? { neverAnswer: a.neverAnswer } : {}), ...(a.ultra ? { ultra: a.ultra } : {}) })
 
 /** A file's text, its path relative to the session's working directory; empty when it is not there */
 async function fileText($: Engine, path: string): Promise<string> {
@@ -946,6 +941,8 @@ let hostState = newHostState()
 let currentRun: Run = idle()
 /** Whether the toasts of the effects are held back: a command answers in its own words */
 let muted = false
+/** Whether a command is under way: its prompts wait for its hook to return */
+let inCommand = false
 
 const absPath = (p: string) => (p.startsWith('/') ? p : `${cwd}/${p}`)
 
@@ -957,6 +954,7 @@ function engineOf($: Engine): RunEngine {
     submit: text => $.prompt.submit({ text }),
     clear: () => $.command.run({ command: 'clear' }),
     toast: text => { if (!muted) void tell($, text) },
+    later: () => inCommand,
     readFile: path => fileText($, path).catch(() => ''),
     writeFile: async (path, text) => { await $.fs.write(absPath(path), text) },
     exists: path => $.fs.exists(absPath(path)),
@@ -977,10 +975,16 @@ async function runnerOf($: Engine, stored?: PaceAuto | null): Promise<Runner> {
   currentRun = auto ? runOfAuto(auto) : idle()
   const host = claudeRunHost(engineOf($), {
     run: () => currentRun,
-    save: async s => { currentRun = s; await setAuto($, s.phase === 'idle' ? null : autoOfRun(s)) },
-    dispatch: e => { void (async () => { const r = await runnerOf($); await r.dispatch(e) })().catch(() => {}) },
+    save: async s => { currentRun = s; await setAuto($, s.phase === 'idle' || (s.phase === 'done' && !s.closing) ? null : autoOfRun(s)) },
+    dispatch: e => (async () => {
+      // A timer comes with fresh figures, and a fan-out's check-in with what the engine says of its subagents
+      if (e.kind === 'timer') await refreshAll($)
+      const r = await runnerOf($)
+      if (e.kind === 'timer') await reportMissing($, r)
+      await r.dispatch(e)
+    })().catch(() => {}),
     answer: () => {},
-    runCheck: (command, plan, minutes) => runCheck($, command, plan, minutes),
+    runCheck: (command, plan, minutes) => { $.ui.toast(`pace: running the goal's check: ${command}`); return runCheck($, command, plan, minutes) },
     fanoutPrompt,
   }, hostState)
   const room = await roomFor($, auto)
@@ -991,7 +995,16 @@ async function runnerOf($: Engine, stored?: PaceAuto | null): Promise<Runner> {
 async function runCommand($: Engine, e: (at: number) => RunEvent, stored?: PaceAuto | null): Promise<void> {
   const r = await runnerOf($, stored)
   muted = true
-  try { await r.dispatch(e(await $.clock.now())) } finally { muted = false }
+  inCommand = true
+  try { await r.dispatch(e(await $.clock.now())) } finally { muted = false; inCommand = false }
+}
+
+/** A turn's hook holds the turn until the Check the run started is done, its end told to the run (and any Check that sends it again) */
+async function checkSettled(): Promise<void> {
+  for (let d = hostState.checkDone; d; d = hostState.checkDone) {
+    await d
+    if (hostState.checkDone === d) hostState.checkDone = undefined
+  }
 }
 
 /** The run's own timers and the prompt it had not yet sent, taken back: what stopping a run ends */
@@ -1014,12 +1027,14 @@ async function startAuto($: Engine, plan: string, max: number, ultra?: PaceUltra
   try { await openPlan($) } catch {}
   // A turn under way ends by deciding: a prompt now would queue on top of it, and the turn's end sends the next one
   const r = await runnerOf($, null)
+  inCommand = true
   if (working) await r.dispatch({ at: await $.clock.now(), kind: 'turn.start', owner: 'other' })
   // Last, with nothing awaited after it: a prompt sent while the command's hook still runs is refused and lost (the host sends it once the hook has returned)
   await r.dispatch({
     at: await $.clock.now(), kind: 'start', plan, max, lacks: null, ...(never.length ? { neverAnswer: never } : {}),
     ...(ultra ? { ultra: { goal: ultra.goal, check: ultra.check, models: ultra.models, gear: ultra.gear, phase: 'plan' as const, ...(ultra.reviewers ? { reviewers: ultra.reviewers } : {}), ...(ultra.checkTimeout ? { checkTimeout: ultra.checkTimeout } : {}) } } : {}),
   })
+  inCommand = false
   return stopped
 }
 
@@ -1134,37 +1149,6 @@ async function setModel($: Engine, model: string | undefined): Promise<void> {
   await update($, modelA, () => next)
 }
 
-/** Carries out what auto mode decided after a turn or a hold */
-async function act($: Engine, d: Decision): Promise<void> {
-  const auto = await autoOf($)
-  if (!auto) return
-  // A turn ending decides afresh: whatever wait it ends is over
-  if (d.kind !== 'hold') holdTimer?.cancel()
-  if (d.kind === 'wait') {
-    await setAuto($, { ...running(auto), waitingUntil: d.until, why: d.why, stalls: d.stalls })
-    await holdUntil($, d.until)
-    $.ui.toast(`pace: auto mode sends nothing until ${Q.clockAt(d.until, false)} or a turn of its own. ${d.why}`)
-  } else if (d.kind === 'continue' || d.kind === 'handoff') {
-    if (d.kind === 'handoff') {
-      $.ui.toast('pace: handing off to a fresh context')
-      await $.command.run({ command: 'clear' })
-    }
-    await setAuto($, { ...running(auto), turns: auto.turns + 1, stalls: d.stalls })
-    await $.prompt.submit({ text: d.prompt })
-  } else if (d.kind === 'hold') {
-    await setAuto($, { ...running(auto), heldUntil: d.until, why: d.why })
-    await holdUntil($, d.until)
-    await tell($, `Auto mode holding until ${Q.clockAt(d.until, d.until - (await $.clock.now()) >= 86400_000)}. ${d.why}`)
-  } else if (d.kind === 'pause') {
-    await setAuto($, { ...running(auto), paused: true, why: d.why })
-    await tell($, `Auto mode paused. ${d.why}`)
-  } else {
-    holdTimer?.cancel()
-    await setAuto($, null)
-    await tell($, `Auto mode off. ${d.why}`)
-  }
-}
-
 async function holdUntil($: Engine, until: number): Promise<void> {
   holdTimer?.cancel()
   const t = $.clock.after(Math.max(0, until - (await $.clock.now())), () => { void endHold($).catch(() => {}) })
@@ -1172,27 +1156,55 @@ async function holdUntil($: Engine, until: number): Promise<void> {
   timers.push(t)
 }
 
-/** A hold or a wait is over: fresh figures, then decide again, with no turn to judge */
-async function endHold($: Engine): Promise<void> {
-  const auto = await autoOf($)
-  if (!auto || (auto.heldUntil == null && auto.waitingUntil == null) || auto.paused) return
-  await setAuto($, running(auto))
-  // A turn under way ends by deciding: prompting now would land on top of it
-  if (working) return
-  await refreshAll($)
-  if (auto.ultra) return decideAndAct($, running(auto), '', false, false)
-  await act($, decide({ auto: running(auto), snap: published!, answer: '', aborted: false, model: await modelOf($) }))
+/** Subagents out on a fan-out that the engine no longer lists at work have reported, as far as pace can tell: said to the run, which waits for none of them */
+async function reportMissing($: Engine, r: Runner): Promise<void> {
+  const f = r.state().ultra?.fanout
+  if (!f) return
+  const listed = await $.agent.list().catch(() => null)
+  if (!listed) return
+  const atWork = new Set(listed.filter(a => AT_WORK.has(a.status)).map(a => a.id))
+  for (const id of f.agentIds) if (!(f.reported ?? []).includes(id) && !atWork.has(id)) await r.dispatch({ at: await $.clock.now(), kind: 'report', agentId: id })
 }
 
-/** After a turn of the main loop: auto mode's next move, else on pace mode's upkeep */
+/** A hold or a wait is over: fresh figures, then the run decides again, with no turn to judge */
+async function endHold($: Engine): Promise<void> {
+  const auto = await autoOf($)
+  if (!auto || auto.paused || (auto.heldUntil == null && auto.waitingUntil == null)) return
+  // A turn under way ends by deciding: the run knows it is under way, and does not prompt on top of it
+  if (!working) await refreshAll($)
+  const r = await runnerOf($)
+  await reportMissing($, r)
+  await r.dispatch({ at: await $.clock.now(), kind: 'timer', name: auto.heldUntil != null ? 'hold' : 'stall' })
+}
+
+/** The turn that has begun, said to the run: its prompt was pace's if one was in flight, else it is another's (the user's, a background task's) */
+async function turnStarted($: Engine): Promise<void> {
+  if (!(await autoOf($))) return
+  const r = await runnerOf($)
+  await r.dispatch({ at: await $.clock.now(), kind: 'turn.start', owner: r.state().sent ? 'pace' : 'other' })
+}
+
+/** After a turn of the main loop: the run's next move, else on pace mode's upkeep */
 async function afterTurn($: Engine, answer: string, aborted: boolean): Promise<void> {
   const prefs = (await read($, prefsA)) ?? DEFAULT_PREFS
   await refreshLine($)
   const auto = prefs.auto
   if (auto && !auto.paused) {
     if (auto.heldUntil != null) return
-    if (auto.ultra) return decideAndAct($, auto, answer, aborted, true)
-    await act($, decide({ auto, snap: published!, answer, aborted, model: await modelOf($), progressed: await progressed($, auto.plan) }))
+    const text = await fileText($, auto.plan).catch(() => '')
+    const before = planMark ?? text
+    planMark = text
+    const moved = await progressed($, auto.plan)
+    const r = await runnerOf($)
+    if (!r.state().turn) await r.dispatch({ at: await $.clock.now(), kind: 'turn.start', owner: r.state().sent ? 'pace' : 'other' })
+    const model = await modelOf($)
+    const events = markerEvents(answer, {
+      at: await $.clock.now(), steps: stepsOf(text, false), mode: auto.ultra ? 'ultra' : 'auto', why: aborted ? 'interrupt' : 'answer', revision: revisionsOf(text),
+      ...(moved ? { progressed: true } : {}), ticked: doneCount(text) > doneCount(before),
+      lock: auto.ultra ? lockBroken(planChanges(before, text), revisionsOf(text) > revisionsOf(before)) : [],
+    })
+    for (const e of events) await r.dispatch(e.kind === 'turn.end' ? { ...e, ...(model ? { model } : {}), effort: lastEffort } : e)
+    await checkSettled()
     return
   }
   if (prefs.onPace && upkeep(published!) === 'compact') {
@@ -1206,39 +1218,6 @@ const doneCount = (markdown: string) => stepsOf(markdown, false).filter(s => s.s
 /** Agent statuses that are still at work, or about to be */
 const AT_WORK = new Set(['pending', 'running', 'waiting'])
 
-/**
- * Whether every subagent out on the fan-out has reported: its turn's end heard (kept with the run, so a reload or a
- * resume forgets none), or the engine no longer lists it at work, which covers a report missed
- */
-async function agentsDone($: Engine, ultra: PaceUltra): Promise<boolean> {
-  const f = ultra.fanout
-  if (!f) return true
-  const heard = new Set(f.reported ?? [])
-  const listed = await $.agent.list().catch(() => null)
-  const atWork = listed ? new Set(listed.filter(a => AT_WORK.has(a.status)).map(a => a.id)) : null
-  return f.agentIds.every(id => heard.has(id) || (atWork != null && !atWork.has(id)))
-}
-
-/**
- * Ultra pace's next move, then carried out. `turnRan`: a turn just ended, whose plan changes count; false when a
- * hold, a wait or a fan-out ends with no turn behind it.
- */
-async function decideAndAct($: Engine, auto: PaceAuto, answer: string, aborted: boolean, turnRan: boolean): Promise<void> {
-  const after = await fileText($, auto.plan).catch(() => '')
-  const before = planMark ?? after
-  if (turnRan) planMark = after
-  const input: UltraInput = {
-    auto, snap: published!, answer, aborted, model: await modelOf($), effort: lastEffort,
-    progressed: turnRan ? await progressed($, auto.plan) : undefined,
-    ticked: turnRan && doneCount(after) > doneCount(before),
-    lock: turnRan ? lockBroken(planChanges(before, after), revisionsOf(after) > revisionsOf(before)) : [],
-    steps: stepsOf(after, false),
-    agentsDone: await agentsDone($, auto.ultra!),
-  }
-  await actUltra($, decideUltra(input), input)
-}
-
-/** Runs the goal's check as captured at the start, outside the permission prompts: an edited Check: line changes nothing */
 /** The last lines of a check's output a review is handed */
 const CHECK_TAIL_CHARS = 20_000
 
@@ -1283,67 +1262,13 @@ async function runCheck($: Engine, command: string, plan: string, minutes: numbe
   return { ok: outcome.code === 0, ended: outcome.code === 0 ? 'pass' : 'fail', tail: tailOf(out) }
 }
 
-/** Carries out what ultra pace decided: the check and the fan-out here, everything else as auto mode does */
-async function actUltra($: Engine, d: UltraDecision, input: UltraInput): Promise<void> {
-  const auto = await autoOf($)
-  if (!auto) return
-  const next: PaceAuto = { ...running(auto), ultra: d.ultra }
-  if (d.kind === 'check') {
-    await setAuto($, next)
-    $.ui.toast(`pace: running the goal's check: ${d.command}`)
-    const check = await runCheck($, d.command, auto.plan, checkMinutes(d.ultra.checkTimeout))
-    return actUltra($, decideUltra({ ...input, auto: next, check }), input)
-  }
-  if (d.kind === 'fanout') {
-    holdTimer?.cancel()
-    // A started subagent comes back with its id, but for a remote one, which only the check-in covers
-    const agentIds: string[] = []
-    const out: string[] = []
-    for (const [i, step] of d.steps.entries()) {
-      const r = await $.agent.spawn({ prompt: fanoutPrompt(d.ultra.goal, step, i + 1), description: `pace: ${step}`.slice(0, 60), model: d.ultra.gear.subagentModel }).catch(() => null)
-      if (!r || r.deny) continue
-      out.push(step)
-      if (r.agentId) agentIds.push(r.agentId)
-    }
-    if (!out.length) {
-      // None started: the main thread takes the next step itself
-      const { fanout: _, ...rest } = d.ultra
-      await setAuto($, { ...next, turns: auto.turns + 1, ultra: { ...rest, phase: 'work' } })
-      await $.prompt.submit({ text: `${workPrompt(auto.plan, d.ultra.reviewers)}${gearNote(d.ultra.gear)}` })
-      return
-    }
-    const until = (await $.clock.now()) + FANOUT_CHECK
-    await setAuto($, { ...next, waitingUntil: until, why: `Waiting on ${out.length} subagents`, ultra: { ...d.ultra, fanout: { agentIds, steps: out } } })
-    await holdUntil($, until)
-    $.ui.toast(`pace: ${out.length} subagents out on parallel steps; the main thread waits for their reports`)
-    return
-  }
-  // A wait on a fan-out says how the engine lists each subagent, so a stuck one can be told from a slow one
-  if (d.kind === 'wait' && d.ultra.phase === 'fanout' && d.ultra.fanout) {
-    const listed = await $.agent.list().catch(() => null)
-    const how = listed
-      ? d.ultra.fanout.agentIds.map(id => `${id.slice(0, 5)}…: ${listed.find(a => a.id === id)?.status ?? 'not listed'}`).join(', ')
-      : 'agent list unavailable'
-    await setAuto($, next)
-    await act($, { ...d, why: `${d.why} (${how})` })
-    return
-  }
-  await setAuto($, next)
-  await act($, d)
-  if (d.kind === 'stop' && d.why.startsWith('Goal reached')) await $.prompt.submit({ text: closingPrompt(auto.plan, d.ultra.goal) })
-}
-
-/** A subagent out on the fan-out reported: once the last has, ultra pace decides again */
+/** A subagent out on the fan-out reported: once the last has, the run decides again */
 async function fanoutReported($: Engine, agentId: string): Promise<void> {
   const auto = await autoOf($)
-  const f = auto?.ultra?.fanout
-  if (!auto?.ultra || !f?.agentIds.includes(agentId)) return
-  const heard: PaceAuto = { ...auto, ultra: { ...auto.ultra, fanout: { ...f, reported: [...new Set([...(f.reported ?? []), agentId])] } } }
-  await setAuto($, heard)
-  if (working || heard.paused || !(await agentsDone($, heard.ultra!))) return
-  holdTimer?.cancel()
-  await refreshAll($)
-  await decideAndAct($, running(heard), '', false, false)
+  if (!auto?.ultra?.fanout?.agentIds.includes(agentId)) return
+  if (!working) await refreshAll($)
+  const r = await runnerOf($)
+  await r.dispatch({ at: await $.clock.now(), kind: 'report', agentId })
 }
 
 /** The onboarding pane: what auto mode does and what it costs, before it starts the first time */
@@ -1711,10 +1636,11 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('turn.start', async (_$, e, next) => {
+  on('turn.start', async ($, e, next) => {
     // A subagent's turn is not the session's: its end is never heard as one
     if (e.agentId !== undefined) return next(e)
     working = true
+    try { await turnStarted($) } catch {}
     return next(e)
   })
 

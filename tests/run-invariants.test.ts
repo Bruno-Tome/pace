@@ -100,7 +100,7 @@ function violation(before: Run, e: RunEvent, after: Run, fx: Effect[], flight: {
   if (e.kind === 'wait.item' && before.wait?.id !== e.id && (changed || fx.length)) return 'a wake from a wait that is not the one set changed something'
   // The run is done only on a passing Check of the plan as it stands with every step ticked, or on the last step of an auto mode run, or a verified goal
   if (before.phase !== 'done' && after.phase === 'done') {
-    const byCheck = e.kind === 'check.finished' && e.result === 'pass' && e.revision === e.current && e.allTicked
+    const byCheck = e.kind === 'check.finished' && e.result === 'pass' && e.revision === e.current
     const byStep = e.kind === 'tool' && (e.call.tool === 'pace_step_done' || e.call.tool === 'pace_goal') && (before.mode === 'auto' ? e.call.tool === 'pace_step_done' : e.call.tool === 'pace_goal' && !before.ultra?.check && before.ultra?.phase === 'verify')
     if (!byCheck && !byStep) return 'done without a passing Check, a last step or a verified goal'
   }

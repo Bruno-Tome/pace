@@ -13,6 +13,8 @@ export type RunEngine = {
   submit(text: string): Promise<unknown>
   clear(): Promise<unknown>
   toast(text: string): void
+  /** Whether a prompt must wait for the hook that asked to return (a command's), else it goes at once; absent: it waits */
+  later?(): boolean
   readFile(path: string): Promise<string>
   writeFile(path: string, text: string): Promise<void>
   exists(path: string): Promise<boolean>
@@ -26,7 +28,7 @@ export type RunPorts = {
   run(): Run
   save(run: Run): Promise<void>
   /** An event the host heard: a timer, a probe, the Check, a subagent started */
-  dispatch(e: RunEvent): void
+  dispatch(e: RunEvent): void | Promise<void>
   answer(result: ToolResult): void
   /** Runs the goal's Check as captured at the start: how it ended, and the end of its output */
   runCheck(command: string, plan: string, minutes: number): Promise<{ tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted' }>
@@ -38,12 +40,12 @@ export type RunPorts = {
  * What a host keeps between calls: the prompt waiting to go out, the armed timers, each wait's probes, the Check under way. Hooks build a host (and its engine) on
  * each call, as the engine's `$` may not be kept, so this lives apart, once.
  */
-export type HostState = { pending: { cancel(): void } | undefined; timers: Map<Timer, { cancel(): void }>; polls: Map<string, () => void>; checking: number }
-export const newHostState = (): HostState => ({ pending: undefined, timers: new Map(), polls: new Map(), checking: 0 })
+export type HostState = { pending: { cancel(): void } | undefined; timers: Map<Timer, { cancel(): void }>; polls: Map<string, () => void>; checking: number; checkDone: Promise<void> | undefined }
+export const newHostState = (): HostState => ({ pending: undefined, timers: new Map(), polls: new Map(), checking: 0, checkDone: undefined })
 
 export function claudeRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHostState()): RunHost {
   const { timers, polls } = st
-  const emit = async (make: (at: number) => RunEvent) => p.dispatch(make(await eng.now()))
+  const emit = async (make: (at: number) => RunEvent) => { await p.dispatch(make(await eng.now())) }
 
   /** One item's probe, polled until it clears (or the item's maximum, which the other timer holds) */
   function watch(id: string, item: WaitItem, index: number, off: { v: boolean }, handles: { cancel(): void }[]): void {
@@ -70,7 +72,10 @@ export function claudeRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
     send(prompt, clear) {
       st.pending?.cancel()
       st.pending = undefined
-      const go = () => { st.pending = eng.after(0, () => { st.pending = undefined; void eng.submit(prompt).catch(() => {}) }) }
+      const go = (): void | Promise<void> => {
+        if (eng.later && !eng.later()) return eng.submit(prompt).then(() => {}, () => {})
+        st.pending = eng.after(0, () => { st.pending = undefined; void eng.submit(prompt).catch(() => {}) })
+      }
       if (!clear) return go()
       eng.toast('pace: handing off to a fresh context')
       return eng.clear().then(go)
@@ -107,22 +112,26 @@ export function claudeRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       const command = run.ultra?.check
       if (!command) return
       const mine = ++st.checking
-      void p.runCheck(command, run.plan, checkMinutes(run.ultra?.checkTimeout)).then(async r => {
+      // The promise of the whole Check, its end told to the run included, is kept for a hook that holds its turn until the Check is done
+      st.checkDone = p.runCheck(command, run.plan, checkMinutes(run.ultra?.checkTimeout)).then(async r => {
         if (mine !== st.checking) return
         const text = await eng.readFile(run.plan).catch(() => '')
         const steps = stepsOf(text, false)
         await emit(at => ({ at, kind: 'check.finished', result: r.ended, revision, current: revisionsOf(text), allTicked: steps.length > 0 && steps.every(s => s.state === 'done'), ...(r.tail ? { output: r.tail } : {}) }))
-      })
+      }).catch(() => {})
     },
     killCheck() { st.checking++ },
     async fanout(steps) {
       const run = p.run()
       const ids: string[] = []
+      const started: string[] = []
       for (const [i, step] of steps.entries()) {
         const r = await eng.spawnAgent({ prompt: p.fanoutPrompt(run.ultra?.goal ?? '', step, i + 1), description: ('pace: ' + step).slice(0, 60), model: run.ultra?.gear.subagentModel ?? '' }).catch(() => null)
-        if (r && !r.deny && r.agentId) ids.push(r.agentId)
+        if (!r || r.deny) continue
+        started.push(step)
+        if (r.agentId) ids.push(r.agentId)
       }
-      await emit(at => ({ at, kind: 'agents', ids }))
+      await emit(at => ({ at, kind: 'agents', ids, started }))
     },
     toast: text => eng.toast(text),
   }

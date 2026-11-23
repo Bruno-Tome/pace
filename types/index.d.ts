@@ -202,6 +202,8 @@ export type PaceRun = {
   /** The session's model and effort as last seen, which the gear ranges within */
   model?: string
   effort?: PaceGear['effort']
+  /** The goal reached while a turn was under way: the closing report goes once that turn has ended */
+  closing?: true
   /** The goal claimed with no Check: the next prompt verifies it */
   verify?: true
   /** A prompt sent whose turn has not started: at most one is in flight */

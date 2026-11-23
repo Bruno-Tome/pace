@@ -559,10 +559,10 @@ describe('ultra pace, the goal and its Check', () => {
     expect(out.state.check).toEqual({ revision: 2 })
   })
 
-  test('a pass with steps unticked is not done: a review is owed', () => {
+  test('a pass on the plan as it stands is the goal reached, whatever steps are left: the plan\'s own Check says the goal holds', () => {
     const out = finished({ allTicked: false })
-    expect(out.state.phase).not.toBe('done')
-    expect(sent(out.effects)[0]!.prompt).toContain('check passed with steps still unticked')
+    expect(out.state.phase).toBe('done')
+    expect(sent(out.effects)[0]!.prompt).toContain('closing report')
   })
 
   test('a failure, a timeout and a Check that could not start each owe a review that says which, with the output', () => {
@@ -591,7 +591,11 @@ describe('ultra pace, the goal and its Check', () => {
     expect(a.state.ultra!.phase).toBe('verify')
     const b = play([PACE_TURN, GOAL()], room(), a.state)
     expect(b.state.phase).toBe('done')
-    expect(sent(b.effects)[0]!.prompt).toContain('closing report')
+    // The claim was made in a turn: the closing report goes once it has ended, and only once
+    expect(sent(b.effects)).toEqual([])
+    const c = play([END], room(), b.state)
+    expect(sent(c.effects)[0]!.prompt).toContain('closing report')
+    expect(sent(play([END, PACE_TURN, END], room(), c.state).effects)).toEqual([])
   })
 })
 
@@ -623,6 +627,13 @@ describe('ultra pace, the gear and the fan-out', () => {
     expect(out.effects.find(e => e.kind === 'fanout')).toEqual({ kind: 'fanout', steps: ['Right', 'Third'] })
     expect(sent(out.effects)).toEqual([])
     expect(out.state.ultra!.phase).toBe('fanout')
+  })
+
+  test('a fan-out whose subagents started with no ids is still waiting: they report through the check-in', () => {
+    const s0 = play([{ ...START, ultra: { ...ULTRA, gear: fan } }]).state
+    const out = play([PACE_TURN, TICK(2, PAR), { ...END, steps: AFTER }, { kind: 'agents', ids: [], started: ['Right', 'Third'] }], room({ headroom: 'push', gear: fan, subagents: 3 }), s0)
+    expect(sent(out.effects)).toEqual([])
+    expect(out.state.ultra!.fanout!.steps).toEqual(['Right', 'Third'])
   })
 
   test('a fan-out that started no subagent has nothing to wait for: the main thread goes on', () => {
@@ -721,16 +732,16 @@ describe('the PACE: markers, as the events they stand for', () => {
     expect(JSON.stringify(out.all)).toContain('Plan done: PLAN.md')
   })
 
-  test('BLOCKED parks the run on the reason, and no prompt goes out', () => {
+  test('BLOCKED ends the run, saying why, as the markers always did; no prompt goes out', () => {
     const out = answer('PACE: BLOCKED need the API key')
-    expect(out.state.phase).toBe('parked')
-    expect(out.state.block!.why).toBe('need the API key')
+    expect(out.state.phase).toBe('done')
+    expect(JSON.stringify(out.all)).toContain('Auto mode off. Blocked: need the API key')
     expect(sent(out.all)).toEqual([])
   })
 
   test('a turn that ends on a question is blocked on it, as markerOf has it', () => {
     const out = answer('I looked at both.\nWhich one do you want?')
-    expect(out.state.block!.why).toContain('Which one do you want?')
+    expect(JSON.stringify(out.all)).toContain('Blocked: Claude is waiting on you: Which one do you want?')
   })
 
   test('WAITING is a turn ended with work running: nothing is sent, and it is no stall', () => {
@@ -775,5 +786,73 @@ describe('the PACE: markers, as the events they stand for', () => {
     const out = play([{ kind: 'done', why: 'Plan done: PLAN.md' }], room(), under())
     expect(out.state.phase).toBe('done')
     expect(play([{ kind: 'done', why: 'again' }], room(), out.state).effects).toEqual([])
+  })
+})
+
+describe('turns the run did not start, work left running, and what a hold or a resume gives up', () => {
+  test('a turn that is not pace\'s own, ended with work still running, sends nothing', () => {
+    const s = play([START]).state
+    const out = play([{ kind: 'turn.start', owner: 'other' }, { ...END, running: true }], room(), s)
+    expect(sent(out.effects)).toEqual([])
+    expect(out.state.phase).toBe('waiting')
+  })
+
+  test('work still running is checked in on after fifteen minutes, in case it hung: the check-in sends the next prompt', () => {
+    const waiting = play([START, PACE_TURN, { ...END, running: true, waitingOn: 'the test run' }])
+    expect(waiting.effects.find(e => e.kind === 'arm')).toEqual({ kind: 'arm', timer: 'stall', at: T + 15 * MIN })
+    expect(waiting.state.why).toBe('Waiting on the test run')
+    expect(JSON.stringify(waiting.effects.filter(e => e.kind === 'toast'))).toContain('sends nothing until')
+    const later = play([{ kind: 'timer', name: 'stall', min: 15 }], room(), waiting.state)
+    expect(sent(later.effects).length).toBe(1)
+  })
+
+  test('ticked steps changed with no revision logged owe a review that names them', () => {
+    const out = play([PACE_TURN, { ...END, progressed: true, lock: ['Read the feed'] }], room(), play([U_START]).state)
+    expect(sent(out.effects)[0]!.prompt).toContain('Review the plan')
+    expect(sent(out.effects)[0]!.prompt).toContain('Read the feed')
+  })
+
+  test('a turn the host says ticked a step (a model that edits the plan itself) counts as one: it resets the quiet reviews and can fan out', () => {
+    const fan = gearOf('push', CLAUDE_LADDER, { ...ULTRA.models, model: 'opus', effort: 'high' })
+    const PARALLEL: Step[] = [{ text: 'Read', state: 'done', section: 'A' }, { text: 'Right', state: 'next', section: 'A', parallel: true }, { text: 'Third', state: 'next', section: 'A', parallel: true }]
+    const s0 = play([{ ...START, ultra: { ...ULTRA, gear: fan } }]).state
+    const out = play([PACE_TURN, { ...END, ticked: true, progressed: true, steps: PARALLEL }], room({ headroom: 'push', gear: fan, subagents: 3 }), s0)
+    expect(out.effects.some(e => e.kind === 'fanout')).toBe(true)
+    const quiet = play([PACE_TURN, { ...END, progressed: true, steps: PARALLEL }], room({ headroom: 'push', gear: fan, subagents: 3 }), s0)
+    expect(quiet.effects.some(e => e.kind === 'fanout')).toBe(false)
+  })
+
+  test('the plan prompt goes once: after the plan turn the run works', () => {
+    const s0 = play([{ ...START, ultra: { ...ULTRA, phase: 'plan' } }])
+    expect(sent(s0.effects)[0]!.prompt).toContain('write the steps')
+    const out = play([PACE_TURN, { ...END, progressed: true }], room(), s0.state)
+    expect(sent(out.effects)[0]!.prompt).toContain('Work toward the goal')
+    expect(out.state.ultra!.phase).toBe('work')
+  })
+
+  test('burst on ends a pacing hold at once, and the run goes on; a gassed-out hold stays', () => {
+    const pacing = { kind: 'pacing' as const, until: T + 15 * MIN, why: 'Pacing: at this rate' }
+    const held = play([END], room({ hold: pacing }), under()).state
+    const out = play([{ kind: 'burst', on: true }], room(), held)
+    expect(sent(out.effects).length).toBe(1)
+    expect(out.effects.some(e => e.kind === 'disarm' && e.timer === 'hold')).toBe(true)
+    const gassed = play([END], room({ hold: { kind: 'gassedOut', until: T + 60 * MIN, why: 'Gassed out' } }), under()).state
+    expect(sent(play([{ kind: 'burst', on: true }], room(), gassed).effects)).toEqual([])
+  })
+
+  test('ignoring a week ends any hold at once, to be decided again without it', () => {
+    const held = play([END], room({ hold: { kind: 'gassedOut', until: T + 60 * MIN, why: 'Gassed out: Week · Fable' } }), under()).state
+    const out = play([{ kind: 'ignore', model: 'fable', on: true }], room(), held)
+    expect(sent(out.effects).length).toBe(1)
+  })
+
+  test('a resume while ultra pace waits on its fan-out integrates what the subagents did', () => {
+    const fan = gearOf('push', CLAUDE_LADDER, { ...ULTRA.models, model: 'opus', effort: 'high' })
+    const PAR2: Step[] = [{ text: 'Read', state: 'done', section: 'A' }, { text: 'Right', state: 'next', section: 'A', parallel: true }]
+    const s0 = play([{ ...START, ultra: { ...ULTRA, gear: fan } }]).state
+    const waiting = play([PACE_TURN, { ...END, ticked: true, progressed: true, steps: PAR2 }, { kind: 'agents', ids: ['a1'], started: ['Right'] }], room({ headroom: 'push', gear: fan, subagents: 3 }), s0).state
+    expect(waiting.ultra!.phase).toBe('fanout')
+    const out = play([{ kind: 'resume', lacks: null }], room(), waiting)
+    expect(sent(out.effects)[0]!.prompt).toContain('Integrate the subagents')
   })
 })

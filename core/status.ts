@@ -24,6 +24,9 @@ function progressText(steps: readonly Step[] | undefined): string[] {
  * the turn, ultra pace's phase and gear, burst and the weeks the run ignores, and the command to resume or stop it. With
  * no run, how to start one. A run with gears of its own (pi, ACP) is ultra pace.
  */
+/** A moment as the run's messages say it: the clock, with the day when it is a day or more away */
+export const clockOf = (t: number, withDay: boolean): string => clockAt(t, withDay)
+
 export function statusText(a: PaceAuto | null, o: { steps?: readonly Step[]; now: number }): string {
   if (!a) return 'No run under way. /pace auto [plan file] [turns] starts auto mode; /pace ultra [plan file] [turns] [floor..ceiling] starts ultra pace'
   const mode = a.ultra || a.gears ? 'ultra' : 'auto'
