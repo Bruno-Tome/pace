@@ -6,10 +6,10 @@
 // CSRF token of its own (ANTIGRAVITY_CSRF_TOKEN), so it can ask its language server for each model's quota.
 
 import { spawn } from 'node:child_process'
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 import type { PaceSample } from '../types'
@@ -23,7 +23,8 @@ import { meter, type Metered } from '../core/meter.ts'
 import { snapshotOf } from '../core/model.ts'
 import { accountFor } from '../adapters/account.ts'
 import { answerPrompt, fromAgent, fromClient, PROXY_START, sendPrompt, setOption, type McpServer, type Rpc } from '../adapters/acp/proxy.ts'
-import { fileHost, pump, type Files } from '../adapters/mcp/state.ts'
+import { diskFiles as files } from '../adapters/mcp/disk.ts'
+import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
 import { readingNow } from '../adapters/antigravity/server.ts'
 import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../adapters/log.ts'
@@ -137,11 +138,6 @@ function prompt(session: string, text: string): void {
 
 const sessionsRun = new Map<string, { runner: Runner; applied: { n: number }; protocol: boolean }>()
 
-const files: Files = {
-  read: p => { try { return readFileSync(p, 'utf8') } catch { return undefined } },
-  write: (p, t) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, t) },
-  append: (p, t) => { mkdirSync(dirname(p), { recursive: true }); appendFileSync(p, t) },
-}
 /** pace's tools' server (bin/pace-mcp.ts), as the agent starts it: one run at a time per proxy shares its files with it */
 const MCP_DIR = join(home, '.local/state/pace/mcp')
 const MCP_KEY = `acp-${process.pid}`

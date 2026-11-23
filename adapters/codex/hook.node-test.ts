@@ -2,7 +2,7 @@
 // `node --test adapters/codex/hook.node-test.ts`; not a *.test.ts, which Claude Code would load and cannot.
 
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -210,75 +210,171 @@ describe('/pace\'s commands in Codex', () => {
   test('/pace ultra says plainly that Codex cannot run it', () => {
     expect(out(run(homeWith(), prompt('/pace ultra PLAN.md'))).reason).toContain('Ultra pace is not in Codex')
   })
+})
 
-  test('/pace auto starts a run: the prompt goes on to Codex with auto mode\'s instructions', () => {
+/** A folder with a plan in it, which is where the session runs */
+function work(plan = '- [ ] one\n- [ ] two\n'): string {
+  const dir = mkdtempSync(join(tmpdir(), 'pace-work-'))
+  writeFileSync(join(dir, 'PLAN.md'), plan)
+  return dir
+}
+/** A hook input as Codex sends it from `cwd` */
+const at = (stdin: string, cwd: string, more: object = {}) => JSON.stringify({ ...JSON.parse(stdin), cwd, ...more })
+const stopAt = (cwd: string, answer: string | null) => at(hookInput('Stop', null), cwd, { last_assistant_message: answer })
+const promptAt = (cwd: string, text: string) => at(prompt(text), cwd)
+const planOf = (cwd: string) => readFileSync(join(cwd, 'PLAN.md'), 'utf8')
+const mcpDir = (home: string) => join(home, '.local/state/pace/mcp')
+
+/** The agent's calls on pace's MCP server, as Codex starts it: the messages in, the replies out */
+function mcpCall(home: string, name: string, args: object): any {
+  const lines = [{ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } }].map(m => JSON.stringify(m)).join('\n') + '\n'
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, '../../bin/pace-mcp.ts')], { input: lines, encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: home, PACE_MCP_DIR: mcpDir(home), PACE_MCP_KEY: 'codex' } })
+  return JSON.parse(r.stdout.trim().split('\n').at(-1)!).result
+}
+
+describe('a run in Codex, on the machine', () => {
+  test('a plan that is not there is refused, and no run starts', () => {
+    const dir = work()
     const home = homeWith()
-    const r = out(run(home, prompt('/pace auto PLAN.md')))
+    const r = out(run(home, promptAt(dir, '/pace auto ROADMAP')))
+    expect(r.decision).toBe('block')
+    expect(r.reason).toContain('ROADMAP')
+    expect(feedIn(home).snapshot.auto ?? null).toBeNull()
+  })
+
+  test('/pace auto starts a run on the plan by its name on disk: the prompt goes on to Codex with the instructions, the tools named', () => {
+    const dir = work()
+    const home = homeWith()
+    const r = out(run(home, promptAt(dir, '/pace auto plan.md')))
     expect(r.decision).toBeUndefined()
     expect(r.hookSpecificOutput.hookEventName).toBe('UserPromptSubmit')
     expect(r.hookSpecificOutput.additionalContext).toContain('# Auto mode (pace)')
-    expect(r.hookSpecificOutput.additionalContext).toContain('Work through the plan in PLAN.md')
-    expect(feedIn(home).snapshot.auto).toEqual({ plan: 'PLAN.md', turns: 1, max: 40 })
+    expect(r.hookSpecificOutput.additionalContext).toContain('pace_step_done')
+    expect(r.hookSpecificOutput.additionalContext).toContain('PLAN.md')
+    expect(feedIn(home).snapshot.auto).toMatchObject({ plan: 'PLAN.md', max: 40, run: { phase: 'running' } })
+    // The run is shared with the MCP server, which the hook is the one writer of
+    expect(JSON.parse(readFileSync(join(mcpDir(home), 'codex.run.json'), 'utf8')).run.plan).toBe('PLAN.md')
   })
-})
-
-describe('auto mode in Codex', () => {
-  const running = { plan: 'PLAN.md', turns: 1, max: 40 }
 
   test('a turn that ends with the next step to do keeps Codex going with the next prompt', () => {
-    const home = homeWith({ auto: running })
-    const r = out(run(home, input('Stop', { last_assistant_message: 'Ticked step 1.\nPACE: NEXT' })))
+    const dir = work()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    const r = out(run(home, stopAt(dir, 'Ticked step 1.\nPACE: NEXT')))
     expect(r).toEqual({ decision: 'block', reason: 'Continue with the next unfinished step of PLAN.md.' })
     expect(feedIn(home).snapshot.auto).toMatchObject({ plan: 'PLAN.md', turns: 2 })
   })
 
+  test('a turn that made no pace call is nudged once, then read as no progress', () => {
+    const dir = work()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    expect(out(run(home, stopAt(dir, 'Thought about it.'))).reason).toContain('Say what you did with a pace tool')
+    // Nothing more is sent: the run says it waits
+    expect(out(run(home, stopAt(dir, 'Still thinking.'))).decision).toBeUndefined()
+  })
+
+  test('the agent\'s tool calls reach the run: a step done is ticked in the plan, and the turn is not nudged', () => {
+    const dir = work()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    const r = mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did it' })
+    expect(r.content[0].text).toContain('Ticked step 1')
+    const stopped = out(run(home, stopAt(dir, 'Done with one.')))
+    expect(planOf(dir)).toContain('- [x] one')
+    expect(stopped.reason).toContain('Continue with the next unfinished step of PLAN.md')
+  })
+
+  test('a wait that clears within the hook\'s budget wakes the next prompt in the same Stop', () => {
+    const dir = work()
+    const home = homeWith()
+    writeFileSync(join(dir, 'ready.txt'), 'x')
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    expect(mcpCall(home, 'pace_wait', { items: [{ kind: 'file', path: join(dir, 'ready.txt'), max: 60 }] }).isError).toBe(false)
+    const r = out(run(home, stopAt(dir, 'Waiting for the build.'), { PACE_HOOK_BUDGET_MS: '4000' }))
+    expect(r.decision).toBe('block')
+    expect(r.reason).toContain('ready.txt is there')
+  })
+
+  test('a wait still open when the budget is spent is said at the next turn, once it has cleared', () => {
+    const dir = work()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    mcpCall(home, 'pace_wait', { items: [{ kind: 'file', path: join(dir, 'later.txt'), max: 600 }] })
+    expect(out(run(home, stopAt(dir, 'Waiting.'), { PACE_HOOK_BUDGET_MS: '500' }))).toEqual({})
+    writeFileSync(join(dir, 'later.txt'), 'x')
+    const r = out(run(home, promptAt(dir, 'carry on')))
+    expect(r.hookSpecificOutput.additionalContext).toContain('later.txt is there')
+  })
+
   test('a plan done ends the run, said in Codex\'s UI', () => {
-    const home = homeWith({ auto: running })
-    expect(out(run(home, input('Stop', { last_assistant_message: 'PACE: DONE' })))).toEqual({ systemMessage: 'Auto mode off. Plan done: PLAN.md' })
+    const dir = work()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    expect(out(run(home, stopAt(dir, 'PACE: DONE'))).systemMessage).toContain('PLAN.md')
     expect(feedIn(home).snapshot.auto ?? null).toBeNull()
   })
 
-  test('a quota gassed out for longer than the hook may wait pauses the run until /pace auto resume', () => {
-    const home = homeWith({ percent: 100, auto: running })
-    const r = out(run(home, input('Stop', { last_assistant_message: 'PACE: NEXT' })))
+  test('a quota gassed out for longer than the hook may wait holds the run until /pace auto resume', () => {
+    const dir = work()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    // The quota fills after the run has started (a feed written slim keeps its readings in the log, which this fixture has none of)
+    const path = join(home, feedFile('codex', SESSION))
+    const feed = JSON.parse(readFileSync(path, 'utf8'))
+    feed.snapshot.samples = [{ at: Date.now() - 60_000, quotas: { five_hour: { percent: 100, resetsAt: Date.now() + 2 * 3600_000 } } }]
+    writeFileSync(path, JSON.stringify(feed))
+    const r = out(run(home, stopAt(dir, 'PACE: NEXT')))
     expect(r.decision).toBeUndefined()
     expect(r.systemMessage).toContain('/pace auto resume')
-    expect(feedIn(home).snapshot.auto).toMatchObject({ paused: true })
   })
 
-  test('/pace auto resume picks it back up with the next prompt', () => {
-    const home = homeWith({ auto: { ...running, paused: true, why: 'x' } })
-    const r = out(run(home, prompt('/pace auto resume')))
+  test('/pace auto resume picks a paused run back up with the next prompt, on the plan\'s name on disk', () => {
+    const dir = work()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    run(home, at(hookInput('Stop', null).replace('"Stop"', '"Interrupt"'), dir))
+    expect(feedIn(home).snapshot.auto).toMatchObject({ paused: true })
+    const r = out(run(home, promptAt(dir, '/pace auto resume')))
     expect(r.hookSpecificOutput.additionalContext).toContain('Continue with the next unfinished step of PLAN.md.')
-    expect(feedIn(home).snapshot.auto).toEqual({ plan: 'PLAN.md', turns: 2, max: 40 })
   })
 
-  test('an interrupt pauses the run', () => {
-    const home = homeWith({ auto: running })
-    run(home, input('Interrupt'))
-    expect(feedIn(home).snapshot.auto).toMatchObject({ paused: true })
+  test('resume says so when the plan has gone, and starts nothing', () => {
+    const dir = work()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    rmSync(join(dir, 'PLAN.md'))
+    const r = out(run(home, promptAt(dir, '/pace auto resume')))
+    expect(r.decision).toBe('block')
+    expect(r.reason).toContain('/pace auto off')
   })
 
-  // Written after the code: Codex's handler is the same few lines as burst's, which has no test of its own either
   test('/pace auto ignore <model> sets the run\'s ignored week and says so; off takes it away; with no run it says there is none', () => {
-    const home = homeWith({ auto: running })
-    expect(out(run(home, prompt('/pace auto ignore Fable'))).reason).toContain('The run ignores the fable week')
-    expect(feedIn(home).snapshot.auto).toEqual({ ...running, ignore: ['fable'] })
-    expect(out(run(home, prompt('/pace auto ignore fable off'))).reason).toContain('The run counts the fable week again')
-    expect(feedIn(home).snapshot.auto).toEqual(running)
-    expect(out(run(homeWith(), prompt('/pace auto ignore fable'))).reason).toContain('not running')
+    const dir = work()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    expect(out(run(home, promptAt(dir, '/pace auto ignore Fable'))).reason).toContain('The run ignores the fable week')
+    expect(feedIn(home).snapshot.auto).toMatchObject({ ignore: ['fable'] })
+    expect(out(run(home, promptAt(dir, '/pace auto ignore fable off'))).reason).toContain('The run counts the fable week again')
+    expect(feedIn(home).snapshot.auto?.ignore).toBeUndefined()
+    expect(out(run(homeWith(), promptAt(dir, '/pace auto ignore fable'))).reason).toContain('not running')
   })
 
   test('/pace status says where the run is, or how to start one, and sends the model nothing', () => {
-    const r = out(run(homeWith({ auto: running }), prompt('/pace status')))
+    const dir = work()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    const r = out(run(home, promptAt(dir, '/pace status')))
     expect(r.decision).toBe('block')
-    expect(r.reason).toBe('Auto mode ▶ PLAN.md · turn 1/40 · /pace auto off stops it')
-    expect(out(run(homeWith(), prompt('/pace status'))).reason).toContain('No run under way')
+    expect(r.reason).toContain('Auto mode ▶ PLAN.md')
+    expect(out(run(homeWith(), promptAt(dir, '/pace status'))).reason).toContain('No run under way')
   })
 
   test('/pace auto off ends it', () => {
-    const home = homeWith({ auto: running })
-    expect(out(run(home, prompt('/pace auto off'))).reason).toBe('Auto mode off')
+    const dir = work()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    expect(out(run(home, promptAt(dir, '/pace auto off'))).reason).toBe('Auto mode off')
     expect(feedIn(home).snapshot.auto ?? null).toBeNull()
   })
 })

@@ -1,0 +1,78 @@
+// The run in a Codex hook: a hook lives one event at a time, so each call lifts the run the feed stores, steps it on the events the call brings (the
+// person's command, a turn's start or end, the agent's tool calls from the MCP server's inbox, a wait's probes, a hold that is over) and stores it again.
+// What the machine asks for (core/run.ts's effects) is carried out here, synchronously: a prompt is what the hook says back, a plan tick is a file write, a
+// probe is a command or a stat. A timer or a wait that outlasts the hook's budget is looked at again by the next hook, as `rearm` reads it.
+
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { isAbsolute, join } from 'node:path'
+
+import { idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem } from '../../core/api.ts'
+import type { PaceFeed } from '../../core/host.ts'
+import { snapshotOf } from '../../core/model.ts'
+import { tickStep } from '../../core/plan.ts'
+import { roomOf, type Room } from '../../core/throttle.ts'
+
+/** The run a feed stores, or none */
+export const runOfFeed = (feed: PaceFeed): Run => (feed.snapshot.auto ? runOfAuto(feed.snapshot.auto) : idle())
+
+/** A run that is on: started and not ended */
+export const live = (r: Run): boolean => r.phase !== 'idle' && r.phase !== 'done'
+
+/** The room the quotas leave the run now */
+export const roomFor = (feed: PaceFeed, now: number): Room => {
+  const auto = feed.snapshot.auto
+  return roomOf(snapshotOf(feed.snapshot, now), undefined, auto ? roomRunOf(auto) : {})
+}
+
+/** What carrying events out came to: the run after them, the prompts it wants sent (in order), what it said, and when its hold or timers fall due */
+export type Carried = { run: Run; prompts: string[]; says: string[] }
+
+/** Steps the run on `events` in order and carries out what each asks for; a plan tick is written to `cwd`'s plan */
+export function carry(from: Run, events: readonly RunEvent[], room: Room, cwd: string): Carried {
+  let run = from
+  const prompts: string[] = []
+  const says: string[] = []
+  for (const e of events) {
+    const out = step(run, e, room)
+    run = out.state
+    for (const fx of out.effects as Effect[]) {
+      switch (fx.kind) {
+        case 'send': prompts.push(fx.prompt); break
+        case 'recall': prompts.pop(); break
+        case 'toast': says.push(fx.text); break
+        case 'tick': {
+          const path = isAbsolute(run.plan) ? run.plan : join(cwd, run.plan)
+          try { const next = tickStep(readFileSync(path, 'utf8'), fx.index); if (next !== null) writeFileSync(path, next) } catch {}
+          break
+        }
+        default: break
+      }
+    }
+  }
+  return { run, prompts, says }
+}
+
+/** One look at a wait's items: the `wait.item` events of those that cleared (a probe that cannot be read clears its item and says so) */
+export function lookAtWait(run: Run, cwd: string, now: number): RunEvent[] {
+  const w = run.wait
+  if (!w) return []
+  const events: RunEvent[] = []
+  w.items.forEach((item: WaitItem, index: number) => {
+    if (w.cleared[index] !== undefined) return
+    const probe = probeOf(item)
+    if (!probe) return
+    let r
+    try {
+      const reading = probe.kind === 'file'
+        ? { exists: existsSync(isAbsolute(probe.path) ? probe.path : join(cwd, probe.path)) }
+        : (() => { try { return { code: 0, stdout: execFileSync(probe.command, probe.args, { cwd, encoding: 'utf8', timeout: 20_000 }) } } catch (e) { const c = (e as { status?: unknown }).status; return { code: typeof c === 'number' ? c : 127, stdout: String((e as { stdout?: unknown }).stdout ?? '') } } })()
+      r = readProbe(item, reading)
+    } catch { r = { state: 'unreadable' as const, text: 'could not read the wait' } }
+    if (r.state !== 'waiting') events.push({ at: now, kind: 'wait.item', id: w.id, index, text: r.text })
+  })
+  return events
+}
+
+/** What fell due while no hook ran: a wait past its maximum, a hold that is over */
+export const dueEvents = (run: Run, now: number): RunEvent[] => rearm(run, now).events

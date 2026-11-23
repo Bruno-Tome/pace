@@ -9,27 +9,31 @@
 // A prompt that is `/pace` or `$pace` (the pace skill by name; the custom prompt sends `/pace <args>`) is pace's
 // (core/api.ts routes it for Codex as a host): its answer blocks the prompt, so the model never gets it, except auto mode's start and
 // resume, which go on to Codex with auto mode's instructions. At a turn's end (Stop, run synchronously) auto mode
-// decides (core/auto.ts): the next prompt keeps Codex going, a short hold is waited out in the hook, a longer one
-// pauses the run. In Herdr every view opens there first (.agents/decisions/0001-herdr-first.md).
+// steps the run (core/run.ts, the machine every host shares): the next prompt keeps Codex going, a short hold or wait
+// is waited out in the hook, a longer one is looked at again by the next hook. The agent's tool calls come from pace's
+// MCP server (bin/pace-mcp.ts) through a file this hook is the one writer of. In Herdr every view opens there first (.agents/decisions/0001-herdr-first.md).
 
 import { execFileSync } from 'node:child_process'
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import type { PaceAuto } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
-import { statusText } from '../../core/status.ts'
+import { revisionsOf, stepsOf } from '../../core/plan.ts'
 import { commandOf } from '../../core/command.ts'
 import { feedFile, type PaceFeed } from '../../core/host.ts'
 import { eventsOf } from '../../core/log.ts'
 import { snapshotOf } from '../../core/model.ts'
-import { plainText, plansFor, route, stepOf, viewLines, liveOf, continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore, type Host, type PaceAction, type PaceView } from '../../core/api.ts'
+import { drive, idle, markerEvents, plainText, plansFor, route, viewLines, liveOf, autoOfRun, protocol, type Host, type PaceAction, type PaceView, type Run, type RunEvent } from '../../core/api.ts'
 import { paceArgsOf } from '../../core/command.ts'
 import { emailOfJwt } from '../../core/account.ts'
 import { accountFor } from '../account.ts'
 import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../log.ts'
+import { diskFiles } from '../mcp/disk.ts'
+import { inboxFrom, readRunFile, runPath, type RunFile } from '../mcp/state.ts'
 import { openInHerdr } from './open.ts'
+import { carry, dueEvents, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
 import { codexMetered, hookInputOf, nextFeed, rolloutOf, type HookInput, type RolloutLast } from './rollout.ts'
 
 /** Where the hook keeps how far into a session's rollout it has read, relative to the home directory */
@@ -38,7 +42,10 @@ const cursorFile = (session: string) => `.local/state/pace/codex/${session.repla
 /** Where the hook keeps the warnings already said, shared by Codex's sessions, relative to the home directory */
 const ALERTED_FILE = '.local/state/pace/codex/alerted.json'
 /** How long the Stop hook may wait out a hold: under the 600 seconds Codex gives a hook by default */
-const HOOK_BUDGET_MS = 9 * 60_000
+const HOOK_BUDGET_MS = Number(process.env.PACE_HOOK_BUDGET_MS) || 9 * 60_000
+/** The MCP server's folder and this host's key in it: Codex's config names one key, so one run at a time is served */
+const MCP_DIR = '.local/state/pace/mcp'
+const MCP_KEY = 'codex'
 /** Columns a view drawn into an answer takes */
 const TEXT_COLS = 90
 
@@ -225,73 +232,127 @@ function show(home: string, feed: PaceFeed, a: Extract<PaceAction, { kind: 'open
 
 const block = (reason: string): Output => ({ decision: 'block', reason })
 const goOn = (context: string): Output => ({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: context } })
-const NOT_RUNNING = 'Auto mode is not running: /pace auto <plan file> starts it'
+/** What one hook call does to the run: lifts it from the feed, carries events out on it, stores it (and the file the MCP server reads) once */
+class Session {
+  run: Run
+  prompts: string[] = []
+  says: string[] = []
+  applied: number
+  private home: string
+  private cwd: string
+  private feed: PaceFeed
+  constructor(home: string, cwd: string, feed: PaceFeed) {
+    this.home = home
+    this.cwd = cwd
+    this.feed = feed
+    this.run = runOfFeed(feed)
+    this.applied = readRunFile(diskFiles, join(home, MCP_DIR), MCP_KEY)?.applied ?? 0
+  }
+  dispatch(events: readonly RunEvent[]): void {
+    const c = carry(this.run, events, roomFor(this.feed, Date.now()), this.cwd)
+    this.run = c.run
+    this.prompts.push(...c.prompts)
+    this.says.push(...c.says)
+  }
+  /** What fell due while no hook ran: a wait past its maximum, a hold that is over */
+  due(): void {
+    const now = Date.now()
+    if (!live(this.run)) return
+    const events = dueEvents(this.run, now)
+    if (this.run.phase === 'held' && this.run.hold && this.run.hold.until <= now) events.push({ at: now, kind: 'timer', name: 'hold' })
+    if (events.length) this.dispatch(events)
+  }
+  /** A turn exists for what follows, whoever started it */
+  turn(owner?: 'user'): void {
+    if (!live(this.run) || this.run.turn) return
+    this.dispatch([{ at: Date.now(), kind: 'turn.start', owner: owner ?? (this.run.sent ? 'pace' : 'other') }])
+  }
+  /** The agent's calls the MCP server queued, applied in order */
+  tools(): void {
+    const events = inboxFrom(diskFiles, join(this.home, MCP_DIR), MCP_KEY, this.applied)
+    this.applied += events.length
+    if (live(this.run) && events.length) this.dispatch(events)
+  }
+  /** A run starting leaves the calls of an earlier one behind */
+  fresh(): void { this.applied = inboxFrom(diskFiles, join(this.home, MCP_DIR), MCP_KEY, 0).length }
+  planText(): string {
+    try { return readFileSync(join(this.cwd, this.run.plan), 'utf8') } catch { return '' }
+  }
+  /** Stores the run in the feed and in the MCP server's file; none for a run that ended */
+  save(): void {
+    const r = this.run
+    const gone = r.phase === 'idle' || (r.phase === 'done' && !r.closing)
+    this.feed = withAuto(this.home, this.feed, gone ? null : autoOfRun(r))
+    if (!gone) {
+      const file: RunFile = { run: r, room: roomFor(this.feed, Date.now()), steps: stepsOf(this.planText(), false), applied: this.applied }
+      diskFiles.write(runPath(join(this.home, MCP_DIR), MCP_KEY), JSON.stringify(file))
+    }
+  }
+}
 
 /** `/pace <args>` in Codex, carried out; what to say back */
-function command(home: string, feed: PaceFeed, args: string): Output {
+async function command(home: string, feed: PaceFeed, args: string, cwd: string): Promise<Output> {
   const a = route(commandOf(args), codexHost())
-  const auto = feed.snapshot.auto ?? null
   switch (a.kind) {
     case 'say': case 'refresh': case 'prefs': return block(a.text)
     case 'open': return block(show(home, feed, a))
     case 'close': return block('Close the pace split with q there')
     case 'ultra': case 'preview': return block('Ultra pace is not in Codex')
-    case 'auto':
-      withAuto(home, feed, { plan: a.plan, turns: 1, max: a.max })
-      return goOn(`${protocol()}\n\n${startPrompt(a.plan)}`)
-    case 'resume': {
-      if (!auto) return block(NOT_RUNNING)
-      withAuto(home, feed, resumed(auto))
-      return goOn(`${protocol()}\n\n${continuePrompt(auto.plan, snapshotOf(feed.snapshot, Date.now()))}`)
+    default: {
+      const d = await drive(a, {
+        cwd, now: Date.now(), stored: feed.snapshot.auto ?? null,
+        list: async dir => { try { return readdirSync(dir) } catch { return [] } },
+        read: async p => { try { return readFileSync(p, 'utf8') } catch { return '' } },
+      })
+      if (!d) return block('pace does not know this command in Codex')
+      const first = d.events[0]
+      if (first) {
+        const s = new Session(home, cwd, feed)
+        if (first.kind === 'start') { s.run = idle(); s.fresh() }
+        if (first.kind === 'resume' && d.plan) s.run = { ...s.run, plan: d.plan }
+        s.dispatch(d.events)
+        s.save()
+        // The first prompt of a run is the one this prompt carries on to Codex, with the instructions
+        if ((first.kind === 'start' || first.kind === 'resume') && s.prompts.length) return goOn(`${protocol()}\n\n${s.prompts.join('\n\n')}`)
+      }
+      return block(d.say)
     }
-    case 'stop':
-      withAuto(home, feed, null)
-      return block(a.text)
-    case 'burst': {
-      if (!auto) return block(NOT_RUNNING)
-      const { burst: _, ...rest } = auto
-      withAuto(home, feed, a.on ? { ...rest, burst: true } : rest)
-      return block(a.on
-        ? 'Burst on: auto mode no longer holds for pacing, only for a quota gassed out. /pace auto burst off brings the holds back'
-        : 'Burst off: auto mode holds again while the rate would gas a quota out')
-    }
-    case 'status': return block(statusText(auto, { now: Date.now() }))
-    case 'ignore':
-      if (!auto) return block(NOT_RUNNING)
-      withAuto(home, feed, withIgnore(auto, a.model, a.on))
-      return block(ignoreText(a.model, a.on))
   }
 }
 
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, ms))
 
-/** Auto mode at a turn's end: the next prompt, a hold waited out, or the run paused or ended */
-function atStop(home: string, input: HookInput, first: PaceFeed): Output {
+/** A turn's end: the run decides on the agent's calls and its marker; a wait or a hold short enough is waited out here, else the next hook looks again */
+function atStop(home: string, input: HookInput, feed: PaceFeed): Output {
+  const s = new Session(home, input.cwd, feed)
+  if (!live(s.run)) return {}
   const deadline = Date.now() + HOOK_BUDGET_MS
-  let feed = first
-  let answer = input.answer ?? ''
+  s.due()
+  s.turn()
+  s.tools()
+  const text = s.planText()
+  s.dispatch(markerEvents(input.answer ?? '', { at: Date.now(), steps: stepsOf(text, false), mode: s.run.mode, why: 'answer', revision: revisionsOf(text) }))
   for (;;) {
-    const auto = feed.snapshot.auto
-    if (!auto || auto.paused) return {}
     const now = Date.now()
-    const step = stepOf(decide({ auto, snap: snapshotOf(feed.snapshot, now), answer, aborted: false }), { ...codexHost(), holdUpTo: deadline - now }, now)
-    if (step.kind === 'send') {
-      withAuto(home, feed, { ...auto, turns: auto.turns + 1 })
-      return block(step.prompt)
+    if (s.prompts.length || !live(s.run)) break
+    if (s.run.phase === 'held' && s.run.hold && s.run.hold.until <= deadline) {
+      sleep(s.run.hold.until - now)
+      s.dispatch([{ at: Date.now(), kind: 'timer', name: 'hold' }])
+      continue
     }
-    if (step.kind === 'stop') {
-      withAuto(home, feed, null)
-      return { systemMessage: step.message }
+    if (s.run.wait && now < deadline) {
+      const events = [...dueEvents(s.run, now), ...lookAtWait(s.run, input.cwd, now)]
+      if (events.length) { s.dispatch(events); continue }
+      sleep(Math.min(500, deadline - now))
+      continue
     }
-    if (step.kind === 'pause') {
-      withAuto(home, feed, { ...auto, paused: true, why: step.message, ...(step.heldUntil != null ? { heldUntil: step.heldUntil } : {}) })
-      return { systemMessage: step.message }
-    }
-    // A hold waited out here: then decide again on fresh figures, with no turn to judge
-    sleep(step.until - now)
-    feed = locked(home, input, () => update(home, { ...input, event: 'PostToolUse' })) ?? feed
-    answer = ''
+    break
   }
+  s.save()
+  if (s.prompts.length) return block(s.prompts.join('\n\n'))
+  const held = s.run.phase === 'held' ? ['/pace auto resume goes on now'] : []
+  const said = [...s.says, ...held].join('. ')
+  return said ? { systemMessage: said } : {}
 }
 
 /** The warnings not yet said in this window, said once across Codex's sessions */
@@ -313,26 +374,39 @@ function locked<T>(home: string, input: HookInput, body: () => T): T | null {
   return out
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const input = hookInputOf(readFileSync(0, 'utf8'))
   if (!input) return
   const home = homedir()
-  const feed = locked(home, input, () => update(home, input))
-  if (!feed) return
   const args = input.event === 'UserPromptSubmit' ? paceArgsOf(input.prompt ?? '') : null
   let out: Output = {}
-  if (args != null) out = command(home, feed, args)
-  else if (input.event === 'Stop') out = atStop(home, input, feed)
-  else if (input.event === 'Interrupt' && feed.snapshot.auto && !feed.snapshot.auto.paused) {
-    withAuto(home, feed, { ...feed.snapshot.auto, paused: true, why: 'You interrupted: /pace auto resume picks the plan back up' })
+  const feed = locked(home, input, () => update(home, input))
+  if (!feed) return
+  {
+    if (input.event === 'Stop') out = atStop(home, input, feed)
+    else if (args != null) out = await command(home, feed, args, input.cwd)
+    else if (input.event === 'UserPromptSubmit') out = atPrompt(home, input, feed)
+    else if (input.event === 'Interrupt') {
+      const s = new Session(home, input.cwd, feed)
+      if (live(s.run)) { s.turn(); s.dispatch([{ at: Date.now(), kind: 'turn.end', why: 'interrupt', running: false }]); s.save() }
+    }
   }
   const warning = warnings(home, feed)
   if (warning) out = { ...out, systemMessage: out.systemMessage ? `${out.systemMessage}\n${warning}` : warning }
   if (Object.keys(out).length) process.stdout.write(JSON.stringify(out))
 }
 
-try {
-  main()
-} catch {
-  // A feed not written this time is written on the next event
+/** A prompt of the person's on a live run: what fell due, a wait that has cleared since the last turn, then their turn */
+function atPrompt(home: string, input: HookInput, feed: PaceFeed): Output {
+  const s = new Session(home, input.cwd, feed)
+  if (!live(s.run)) return {}
+  s.due()
+  if (s.run.wait) s.dispatch(lookAtWait(s.run, input.cwd, Date.now()))
+  s.turn(s.prompts.length ? undefined : 'user')
+  s.save()
+  return s.prompts.length ? goOn(s.prompts.join('\n\n')) : {}
 }
+
+main().catch(() => {
+  // A feed not written this time is written on the next event
+})

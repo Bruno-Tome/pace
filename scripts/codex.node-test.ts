@@ -1,7 +1,7 @@
 // Installing pace's Codex commands, in a scratch home. Run by Node: `node --test scripts/codex.node-test.ts`.
 
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -19,5 +19,14 @@ describe('node scripts/codex.ts install', () => {
     expect(skill).toContain('name: pace')
     expect(skill).toContain(`node ${join(root, 'adapters/codex/open.ts')}`)
     expect(skill).not.toContain('{{')
+  })
+
+  test('prints the [mcp_servers.pace] lines to add to config.toml, and never writes that file', () => {
+    const home = mkdtempSync(join(tmpdir(), 'pace-codex-install-'))
+    const r = spawnSync(process.execPath, [join(root, 'scripts/codex.ts'), 'install'], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: home } })
+    expect(r.stdout).toContain('[mcp_servers.pace]')
+    expect(r.stdout).toContain(`args = ["${join(root, 'bin/pace-mcp.ts')}"]`)
+    expect(r.stdout).toContain('PACE_MCP_KEY = "codex"')
+    expect(existsSync(join(home, '.codex/config.toml'))).toBe(false)
   })
 })
