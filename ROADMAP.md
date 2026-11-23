@@ -230,7 +230,7 @@ pace holds the run's state.
 
 - [x] **Every bin type-checked.** `tsconfig.json` includes neither `bin/` nor `adapters/views.ts`: include them and fix
       what `tsc` finds, so the new fleet bin is checked. The check that fails today is the red.
-- [ ] **ADR 0027: the meter and the driver, and runs driven by tools.** Write it: the two modules and the one
+- [x] **ADR 0027: the meter and the driver, and runs driven by tools.** Write it: the two modules and the one
       question between them (the room); the run as a state machine in `core/`, moved by tool calls and pace's events
       (a turn ended, a wait cleared, the Check finished, a compaction, an interrupt, a task answered); the six tools
       and their inputs; the kinds of wait, their bounds, why no free-form command, and which turns Claude Code or
@@ -608,3 +608,8 @@ pace holds the run's state.
   `noPropertyAccessFromIndexSignature`: 398). The red was 201 errors with no Node types; a hand-written declaration file got it to 0 before the user asked for `@types/node` and was deleted. Real finding: Hermes's
   `afterTurn` returned a boolean from a `void` function. New `testing/node-free.node-test.ts` (mutation-checked) keeps Node's names out of engine code, which `tsc` used to refuse and no longer can. `scripts/goal-check.sh`
   and CI run the lint; the Check installs with `npm ci` when `node_modules` is missing.
+- 2026-11-23 · *ADR 0027* written (`.agents/decisions/0027-meter-driver-tools.md`, indexed in the decisions README): the two modules and `roomOf(snapshot, model, run)` between them (`run` is `burst` and `ignore` only), the run's
+  state, events and effects with a transition table and the invariants, the group A rules as the machine's, the six tools' inputs and what each does, the wait kinds (a maximum of 10 s to 24 h on each; processes and files polled every 15 s, a PR's
+  checks every 60 s; no free-form command, since pace runs outside the permission prompts), Claude Code's registration (`$.tool.register` at `session.start`, `tool.call` hooks, `tool.describe` pinned `isDeferred: false`), the other hosts
+  (one MCP server; Hermes through it too, its plugin registering hooks and a command today, and Hermes's source was not here to confirm it could register tools), and the markers' mapping. Engine facts checked in `claude-code/index.d.ts`.
+  Two points are left open for their steps, as the ADR says: whether Code Mode scripts are in `background_tasks`, and a per-session key for Codex and Hermes. The cost of six tools listed in every session is recorded, with its lever.
