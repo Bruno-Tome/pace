@@ -76,7 +76,7 @@ async function sharedFeeds($: Engine, now: number): Promise<PaceFeed[]> {
   if (now - shared.at < MIN) return shared.feeds
   const home = await homeOf($)
   if (!home) return []
-  await accountOf($, home)
+  await accountOf($, home, now)
   await prune($, home, now)
   const dir = `${home}/${FEEDS_DIR}`
   const own = feedFile('claude', spendId).split('/').pop()
@@ -121,7 +121,11 @@ async function readLog($: Engine, home: string, now: number): Promise<void> {
     if (logDone.has(day)) continue
     const dir = `${home}/${LOG_DIR}/${day}`
     const files = await $.fs.list(dir).catch(() => [])
-    if (!files.length) continue
+    // A day before yesterday with no log has nothing to read, and never will: no session writes into a past day
+    if (!files.length) {
+      if (day < yesterday) logDone.add(day)
+      continue
+    }
     const cp = day < yesterday && files.some(e => e.name === CHECKPOINT) ? checkpointFrom(String(await $.fs.read(`${dir}/${CHECKPOINT}`).catch(() => ''))) : null
     if (cp) {
       history.setCheckpoint(cp)
@@ -219,8 +223,8 @@ async function logEvents($: Engine, events: readonly LogEvent[], now: number): P
   await $.fs.write(path, ownLog.text)
 }
 
-async function snapshot($: Engine): Promise<Snapshot> {
-  const now = await $.clock.now()
+async function snapshot($: Engine, at?: number): Promise<Snapshot> {
+  const now = at ?? (await $.clock.now())
   return pooled(await ownSnapshot($), await sharedFeeds($, now), { provider: 'claude', ...(accountCache ? { account: accountCache.id } : {}) }, { host: 'claude', session: spendId }, now)
 }
 
@@ -380,17 +384,21 @@ let spendId = ''
 /** Where the session is drawn: the terminal, or an app that draws the split in a pane */
 let surface = 'terminal'
 
-const homeOf = async ($: Engine): Promise<string | undefined> => $.env.get('HOME')
+/** HOME and the Herdr terminal id do not change under a session: asked once, at its start (null: not asked yet) */
+let homeDir: string | undefined | null = null
+let terminalId: string | undefined | null = null
+const homeOf = async ($: Engine): Promise<string | undefined> => (homeDir === null ? (homeDir = await $.env.get('HOME')) : homeDir)
+const terminalOf = async ($: Engine): Promise<string | undefined> => (terminalId === null ? (terminalId = await $.env.get('HC_TERMINAL_ID')) : terminalId)
 
 /** What `$.pace.snapshot()` answers: kept here, since the noun has no `$` of its own to read the state through */
 let published: PaceSnapshot | undefined
 const EMPTY: Snapshot = { samples: [], prompts: [], cache: null }
 
 /** The status-line entry, the status-line row, the window's state and `$.pace`'s snapshot, each written only when it changed */
-async function refreshLine($: Engine): Promise<void> {
+async function refreshLine($: Engine, at?: number): Promise<void> {
   const prefs = (await read($, prefsA)) ?? DEFAULT_PREFS
-  const s = await snapshot($)
-  const now = await $.clock.now()
+  const now = at ?? (await $.clock.now())
+  const s = await snapshot($, now)
   published = snapshotOf(s, now)
   try { await announce($, published) } catch {}
   const text = prefs.line ? lineText(s, now) : undefined
@@ -451,7 +459,17 @@ let accountCache: { email: string; id: string } | undefined
  * ~/.claude.json hashed under pace's key (core/account.ts), the key made on first use, the account numbered as
  * first seen. No email is written
  */
-async function accountOf($: Engine, home: string): Promise<string | undefined> {
+/** The account as last read, and when: ~/.claude.json is read at most once a minute, not by every feed, tick and snapshot */
+let accountSeen: { at: number; id: string | undefined } | undefined
+
+async function accountOf($: Engine, home: string, now?: number): Promise<string | undefined> {
+  if (now !== undefined && accountSeen && now - accountSeen.at < MIN && now >= accountSeen.at) return accountSeen.id
+  const id = await readAccount($, home)
+  if (now !== undefined) accountSeen = { at: now, id }
+  return id
+}
+
+async function readAccount($: Engine, home: string): Promise<string | undefined> {
   const root = await $.fs.read(`${home}/.claude.json`).then(t => JSON.parse(String(t)) as { oauthAccount?: { emailAddress?: unknown } }).catch(() => null)
   const email = root?.oauthAccount?.emailAddress
   if (typeof email !== 'string' || !email.includes('@')) return undefined
@@ -473,10 +491,10 @@ async function accountOf($: Engine, home: string): Promise<string | undefined> {
 }
 
 async function writeFeed($: Engine, s: Snapshot, now: number): Promise<void> {
-  const terminal = await $.env.get('HC_TERMINAL_ID')
+  const terminal = await terminalOf($)
   const home = await homeOf($)
   if (!home) return
-  const account = await accountOf($, home)
+  const account = await accountOf($, home, now)
   const feed: Omit<PaceFeed, 'at'> = {
     version: 1, host: 'claude', provider: 'claude', ...(account ? { account } : {}), session: spendId,
     ...(terminal ? { terminal } : {}),
@@ -755,7 +773,7 @@ async function tick($: Engine): Promise<void> {
   const spent = await $.store.get('spend')
   if (Array.isArray(spent)) await update($, spendA, cur => mergeSpend(spent as PaceSpend[], cur ?? [], now))
   await update($, nowA, () => now)
-  await refreshLine($)
+  await refreshLine($, now)
 }
 
 /** Every 15 seconds while the cache is warm: move its timer, and let warm mode act before it lapses */
@@ -765,7 +783,7 @@ async function cacheTick($: Engine): Promise<void> {
   if (!c || (now - c.at) / 1000 > ttlSeconds(c.ttl) + 15) return
   await update($, nowA, () => now)
   const prefs = (await read($, prefsA)) ?? DEFAULT_PREFS
-  const mode = warmModeFor({ onPace: prefs.onPace ?? false, warm: prefs.warm ?? 'off' }, snapshotOf(await snapshot($), now))
+  const mode = warmModeFor({ onPace: prefs.onPace ?? false, warm: prefs.warm ?? 'off' }, { cache: c })
   const act = warmAction({ mode, cache: c, now, working, actions: warmActions, lastFor: warmFor })
   if (!act) return
   warmActions += 1
@@ -1374,7 +1392,7 @@ async function paceCommand($: Engine, args: string, columns: number): Promise<st
 
 /** Claude Code as pace's host: Herdr and tmux where it runs in them, its pane, a window, the band, the status line, toasts; pace drives it all */
 async function claudeHost($: Engine): Promise<Host> {
-  const surfaces: Surface[] = [...((await $.env.get('HC_TERMINAL_ID')) ? ['herdr' as const] : []), ...((await inTmux($)) ? ['split' as const] : []), 'pane', 'window', 'band', 'status', 'toast']
+  const surfaces: Surface[] = [...((await terminalOf($)) ? ['herdr' as const] : []), ...((await inTmux($)) ? ['split' as const] : []), 'pane', 'window', 'band', 'status', 'toast']
   return { name: 'Claude Code', input: 'prompt', surfaces, drives: ['prompt', 'compact', 'clear', 'effort', 'model', 'ping'], cache: true }
 }
 
@@ -1479,6 +1497,9 @@ export const register: Register = (on, options) => {
     // A fresh set of timers before `load`, which re-arms a resumed run's hold among them
     for (const t of timers) t.cancel()
     keysTimer = undefined
+    homeDir = null
+    terminalId = null
+    accountSeen = undefined
     // A new session knows its own model (or none yet): the band's weeks follow it
     seenModel = '\0'
     try { await setModel($, await modelOf($)) } catch {}
@@ -1490,7 +1511,7 @@ export const register: Register = (on, options) => {
       // session's spend since the last ask (another session's subagents spend without prompting)
       $.clock.every(3 * MIN, () => {
         void (async () => {
-          await tick($)
+          // The minute's tick, which merges the store, has just run: this does not run it again
           const prompts = (await read($, promptsA)) ?? []
           const spent = (await read($, spendA)) ?? []
           const latest = Math.max(prompts[prompts.length - 1] ?? 0, ...spent.map(x => x.t))

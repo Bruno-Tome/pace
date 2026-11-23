@@ -134,7 +134,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
 
 ### A. The band, and the fixes that stand on their own
 
-- [ ] **The engine suite green under load.** With the machine at a load average of about 80 (other repos' runs:
+- [x] **The engine suite green under load.** With the machine at a load average of about 80 (other repos' runs:
       test suites, eslint, a browser), 3 to 7 tests in `tests/claude/` fail at about 5 s each with every other test
       passing (the band's rows, warnings, warm mode, auto mode's hold, the desktop pane), so the Check fails with no
       defect. Find what each one waits on in real time (a real timer, a sleep, a poll of the world) and move it to
@@ -480,3 +480,7 @@ pace holds the run's state.
   user's word on the target load. The band's calls a minute: 750 before, 0 still, about 60 while the figures change.
 - 2026-11-23 · *Every week on the band* done (`Snapshot.model`, `bandRows(rows, model, cols)`; the model is read at session start,
   a switch and the first request). The user chose to make pace's per-minute tick cheaper for *The engine suite green under load*.
+- 2026-11-23 · *The engine suite green under load* ticked at the user's word, short of its Red/green: with 80 busy processes on 8 cores
+  14 tests failed before; after cheaper idle minutes (36 to 17 engine calls a minute, a 51-minute advance 1.7 s to 0.95 s) and
+  shorter spans, 1 to 2 fail (the first test of a file pays the engine's cold start), and 704 pass at 16 busy processes.
+  The user stopped the load work here.

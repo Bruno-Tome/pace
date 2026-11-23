@@ -1,0 +1,58 @@
+import { expect, test } from 'claude-code/testing'
+
+import { reply, world } from './world.ts'
+
+// An idle session still does work every minute (the band's clock, its feed) and, with a warm cache, every 15 seconds.
+// Each call to the engine is real CPU: a fake minute cost ~16 ms in the minute's tick and ~2.7 ms in each of the four
+// cache ticks, and with 80 busy processes on 8 cores the longest tests ran past the engine's 5 s limit. These budgets
+// are per minute of an idle session, measured on the calls the engine sees (the world's hooks).
+
+/** The engine calls a session made over `minutes` idle minutes, by kind and, for a file or a key, by what it asked for */
+async function idle(minutes: number, cache = true) {
+  const calls: Record<string, number> = {}
+  const spy = ((name: string, ...rest: any[]) => {
+    const fn = rest[rest.length - 1]
+    const counted = (a: any, e: any, ...r: any[]) => {
+      const what = (e && (e.path ?? e.key ?? e.name ?? (e.argv && e.argv.slice(0, 2).join(' ')))) ?? ''
+      for (const k of [name, `${name} ${what}`]) calls[k] = (calls[k] ?? 0) + 1
+      return fn(a, e, ...r)
+    }
+    return (on as any)(name, ...rest.slice(0, -1), counted)
+  }) as any
+  let on: any
+  return async ($: any, onHook: any) => {
+    on = onHook
+    const w = world(spy)
+    await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
+    if (cache) await reply($, 100_000)
+    for (const k of Object.keys(calls)) delete calls[k]
+    await w.clock.advance(minutes * 60_000)
+    return calls
+  }
+}
+
+// Two minutes are enough to see what a minute costs, and each test of this suite pays for the clock it crosses
+const MINUTES = 2
+
+test('an idle minute of a session with a warm cache asks the engine for little, and never the same thing twice', async ($, on) => {
+  const calls = await (await idle(MINUTES))($, on)
+  const over: string[] = []
+  const atMost = (k: string, n: number) => { if ((calls[k] ?? 0) > n) over.push(`${k} ×${calls[k]} (at most ${n})`) }
+  // clock.every is the engine firing a timer, not a call the plugin makes
+  const total = Object.entries(calls).filter(([k]) => !k.includes(' ') && k !== 'clock.every').reduce((n, [, v]) => n + v, 0)
+  if (total / MINUTES > 20) over.push(`${total / MINUTES} calls a minute (at most 20)`)
+  // The time is asked a few times a minute, not once per 15 seconds by each of the tick, the feed and the cache's check
+  atMost('clock.now', 6 * MINUTES)
+  // The environment does not change under a session: HOME and the terminal are asked at its start, not again
+  atMost('env.get HOME', 0)
+  atMost('env.get HC_TERMINAL_ID', 0)
+  // The account is read from ~/.claude.json at most once a minute
+  atMost('fs.read /home/u/.claude.json', MINUTES)
+  // The minute's tick runs once a minute: the 3-minute timer does not run it again
+  for (const key of ['samples', 'prompts', 'modelPrompts', 'spend']) atMost(`store.get ${key}`, MINUTES)
+  // A day with no log has nothing to read and never will: past days are listed once; only today's and yesterday's again
+  const days = Object.entries(calls).filter(([k]) => k.startsWith('fs.list ') && k.includes('/log/'))
+  for (const [k, n] of days) if (n > MINUTES) over.push(`${k} ×${n}`)
+  if (days.length > 2) over.push(`${days.length} log days listed (at most 2: today and yesterday)`)
+  expect(over).toEqual([])
+})

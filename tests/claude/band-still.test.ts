@@ -148,8 +148,10 @@ test('in the engine a calm band is drawn the same on every frame once its fill a
   world(on)
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
   const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
-  for (let i = 0; i < 200; i++) await ui.advance(FRAME)
-  const after = new Set<string>()
-  for (let i = 0; i < 300; i++) { await ui.advance(FRAME); after.add(JSON.stringify(await ui.drawn({ in: 'pace-band' }))) }
+  // The fill and the sheen over a wide bar take 12 + 50 frames; a calm sheen would come round again within 28 more
+  await ui.advance(70 * FRAME)
+  const after = new Set<string>([JSON.stringify(await ui.drawn({ in: 'pace-band' }))])
+  // Two more looks, 35 frames apart: a repeating sheen (a cycle of 78 frames over a wide bar) would be on the bar in one
+  for (let i = 0; i < 2; i++) { await ui.advance(35 * FRAME); after.add(JSON.stringify(await ui.drawn({ in: 'pace-band' }))) }
   expect(after.size).toBe(1)
 })

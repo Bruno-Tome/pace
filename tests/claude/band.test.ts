@@ -9,9 +9,9 @@ test('the band shows the 5-hour and Fable bars and calls a burst on an on-pace w
   // The 5-hour window's one reading is the session's at start: too few to measure its movement, so prompts price the rate
   const { status, clock } = world(on, {}, FABLE_ONLY)
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
-  // 20 prompts in the last 20 minutes on a window already at 60%
-  for (let i = 0; i < 20; i++) {
-    if (i) await clock.advance(60_000)
+  // 10 prompts in the last 5 minutes on a window already at 60%: the rate is read over the last half hour, 20 an hour
+  for (let i = 0; i < 10; i++) {
+    if (i) await clock.advance(30_000)
     await $.prompt.submit({ text: `p${i}` } as any)
   }
   const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
@@ -20,7 +20,7 @@ test('the band shows the 5-hour and Fable bars and calls a burst on an on-pace w
   expect(drawn).toContain('Fable wk ')
   expect(drawn).toContain('68%')
   expect(drawn).toContain('│')
-  // 3 points a prompt at 40 prompts an hour: the 40 points left last 20 minutes
+  // 6 points a prompt (60% over 10 prompts) at 20 prompts an hour: the 40 points left last 20 minutes
   expect(drawn).toContain('▲ burst · out in 20m at this rate')
   expect(drawn).not.toContain('too fast')
   expect(drawn).not.toContain('%/h')

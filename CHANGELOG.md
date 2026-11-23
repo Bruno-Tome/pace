@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **pace does half the work in an idle minute.** A session asked the engine for about 36 things a minute (12 times
+  the time, every past day of the log listed again, HOME and the terminal asked each time, `~/.claude.json` read by
+  every feed and tick, the minute's tick run twice when the 3-minute timer landed on it, and a whole snapshot built by
+  each 15-second cache tick to learn the context's fill). It now asks for about 17: past days with no log are marked
+  done, HOME and the terminal are asked once a session, the account is read at most once a minute, the 3-minute timer
+  leaves the minute's tick to its own timer, and the cache tick reads the cache alone. What the band shows is
+  unchanged. Under heavy load the engine suite fails 1 to 2 tests, not 14.
 - **The band shows every week.** It showed the 5-hour window and one week, and Fable's week took the all-models
   week's place for any session, an Opus one too. It now shows the 5-hour window, the session's model's own week where
   the plan has one for it, and the all-models week; with the model not known yet, every week the plan has. The

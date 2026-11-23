@@ -51,7 +51,7 @@ export function markerOf(answer: string): Marker {
 const stallWait = (stalls: number) => Math.min(STALL_WAIT_MAX, STALL_WAIT * 2 ** (stalls - STALL_LIMIT))
 
 /** How full the context is, 0–1; 0 when its window is not known, which would read as full */
-const fill = (s: PaceSnapshot) => (s.cache && s.cache.window > 0 ? s.cache.tokens / s.cache.window : 0)
+const fill = (s: { cache: { tokens: number; window: number } | null }) => (s.cache && s.cache.window > 0 ? s.cache.tokens / s.cache.window : 0)
 
 /** `stalls`: turns in a row without progress, carried to the next decision */
 export type Decision =
@@ -170,7 +170,7 @@ export function upkeep(s: PaceSnapshot): 'compact' | null {
 }
 
 /** The warm mode in force: yours when set, else on pace mode's own, compacting a large context and pinging a small one */
-export function warmModeFor(o: { onPace: boolean; warm: PaceWarmMode }, s: PaceSnapshot): PaceWarmMode {
+export function warmModeFor(o: { onPace: boolean; warm: PaceWarmMode }, s: { cache: { tokens: number; window: number } | null }): PaceWarmMode {
   if (o.warm !== 'off' || !o.onPace) return o.warm
   return fill(s) >= 0.3 ? 'compact' : 'ping'
 }
