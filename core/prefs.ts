@@ -3,6 +3,7 @@
 // under its id: `claude --resume` finds them again, and no other session ever acts on them. Pure; times in ms.
 
 import type { PaceAuto, PaceGear, PaceGears, PacePrefs, PaceUltra, PaceWarmMode } from '../types'
+import { CHECK_MAX_MINUTES } from './plan.ts'
 
 const DAY = 24 * 60 * 60_000
 
@@ -59,6 +60,7 @@ function ultraOf(v: unknown): PaceUltra | null {
     ...(isObject(f) && isStrings(f.agentIds) && isStrings(f.steps)
       ? { fanout: { agentIds: f.agentIds, steps: f.steps, ...(isStrings(f.reported) ? { reported: f.reported } : {}) } }
       : {}),
+    ...(isNumber(v.checkTimeout) && v.checkTimeout > 0 ? { checkTimeout: Math.min(CHECK_MAX_MINUTES, v.checkTimeout) } : {}),
     ...(isObject(d) && typeof d.reason === 'string' ? { due: { reason: d.reason, ...(typeof d.tail === 'string' ? { tail: d.tail } : {}) } } : {}),
   }
 }

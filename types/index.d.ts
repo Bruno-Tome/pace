@@ -50,6 +50,8 @@ export type PaceGear = {
 export type PaceUltra = {
   goal: string
   check: string | null
+  /** Minutes the check may run, from the plan's `Check timeout:` line as captured at the start; absent: ten */
+  checkTimeout?: number
   phase: 'plan' | 'work' | 'fanout' | 'integrate' | 'review' | 'verify'
   sinceReview: number
   quietReviews: number

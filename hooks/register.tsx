@@ -33,7 +33,7 @@ import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../
 import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
-import { goalOf, lockBroken, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
+import { checkMinutes, goalOf, lockBroken, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
 import { coldAt, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor } from '../core/throttle.ts'
 import { closingPrompt, decideUltra, fanoutPrompt, gearNote, integratePrompt, planPrompt, ultraProtocol, workPrompt, type UltraDecision, type UltraInput } from '../core/ultra.ts'
 import { nowRow, type PlanFeed } from '../core/timeline.ts'
@@ -874,7 +874,6 @@ let mainModel: string | null = null
 /** How long `/pace ultra preview` plays push on the band */
 const PREVIEW_MS = 20_000
 /** How long the goal's check may run */
-const CHECK_TIMEOUT = 10 * 60_000
 /** Lines of the check's output a failed check's review carries */
 const CHECK_TAIL = 40
 /** How long pace waits on a fan-out before checking in, in case a subagent hung */
@@ -1189,15 +1188,19 @@ async function decideAndAct($: Engine, auto: PaceAuto, answer: string, aborted: 
 }
 
 /** Runs the goal's check as captured at the start, outside the permission prompts: an edited Check: line changes nothing */
-async function runCheck($: Engine, command: string, plan: string): Promise<{ ok: boolean; tail: string }> {
+/** The longest the engine lets `$.process.run` take, in minutes */
+const ENGINE_RUN_MINUTES = 10
+
+async function runCheck($: Engine, command: string, plan: string, minutes: number): Promise<{ ok: boolean; tail: string }> {
   if (goalOf(await fileText($, plan).catch(() => ''))?.check !== command) {
     $.ui.toast(`pace: the plan's Check: line changed; ultra pace runs the one captured at the start: ${command}`)
   }
   try {
-    const r = await $.process.run(['sh', '-c', command], { timeoutMs: CHECK_TIMEOUT })
+    // `$.process.run` stops at ten minutes whatever it is asked: a longer limit waits for the Check to be spawned on pace's own timer
+    const r = await $.process.run(['sh', '-c', command], { timeoutMs: Math.min(minutes, ENGINE_RUN_MINUTES) * 60_000 })
     return { ok: r.exitCode === 0, tail: `${r.stdout}${r.stderr}`.trimEnd().split('\n').slice(-CHECK_TAIL).join('\n') }
   } catch (e) {
-    return { ok: false, tail: `The check did not finish within ${CHECK_TIMEOUT / 60_000} minutes, or could not start: ${String(e)}` }
+    return { ok: false, tail: `The check did not finish within ${minutes} minutes, or could not start: ${String(e)}` }
   }
 }
 
@@ -1209,7 +1212,7 @@ async function actUltra($: Engine, d: UltraDecision, input: UltraInput): Promise
   if (d.kind === 'check') {
     await setAuto($, next)
     $.ui.toast(`pace: running the goal's check: ${d.command}`)
-    const check = await runCheck($, d.command, auto.plan)
+    const check = await runCheck($, d.command, auto.plan, checkMinutes(d.ultra.checkTimeout))
     return actUltra($, decideUltra({ ...input, auto: next, check }), input)
   }
   if (d.kind === 'fanout') {
@@ -1395,7 +1398,7 @@ async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'ultra' }
   const ceiling = c.ceiling ?? (await modelOf($)) ?? ULTRA_FLOOR
   const models = { floor: c.floor ?? ULTRA_FLOOR, ceiling }
   const ultra: PaceUltra = {
-    goal: goal.text, check: goal.check, phase: 'plan', sinceReview: 0, quietReviews: 0, checkFails: 0, models,
+    goal: goal.text, check: goal.check, ...(goal.checkTimeout ? { checkTimeout: goal.checkTimeout } : {}), phase: 'plan', sinceReview: 0, quietReviews: 0, checkFails: 0, models,
     gear: startingGear({ ...models, model: ceiling, effort: lastEffort }), headroomStreak: 0,
   }
   if (!((await read($, prefsA)) ?? DEFAULT_PREFS).onboarded) {

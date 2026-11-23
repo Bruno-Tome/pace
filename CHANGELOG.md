@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The Check's time limit comes from the plan.** A Check of 11m40s failed twice with no defect: ten minutes was the
+  only limit, and a plan could not say otherwise. A `Check timeout:` line in the goal (`Check timeout: 20m`, `1h`,
+  `90s`, with any words after it) is now read with the goal, kept to an hour, ten minutes when there is none, and kept
+  out of the goal's text, where it used to land. Ultra pace captures it at the start with the check, so an edited line
+  changes nothing, and stores it on the run (`checkTimeout`, in minutes: additive, older runs read as ten). The
+  engine still stops a command at ten minutes, so a longer limit is read and kept and takes effect when the Check
+  runs on pace's own timer.
 - **One mode at a time.** Starting auto mode while ultra pace ran, or the other way, left both prompts queued with no
   turn between them (six times in a week of runs). Starting one now stops the other first and says so in the toast
   ("Ultra pace stopped. Auto mode on: …"). A prompt a run had not yet sent is taken back when that run is stopped,

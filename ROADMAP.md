@@ -180,7 +180,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       plan with no unticked step (auto) or no `## Goal` (ultra) is refused with what it needs. Red first. The name of a plan that has gone is the one the run kept (`resolvePlan`).
 - [x] **One mode at a time.** Starting auto mode while ultra pace runs, or the other way, queued both prompts with no
       turn between them (6 times). Starting one stops the other first, and says so in the toast.
-- [ ] **The Check's time limit from the plan.** `hooks/register.tsx:856` holds it at 10 minutes; a Check of 11m40s
+- [x] **The Check's time limit from the plan.** `hooks/register.tsx:856` holds it at 10 minutes; a Check of 11m40s
       failed twice with no defect. Red in `tests/ultra.test.ts` for the line as plans write it (`Check timeout: 20m`,
       and `Check timeout: 10m (about 2 minutes)` with trailing words), read with the goal, capped at 60m, 10m by
       default, and kept out of the goal's text.
@@ -528,3 +528,5 @@ pace holds the run's state.
   first). The other hosts' start and resume take it in their group B steps.
 - 2026-11-23 · *One mode at a time* done for Claude Code (`stopOtherMode`, one pending prompt that a stop takes back, a start under a running turn waits for its end);
   the diagnosis was not in the repo, so the red covers each way two prompts could queue: a replaced run's unsent prompt, a start mid-turn, and the other mode's run.
+- 2026-11-23 · *The Check's time limit from the plan* done: `Check timeout:` read by `goalOf`, captured on the run as `checkTimeout`, read back strictly by prefs.
+  The engine rejects a `$.process.run` over ten minutes, so a longer limit is only read and kept until *A Check past ten minutes* (the next step) spawns the Check.

@@ -306,3 +306,55 @@ test('/pace ultra resume on a run waiting on its fan-out goes on to integrate wh
   expect(runOf(w).ultra.phase).toBe('integrate')
   expect(runOf(w).ultra.fanout).toBeUndefined()
 })
+
+// The Check's time limit comes from the plan: `Check timeout: 20m`, 10 minutes when it says none, 60 at most
+
+const WITH = (line: string) => PLAN.replace('Check: `claude plugin test .`', `Check: \`claude plugin test .\`\n${line}`)
+
+/** Ultra pace started on a plan with this line after its Check, and the goal claimed */
+async function claimed($: any, w: ReturnType<typeof world>, line?: string, edited?: string): Promise<void> {
+  w.files['/tmp/PLAN.md'] = line ? WITH(line) : PLAN
+  await start($)
+  await pace($, 'ultra PLAN.md')
+  await (await mountOnboarding($)).press({ key: 'pace-auto-start' })
+  await w.clock.advance(1)
+  if (edited) w.files['/tmp/PLAN.md'] = WITH(edited)
+  await turnEnds($, 'Every line holds.\nPACE: GOAL')
+}
+
+// The engine stops `$.process.run` at ten minutes: a limit past it is the next step's (the Check spawned on pace's own timer)
+test('the check runs for the time the plan allows, in the line as plans write it', async ($, on) => {
+  const w = world(on)
+  await claimed($, w, 'Check timeout: 5m (the Check runs in about 2 minutes on this machine)')
+  expect(w.checkTimeouts).toEqual([5 * 60_000])
+})
+
+test('the check runs for 10 minutes when the plan says none', async ($, on) => {
+  const w = world(on)
+  await claimed($, w)
+  expect(w.checkTimeouts).toEqual([10 * 60_000])
+})
+
+test('a limit past what the engine runs a command for is kept on the run, and the check still runs', async ($, on) => {
+  const w = world(on)
+  await claimed($, w, 'Check timeout: 3h')
+  // The plan's limit is read (an hour at most, the run's own test above) and the engine runs it for ten minutes at most
+  expect(w.checkTimeouts).toEqual([10 * 60_000])
+})
+
+test('the limit is captured at the start with the check: an edited line changes nothing', async ($, on) => {
+  const w = world(on)
+  await claimed($, w, 'Check timeout: 5m', 'Check timeout: 8m')
+  expect(w.checkTimeouts).toEqual([5 * 60_000])
+})
+
+test('the run keeps the limit it was given, and the goal\'s text is without the line', async ($, on) => {
+  const w = world(on)
+  w.files['/tmp/PLAN.md'] = WITH('Check timeout: 20m')
+  await start($)
+  await pace($, 'ultra PLAN.md')
+  await (await mountOnboarding($)).press({ key: 'pace-auto-start' })
+  await w.clock.advance(1)
+  expect(runOf(w).ultra.checkTimeout).toBe(20)
+  expect(runOf(w).ultra.goal).not.toContain('timeout')
+})

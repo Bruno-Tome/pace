@@ -10,7 +10,24 @@ export type StepState = 'done' | 'now' | 'next'
 export type Step = { text: string; state: StepState; section: string | null; parallel?: true }
 
 /** What ultra pace works toward: the goal, its *Done when* lines, and the command that checks it */
-export type Goal = { text: string; criteria: string[]; check: string | null }
+/** `checkTimeout`: minutes the Check may run, from a `Check timeout:` line, at most an hour; absent when the plan says none */
+export type Goal = { text: string; criteria: string[]; check: string | null; checkTimeout?: number }
+
+/** How long a goal's Check may run when the plan says nothing, and the longest it is given, in minutes */
+export const CHECK_DEFAULT_MINUTES = 10
+export const CHECK_MAX_MINUTES = 60
+
+/** The minutes a Check runs for: what the plan asked (kept to an hour), else the default */
+export const checkMinutes = (asked?: number): number => (asked == null ? CHECK_DEFAULT_MINUTES : Math.min(CHECK_MAX_MINUTES, asked))
+
+/** A `Check timeout:` line's value, in minutes: `20m`, `1h`, `90s`, `25 minutes`, with any words after it; none when it is not a time */
+function timeoutOf(text: string): number | undefined {
+  const m = /^(\d+(?:\.\d+)?)\s*(h|hours?|m|mins?|minutes?|s|secs?|seconds?)?\b/i.exec(text.trim())
+  if (!m) return undefined
+  const unit = (m[2] ?? 'm').toLowerCase()
+  const minutes = Number(m[1]) * (unit.startsWith('h') ? 60 : unit.startsWith('s') ? 1 / 60 : 1)
+  return minutes > 0 && Number.isFinite(minutes) ? Math.min(CHECK_MAX_MINUTES, minutes) : undefined
+}
 
 const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.+?)\s*$/
 const HEADING = /^#{1,6}\s+(.+?)\s*#*\s*$/
@@ -31,6 +48,7 @@ export function goalOf(markdown: string): Goal | null {
   const text: string[] = []
   const criteria: string[] = []
   let check: string | null = null
+  let checkTimeout: number | undefined
   for (const line of markdown.split('\n')) {
     const h = HEADING.exec(line)
     if (h) {
@@ -39,14 +57,16 @@ export function goalOf(markdown: string): Goal | null {
       continue
     }
     if (!inGoal || !line.trim()) continue
+    const t = /^\s*check timeout:\s*(.*)$/i.exec(line)
     const c = /^\s*check:\s*(.+?)\s*$/i.exec(line)
     const b = BULLET.exec(line)
-    if (c) check = c[1]!.replace(/^`+|`+$/g, '').trim() || null
+    if (t) checkTimeout = timeoutOf(t[1]!)
+    else if (c) check = c[1]!.replace(/^`+|`+$/g, '').trim() || null
     else if (/^\s*done when:?\s*$/i.test(line)) inCriteria = true
     else if (inCriteria && b) criteria.push(plain(b[1]!))
     else text.push(line.trim())
   }
-  return found ? { text: text.join(' '), criteria, check } : null
+  return found ? { text: text.join(' '), criteria, check, ...(checkTimeout ? { checkTimeout } : {}) } : null
 }
 
 /**

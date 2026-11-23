@@ -59,3 +59,12 @@ describe('auto mode\'s run with gears', () => {
     expect(autoOf({ plan: 'P.md', turns: 2, max: 80, gears: { floor: 3 } })).toEqual({ plan: 'P.md', turns: 2, max: 80 })
   })
 })
+
+test('a run\'s check timeout reads back with it; a run stored before it reads with none, and a bad one is left out', () => {
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: { ...ULTRA, checkTimeout: 20 } } }).auto?.ultra?.checkTimeout).toBe(20)
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: ULTRA } }).auto?.ultra).toEqual(ULTRA)
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: ULTRA } }).auto?.ultra?.checkTimeout).toBeUndefined()
+  // Kept to an hour, whatever was stored
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: { ...ULTRA, checkTimeout: 500 } } }).auto?.ultra?.checkTimeout).toBe(60)
+  for (const bad of ['20m', 0, -1, NaN, null]) expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: { ...ULTRA, checkTimeout: bad } } }).auto?.ultra).toEqual(ULTRA)
+})
