@@ -10,7 +10,7 @@
 import { AUTO_TURNS } from './command.ts'
 import type { PaceAuto, PaceSnapshot } from '../types'
 import { HEAVY } from './onpace.ts'
-import { roomOf, type RoomRun } from './throttle.ts'
+import { roomOf, type Room, type RoomRun } from './throttle.ts'
 
 export const HANDOFF_FILE = '.pace/handoff.md'
 
@@ -21,7 +21,7 @@ const COLD_LARGE = 100_000
 /** How long auto mode waits on background work before checking in, in case it hung without reporting */
 const WAIT_CHECK = 15 * MIN
 /** Turns in a row without progress before auto mode stops prompting */
-const STALL_LIMIT = 2
+export const STALL_LIMIT = 2
 /** The first wait after turns stop making progress, doubled each time after, up to the cap */
 const STALL_WAIT = 5 * MIN
 const STALL_WAIT_MAX = 30 * MIN
@@ -45,7 +45,7 @@ export function markerOf(answer: string): Marker {
 }
 
 /** How long to wait after `stalls` turns in a row without progress: 5 minutes, doubling, at most half an hour */
-const stallWait = (stalls: number) => Math.min(STALL_WAIT_MAX, STALL_WAIT * 2 ** (stalls - STALL_LIMIT))
+export const stallWait = (stalls: number) => Math.min(STALL_WAIT_MAX, STALL_WAIT * 2 ** (stalls - STALL_LIMIT))
 
 /** `stalls`: turns in a row without progress, carried to the next decision */
 export type Decision =
@@ -105,17 +105,22 @@ export function decide(i: DecideInput): Decision {
   const stalls = i.progressed == null ? (auto.stalls ?? 0) : i.progressed ? 0 : (auto.stalls ?? 0) + 1
   if (marker.kind === 'waiting') return { kind: 'wait', until: i.snap.at + WAIT_CHECK, why: `Waiting on ${marker.reason ?? 'background work'}`, stalls }
   if (i.progressed === false && stalls >= STALL_LIMIT) return { kind: 'wait', until: i.snap.at + stallWait(stalls), why: `No progress in ${stalls} turns: waiting for background work to report`, stalls }
-  const c = room.cache
-  if (c && (room.fill >= HEAVY || (c.secondsLeft === 0 && c.tokens >= COLD_LARGE))) return { kind: 'handoff', prompt: handoffWith(auto.plan, room.notes), stalls }
+  if (needsHandoff(room)) return { kind: 'handoff', prompt: handoffWith(auto.plan, room.notes), stalls }
   return { kind: 'continue', prompt: continueWith(auto.plan, room.notes), stalls }
 }
 
 export const startPrompt = (plan: string) =>
   `Work through the plan in ${plan}, one step per turn, following pace's auto mode instructions. Start with its first unfinished step.`
 
-const continueWith = (plan: string, notes: string) => `Continue with the next unfinished step of ${plan}.${notes}`
+/** Whether the context is heavy, or cold and large enough, that a fresh start with a handoff beats continuing */
+export const needsHandoff = (room: Room): boolean => {
+  const c = room.cache
+  return !!c && (room.fill >= HEAVY || (c.secondsLeft === 0 && c.tokens >= COLD_LARGE))
+}
 
-const handoffWith = (plan: string, notes: string) =>
+export const continueWith = (plan: string, notes: string) => `Continue with the next unfinished step of ${plan}.${notes}`
+
+export const handoffWith = (plan: string, notes: string) =>
   `Resume the plan in ${plan} from ${HANDOFF_FILE}: it says what is done, what is next and what you need to know. Then continue with the next unfinished step.${notes}`
 
 /** The next prompt of a run, for a host that holds a snapshot and no room: the same words, the notes from the snapshot's room */

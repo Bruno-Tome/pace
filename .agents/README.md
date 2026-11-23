@@ -90,6 +90,7 @@ core/status.ts      what /pace status says about a run, in one line
 core/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds
 core/gearing.ts     ultra pace's gear policy, the driver's: the climb after two decisions, subagent and model rules, reviewers
 core/ultra.ts       ultra pace, as decisions on top of auto mode's
+core/run.ts         the run as a state machine, step(state, event, room) → { state, effects }: auto mode's rules, pure
 core/tools.ts       the six tools a run is driven by: names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
 core/waits.ts       what a run can wait on, as data: each kind's probe, its reading parsed, what clears it by an event
 core/alerts.ts      warnings, keyed so each is said once per window

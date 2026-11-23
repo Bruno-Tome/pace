@@ -276,7 +276,7 @@ pace holds the run's state.
       file's presence), so a host only runs the probe. Red: `tests/waits.test.ts`.
       Only the main loop's calls are answered: a subagent's pace call (`tool.call`'s `agentId` set) is refused with
       "report to the main conversation", so two loops never move one run.
-- [ ] **The run as a state machine: auto mode's rules.** `core/run.ts`, pure: the run's state (a version, phase,
+- [x] **The run as a state machine: auto mode's rules.** `core/run.ts`, pure: the run's state (a version, phase,
       current step, the turn under way, the one wait set and its id, a block, the Check under way and the plan's
       revision it started on, reviews owed, turns pace started) and `step(state, event, room)` returning
       `{ state, effects }`, the effects as data in the order they run, with auto mode's rules (a pause on interrupt,
@@ -651,3 +651,6 @@ pace holds the run's state.
   (the ps exit, a pending check, the time that ends at its max, the PR's interval, the subagent refusal, the maximum's floor, a required field, an ambiguous line, a ticked step, a renamed tool, a changed schema, a bump with a newly required field) fails a test. Built to the ADR as amended today: items are typed per kind with a `max` in seconds,
   a probe reading is `waiting`, `cleared` or `unreadable` (the run decides what the last means: *The run as a state machine: auto mode's rules*), and `pace_step_done` takes a number as well as a first line. Nothing registers the tools yet: *The tools registered* does. The Node-only shim has no `toHaveProperty`
   (the engine has): the tests use `in`.
+- 2026-11-23 · *The run as a state machine: auto mode's rules* done: `core/run.ts` (state, events, effects, `step`) and `tests/run.test.ts` (one or more tests per event and rule, 31 in all), red on the missing module. `auto.ts` exports what `decide` shares with it (`needsHandoff`, `continueWith`, `handoffWith`, `stallWait`);
+  `decide` and its tests stand until *Claude Code runs on `core/run.ts`* replaces them, the table of its cases being `tests/run.test.ts`'s hold, cap, stall, handoff and interrupt tests. Mutation-checked: 16 mutations, 14 killed at once; the two that lived, a repeated nudge (dead state: `nudged` removed) and a stale timer firing after a pause (guarded now, with a test).
+  The review note: the state keeps `step` and `done`, so `statusText` can say the run's step on every host once they carry the run (*The run stored and read back*).

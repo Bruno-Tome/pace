@@ -227,3 +227,10 @@ One MCP server on stdio, `bin/pace-mcp.ts`, with the same six tools over `core/r
   look for; a reading is `waiting`, `cleared` or `unreadable` (output that is no list of checks, an exit of ps other than 0 or 1), and the run decides what an unreadable
   probe means. A time ends by the clock, a task, a subagent and a shell by an event (`clearedBy`). `PACE_API` is 2: `tests/tools.test.ts` pins the six schemas as
   shipped at 2, equal while it is 2 and additive over them once it grows.
+- 2026-11-23: `core/run.ts` as built for auto mode (ultra pace's phases come in their own step). `step(state, event, room)` stores the state before its effects
+  whenever it changed. Every event carries `at`; a start and a resume carry `lacks` (what the plan lacks, which the host read), a tool event the plan's
+  steps as they are, a turn's end `running` and `progressed` (the plan or handoff file changed), a wait's item its index and text. Effects: `store`, `send` (`clear`
+  for a handoff), `tick`, `answer` (what the call answers the model), `arm`/`disarm` of the timers `hold`, `stall` and `retry`, `poll`/`unpoll` by wait id, `check`, `killCheck`, `toast`.
+  A turn that ends having made no pace call and moved no file is nudged once (the first of two turns in a row), and the second waits, five minutes doubling to
+  half an hour; a timer that fires after its cause is gone (a pause, a resume) is dropped; a wake holds to the turn's end. The state keeps `step` and `done`, which
+  `/pace status` reads on every host in place of the plan only Claude Code reads today.
