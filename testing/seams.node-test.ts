@@ -11,7 +11,7 @@ const ROOT = join(import.meta.dirname, '..')
 
 /** The meter: what knows quotas (`core/meter.ts` is its host-side recorder). `gears`, the ladders, is neither: the room and the gear policy both read it */
 const METER = ['quota', 'rate', 'spend', 'cache', 'estimate', 'alerts', 'model', 'throttle', 'meter'].map(m => `core/${m}.ts`)
-/** The driver: what works a plan on the meter's room; `gearing` is its gear policy, `run`, `tools` and `waits` come with their steps */
+/** The driver: what works a plan on the meter's room; `gearing` is its gear policy, `tools` and `waits` its tools' contract and what a run waits on, and `run` comes with its step */
 const DRIVER = ['auto', 'ultra', 'gearing', 'run', 'tools', 'waits'].map(m => `core/${m}.ts`)
 
 /** The .ts and .tsx files under a folder of the repo */

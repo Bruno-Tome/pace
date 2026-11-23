@@ -13,8 +13,12 @@ import { agentOf, fleetOf, type PaceFeed } from './host.ts'
 import { stepsOf } from './plan.ts'
 import { agentLine, bandLines, fleetLines, paneLayout, paneLines, planLines, type Line } from './view.ts'
 
-/** The version of this surface; it only grows */
-export const PACE_API = 1
+/**
+ * The version of this surface; it only grows, and a change to it is additive.
+ * 1: the commands, the surfaces and what a host can do (the routes below).
+ * 2: the six tools a run is driven by (core/tools.ts), their schemas pinned by tests/tools.test.ts.
+ */
+export const PACE_API: number = 2
 
 /**
  * Where pace can show something for a host:

@@ -267,7 +267,7 @@ pace holds the run's state.
       only `roomOf`) cannot pass until the gear policy, what a run does with a room, is the driver's: those functions (the climb after two decisions, the subagent and model rules, the reviewers) move to `core/ultra.ts` and the hosts reach them
       through `core/api.ts`; the meter keeps `roomOf`, `headroomOf` (the fleet reads it), `holdOf`, `fillOf`, `pacingNote`, `coldAt` and `core/gears.ts`' ladders and `gearOf`, which the room's `gear` needs. One function maps a run onto `RoomRun`
       (its `burst`, `ignore` and ultra pace's bounds, a host's ladder), so `decide`, `decideUltra` and `pace_room` ask the same question. This is two steps' work: if the run's rules allow a split, the room swap and the gear policy's move are two commits.
-- [ ] **The tools' contract.** `core/tools.ts`: the six tools' names, JSON Schema inputs, results and descriptions,
+- [x] **The tools' contract.** `core/tools.ts`: the six tools' names, JSON Schema inputs, results and descriptions,
       once, for every host; a result says what changed and what to do next, and a refusal says why. `pace_step_done`
       names a step by its number or first line (an ambiguous one refused); calling it for a ticked step answers that
       it is done and changes nothing. Versioned with `PACE_API` in `core/api.ts`. Red: a test pinning each tool's
@@ -646,3 +646,8 @@ pace holds the run's state.
   `core/status.ts` (it needs `clockAt`; its tests are `tests/status.test.ts`). Red: a seams rule in `testing/seams.node-test.ts`, that no driver module imports a value of the meter but `roomOf` (types are free), failed on nine imports (`auto`: `forModel`, `fillOf`, `holdOf`, `pacingNote`; `ultra`:
   `clockAt`, `withoutIgnored`, `coldAt`, `headroomOf`, `pacingNote`). The auto and ultra suites pass as they were, bar the status and on-pace tests that moved. One deliberate change: ultra pace's note was built from every quota but the ignored ones, and is now the room's, by the session's model (a test written
   after the code pins it, mutation-checked; CHANGELOG). Hosts still import the gear policy, `onpace` and `status` directly: *The driver through `core/api.ts`* routes them.
+- 2026-11-23 · *The tools' contract* done: `core/tools.ts` (the six tools' names, schemas, descriptions; `callOf`, which reads a call and refuses a subagent's, an unknown tool's and a schema-breaking input, each saying why and that nothing was changed; `resolveStep`; each tool's answer) and `core/waits.ts`
+  (each kind's probe as data, its reading parsed, what clears an item by an event). Red: `tests/waits.test.ts` and `tests/tools.test.ts`, which failed on the missing modules; the schema pin (`tests/tools.test.ts`) failed on `PACE_API` 1 until it was bumped to 2, and a mutation of each rule
+  (the ps exit, a pending check, the time that ends at its max, the PR's interval, the subagent refusal, the maximum's floor, a required field, an ambiguous line, a ticked step, a renamed tool, a changed schema, a bump with a newly required field) fails a test. Built to the ADR as amended today: items are typed per kind with a `max` in seconds,
+  a probe reading is `waiting`, `cleared` or `unreadable` (the run decides what the last means: *The run as a state machine: auto mode's rules*), and `pace_step_done` takes a number as well as a first line. Nothing registers the tools yet: *The tools registered* does. The Node-only shim has no `toHaveProperty`
+  (the engine has): the tests use `in`.

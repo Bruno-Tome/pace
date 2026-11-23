@@ -90,6 +90,8 @@ core/status.ts      what /pace status says about a run, in one line
 core/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds
 core/gearing.ts     ultra pace's gear policy, the driver's: the climb after two decisions, subagent and model rules, reviewers
 core/ultra.ts       ultra pace, as decisions on top of auto mode's
+core/tools.ts       the six tools a run is driven by: names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
+core/waits.ts       what a run can wait on, as data: each kind's probe, its reading parsed, what clears it by an event
 core/alerts.ts      warnings, keyed so each is said once per window
 core/api.ts         the one surface hosts call (ADRs 0018, 0022): a host declares its surfaces and what it can do
                     to its agent; route() turns a /pace command into what it does there, stepOf() auto mode's

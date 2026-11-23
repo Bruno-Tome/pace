@@ -216,3 +216,14 @@ One MCP server on stdio, `bin/pace-mcp.ts`, with the same six tools over `core/r
 - 2026-11-23: `statusText` (what `/pace status` says) is a view of the run, not the driver: `core/status.ts`. The driver builds a room's `run`
   with `roomRunOf(auto, gear?)` (`core/auto.ts`), the one place a run is mapped onto `RoomRun`; `decide` and `decideUltra` read `roomOf`'s fields and
   no other value of the meter, which `testing/seams.node-test.ts` holds (types are free).
+- 2026-11-23: the tools' contract (`core/tools.ts`) and the waits (`core/waits.ts`) as built. A call is read by `callOf(name, input, agentId?)`,
+  which answers `{ call }` or `{ result }`, a refusal that says why and that nothing was changed; a name pace has not, a subagent's call and input
+  its schema refuses are each one. The schema is checked by pace's own small validator (the part of JSON Schema the tools use; an extra field is refused by
+  name, so a typo is not dropped). `pace_wait`'s items are typed per kind, each with its `max` in seconds (10 to 86400): `process` `pid`, `pr` `pr` and an
+  optional `repo` (`owner/name`), `file` `path`, `time` (its `max` is the duration), `task` `task`, `subagent` `agent`, `shell` `shell`; at most 8 items, and `any`
+  (default all). `pace_step_done`'s `step` is a string or an integer: an integer is the step's number counting the ticked ones (1 is the first), a string its first line,
+  whole or as its start, without regard to case or markdown; a line two steps share is refused as ambiguous, with their numbers. A probe is data (`probeOf`): `ps -p
+  <pid>`, `gh pr checks <n> [--repo r] --json bucket,name,state` (the JSON is read, not the exit: gh exits 1 for a failed check and 8 for a pending one), a file to
+  look for; a reading is `waiting`, `cleared` or `unreadable` (output that is no list of checks, an exit of ps other than 0 or 1), and the run decides what an unreadable
+  probe means. A time ends by the clock, a task, a subagent and a shell by an event (`clearedBy`). `PACE_API` is 2: `tests/tools.test.ts` pins the six schemas as
+  shipped at 2, equal while it is 2 and additive over them once it grows.
