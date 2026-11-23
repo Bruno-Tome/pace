@@ -20,7 +20,9 @@ const NEAR_BUDGET = 0.8
  * prompts may still be spending (subagents at work while the main thread waits): its dollars an hour against its
  * budget judge it then, where the shared spend prices them.
  */
-function roomOf(q: PaceQuota): Headroom {
+export function quotaRoom(q: PaceQuota, burst = false): Headroom {
+  // In burst the rate is the person's call, as for auto mode's holds: only a quota already gassed out leaves no room
+  if (burst) return q.status === 'gassedOut' ? 'hold' : 'push'
   if (q.rate.level === 'fast' || q.status === 'gassedOut') return 'hold'
   const { usdPerHour: spend, usdBudgetPerHour: budget } = q.rate
   if (q.rate.level === 'idle' && spend != null && budget != null && budget > 0) {
@@ -32,9 +34,9 @@ function roomOf(q: PaceQuota): Headroom {
   return 'push'
 }
 
-/** The room the tightest quota `model` draws on leaves; `cruise` with no quota to read */
-export function headroomOf(snap: PaceSnapshot, model: string | undefined): Headroom {
-  const rooms = forModel(snap, model).quotas.map(roomOf)
+/** The room the tightest quota `model` draws on leaves, in `burst` push unless one is gassed out; `cruise` with no quota to read */
+export function headroomOf(snap: PaceSnapshot, model: string | undefined, burst = false): Headroom {
+  const rooms = forModel(snap, model).quotas.map(q => quotaRoom(q, burst))
   if (!rooms.length) return 'cruise'
   return rooms.reduce((a, b) => (ORDER.indexOf(b) > ORDER.indexOf(a) ? b : a))
 }

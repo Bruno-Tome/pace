@@ -202,7 +202,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       `security-review`); pace's hook on the Agent tool (where `subagentModelFor` and `spawnAllowed` apply today)
       lets those run on the model they ask for and leaves them out of the gear's count, and the work prompt names
       them. Red: `tests/throttle.test.ts` for the rule, a `tests/claude/` test through the hook.
-- [ ] **Burst means push.** The per-quota `roomOf` in `core/throttle.ts:23` eases on an over-pace or bursting quota
+- [x] **Burst means push.** The per-quota `roomOf` in `core/throttle.ts:23` eases on an over-pace or bursting quota
       even with burst on, and `headroomOf` (`:36`) takes no burst. Rename the per-quota function `quotaRoom` (the
       name `roomOf` goes to group B), give `headroomOf` the run's `burst`. Red in `tests/throttle.test.ts`: with
       `burst` the headroom is push unless a quota is gassed out. README's ultra
@@ -564,3 +564,5 @@ pace holds the run's state.
   The default topics are word forms, in any case, in a question's text, header or options; a multi-word topic is a phrase. The other hosts have no such hook yet.
 - 2026-11-23 · *Quality gates keep their reviewers* done (`isReviewer` in `core/throttle.ts`, `Reviewers:` read by `goalOf`, captured on the run as `reviewers`, named by the work prompt;
   the `agent.spawn` hook lets a reviewer through unlowered and uncounted). The prefs read-back test and the design doc line came after the code.
+- 2026-11-23 · *Burst means push* done: `quotaRoom(q, burst)` (the per-quota function, renamed and exported so `roomOf` is free for group B) and `headroomOf(snap, model, burst)`; `decideUltra`,
+  pi and ACP pass the run's `burst`. A pi test covers the downshift that burst now prevents; ACP's call has none yet (its downshift needs a feed set-up the ACP tests lack).

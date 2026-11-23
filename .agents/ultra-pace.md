@@ -90,7 +90,7 @@ lose at the reset; over pace is quota you will run out of before it.
 
 ### Headroom → gear
 
-`hooks/throttle.ts` (pure) owns the rule. `headroomOf(snap, model)` reads the quotas the session's model draws on
+`hooks/throttle.ts` (pure) owns the rule. `headroomOf(snap, model, burst)` reads the quotas the session's model draws on
 (`forModel`) and takes the **tightest**: the one with the least room. It is the same verdict every other surface
 reads (status from `quota.ts`, rate level from `rateOf`), never a second opinion.
 
@@ -100,6 +100,9 @@ reads (status from `quota.ts`, rate level from `rateOf`), never a second opinion
 | `cruise`  | `onPace`, or rate `brisk`                        | the user's model and effort, up to 2 subagents on `sonnet`, fan-out off |
 | `ease`    | `over`, or rate `burst`                          | floor model, effort one lighter, 1 subagent on `haiku`, fan-out off |
 | `hold`    | rate `fast`, or `gassedOut`                      | nothing: `decide()` already holds |
+
+**Burst.** With `/pace auto burst` on, `quotaRoom(quota, burst)` is `push` for every quota but one `gassedOut`, which holds:
+the rate is the person's call, as for auto mode's own holds.
 
 `gearFor(headroom, bounds, current)` returns a `PaceGear = { model, effort, subagents, subagentModel, fanout }`.
 

@@ -199,6 +199,21 @@ describe('the gear carried forward', () => {
   })
 })
 
+describe('the gear in burst', () => {
+  const over = snap({ quotas: [quota({ status: 'over' }, { level: 'burst' })] })
+
+  test('without burst a quota over pace takes the gear down at once', () => {
+    expect(decideUltra(input({ snap: over })).ultra.gear.subagents).toBeLessThan(CRUISE.subagents)
+  })
+
+  test('in burst the same quota does not: the gear keeps what it has, then climbs to push on the second decision', () => {
+    const first = decideUltra(input({ snap: over, auto: run({}, { burst: true }) }))
+    expect(first.ultra).toMatchObject({ gear: CRUISE, headroomStreak: 1 })
+    const second = decideUltra(input({ snap: over, auto: run({ headroomStreak: 1 }, { burst: true }) }))
+    expect(second.ultra.gear).toMatchObject({ effort: 'xhigh', subagents: 3, fanout: true })
+  })
+})
+
 describe('fan-out', () => {
   const PUSH: PaceGear = { model: 'opus', effort: 'xhigh', subagents: 3, subagentModel: 'sonnet', fanout: true }
   const under = snap({ quotas: [quota({ status: 'under' })] })

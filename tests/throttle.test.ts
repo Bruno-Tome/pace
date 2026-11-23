@@ -170,3 +170,48 @@ describe('quality gates keep their reviewers', () => {
     expect(isReviewer('other:code-reviewer', ['pr-review-toolkit:code-reviewer'])).toBe(false)
   })
 })
+
+describe('burst means push', () => {
+  // The per-quota room eased on an over-pace or bursting quota even with burst on, and headroomOf took no burst: a run
+  // told to stop holding for pacing still slowed its gear down. Burst: push, unless a quota is already gassed out.
+  const withBurst = (headroomOf as unknown as (s: PaceSnapshot, model: string | undefined, burst?: boolean) => string)
+  const roomOfQuota = (throttle as unknown as { quotaRoom: (q: PaceQuota, burst?: boolean) => string }).quotaRoom
+
+  test('with burst the headroom is push however far over pace a quota runs', () => {
+    for (const q of [
+      quota({ status: 'over' }),
+      quota({ status: 'under' }, { level: 'burst' }),
+      quota({ status: 'over' }, { level: 'fast' }),
+      quota({ status: 'onPace' }, { level: 'brisk' }),
+      quota({ status: 'onPace' }),
+      quota({ status: 'under' }, { level: 'idle', usdPerHour: 40, usdBudgetPerHour: 30 }),
+      quota({ status: null }),
+    ]) expect(withBurst(snap([q]), undefined, true)).toBe('push')
+  })
+
+  test('only a quota already gassed out holds, however many others have room', () => {
+    expect(withBurst(snap([quota({ status: 'gassedOut', percent: 100 })]), undefined, true)).toBe('hold')
+    expect(withBurst(snap([quota({ status: 'under' }), quota({ key: 'seven_day', name: 'Week · all models', status: 'gassedOut', percent: 100 })]), undefined, true)).toBe('hold')
+    expect(withBurst(snap([quota({ status: 'over' }), quota({ key: 'seven_day', name: 'Week · all models', status: 'under' })]), undefined, true)).toBe('push')
+  })
+
+  test('a quota of a model the session is not on does not hold it, in burst either', () => {
+    const opusWeek = quota({ key: 'seven_day_opus', name: 'Week · Opus', status: 'gassedOut', percent: 100 })
+    expect(withBurst(snap([quota({ status: 'under' }), opusWeek]), 'claude-sonnet-5-5', true)).toBe('push')
+    expect(withBurst(snap([quota({ status: 'under' }), opusWeek]), 'claude-opus-5-5', true)).toBe('hold')
+  })
+
+  test('with no quota to read burst has nothing to push on, and without burst nothing changes', () => {
+    expect(withBurst(snap([]), undefined, true)).toBe('cruise')
+    expect(withBurst(snap([quota({ status: 'over' })]), undefined, false)).toBe('ease')
+    expect(withBurst(snap([quota({ status: 'over' })]), undefined)).toBe('ease')
+    expect(withBurst(snap([quota({ status: 'over' }, { level: 'fast' })]), undefined)).toBe('hold')
+  })
+
+  test('one quota\'s room, by the name the meter\'s room will not take: quotaRoom', () => {
+    expect(roomOfQuota(quota({ status: 'over' }))).toBe('ease')
+    expect(roomOfQuota(quota({ status: 'over' }), false)).toBe('ease')
+    expect(roomOfQuota(quota({ status: 'over' }), true)).toBe('push')
+    expect(roomOfQuota(quota({ status: 'gassedOut', percent: 100 }), true)).toBe('hold')
+  })
+})

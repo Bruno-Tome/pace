@@ -123,7 +123,7 @@ export function decideUltra(i: UltraInput): UltraDecision {
 
   const cold = base.kind === 'handoff' || coldAt(i.snap, i.snap.at)
   const bounds = { ...u.models, model: i.model ?? u.models.ceiling, effort: i.effort }
-  const { gear, streak } = gearFor(headroomOf(i.snap, i.model), bounds, { gear: u.gear, streak: u.headroomStreak, cold })
+  const { gear, streak } = gearFor(headroomOf(i.snap, i.model, i.auto.burst), bounds, { gear: u.gear, streak: u.headroomStreak, cold })
   ultra = { ...ultra, phase, gear, headroomStreak: streak }
   // With room to push and a step just done, the parallel steps ahead go to subagents while the main thread waits
   const parallel = (i.steps ?? []).filter(s => s.state !== 'done' && s.parallel).slice(0, gear.subagents).map(s => s.text)

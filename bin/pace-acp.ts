@@ -114,13 +114,13 @@ function acpLadder(session: string): Ladder | null {
 }
 
 /** Ultra pace's next gear in a session, set on the agent: the thinking level at once, the model once the turn is over */
-function shift(session: string, g: PaceGears, feed: PaceFeed): PaceGears {
+function shift(session: string, g: PaceGears, feed: PaceFeed, burst = false): PaceGears {
   const ladder = acpLadder(session)
   const o = state.options[session]
   if (!ladder || !o) return g
   const snap = snapshotOf(feed.snapshot, Date.now())
   // No cache is reported over ACP: a model changes between turns, where a new one starts cold all the same
-  const { gears, set } = shiftGears(g, headroomOf(snap, g.gear.model), ladder, true)
+  const { gears, set } = shiftGears(g, headroomOf(snap, g.gear.model, burst), ladder, true)
   for (const [option, value] of [[o.model, set.model], [o.thought, set.effort]] as const) {
     if (!option || !value) continue
     const [next, m] = setOption(state, session, option.id, value)
@@ -205,7 +205,7 @@ function afterTurn(session: string, answer: string, stopReason: string): void {
   const was = feed?.snapshot.auto
   if (!feed || !was || was.paused) return
   // Ultra pace's gear shifts at every turn's end, whatever auto mode decides next
-  const auto = was.gears ? { ...was, gears: shift(session, was.gears, feed) } : was
+  const auto = was.gears ? { ...was, gears: shift(session, was.gears, feed, was.burst) } : was
   const step = stepOf(decide({ auto, snap: snapshotOf(feed.snapshot, Date.now()), answer, aborted: stopReason === 'cancelled' }), acpHost(session), Date.now())
   if (step.kind === 'send') {
     setAuto(session, { ...auto, turns: auto.turns + 1 })

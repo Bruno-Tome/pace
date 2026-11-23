@@ -370,6 +370,29 @@ describe('auto mode in pi', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
+  test('/pace auto burst keeps ultra pace\'s gear: a quota running ahead no longer shifts it down', async () => {
+    const dir = home(true)
+    const path = join(dir, feedFile('codex', 'c1'))
+    const now = Date.now()
+    const codex = JSON.parse(readFileSync(path, 'utf8'))
+    const reset = now + 3 * 3600_000
+    codex.snapshot.samples = [{ at: now - 3600_000, quotas: { five_hour: { percent: 60, resetsAt: reset } } }, { at: now - 60_000, quotas: { five_hour: { percent: 62, resetsAt: reset } } }]
+    codex.snapshot.prompts = []
+    writeFileSync(path, JSON.stringify(codex))
+    const { pi, fire, drawn, pace } = fakePi()
+    extension(pi)
+    await fire('session_start', { reason: 'startup' })
+    await pace('ultra PLAN.md 10 mini..sol')
+    await pace('auto burst')
+    await fire('message_end', reply({ text: 'Step one done.' }))
+    await fire('agent_settled')
+    // The same run without burst shifts to low thinking on the lightest model (the test above)
+    expect(drawn.thinking).not.toContain('low')
+    expect(drawn.models).toEqual([])
+    expect(feedIn(dir).snapshot.auto!.gears!.gear).toMatchObject({ model: 'gpt-5.6-sol', effort: 'medium' })
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
   test('a quota gassed out holds the run, saying until when', async () => {
     const dir = home(true)
     const path = join(dir, feedFile('codex', 'c1'))

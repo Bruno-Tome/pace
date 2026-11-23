@@ -174,6 +174,8 @@ pane says what it does and that it spends quota on its own; it starts when you p
   20 and 30, until a turn moves the plan again.
 - `/pace auto burst` is for when you would rather spend the quota now: auto mode stops holding for pacing (a hold
   under way ends at once) and only waits out a quota that is already gassed out. `/pace auto burst off` undoes it.
+  Under ultra pace burst keeps the gear in push too: the room is push whatever the rate, and only a gassed-out quota
+  holds.
 - It answers Claude's questions with the recommended option.
 - It has Claude hand searches and routine edits to subagents on lighter models, and keep `.pace/handoff.md` up to
   date. When the context gets heavy, or is cold and large, pace clears it and resumes from that file.
@@ -263,6 +265,8 @@ or a `PACE: REPLAN <why>`), or a turn integrating subagents' work.
   | cruise | on pace, or a brisk rate | your model and effort, 2 subagents on sonnet |
   | ease | over pace, or a burst | the floor model, one effort lighter, 1 subagent on haiku |
   | hold | too fast, or gassed out | auto mode holds |
+
+  In burst (`/pace auto burst`) the room is push unless a quota is already gassed out, whatever its rate.
 
   It drops a gear at once but climbs one gear at a time, after two decisions in a row. The main model changes only on
   a cold cache, at a handoff, since a new model starts with the cache cold. `sonnet..opus` after the turn count sets

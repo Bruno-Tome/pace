@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Burst means push.** `/pace auto burst` stopped auto mode holding for pacing, but under ultra pace a quota over pace
+  or bursting still took the gear down to ease, so a run told to spend now slowed itself. In burst the headroom is now
+  push whatever the rate, and only a quota already gassed out holds: Claude Code, pi and ACP. The gear still climbs one
+  notch at a time, on the second decision.
 - **Quality gates keep their reviewers.** At the ease gear (one subagent, on haiku) a run spawned no subagent and ran its
   code and security reviews inline. A `Reviewers:` line in the goal (`Reviewers: code-reviewer, security-review`; a
   plugin's agent by its short name too) now names the subagent types that are quality gates: pace lets them run on the
