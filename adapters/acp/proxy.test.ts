@@ -102,3 +102,25 @@ describe('what pace sends itself', () => {
     expect(msg).toEqual({ jsonrpc: '2.0', id: 'pace-1', method: 'session/set_config_option', params: { sessionId: 's1', configId: 'thought_level', value: 'low' } })
   })
 })
+
+describe('pace\'s tools reach the agent as an MCP server of its own', () => {
+  const MCP = { name: 'pace', command: 'node', args: ['pace-mcp.ts'], env: [{ name: 'PACE_MCP_KEY', value: 'k' }] }
+  const sent = (m: any) => fromClient(PROXY_START, m, MCP)[1].toAgent[0]!.params.mcpServers
+  test('a new, loaded or resumed session is given the server, the client\'s own servers kept', () => {
+    const other = { name: 'fs', command: 'fs-mcp', args: [], env: [] }
+    expect(sent({ jsonrpc: '2.0', id: 1, method: 'session/new', params: { cwd: '/w', mcpServers: [other] } })).toEqual([other, MCP])
+    expect(sent({ jsonrpc: '2.0', id: 2, method: 'session/load', params: { sessionId: 's', cwd: '/w' } })).toEqual([MCP])
+    expect(sent({ jsonrpc: '2.0', id: 3, method: 'session/resume', params: { sessionId: 's', cwd: '/w', mcpServers: [] } })).toEqual([MCP])
+  })
+  test('a server of the client\'s that is named pace is replaced, not doubled', () => {
+    expect(sent({ jsonrpc: '2.0', id: 1, method: 'session/new', params: { cwd: '/w', mcpServers: [{ name: 'pace', command: 'old', args: [], env: [] }] } })).toEqual([MCP])
+  })
+  test('with no server given, the traffic is as it was', () => {
+    const m = { jsonrpc: '2.0' as const, id: 1, method: 'session/new', params: { cwd: '/w', mcpServers: [] } }
+    expect(fromClient(PROXY_START, m)[1].toAgent[0]).toEqual(m)
+  })
+  test('other messages are not given it', () => {
+    const m = { jsonrpc: '2.0' as const, id: 1, method: 'initialize', params: { protocolVersion: 1 } }
+    expect(fromClient(PROXY_START, m, MCP)[1].toAgent[0]).toEqual(m)
+  })
+})

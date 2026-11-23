@@ -53,14 +53,21 @@ const without = <T>(r: Record<string, T>, k: string) => Object.fromEntries(Objec
 /** A prompt's text: its text blocks joined */
 const textOf = (prompt: unknown) => (Array.isArray(prompt) ? prompt.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n') : '')
 
-/** A message from the client */
-export function fromClient(s: ProxyState, m: Rpc): [ProxyState, ProxyOut] {
+/** An MCP server (stdio form) the agent is given beside the client's own */
+export type McpServer = { name: string; command: string; args: string[]; env: { name: string; value: string }[] }
+
+/** The session request with `mcp` among its servers, a client's server of the same name replaced */
+const withMcp = (m: Rpc, mcp?: McpServer): Rpc =>
+  mcp ? { ...m, params: { ...m.params, mcpServers: [...(Array.isArray(m.params?.mcpServers) ? m.params.mcpServers : []).filter((x: any) => x?.name !== mcp.name), mcp] } } : m
+
+/** A message from the client; `mcp` is pace's own tools' server, added to every session it opens */
+export function fromClient(s: ProxyState, m: Rpc, mcp?: McpServer): [ProxyState, ProxyOut] {
   if (m.method === 'session/new' && m.id != null) {
-    return [{ ...s, newAt: { ...s.newAt, [String(m.id)]: String(m.params?.cwd ?? '') } }, out({ toAgent: [m] })]
+    return [{ ...s, newAt: { ...s.newAt, [String(m.id)]: String(m.params?.cwd ?? '') } }, out({ toAgent: [withMcp(m, mcp)] })]
   }
   // A session the client reopens: metered as a new one once the agent has it
   if ((m.method === 'session/load' || m.method === 'session/resume') && m.id != null && typeof m.params?.sessionId === 'string') {
-    return [{ ...s, loading: { ...s.loading, [String(m.id)]: { session: m.params.sessionId, cwd: String(m.params?.cwd ?? '') } } }, out({ toAgent: [m] })]
+    return [{ ...s, loading: { ...s.loading, [String(m.id)]: { session: m.params.sessionId, cwd: String(m.params?.cwd ?? '') } } }, out({ toAgent: [withMcp(m, mcp)] })]
   }
   if (m.method === 'session/prompt' && m.id != null) {
     const session = String(m.params?.sessionId ?? '')

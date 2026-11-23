@@ -27,7 +27,7 @@ const send = m => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) 
 appendFileSync(${JSON.stringify(join(dir, 'env.log'))}, String(process.env.ANTIGRAVITY_CSRF_TOKEN ?? '') + '\\n')
 createInterface({ input: process.stdin }).on('line', line => {
   const m = JSON.parse(line)
-  appendFileSync(${JSON.stringify(join(dir, 'agent.log'))}, (m.method ?? 'response') + ' ' + JSON.stringify(m.params?.prompt ?? '') + '\\n')
+  appendFileSync(${JSON.stringify(join(dir, 'agent.log'))}, (m.method ?? 'response') + ' ' + JSON.stringify(m.params?.prompt ?? m.params?.mcpServers ?? '') + '\\n')
   if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: 1 } })
   if (m.method === 'session/new') send({ id: m.id, result: { sessionId: 's1', configOptions: process.env.FAKE_OPTIONS ? [
     { id: 'model', category: 'model', type: 'select', currentValue: 'claude-sonnet-4-6', options: [{ value: 'gemini-3.8-flash' }, { value: 'claude-sonnet-4-6' }, { value: 'claude-opus-4-6-thinking' }] },
@@ -90,21 +90,93 @@ describe('pace between an ACP client and an agent', () => {
     expect(readFileSync(join(dir, 'agent.log'), 'utf8')).not.toContain('session/prompt')
   })
 
-  test('/pace ultra climbs the ladder the agent offers: its models and thinking levels', async () => {
+  test('/pace ultra on a plan with a goal starts the run; the agent gets the protocol and the plan', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    writeFileSync(join(dir, 'PLAN.md'), '## Goal\nShip it.\nDone when:\n- ok\nCheck: `true`\n## Steps\n- [ ] one\n- [ ] two\n')
+    const start = [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }]
+    const got = await session(dir, ['--host', 'antigravity', '--provider', 'antigravity'], [...start, ask(3, '/pace ultra plan.md 10')], 800, { FAKE_OPTIONS: '1' })
+    const said = got.find(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').params.update.content.text
+    expect(said).toBe('Ultra pace on: PLAN.md')
+    const log = readFileSync(join(dir, 'agent.log'), 'utf8')
+    expect(log).toContain('# Ultra pace (pace)')
+    expect(log).toContain('PLAN.md')
+  })
+
+  test('says ultra pace needs a plan with a goal, and starts nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n')
+    const got = await session(dir, ['--host', 'antigravity', '--provider', 'antigravity'], [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }, ask(3, '/pace ultra PLAN.md')], 800, { FAKE_OPTIONS: '1' })
+    expect(got.find(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').params.update.content.text).toContain('## Goal')
+    expect(readFileSync(join(dir, 'agent.log'), 'utf8')).not.toContain('session/prompt')
+  })
+
+  test('/pace auto refuses a plan that is not there, resolves one by its name on disk, and sends the protocol with the first prompt', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
     writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
     const start = [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }]
-    const got = await session(dir, ['--host', 'antigravity', '--provider', 'antigravity'], [...start, ask(3, '/pace ultra PLAN.md 10')], 800, { FAKE_OPTIONS: '1' })
-    // The run's bounds: the second rung of the agent's models ranked (flash, sonnet, opus) up to its top
-    const said = got.find(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').params.update.content.text
-    expect(said).toBe('Ultra pace on: PLAN.md, from claude-sonnet-4-6 to claude-opus-4-6-thinking')
-    expect(readFileSync(join(dir, 'agent.log'), 'utf8')).toContain('session/prompt')
+    const text = (got: any[]) => got.find(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').params.update.content.text
+    const missing = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...start, ask(3, '/pace auto ROADMAP')])
+    expect(text(missing)).toContain('ROADMAP')
+    expect(readFileSync(join(dir, 'agent.log'), 'utf8')).not.toContain('session/prompt')
+    const ok = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...start, ask(3, '/pace auto plan.md')])
+    expect(text(ok)).toBe('Auto mode on: PLAN.md')
+    const log = readFileSync(join(dir, 'agent.log'), 'utf8')
+    expect(log).toContain('# Auto mode (pace)')
+    expect(log).toContain('pace_step_done')
   })
 
-  test('says ultra pace needs an agent that offers a model or a thinking level', async () => {
+  test('a turn that ends with no pace call is nudged once, through the run', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
-    const got = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...START, ask(3, '/pace ultra')])
-    expect(got.find(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').params.update.content.text).toContain('Ultra pace is not in')
+    writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
+    await session(dir, ['--host', 'codex', '--provider', 'codex'], [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }, ask(3, '/pace auto PLAN.md')], 1500)
+    const prompts = readFileSync(join(dir, 'agent.log'), 'utf8').split('\n').filter(l => l.startsWith('session/prompt'))
+    expect(prompts.length).toBe(2)
+    expect(prompts[1]).toContain('Say what you did with a pace tool')
+  })
+
+  test('every session is given pace\'s tools as an MCP server, and a call on it ticks the plan through the run', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
+    const child = spawn(process.execPath, [BIN, '--host', 'codex', '--provider', 'codex', '--', process.execPath, fakeAgent(dir)], { env: { ...process.env, HOME: dir } })
+    let out = ''
+    child.stdout.on('data', d => { out += d })
+    const send = (m: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
+    const until = async (f: () => boolean) => { for (let t = 0; t < 100 && !f(); t++) await new Promise(r => setTimeout(r, 50)) }
+    send(START[0]!); send({ id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } })
+    await until(() => out.includes('"id":2,'))
+    const servers = JSON.parse(readFileSync(join(dir, 'agent.log'), 'utf8').split('\n').find(l => l.startsWith('session/new'))!.slice('session/new '.length))
+    const pace = servers.find((s: any) => s.name === 'pace')
+    expect(pace.command).toBe(process.execPath)
+    const env = Object.fromEntries(pace.env.map((e: any) => [e.name, e.value]))
+    send(ask(3, '/pace auto PLAN.md'))
+    await until(() => out.includes('"id":3,'))
+    // The agent's own call: the server, as the agent starts it
+    const mcp = spawn(process.execPath, pace.args, { env: { ...process.env, ...env } })
+    let reply = ''
+    mcp.stdout.on('data', d => { reply += d })
+    mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'pace_step_done', arguments: { step: 1, evidence: 'did it' } } }) + '\n')
+    await until(() => reply.includes('"id":9,'))
+    expect(reply).toContain('Ticked step 1')
+    await until(() => readFileSync(join(dir, 'PLAN.md'), 'utf8').includes('[x] one'))
+    expect(readFileSync(join(dir, 'PLAN.md'), 'utf8')).toContain('- [x] one')
+    mcp.kill(); child.stdin.end(); child.kill()
+  })
+
+  test('burst and ignore are refused with no run, a run is stopped by off, and status says where it is', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
+    const start = [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }]
+    // The fake agent's own reply to a prompt of pace's is 'ok'
+    const said = (got: any[]) => got.filter(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').map(m => m.params.update.content.text).filter((t: string) => t !== 'ok')
+    const none = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...start, ask(3, '/pace auto burst'), ask(4, '/pace auto ignore fable')], 300)
+    expect(said(none).every(t => t.includes('not running'))).toBe(true)
+    const run = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...start, ask(3, '/pace auto PLAN.md'), ask(4, '/pace status'), ask(5, '/pace auto off'), ask(6, '/pace status')], 300)
+    const t = said(run)
+    expect(t[0]).toBe('Auto mode on: PLAN.md')
+    expect(t[1]).toContain('Auto mode')
+    expect(t[1]).toContain('PLAN.md')
+    expect(t.includes('Auto mode off')).toBe(true)
+    expect(t.at(-1)).toContain('No run under way')
   })
 
   test('refuses a host or provider no reader of the feeds accepts, saying which it takes', () => {

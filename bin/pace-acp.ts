@@ -6,23 +6,25 @@
 // CSRF token of its own (ANTIGRAVITY_CSRF_TOKEN), so it can ask its language server for each model's quota.
 
 import { spawn } from 'node:child_process'
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 
-import type { PaceGears, PaceSample } from '../types'
-import { ladderFor, type Ladder } from '../core/gears.ts'
-import { headroomOf } from '../core/throttle.ts'
-import { route, stepOf, shiftGears, startGears, continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore, type Host, type PaceAction } from '../core/api.ts'
-import { statusText } from '../core/status.ts'
+import type { PaceSample } from '../types'
+import { roomOf } from '../core/throttle.ts'
+import { revisionsOf, stepsOf } from '../core/plan.ts'
+import { autoOfRun, drive, idle, markerEvents, route, runOfAuto, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner } from '../core/api.ts'
 import { commandOf } from '../core/command.ts'
 import { feedFile, HOSTS, PROVIDERS, type PaceFeed, type PaceHost, type PaceProvider } from '../core/host.ts'
 import { eventsOf } from '../core/log.ts'
 import { meter, type Metered } from '../core/meter.ts'
 import { snapshotOf } from '../core/model.ts'
 import { accountFor } from '../adapters/account.ts'
-import { answerPrompt, fromAgent, fromClient, PROXY_START, sendPrompt, setOption, type Rpc } from '../adapters/acp/proxy.ts'
+import { answerPrompt, fromAgent, fromClient, PROXY_START, sendPrompt, setOption, type McpServer, type Rpc } from '../adapters/acp/proxy.ts'
+import { fileHost, pump, type Files } from '../adapters/mcp/state.ts'
+import { nodeRunHost } from '../adapters/run-host.ts'
 import { readingNow } from '../adapters/antigravity/server.ts'
 import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../adapters/log.ts'
 import { liveFeeds, openView } from '../adapters/views.ts'
@@ -104,30 +106,6 @@ async function recordNow(session: string, e: { prompted?: boolean; spent?: numbe
   return feed
 }
 
-/** The agent's ladder in a session: the models and thinking levels it offers (core/gears.ts); null when it offers neither */
-function acpLadder(session: string): Ladder | null {
-  const o = state.options[session]
-  if (!o?.model && !o?.thought) return null
-  return ladderFor(provider, o.model?.values ?? [], o.thought?.values ?? [])
-}
-
-/** Ultra pace's next gear in a session, set on the agent: the thinking level at once, the model once the turn is over */
-function shift(session: string, g: PaceGears, feed: PaceFeed, burst = false, ignore?: readonly string[]): PaceGears {
-  const ladder = acpLadder(session)
-  const o = state.options[session]
-  if (!ladder || !o) return g
-  const snap = snapshotOf(feed.snapshot, Date.now())
-  // No cache is reported over ACP: a model changes between turns, where a new one starts cold all the same
-  const { gears, set } = shiftGears(g, headroomOf(snap, g.gear.model, burst, ignore), ladder, true)
-  for (const [option, value] of [[o.model, set.model], [o.thought, set.effort]] as const) {
-    if (!option || !value) continue
-    const [next, m] = setOption(state, session, option.id, value)
-    state = next
-    toAgent(m)
-  }
-  return gears
-}
-
 /** The host this agent is, over ACP: an answer, Herdr, tmux, a window; pace sends its prompts, and sets its gear where it offers one */
 function acpHost(session?: string): Host {
   const o = session ? state.options[session] : undefined
@@ -157,79 +135,130 @@ function prompt(session: string, text: string): void {
   void record(session, { prompted: true })
 }
 
+const sessionsRun = new Map<string, { runner: Runner; applied: { n: number }; protocol: boolean }>()
+
+const files: Files = {
+  read: p => { try { return readFileSync(p, 'utf8') } catch { return undefined } },
+  write: (p, t) => { mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, t) },
+  append: (p, t) => { mkdirSync(dirname(p), { recursive: true }); appendFileSync(p, t) },
+}
+/** pace's tools' server (bin/pace-mcp.ts), as the agent starts it: one run at a time per proxy shares its files with it */
+const MCP_DIR = join(home, '.local/state/pace/mcp')
+const MCP_KEY = `acp-${process.pid}`
+const mcp: McpServer = { name: 'pace', command: process.execPath, args: [join(import.meta.dirname, 'pace-mcp.ts')], env: [{ name: 'PACE_MCP_DIR', value: MCP_DIR }, { name: 'PACE_MCP_KEY', value: MCP_KEY }] }
+let runSession: string | null = null
+
+const textOf = (path: string): string => { try { return readFileSync(path, 'utf8') } catch { return '' } }
+const absolute = (session: string, p: string) => (p.startsWith('/') ? p : join(sessions.get(session)?.cwd ?? '', p))
+const modelOf = (session: string) => state.options[session]?.model?.current
+
+/** The run a session has: built from what its feed stores, or from nothing when `fresh`; its host is the Node host over this proxy's ways of sending and storing */
+function runnerOf(session: string, from?: Run): { runner: Runner; applied: { n: number }; protocol: boolean } {
+  const have = sessionsRun.get(session)
+  if (have && !from) return have
+  const stored = sessions.get(session)?.feed?.snapshot.auto
+  const applied = { n: 0 }
+  const entry = { runner: undefined as unknown as Runner, applied, protocol: false }
+  const room = () => {
+    const feed = sessions.get(session)?.feed
+    const auto = feed?.snapshot.auto
+    return roomOf(snapshotOf(feed?.snapshot ?? ({} as PaceFeed['snapshot']), Date.now()), modelOf(session), auto ? roomRunOf(auto) : {})
+  }
+  const inner = nodeRunHost({
+    cwd: sessions.get(session)?.cwd ?? process.cwd(),
+    // A prompt goes after the command's answer: the client's `/pace` turn ends first
+    send: async text => { setTimeout(() => { const first = entry.protocol; entry.protocol = false; prompt(session, first ? `${entry.runner.state().ultra ? ultraProtocol() : protocol()}\n\n${text}` : text); void entry.runner.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' }).catch(() => {}) }, 0) },
+    say: () => {},
+  }, {
+    run: () => entry.runner.state(),
+    save: async r => { setAuto(session, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
+    dispatch: e => { void entry.runner.dispatch(e).catch(() => {}) },
+    answer: () => {},
+  })
+  const host = fileHost(files, MCP_DIR, MCP_KEY, inner, { room, steps: () => stepsOf(textOf(absolute(session, entry.runner.state().plan)), false), applied: () => applied.n })
+  entry.runner = runner(host, room, from ?? (stored ? runOfAuto(stored) : idle()))
+  sessionsRun.set(session, entry)
+  return entry
+}
+
+/** The tools' calls the agent made, applied to the run in order */
+async function pumpTools(): Promise<void> {
+  const e = runSession ? sessionsRun.get(runSession) : undefined
+  if (e) await pump(files, MCP_DIR, MCP_KEY, e.runner, e.applied).catch(() => 0)
+}
+setInterval(() => { void pumpTools() }, 300).unref()
+
+/** An ultra run's gear set on the agent's own options, where it offers a value that is the gear's */
+function applyGear(session: string): void {
+  const g = sessionsRun.get(session)?.runner.state().ultra?.gear
+  const o = state.options[session]
+  if (!g || !o) return
+  for (const [option, value] of [[o.model, o.model?.values.find(v => v.includes(g.model))], [o.thought, o.thought?.values.find(v => v === g.effort)]] as const) {
+    if (!option || !value || value === option.current) continue
+    const [next, m] = setOption(state, session, option.id, value)
+    state = next
+    toAgent(m)
+  }
+}
+
 /** `/pace <args>` for a session: carried out, and what to say back */
 async function paceCommand(session: string, args: string): Promise<string> {
   const feed = sessions.get(session)?.feed ?? (await record(session, {}))
   if (!feed) return 'pace has not seen this session start'
   const a = route(commandOf(args), acpHost(session))
-  const auto = feed.snapshot.auto ?? null
   switch (a.kind) {
     case 'say': case 'refresh': case 'prefs': return a.text
     case 'open': return show(feed, a)
-    case 'auto':
-      setAuto(session, { plan: a.plan, turns: 1, max: a.max })
-      setTimeout(() => prompt(session, `${protocol()}\n\n${startPrompt(a.plan)}`), 0)
-      return `Auto mode on: ${a.plan}`
-    case 'resume':
-      if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
-      setAuto(session, resumed(auto))
-      setTimeout(() => prompt(session, `${protocol()}\n\n${continuePrompt(auto.plan, snapshotOf(feed.snapshot, Date.now()))}`), 0)
-      return `Auto mode resumed: ${auto.plan}`
-    case 'ultra': {
-      const ladder = acpLadder(session)
-      const o = state.options[session]
-      if (!ladder || !o) return 'Ultra pace needs an agent that offers a model or a thinking level'
-      const gears = startGears(ladder, o.model?.current ?? '', o.thought?.current ?? '', a.floor, a.ceiling)
-      setAuto(session, { plan: a.plan, turns: 1, max: a.max, gears })
-      setTimeout(() => prompt(session, `${protocol()}\n\n${startPrompt(a.plan)}`), 0)
-      return `Ultra pace on: ${a.plan}, from ${gears.floor} to ${gears.ceiling}`
-    }
-    case 'stop':
-      setAuto(session, null)
-      return a.text
-    case 'burst': {
-      if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
-      const { burst: _, ...rest } = auto
-      setAuto(session, a.on ? { ...rest, burst: true } : rest)
-      return a.on ? 'Burst on' : 'Burst off'
-    }
-    case 'status': return statusText(auto, { now: Date.now() })
-    case 'ignore':
-      if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
-      setAuto(session, withIgnore(auto, a.model, a.on))
-      return ignoreText(a.model, a.on)
     case 'close': return 'ACP has no pane of pace\'s own to close'
     case 'preview': return 'Ultra pace\'s preview is not over ACP yet'
+    default: {
+      const cwd = sessions.get(session)?.cwd ?? process.cwd()
+      const d = await drive(a, {
+        cwd, now: Date.now(), stored: feed.snapshot.auto ?? null, ...(modelOf(session) ? { model: modelOf(session) } : {}),
+        list: async dir => { try { return readdirSync(dir) } catch { return [] } },
+        read: async p => textOf(p),
+      })
+      if (!d) return 'pace does not know this command over ACP'
+      const first = d.events[0]
+      const starts = first?.kind === 'start'
+      // A start is a new run; a resume goes on under the plan's name on disk
+      const stored = feed.snapshot.auto
+      const e = starts ? runnerOf(session, idle()) : d.plan && stored ? runnerOf(session, runOfAuto({ ...stored, plan: d.plan })) : runnerOf(session)
+      if (first && (starts || first.kind === 'resume')) { e.protocol = true; runSession = session }
+      for (const ev of d.events) await e.runner.dispatch(ev)
+      applyGear(session)
+      return d.say
+    }
   }
 }
 
-/** Auto mode at a turn's end: core/auto.ts decides, the proxy carries it out */
-function afterTurn(session: string, answer: string, stopReason: string): void {
-  const feed = sessions.get(session)?.feed
-  const was = feed?.snapshot.auto
-  if (!feed || !was || was.paused) return
-  // Ultra pace's gear shifts at every turn's end, whatever auto mode decides next
-  const auto = was.gears ? { ...was, gears: shift(session, was.gears, feed, was.burst, was.ignore) } : was
-  const step = stepOf(decide({ auto, snap: snapshotOf(feed.snapshot, Date.now()), answer, aborted: stopReason === 'cancelled' }), acpHost(session), Date.now())
-  if (step.kind === 'send') {
-    setAuto(session, { ...auto, turns: auto.turns + 1 })
-    return prompt(session, step.prompt)
-  }
-  if (step.kind === 'hold') {
-    setAuto(session, { ...auto, heldUntil: step.until })
-    setTimeout(() => { const a = sessions.get(session)?.feed?.snapshot.auto; if (a) { const { heldUntil: _, ...rest } = a; setAuto(session, rest); afterTurn(session, '', 'end_turn') } }, Math.max(0, step.until - Date.now())).unref()
-    return
-  }
-  setAuto(session, step.kind === 'pause' ? { ...auto, paused: true, why: step.message } : null)
+/** A turn's end: the run's events, the tools' calls first, then the marker fallback for a turn that made none */
+async function afterTurn(session: string, answer: string, stopReason: string): Promise<void> {
+  const e = sessionsRun.get(session)
+  const r = e?.runner
+  if (!e || !r || r.state().phase === 'idle' || r.state().phase === 'done') return
+  await pump(files, MCP_DIR, MCP_KEY, r, e.applied).catch(() => 0)
+  const now = Date.now()
+  if (!r.state().turn) await r.dispatch({ at: now, kind: 'turn.start', owner: 'other' })
+  const text = textOf(absolute(session, r.state().plan))
+  const why = stopReason === 'cancelled' ? 'interrupt' : stopReason === 'error' ? 'error' : 'answer'
+  for (const ev of markerEvents(answer, { at: now, steps: stepsOf(text, false), mode: r.state().mode, why, revision: revisionsOf(text) })) await r.dispatch(ev)
+  applyGear(session)
 }
 
 createInterface({ input: process.stdin }).on('line', line => {
   let m: Rpc
   try { m = JSON.parse(line) } catch { return }
-  const [next, out] = fromClient(state, m)
+  const [next, out] = fromClient(state, m, mcp)
   state = next
   out.toAgent.forEach(toAgent)
-  for (const e of out.meter) if (e.kind === 'prompt') void record(e.session, { prompted: true })
+  for (const e of out.meter) {
+    if (e.kind !== 'prompt') continue
+    void record(e.session, { prompted: true })
+    // The person's own prompt starts a turn of theirs on a live run
+    const r = sessionsRun.get(e.session)?.runner
+    if (r && r.state().phase !== 'idle') void r.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'user' }).catch(() => {})
+  }
   if (out.command) {
     const c = out.command
     void paceCommand(c.session, c.args).then(text => answerPrompt(c.session, c.id, text).forEach(toClient))
@@ -249,7 +278,7 @@ createInterface({ input: agent.stdout }).on('line', line => {
     }
     if (e.kind === 'usage') void record(e.session, { spent: e.spent, context: e.context })
   }
-  if (out.turnEnd) afterTurn(out.turnEnd.session, out.turnEnd.answer, out.turnEnd.stopReason)
+  if (out.turnEnd) void afterTurn(out.turnEnd.session, out.turnEnd.answer, out.turnEnd.stopReason).catch(() => {})
 })
 
 agent.on('exit', code => process.exit(code ?? 0))
