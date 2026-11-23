@@ -11,7 +11,8 @@ export type Step = { text: string; state: StepState; section: string | null; par
 
 /** What ultra pace works toward: the goal, its *Done when* lines, and the command that checks it */
 /** `checkTimeout`: minutes the Check may run, from a `Check timeout:` line, at most an hour; absent when the plan says none */
-export type Goal = { text: string; criteria: string[]; check: string | null; checkTimeout?: number }
+/** `reviewers`: the subagent types the goal's `Reviewers:` line names, quality gates that keep to the model they ask for */
+export type Goal = { text: string; criteria: string[]; check: string | null; checkTimeout?: number; reviewers?: string[] }
 
 /** How long a goal's Check may run when the plan says nothing, and the longest it is given, in minutes */
 export const CHECK_DEFAULT_MINUTES = 10
@@ -49,6 +50,7 @@ export function goalOf(markdown: string): Goal | null {
   const criteria: string[] = []
   let check: string | null = null
   let checkTimeout: number | undefined
+  const reviewers: string[] = []
   for (const line of markdown.split('\n')) {
     const h = HEADING.exec(line)
     if (h) {
@@ -58,15 +60,21 @@ export function goalOf(markdown: string): Goal | null {
     }
     if (!inGoal || !line.trim()) continue
     const t = /^\s*check timeout:\s*(.*)$/i.exec(line)
+    const rv = /^\s*reviewers:\s*(.*)$/i.exec(line)
     const c = /^\s*check:\s*(.+?)\s*$/i.exec(line)
     const b = BULLET.exec(line)
     if (t) checkTimeout = timeoutOf(t[1]!)
-    else if (c) check = c[1]!.replace(/^`+|`+$/g, '').trim() || null
+    else if (rv) {
+      for (const part of rv[1]!.replace(/\([^)]*\)/g, '').split(/[;,]|\s+and\s+/i)) {
+        const name = part.replace(/`/g, '').trim()
+        if (/^[\w:.-]+$/.test(name) && !reviewers.includes(name)) reviewers.push(name)
+      }
+    } else if (c) check = c[1]!.replace(/^`+|`+$/g, '').trim() || null
     else if (/^\s*done when:?\s*$/i.test(line)) inCriteria = true
     else if (inCriteria && b) criteria.push(plain(b[1]!))
     else text.push(line.trim())
   }
-  return found ? { text: text.join(' '), criteria, check, ...(checkTimeout ? { checkTimeout } : {}) } : null
+  return found ? { text: text.join(' '), criteria, check, ...(checkTimeout ? { checkTimeout } : {}), ...(reviewers.length ? { reviewers } : {}) } : null
 }
 
 /**

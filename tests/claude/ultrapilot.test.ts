@@ -427,3 +427,75 @@ test('the run keeps the limit it was given, and the goal\'s text is without the 
   expect(runOf(w).ultra.checkTimeout).toBe(20)
   expect(runOf(w).ultra.goal).not.toContain('timeout')
 })
+
+// Quality gates keep their reviewers: a subagent type the goal names under Reviewers: runs on the model it asks for
+// and is not counted against the gear
+
+const REVIEWERS = ['code-reviewer', 'security-review']
+
+test('a reviewer the goal names runs at the ease gear: on the model it asks for, and without taking a worker\'s place', async ($, on) => {
+  const w = world(on)
+  w.files['/tmp/PLAN.md'] = PLAN
+  w.stored['session:session-a'] = stored({ gear: EASE, reviewers: REVIEWERS })
+  await start($)
+  // The gear's one slot is a worker's: the reviewer neither waits for it nor takes it
+  const review: any = await $.agent.spawn({ prompt: 'Review the diff.', subagentType: 'code-reviewer', model: 'opus' } as any)
+  expect(review.deny).toBeUndefined()
+  expect(w.spawns.at(-1)!.model).toBe('opus')
+  const worker: any = await $.agent.spawn({ prompt: 'Search the repo for the parser.', model: 'opus' } as any)
+  expect(worker.deny).toBeUndefined()
+  expect(w.spawns.at(-1)!.model).toBe('haiku')
+  // The slot is taken by the worker: a second worker is refused, and a second reviewer is not
+  expect(((await $.agent.spawn({ prompt: 'Read the tests.' } as any)) as any).deny).toMatch(/1 subagent/)
+  const again: any = await $.agent.spawn({ prompt: 'Review for security.', subagentType: 'security-review' } as any)
+  expect(again.deny).toBeUndefined()
+  expect(w.spawns.length).toBe(3)
+})
+
+test('a plugin\'s reviewer by its short name, in any case, is one too', async ($, on) => {
+  const w = world(on)
+  w.files['/tmp/PLAN.md'] = PLAN
+  w.stored['session:session-a'] = stored({ gear: EASE, reviewers: REVIEWERS })
+  await start($)
+  await $.agent.spawn({ prompt: 'Search the repo for the parser.' } as any)
+  const r: any = await $.agent.spawn({ prompt: 'Review.', subagentType: 'pr-review-toolkit:Code-Reviewer', model: 'sonnet' } as any)
+  expect(r.deny).toBeUndefined()
+  expect(w.spawns.at(-1)!.model).toBe('sonnet')
+})
+
+test('with no Reviewers: line, a reviewer is a worker like any: counted, and on the gear\'s model', async ($, on) => {
+  const w = world(on)
+  w.files['/tmp/PLAN.md'] = PLAN
+  w.stored['session:session-a'] = stored({ gear: EASE })
+  await start($)
+  await $.agent.spawn({ prompt: 'Search the repo for the parser.' } as any)
+  const r: any = await $.agent.spawn({ prompt: 'Review.', subagentType: 'code-reviewer', model: 'opus' } as any)
+  expect(r.deny).toMatch(/1 subagent/)
+})
+
+test('a subagent of another type is not a reviewer, whatever it is called', async ($, on) => {
+  const w = world(on)
+  w.files['/tmp/PLAN.md'] = PLAN
+  w.stored['session:session-a'] = stored({ gear: EASE, reviewers: REVIEWERS })
+  await start($)
+  await $.agent.spawn({ prompt: 'Search the repo for the parser.' } as any)
+  const r: any = await $.agent.spawn({ prompt: 'Code review of the diff.', description: 'code-reviewer', subagentType: 'general-purpose' } as any)
+  expect(r.deny).toMatch(/1 subagent/)
+})
+
+test('ultra pace captures the goal\'s reviewers at the start, and its work prompt names them', async ($, on) => {
+  const w = world(on)
+  w.files['/tmp/PLAN.md'] = WITH('Reviewers: `code-reviewer`, security-review')
+  await start($)
+  await pace($, 'ultra PLAN.md')
+  await (await mountOnboarding($)).press({ key: 'pace-auto-start' })
+  await w.clock.advance(1)
+  expect(runOf(w).ultra.reviewers).toEqual(REVIEWERS)
+  expect(runOf(w).ultra.goal).not.toContain('Reviewers')
+  w.files['/tmp/PLAN.md'] = WITH('Reviewers: nobody')
+  await turnEnds($, 'Wrote the steps.\nPACE: NEXT')
+  expect(w.submitted.at(-1)).toContain('Work toward the goal in PLAN.md')
+  expect(w.submitted.at(-1)).toContain('code-reviewer')
+  expect(w.submitted.at(-1)).toContain('security-review')
+  expect(w.submitted.at(-1)).not.toContain('nobody')
+})

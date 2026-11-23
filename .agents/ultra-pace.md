@@ -35,6 +35,9 @@ Check timeout: 20m (the Check runs in about 12 minutes on this machine)
 
 - *Done when* lines are plain bullets, never checkboxes, so they never count as steps. `stepsOf` skips the `Goal`
   and `Revisions` sections.
+- `Reviewers:` names the subagent types that are quality gates (`code-reviewer`, `security-review`; a plugin's agent by its
+  short name too). pace lets them run on the model they ask for and leaves them out of the gear's subagent count (at the
+  ease gear that is one, on haiku, and the reviews used to run inline); the work prompt names them. Captured at the start.
 - `Check timeout:` is how long the Check may run (`20m`, `1h`, `90s`; words after it are ignored): 10 minutes when the
   line is missing, 60 at most. It is captured at the start with the check, and the planner times the Check and sets it.
 - `(parallel)` marks a step that does not depend on its neighbours and touches its own files: pace may hand it to a

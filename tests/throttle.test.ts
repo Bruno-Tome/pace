@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceGear, PaceQuota, PaceSnapshot } from '../types'
+import * as throttle from '../core/throttle.ts'
 import { coldAt, gearFor, headroomOf, mainModelFor, requestModel, spawnAllowed, subagentModelFor, type GearBounds } from '../core/throttle.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
@@ -132,5 +133,40 @@ describe('applying the gear', () => {
     expect(requestModel('sonnet', 'claude-opus-5-5')).toBe('sonnet')
     expect(requestModel('opus', 'claude-opus-5-5')).toBe('claude-opus-5-5')
     expect(requestModel(null, 'claude-opus-5-5')).toBe('claude-opus-5-5')
+  })
+})
+
+describe('quality gates keep their reviewers', () => {
+  // At the ease gear (1 subagent on haiku) the run spawned no subagent and ran code and security reviews inline: a
+  // reviewer a goal names is not a worker, so the gear neither counts nor lowers it
+  const isReviewer = (throttle as unknown as { isReviewer: (type: string | undefined, reviewers: readonly string[] | undefined) => boolean }).isReviewer
+  const NAMED = ['code-reviewer', 'security-review']
+
+  test('a subagent type the goal names is a reviewer, in any case', () => {
+    expect(isReviewer('code-reviewer', NAMED)).toBe(true)
+    expect(isReviewer('security-review', NAMED)).toBe(true)
+    expect(isReviewer('Code-Reviewer', NAMED)).toBe(true)
+  })
+
+  test('a plugin\'s agent is a reviewer by its short name', () => {
+    expect(isReviewer('pr-review-toolkit:code-reviewer', NAMED)).toBe(true)
+    expect(isReviewer('plugin:security-review', NAMED)).toBe(true)
+    // A longer name that only ends the same way is another agent
+    expect(isReviewer('my-code-reviewer', NAMED)).toBe(false)
+    expect(isReviewer('x:my-code-reviewer', NAMED)).toBe(false)
+  })
+
+  test('any other type, none named and nothing asked are not', () => {
+    expect(isReviewer('general-purpose', NAMED)).toBe(false)
+    expect(isReviewer('Explore', NAMED)).toBe(false)
+    expect(isReviewer('code-reviewer', undefined)).toBe(false)
+    expect(isReviewer('code-reviewer', [])).toBe(false)
+    expect(isReviewer(undefined, NAMED)).toBe(false)
+    expect(isReviewer('', NAMED)).toBe(false)
+  })
+
+  test('a plugin\'s name the goal gives in full matches itself', () => {
+    expect(isReviewer('pr-review-toolkit:code-reviewer', ['pr-review-toolkit:code-reviewer'])).toBe(true)
+    expect(isReviewer('other:code-reviewer', ['pr-review-toolkit:code-reviewer'])).toBe(false)
   })
 })

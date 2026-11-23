@@ -85,6 +85,17 @@ describe('ultra pace\'s instructions', () => {
     for (const l of ['PACE: NEXT', 'PACE: WAITING', 'PACE: REPLAN', 'PACE: GOAL', 'PACE: BLOCKED']) expect(p).toContain(l)
   })
 
+  test('the work prompt names the reviewers a goal asks for, and says they are not counted against the gear', () => {
+    const p = (workPrompt as (plan: string, reviewers?: readonly string[]) => string)(PLAN, ['code-reviewer', 'security-review'])
+    expect(p).toContain('code-reviewer')
+    expect(p).toContain('security-review')
+    expect(p).toMatch(/not counted/i)
+    // With none named it is the prompt it was
+    expect((workPrompt as (plan: string, reviewers?: readonly string[]) => string)(PLAN, undefined)).toBe(workPrompt(PLAN))
+    expect((workPrompt as (plan: string, reviewers?: readonly string[]) => string)(PLAN, [])).toBe(workPrompt(PLAN))
+    expect(workPrompt(PLAN)).not.toMatch(/reviewer/i)
+  })
+
   test('they say which questions pace does not answer, so a declined one is no surprise', () => {
     const p = ultraProtocol()
     for (const word of ['merging', 'secrets', 'credentials', 'protected files', 'Never auto-answer:']) expect(p).toContain(word)

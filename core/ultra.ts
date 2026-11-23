@@ -39,7 +39,9 @@ export type UltraDecision = (Decision | { kind: 'check'; command: string } | { k
 export const planPrompt = (plan: string) =>
   `Read the goal in ${plan} and write the steps that reach it under ## Steps, following pace's ultra pace instructions. Log the plan under ## Revisions. No production code this turn.`
 
-export const workPrompt = (plan: string) => `Work toward the goal in ${plan}: take its next unfinished step, red first, and tick it once it holds.`
+export const workPrompt = (plan: string, reviewers?: readonly string[]) =>
+  `Work toward the goal in ${plan}: take its next unfinished step, red first, and tick it once it holds.` +
+  (reviewers?.length ? ` Quality gates: run ${reviewers.join(' and ')} as subagents where a step wants a review; they run on the model they ask for and are not counted against Pace's subagent limit.` : '')
 
 export const reviewPrompt = (plan: string, reason: string, tail?: string) =>
   `Review the plan in ${plan} against its goal: ${reason}. Add, split, drop or reorder steps, and log each change under ## Revisions.` +
@@ -116,7 +118,7 @@ export function decideUltra(i: UltraInput): UltraDecision {
     prompt = verifyPrompt(plan)
   } else {
     phase = 'work'
-    prompt = workPrompt(plan)
+    prompt = workPrompt(plan, u.reviewers)
   }
 
   const cold = base.kind === 'handoff' || coldAt(i.snap, i.snap.at)

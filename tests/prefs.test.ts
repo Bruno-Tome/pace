@@ -74,3 +74,9 @@ test('the topics a run never auto-answers read back with it; a run stored before
   expect(prefsFrom({}, { at: 0, auto: RUN }).auto).toEqual(RUN)
   for (const bad of ['database', 7, [3], null, []]) expect(prefsFrom({}, { at: 0, auto: { ...RUN, neverAnswer: bad } }).auto).toEqual(RUN)
 })
+
+test('the reviewers a goal named read back with the run; a run stored before them reads with none, and a bad list is left out', () => {
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: { ...ULTRA, reviewers: ['code-reviewer', 'security-review'] } } }).auto?.ultra?.reviewers).toEqual(['code-reviewer', 'security-review'])
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: ULTRA } }).auto?.ultra?.reviewers).toBeUndefined()
+  for (const bad of ['code-reviewer', 7, [1], null, []]) expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: { ...ULTRA, reviewers: bad } } }).auto?.ultra).toEqual(ULTRA)
+})

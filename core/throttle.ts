@@ -97,6 +97,20 @@ export function subagentModelFor(g: PaceGear, asked: string | undefined): string
   return rank > rankOf(g.subagentModel) ? g.subagentModel : asked
 }
 
+/**
+ * Whether a subagent is a quality gate the goal asked for: its type is one the `Reviewers:` line names, in any case, or a
+ * plugin's agent by its short name (`pr-review-toolkit:code-reviewer` for `code-reviewer`). A reviewer is not a worker: it
+ * runs on the model it asks for and is left out of the gear's count.
+ */
+export function isReviewer(subagentType: string | undefined, reviewers: readonly string[] | undefined): boolean {
+  if (!subagentType || !reviewers?.length) return false
+  const type = subagentType.toLowerCase()
+  return reviewers.some(r => {
+    const name = r.toLowerCase()
+    return type === name || type.endsWith(`:${name}`)
+  })
+}
+
 /** Whether one more subagent may start with `running` of them at work */
 export const spawnAllowed = (g: PaceGear, running: number): boolean => running < g.subagents
 

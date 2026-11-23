@@ -60,6 +60,7 @@ function ultraOf(v: unknown): PaceUltra | null {
     ...(isObject(f) && isStrings(f.agentIds) && isStrings(f.steps)
       ? { fanout: { agentIds: f.agentIds, steps: f.steps, ...(isStrings(f.reported) ? { reported: f.reported } : {}) } }
       : {}),
+    ...(isStrings(v.reviewers) && v.reviewers.length ? { reviewers: v.reviewers } : {}),
     ...(isNumber(v.checkTimeout) && v.checkTimeout > 0 ? { checkTimeout: Math.min(CHECK_MAX_MINUTES, v.checkTimeout) } : {}),
     ...(isObject(d) && typeof d.reason === 'string' ? { due: { reason: d.reason, ...(typeof d.tail === 'string' ? { tail: d.tail } : {}) } } : {}),
   }

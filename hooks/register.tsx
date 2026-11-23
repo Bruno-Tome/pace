@@ -34,7 +34,7 @@ import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
 import { checkMinutes, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
-import { coldAt, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor } from '../core/throttle.ts'
+import { coldAt, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor } from '../core/throttle.ts'
 import { closingPrompt, decideUltra, fanoutPrompt, gearNote, integratePrompt, planPrompt, ultraProtocol, workPrompt, type UltraDecision, type UltraInput } from '../core/ultra.ts'
 import { nowRow, type PlanFeed } from '../core/timeline.ts'
 import { mergeModelPrompts, mergePrompts } from '../core/rate.ts'
@@ -1260,7 +1260,7 @@ async function actUltra($: Engine, d: UltraDecision, input: UltraInput): Promise
       // None started: the main thread takes the next step itself
       const { fanout: _, ...rest } = d.ultra
       await setAuto($, { ...next, turns: auto.turns + 1, ultra: { ...rest, phase: 'work' } })
-      await $.prompt.submit({ text: `${workPrompt(auto.plan)}${gearNote(d.ultra.gear)}` })
+      await $.prompt.submit({ text: `${workPrompt(auto.plan, d.ultra.reviewers)}${gearNote(d.ultra.gear)}` })
       return
     }
     const until = (await $.clock.now()) + FANOUT_CHECK
@@ -1385,7 +1385,7 @@ async function resumeAuto($: Engine): Promise<string> {
   await setAuto($, { ...running(auto), ...ultra, turns: auto.turns + 1, max: auto.turns >= auto.max ? auto.turns + more : auto.max })
   const snap = forModel(published ?? snapshotOf(await snapshot($), await $.clock.now()), await modelOf($))
   const prompt = !u ? continuePrompt(auto.plan, snap)
-    : `${out ? integratePrompt(auto.plan, out.steps) : workPrompt(auto.plan)}${pacingNote(snap)}${gearNote(u.gear)}`
+    : `${out ? integratePrompt(auto.plan, out.steps) : workPrompt(auto.plan, u.reviewers)}${pacingNote(snap)}${gearNote(u.gear)}`
   await submitSoon($, prompt)
   return `${auto.ultra ? 'Ultra pace' : 'Auto mode'} resumed: ${auto.plan}`
 }
@@ -1428,7 +1428,7 @@ async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'ultra' }
   const ceiling = c.ceiling ?? (await modelOf($)) ?? ULTRA_FLOOR
   const models = { floor: c.floor ?? ULTRA_FLOOR, ceiling }
   const ultra: PaceUltra = {
-    goal: goal.text, check: goal.check, ...(goal.checkTimeout ? { checkTimeout: goal.checkTimeout } : {}), phase: 'plan', sinceReview: 0, quietReviews: 0, checkFails: 0, models,
+    goal: goal.text, check: goal.check, ...(goal.reviewers ? { reviewers: goal.reviewers } : {}), ...(goal.checkTimeout ? { checkTimeout: goal.checkTimeout } : {}), phase: 'plan', sinceReview: 0, quietReviews: 0, checkFails: 0, models,
     gear: startingGear({ ...models, model: ceiling, effort: lastEffort }), headroomStreak: 0,
   }
   if (!((await read($, prefsA)) ?? DEFAULT_PREFS).onboarded) {
@@ -1718,6 +1718,8 @@ export const register: Register = (on, options) => {
     const auto = ((await read($, prefsA)) ?? DEFAULT_PREFS).auto
     const g = auto && !auto.paused ? auto.ultra?.gear : undefined
     if (!g) return next(e)
+    // A quality gate the goal named is no worker: it runs on the model it asks for and the gear does not count it
+    if (isReviewer(e.subagentType, auto?.ultra?.reviewers)) return next(e)
     if (!spawnAllowed(g, active.size)) {
       return { deny: `Pace allows ${g.subagents} subagent${g.subagents === 1 ? '' : 's'} at a time while the quota is at this pace: wait for one to finish, or do this inline.` }
     }

@@ -197,7 +197,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       the default topics) makes the `AskUserQuestion` hook decline with a message that tells Claude to give the user
       a task and keep working, and to end with `PACE: BLOCKED` only if nothing else is left (group B's prompts step
       turns this into `pace_block`).
-- [ ] **Quality gates keep their reviewers.** At the ease gear (1 subagent on haiku) the run spawned no subagent and
+- [x] **Quality gates keep their reviewers.** At the ease gear (1 subagent on haiku) the run spawned no subagent and
       ran code and security reviews inline. A `Reviewers:` line in the goal names subagent types (`code-reviewer`,
       `security-review`); pace's hook on the Agent tool (where `subagentModelFor` and `spawnAllowed` apply today)
       lets those run on the model they ask for and leaves them out of the gear's count, and the work prompt names
@@ -562,3 +562,5 @@ pace holds the run's state.
   ADR 0027 lists the start, stop and resume rules among the contract; a rule the adapter needs goes in `core/` first, and the test world's streaming stand-ins answer `{ value }` or `{ deny }`.
 - 2026-11-23 · *Questions pace must not answer* done for Claude Code's `AskUserQuestion` hook (`askedAbout`, `neverAutoAnswerOf`, `NEVER_AUTO_ANSWER`; topics captured on the run as `neverAnswer`).
   The default topics are word forms, in any case, in a question's text, header or options; a multi-word topic is a phrase. The other hosts have no such hook yet.
+- 2026-11-23 · *Quality gates keep their reviewers* done (`isReviewer` in `core/throttle.ts`, `Reviewers:` read by `goalOf`, captured on the run as `reviewers`, named by the work prompt;
+  the `agent.spawn` hook lets a reviewer through unlowered and uncounted). The prefs read-back test and the design doc line came after the code.

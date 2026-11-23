@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Quality gates keep their reviewers.** At the ease gear (one subagent, on haiku) a run spawned no subagent and ran its
+  code and security reviews inline. A `Reviewers:` line in the goal (`Reviewers: code-reviewer, security-review`; a
+  plugin's agent by its short name too) now names the subagent types that are quality gates: pace lets them run on the
+  model they ask for, leaves them out of the gear's subagent count, and the work prompt names them. Captured with the
+  run at the start (`reviewers` on ultra pace's run: additive, older runs read as none).
 - **Questions pace does not answer.** While it worked alone, pace answered "who merges a PR that creates a database" and
   "accept the change to a protected file" with the recommended option, at once. A question on merging, secrets,
   credentials or protected files is now the user's: pace declines it and tells Claude to give the user a task and keep

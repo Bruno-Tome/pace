@@ -320,3 +320,24 @@ describe("a goal's Check timeout", () => {
     expect(goalOf('## Goal\nShip it.\nCheck: `sh run.sh --timeout 20m`\n## Steps')?.checkTimeout).toBeUndefined()
   })
 })
+
+describe("a goal's Reviewers", () => {
+  const goal = (...lines: string[]) => goalOf(['## Goal', 'Ship it.', 'Done when:', '- CI is green', 'Check: `claude plugin test .`', ...lines, '## Steps', '- [ ] a'].join('\n')) as any
+
+  test('reads the subagent types on the line, and keeps it out of the goal\'s text', () => {
+    expect(goal('Reviewers: code-reviewer, security-review').reviewers).toEqual(['code-reviewer', 'security-review'])
+    expect(goal('Reviewers: code-reviewer, security-review').text).toBe('Ship it.')
+  })
+
+  test('reads them as plans write them: in code marks, with "and", a plugin\'s name, words in parentheses', () => {
+    expect(goal('Reviewers: `code-reviewer` and `security-review`').reviewers).toEqual(['code-reviewer', 'security-review'])
+    expect(goal('reviewers: pr-review-toolkit:code-reviewer; security-review (inline at ease)').reviewers).toEqual(['pr-review-toolkit:code-reviewer', 'security-review'])
+    expect(goal('Reviewers: code-reviewer, code-reviewer').reviewers).toEqual(['code-reviewer'])
+  })
+
+  test('is none when the plan names none, or names nothing', () => {
+    expect(goal().reviewers).toBeUndefined()
+    expect(goal('Reviewers:').reviewers).toBeUndefined()
+    expect(goal('Reviewers: ,').reviewers).toBeUndefined()
+  })
+})

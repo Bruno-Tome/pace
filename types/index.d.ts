@@ -51,6 +51,8 @@ export type PaceGear = {
 export type PaceUltra = {
   goal: string
   check: string | null
+  /** The subagent types the goal's `Reviewers:` line named at the start: quality gates, left out of the gear's subagent count */
+  reviewers?: string[]
   /** Minutes the check may run, from the plan's `Check timeout:` line as captured at the start; absent: ten */
   checkTimeout?: number
   phase: 'plan' | 'work' | 'fanout' | 'integrate' | 'review' | 'verify'
