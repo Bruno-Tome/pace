@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A keyword is never a plan.** `/pace auto on` started a run on a plan file named "on". After `auto` or `ultra`,
+  `on`, `off`, `resume`, `burst`, `status` (and ultra's `preview`) are read as what they mean where they mean
+  something (`auto off`, `auto resume`, `auto burst [off]`, `ultra preview`), and anywhere else, with more words after
+  them (`auto off 12`) or in another mode (`ultra burst`), are a usage error that says what the command takes. A file
+  of that name is `./on` or `on.md`.
 - **pace does half the work in an idle minute.** A session asked the engine for about 36 things a minute (12 times
   the time, every past day of the log listed again, HOME and the terminal asked each time, `~/.claude.json` read by
   every feed and tick, the minute's tick run twice when the 3-minute timer landed on it, and a whole snapshot built by

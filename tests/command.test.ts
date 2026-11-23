@@ -79,3 +79,54 @@ describe('a turn count', () => {
     expect(commandOf('auto ROADMAP.md 1000')).toEqual({ kind: 'auto', plan: 'ROADMAP.md', max: 1000 })
   })
 })
+
+describe('a keyword is never a plan', () => {
+  // `/pace auto on` started a run on a plan file named "on"
+  const KEYWORDS = ['on', 'off', 'resume', 'burst', 'status']
+  const planOf = (c: ReturnType<typeof commandOf>) => (c.kind === 'auto' || c.kind === 'ultra' ? c.plan : undefined)
+
+  test('after auto or ultra, a keyword that does not mean something there is a usage error, not a plan', () => {
+    for (const mode of ['auto', 'ultra']) {
+      for (const word of ['on', 'status']) {
+        for (const spelled of [word, word.toUpperCase(), `${word} 12`]) {
+          const c = commandOf(`${mode} ${spelled}`)
+          expect(`${mode} ${spelled}: ${c.kind} ${planOf(c) ?? ''}`).toBe(`${mode} ${spelled}: error `)
+          expect((c as { text: string }).text).toContain(`/pace ${mode}`)
+          expect((c as { text: string }).text).toContain('keyword')
+        }
+      }
+    }
+    // Burst is set with auto, on the run under way, ultra pace's too
+    expect(commandOf('ultra burst').kind).toBe('error')
+    expect(commandOf('ultra burst off').kind).toBe('error')
+  })
+
+  test('a keyword with more after it is not a plan with turns', () => {
+    for (const c of ['auto off 12', 'auto resume 3', 'auto burst 5', 'ultra off 12', 'ultra resume 3', 'ultra preview 5']) {
+      expect(`${c}: ${commandOf(c).kind}`).toBe(`${c}: error`)
+    }
+  })
+
+  test('what a keyword does where it means something still works', () => {
+    expect(commandOf('auto off')).toEqual({ kind: 'stop', ultra: false })
+    expect(commandOf('AUTO Resume')).toEqual({ kind: 'resume' })
+    expect(commandOf('auto burst')).toEqual({ kind: 'burst', on: true })
+    expect(commandOf('auto burst off')).toEqual({ kind: 'burst', on: false })
+    expect(commandOf('ultra off')).toEqual({ kind: 'stop', ultra: true })
+    expect(commandOf('ultra preview')).toEqual({ kind: 'preview' })
+  })
+
+  test('a plan whose name only holds a keyword is a plan: by path or with its extension', () => {
+    for (const word of KEYWORDS) {
+      expect(planOf(commandOf(`auto ./${word}`))).toBe(`./${word}`)
+      expect(planOf(commandOf(`auto ${word}.md 7`))).toBe(`${word}.md`)
+      expect(planOf(commandOf(`ultra docs/${word}`))).toBe(`docs/${word}`)
+      expect(planOf(commandOf(`ultra ${word}.md`))).toBe(`${word}.md`)
+    }
+  })
+
+  test('the usage in the error is the command\'s own, so a host can show it as it is', () => {
+    expect((commandOf('auto on') as { text: string }).text).toContain('/pace auto [plan file] [turns]')
+    expect((commandOf('ultra on') as { text: string }).text).toContain('/pace ultra [plan file] [turns] [floor..ceiling]')
+  })
+})

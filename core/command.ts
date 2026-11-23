@@ -39,13 +39,39 @@ const turns = (n: string | undefined, fallback: number) => (n ? Math.max(1, Numb
 const tooMany = (n: string | undefined) => n != null && !(Number(n) <= MAX_TURNS)
 const TOO_MANY = `A run takes at most ${MAX_TURNS} turns`
 
+/**
+ * The words a person types after `auto` or `ultra` that are not a plan file: on, off, resume, burst and status, and
+ * ultra pace's preview. Where one means something it is read as that; anywhere else it is a usage error, never a
+ * plan (`/pace auto on` started a run on a file named "on"). A file of that name is `./on` or `on.md`.
+ */
+const KEYWORDS: Record<'auto' | 'ultra', readonly string[]> = {
+  auto: ['on', 'off', 'resume', 'burst', 'status'],
+  ultra: ['on', 'off', 'resume', 'burst', 'status', 'preview'],
+}
+
+/** The keyword a command's first word is, case aside; undefined for a plan file */
+const keywordIn = (mode: 'auto' | 'ultra', rest: string): string | undefined => {
+  const first = rest.split(' ')[0]!.toLowerCase()
+  return KEYWORDS[mode].includes(first) ? first : undefined
+}
+
+const AUTO_USAGE = 'Use /pace auto [plan file] [turns], /pace auto off or /pace auto resume'
+const ULTRA_USAGE = 'Use /pace ultra [plan file] [turns] [floor..ceiling], /pace ultra off or /pace ultra resume'
+
+const keywordError = (mode: 'auto' | 'ultra', word: string): PaceCommand => ({
+  kind: 'error',
+  text: `"${word}" is a keyword, not a plan file. ${mode === 'auto' ? AUTO_USAGE : ULTRA_USAGE}; /pace auto burst [off] sets burst; a file of that name is ./${word}`,
+})
+
 function autoOf(rest: string): PaceCommand {
   const arg = rest.toLowerCase()
   if (arg === 'off') return { kind: 'stop', ultra: false }
   if (arg === 'resume') return { kind: 'resume' }
   if (/^burst( on| off)?$/.test(arg)) return { kind: 'burst', on: !arg.endsWith('off') }
+  const word = keywordIn('auto', rest)
+  if (word) return keywordError('auto', word)
   const m = /^(\S+)(?:\s+(\d+))?$/.exec(rest || DEFAULT_PLAN)
-  if (!m) return { kind: 'error', text: 'Use /pace auto [plan file] [turns], /pace auto off or /pace auto resume' }
+  if (!m) return { kind: 'error', text: AUTO_USAGE }
   if (tooMany(m[2])) return { kind: 'error', text: TOO_MANY }
   return { kind: 'auto', plan: m[1]!, max: turns(m[2], AUTO_TURNS) }
 }
@@ -55,8 +81,10 @@ function ultraOf(rest: string): PaceCommand {
   if (arg === 'off') return { kind: 'stop', ultra: true }
   if (arg === 'resume') return { kind: 'resume' }
   if (arg === 'preview') return { kind: 'preview' }
+  const word = keywordIn('ultra', rest)
+  if (word) return keywordError('ultra', word)
   const m = /^(\S+)?(?:\s+(\d+))?(?:\s+([\w.-]+)\.\.([\w.-]+))?$/.exec(rest)
-  if (!m) return { kind: 'error', text: 'Use /pace ultra [plan file] [turns] [floor..ceiling], /pace ultra off or /pace ultra resume' }
+  if (!m) return { kind: 'error', text: ULTRA_USAGE }
   if (tooMany(m[2])) return { kind: 'error', text: TOO_MANY }
   return { kind: 'ultra', plan: m[1] ?? DEFAULT_PLAN, max: turns(m[2], ULTRA_TURNS), ...(m[3] ? { floor: m[3], ceiling: m[4]! } : {}) }
 }

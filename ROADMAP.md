@@ -158,7 +158,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       each. Where the width is short (`bandLines` and `statusRow` below 85 columns), the week with the most room
       drops first. Red: `tests/model.test.ts`, `tests/view.test.ts` at 120 and 70 columns, a `tests/claude/` band
       test.
-- [ ] **Keywords are not plans.** `core/command.ts` reads `/pace auto on` as a plan named `on`. Red in
+- [x] **Keywords are not plans.** `core/command.ts` reads `/pace auto on` as a plan named `on`. Red in
       `tests/command.test.ts`: `on`, `off`, `resume`, `burst`, `status` after `auto` or `ultra` are keywords or a
       usage error, never a plan.
 - [ ] **A plan file that is there, by its real name.** `/pace auto ROADMAP` started a run on a file that does not
@@ -484,3 +484,5 @@ pace holds the run's state.
   14 tests failed before; after cheaper idle minutes (36 to 17 engine calls a minute, a 51-minute advance 1.7 s to 0.95 s) and
   shorter spans, 1 to 2 fail (the first test of a file pays the engine's cold start), and 704 pass at 16 busy processes.
   The user stopped the load work here.
+- 2026-11-23 · *Keywords are not plans* done: `on` and `status` after `auto`/`ultra`, and any keyword with words after it or in the other
+  mode (`ultra burst`), are a usage error, not a plan; `/pace status` itself is its own step.
