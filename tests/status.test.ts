@@ -77,3 +77,20 @@ describe('/pace status', () => {
       .toBe('No run under way. /pace auto [plan file] [turns] starts auto mode; /pace ultra [plan file] [turns] [floor..ceiling] starts ultra pace')
   })
 })
+
+describe('/pace status on a host that reads no plan file: the run says where it is', () => {
+  const run = (over: Record<string, unknown> = {}): PaceAuto => ({ plan: 'PLAN.md', turns: 3, max: 40, run: { v: 1, mode: 'auto', plan: 'PLAN.md', phase: 'running', turns: 3, max: 40, turn: null, sent: false, ticked: false, stalls: 0, wait: null, waitSeq: 0, wake: null, block: null, check: null, reviews: 0, done: 1, total: 3, step: 'Draw the band', ...over } })
+
+  test('the step under way and how many are done come from the run', () => {
+    expect(statusText(run(), { now: NOW })).toBe('Auto mode ▶ PLAN.md · step: Draw the band (1 of 3 done) · turn 3/40 · /pace auto off stops it')
+  })
+
+  test('every step done says so, and a plan the run has not read says nothing of steps', () => {
+    expect(statusText(run({ done: 3, step: undefined }), { now: NOW })).toContain('all 3 steps done')
+    expect(statusText(run({ total: undefined }), { now: NOW })).toBe('Auto mode ▶ PLAN.md · turn 3/40 · /pace auto off stops it')
+  })
+
+  test('steps a host did read win over the run\'s', () => {
+    expect(statusText(run(), { steps: [{ text: 'Own', state: 'now', section: null }], now: NOW })).toContain('step: Own (0 of 1 done)')
+  })
+})

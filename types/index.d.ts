@@ -220,8 +220,9 @@ export type PaceRun = {
   reviews: number
   /** Why a review is owed, and what the Check said when it failed */
   due?: { reason: string; tail?: string }
-  /** The steps ticked, and the first not */
+  /** The steps ticked, of how many the plan has, and the first not ticked */
   done: number
+  total?: number
   step?: string
   hold?: { until: number; why: string }
   /** While waiting on turns that made no progress (or a lifted older run): when the wait is looked at again */

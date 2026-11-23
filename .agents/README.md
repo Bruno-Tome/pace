@@ -89,7 +89,7 @@ core/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold
 core/status.ts      what /pace status says about a run, in one line
 core/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds
 core/gearing.ts     ultra pace's gear policy, the driver's: the climb after two decisions, subagent and model rules, reviewers
-core/ultra.ts       ultra pace, as decisions on top of auto mode's
+core/ultra.ts       ultra pace's words: its prompts, the gear note, the subagent's brief and its instructions (its decisions are core/run.ts's)
 hooks/run-host.ts    Claude Code's RunHost: carries a run's effects out on the engine (tested on fakes)
 core/run.ts         the run as a state machine, step(state, event, room) → { state, effects }: auto mode's and ultra pace's rules, pure
 core/tools.ts       the six tools a run is driven by: names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers

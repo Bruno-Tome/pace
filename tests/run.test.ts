@@ -856,3 +856,74 @@ describe('turns the run did not start, work left running, and what a hold or a r
     expect(sent(out.effects)[0]!.prompt).toContain('Integrate the subagents')
   })
 })
+
+describe('ultra pace, what its own decision tests held (ported from tests/ultra.test.ts)', () => {
+  const GOAL2 = (revision = 1) => ({ kind: 'tool', call: { tool: 'pace_goal', summary: 's' }, steps: STEPS, revision })
+  const replan = { kind: 'tool', call: { tool: 'pace_replan', why: 'x' }, steps: STEPS }
+
+  test('the check runs even while a quota is gassed out: it costs no quota', () => {
+    const hold = { kind: 'gassedOut' as const, until: T + 60 * MIN, why: 'Gassed out' }
+    const out = play([U_START, PACE_TURN, GOAL2(2)], room({ hold }))
+    expect(out.effects.some(e => e.kind === 'check' && e.revision === 2)).toBe(true)
+  })
+
+  test('a verification that finds a gap goes back to work', () => {
+    const noCheck = play([{ ...START, ultra: { ...ULTRA, check: null } }, PACE_TURN, GOAL2(), END]).state
+    expect(noCheck.ultra!.phase).toBe('verify')
+    const out = play([PACE_TURN, { ...END, progressed: true }], room(), noCheck)
+    expect(sent(out.effects)[0]!.prompt).toContain('Work toward the goal')
+    expect(out.state.ultra!.phase).toBe('work')
+  })
+
+  test('the turn cap stops ultra pace, and says how to go on with ultra', () => {
+    const out = play([PACE_TURN, { ...END, progressed: true }], room(), play([{ ...START, max: 1, ultra: ULTRA }]).state)
+    expect(out.state.phase).toBe('paused')
+    expect(out.state.why).toBe('Reached 1 turns: /pace ultra resume for more')
+  })
+
+  test('a tick clears the quiet reviews', () => {
+    let s = play([U_START]).state
+    for (let i = 0; i < 2; i++) s = play([PACE_TURN, replan, END], room(), s).state
+    expect(s.ultra!.quietReviews).toBe(2)
+    s = play([PACE_TURN, TICK(2), { ...END, steps: STEPS }], room(), s).state
+    expect(s.ultra!.quietReviews).toBe(0)
+    expect(s.phase).not.toBe('paused')
+  })
+
+  test('a hold ending is no work turn: the count since the last review stays', () => {
+    const hold = { kind: 'pacing' as const, until: T + 15 * MIN, why: 'Pacing' }
+    const held = play([PACE_TURN, TICK(2), { ...END, steps: STEPS }], room({ hold }), play([U_START]).state).state
+    const before = held.ultra!.sinceReview
+    const out = play([{ kind: 'timer', name: 'hold' }], room(), held)
+    expect(out.state.ultra!.sinceReview).toBe(before)
+  })
+
+  test('a heavy context hands off, the prompt still on the phase and carrying the goal', () => {
+    const out = play([PACE_TURN, TICK(2), { ...END, steps: STEPS }], room({ fill: 0.9, cache: { at: T, tokens: 500_000, window: 1_000_000, ttl: 300, secondsLeft: 100 } as unknown as Room['cache'] }), play([U_START]).state)
+    expect(sent(out.effects)[0]).toMatchObject({ clear: true })
+    expect(sent(out.effects)[0]!.prompt).toContain('Resume from .pace/handoff.md')
+    expect(sent(out.effects)[0]!.prompt).toContain('The goal: pace ships.')
+    expect(sent(out.effects)[0]!.prompt).toContain('Work toward the goal')
+  })
+
+  const PAR3: Step[] = [{ text: 'Read', state: 'done', section: 'A' }, { text: 'Right', state: 'next', section: 'A', parallel: true }]
+  const fanGear = gearOf('push', CLAUDE_LADDER, { ...ULTRA.models, model: 'opus', effort: 'high' })
+
+  test('no fan-out in a gear without it, with no parallel step, or when a review is due', () => {
+    const pushRoom = room({ headroom: 'push', gear: fanGear, subagents: 3 })
+    const noFan = play([{ ...START, ultra: { ...ULTRA, gear: GEAR } }]).state
+    expect(play([PACE_TURN, TICK(2), { ...END, steps: PAR3 }], room(), noFan).effects.some(e => e.kind === 'fanout')).toBe(false)
+    const fan = play([{ ...START, ultra: { ...ULTRA, gear: fanGear } }]).state
+    const noParallel: Step[] = [{ text: 'Read', state: 'done', section: 'A' }, { text: 'Right', state: 'next', section: 'A' }]
+    expect(play([PACE_TURN, TICK(2), { ...END, steps: noParallel }], pushRoom, fan).effects.some(e => e.kind === 'fanout')).toBe(false)
+    expect(play([PACE_TURN, replan, TICK(2), { ...END, steps: PAR3 }], pushRoom, fan).effects.some(e => e.kind === 'fanout')).toBe(false)
+  })
+
+  test('once every subagent reported, a turn integrates their work, and then work goes on', () => {
+    const fan = play([{ ...START, ultra: { ...ULTRA, gear: fanGear } }]).state
+    const out = play([PACE_TURN, TICK(2, PAR3), { ...END, steps: PAR3 }, { kind: 'agents', ids: ['a1'], started: ['Right'] }, { kind: 'report', agentId: 'a1' }], room({ headroom: 'push', gear: fanGear, subagents: 3 }), fan)
+    expect(sent(out.effects)[0]!.prompt).toContain('Integrate the subagents')
+    const next = play([PACE_TURN, { ...END, progressed: true }], room(), out.state)
+    expect(sent(next.effects)[0]!.prompt).toContain('Work toward the goal')
+  })
+})

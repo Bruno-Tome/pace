@@ -130,7 +130,7 @@ function proceed(s: Run, room: Room, at: number, fx: Effect[], t?: { running: bo
   if (s.turn || s.sent) return s
   if (s.block) return { ...s, phase: 'parked' }
   if (s.turns >= s.max) {
-    const why = 'Reached ' + s.max + ' turns: /pace auto resume for more'
+    const why = 'Reached ' + s.max + ' turns: /pace ' + s.mode + ' resume for more'
     fx.push(toast(why))
     return { ...s, phase: 'paused', why }
   }
@@ -235,7 +235,7 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
         if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
         return { ...counted(s), phase: 'done', done, wait: null }
       }
-      return { ...tickedTurn(counted(s)), done, ...(next ? { step: next.text } : {}), stalls: 0 }
+      return { ...tickedTurn(counted(s)), done, total: steps.length, ...(next ? { step: next.text } : {}), stalls: 0 }
     }
     case 'pace_replan':
       fx.push({ kind: 'answer', result: replanResult() })
@@ -481,6 +481,8 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
         ...n, stalls, ticked, ...(e.lock?.length ? { reviews: n.reviews + 1, due: { reason: 'ticked steps changed with no revision logged (' + e.lock.join('; ') + '): restore them, or log why under ## Revisions' } } : {}),
         ...(e.steps ? { parallel: e.steps.filter(x => x.state !== 'done' && x.parallel).map(x => x.text) } : {}),
         ...(e.model ? { model: e.model } : {}), ...(e.effort ? { effort: e.effort } : {}),
+        // Where the plan stands as the turn left it
+        ...(e.steps ? { done: e.steps.filter(x => x.state === 'done').length, total: e.steps.length, ...(e.steps.find(x => x.state !== 'done') ? { step: e.steps.find(x => x.state !== 'done')!.text } : {}) } : {}),
         ...(u ? { ultra: { ...u, quietReviews: ticked ? 0 : u.quietReviews, sinceReview: u.sinceReview + (u.phase === 'work' ? 1 : 0) } } : {}),
       }
       if (!progressed && !waiting && stalls < STALL_LIMIT) {

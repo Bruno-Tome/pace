@@ -27,6 +27,12 @@ function progressText(steps: readonly Step[] | undefined): string[] {
 /** A moment as the run's messages say it: the clock, with the day when it is a day or more away */
 export const clockOf = (t: number, withDay: boolean): string => clockAt(t, withDay)
 
+/** The plan's steps as the run last saw them, for a host that reads no plan file of its own: those done, then the one under way, then the rest */
+function stepsOfRun(r: PaceAuto['run']): readonly Step[] | undefined {
+  if (!r?.total) return undefined
+  return Array.from({ length: r.total }, (_, i): Step => ({ text: i === r.done ? (r.step ?? '') : '', state: i < r.done ? 'done' : 'next', section: null }))
+}
+
 export function statusText(a: PaceAuto | null, o: { steps?: readonly Step[]; now: number }): string {
   if (!a) return 'No run under way. /pace auto [plan file] [turns] starts auto mode; /pace ultra [plan file] [turns] [floor..ceiling] starts ultra pace'
   const mode = a.ultra || a.gears ? 'ultra' : 'auto'
@@ -40,7 +46,7 @@ export function statusText(a: PaceAuto | null, o: { steps?: readonly Step[]; now
     : stopped ? `/pace ${mode} resume goes on now, /pace ${mode} off stops it`
     : `/pace ${mode} off stops it`
   return [
-    ...where, ...progressText(o.steps), `turn ${a.turns}/${a.max}`,
+    ...where, ...progressText(o.steps ?? stepsOfRun(a.run)), `turn ${a.turns}/${a.max}`,
     ...(a.ultra ? [`phase ${a.ultra.phase}`] : []), ...(gear ? [gearText(gear)] : []),
     ...(a.burst ? ['burst'] : []), ...(a.ignore?.length ? [`ignoring ${a.ignore.join(', ')} wk`] : []),
     way,

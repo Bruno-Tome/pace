@@ -129,6 +129,7 @@ export function runOf(v: unknown): PaceRun | null {
     ...(isObject(l) && typeof l.prompt === 'string' ? { last: { prompt: l.prompt, ...(l.clear === true ? { clear: true as const } : {}) } } : {}),
     ...(isObject(d) && typeof d.reason === 'string' ? { due: { reason: d.reason, ...(typeof d.tail === 'string' ? { tail: d.tail } : {}) } } : {}),
     ...(typeof v.step === 'string' ? { step: v.step } : {}),
+    ...(isCount(v.total) ? { total: v.total } : {}),
     ...(isObject(h) && isCount(h.until) && typeof h.why === 'string' ? { hold: { until: h.until, why: h.why } } : {}),
     ...(isCount(v.until) ? { until: v.until } : {}),
     ...(typeof v.why === 'string' ? { why: v.why } : {}),
