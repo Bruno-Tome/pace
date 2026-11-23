@@ -234,3 +234,5 @@ One MCP server on stdio, `bin/pace-mcp.ts`, with the same six tools over `core/r
   A turn that ends having made no pace call and moved no file is nudged once (the first of two turns in a row), and the second waits, five minutes doubling to
   half an hour; a timer that fires after its cause is gone (a pause, a resume) is dropped; a wake holds to the turn's end. The state keeps `step` and `done`, which
   `/pace status` reads on every host in place of the plan only Claude Code reads today.
+- 2026-11-23: a turn's owner is `ownerOf(origin, self)` (`core/run.ts`): `composer` and `bridge` are the user's, a plugin of pace's name is pace's, any other origin (a task's answer, a schedule, a peer, `unclassified`) neither;
+  only pace's own turns are judged by the nudge and the stall rule. `turnEndOf` maps `turn.complete`'s reason. `recall` is the effect that takes back a queued prompt, on a stop and on a start that replaces a run; `burst` and `ignore` are events.

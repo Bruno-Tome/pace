@@ -4,7 +4,7 @@
 // rules; ultra pace's phases come in their own step. The state is versioned and reads back equal through JSON.
 
 import { AUTO_TURNS } from './command.ts'
-import { continueWith, handoffWith, needsHandoff, startPrompt, stallWait, STALL_LIMIT } from './auto.ts'
+import { continueWith, ignoreText, withIgnore, handoffWith, needsHandoff, startPrompt, stallWait, STALL_LIMIT } from './auto.ts'
 import type { Step } from './plan.ts'
 import type { Room } from './throttle.ts'
 import {
@@ -65,6 +65,9 @@ export type RunEvent = { at: number } & (
   | { kind: 'wait.item'; id: string; index: number; text: string; timedOut?: boolean }
   | { kind: 'check.finished'; result: 'pass' | 'fail' | 'timeout' | 'unstarted'; revision: number; current: number; allTicked: boolean; output?: string }
   | { kind: 'compaction' }
+  /** The person's two calls about the meter, on and off */
+  | { kind: 'burst'; on: boolean }
+  | { kind: 'ignore'; model: string; on: boolean }
   | { kind: 'timer'; name: Timer }
 )
 
@@ -74,6 +77,8 @@ export type Effect =
   /** The state, before the effects that follow it */
   | { kind: 'store' }
   | { kind: 'send'; prompt: string; clear?: true }
+  /** Take back a prompt that is queued and has not started its turn */
+  | { kind: 'recall' }
   | { kind: 'tick'; index: number }
   /** What a tool call answers the model */
   | { kind: 'answer'; result: ToolResult }
@@ -84,6 +89,20 @@ export type Effect =
   | { kind: 'check'; revision: number }
   | { kind: 'killCheck' }
   | { kind: 'toast'; text: string }
+
+/**
+ * Who started a turn, read from `prompt.submit`'s `origin` and never guessed: the user's own Enter (or their message through the
+ * Remote Control bridge) is theirs, a plugin of the name `self` is pace's own, and anything else (a task's answer, a schedule, a peer,
+ * an unclassified channel) is neither.
+ */
+export function ownerOf(origin: { kind: string; name?: string } | undefined, self = 'pace'): TurnOwner {
+  if (origin?.kind === 'composer' || origin?.kind === 'bridge') return 'user'
+  return origin?.kind === 'plugin' && origin.name === self ? 'pace' : 'other'
+}
+
+/** How a turn ended, from `turn.complete`'s reason: `aborted` is the interrupt; a refusal ends it as an answer, which made no progress. */
+export const turnEndOf = (reason: 'answer' | 'aborted' | 'refusal' | 'error'): 'answer' | 'error' | 'interrupt' =>
+  reason === 'aborted' ? 'interrupt' : reason === 'error' ? 'error' : 'answer'
 
 /** No run */
 export const idle = (): Run => ({ v: 1, mode: 'auto', plan: '', phase: 'idle', turns: 0, max: 0, turn: null, sent: false, stalls: 0, wait: null, waitSeq: 0, wake: null, block: null, check: null, reviews: 0, done: 0 })
@@ -183,11 +202,20 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[]): Run {
   switch (e.kind) {
     case 'start': {
       if (e.lacks) { fx.push(toast(e.lacks)); return s }
+      if (live(s)) {
+        // A start over a run replaces it: what it had out is taken back
+        if (s.sent) fx.push({ kind: 'recall' })
+        if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
+        if (s.check) fx.push({ kind: 'killCheck' })
+        fx.push({ kind: 'disarm', timer: 'all' }, toast('Auto mode on ' + e.plan + ' replaces the run on ' + s.plan))
+        return advance({ ...idle(), turn: s.turn }, { ...e, lacks: null }, room, fx)
+      }
       const base: Run = { ...idle(), plan: e.plan, max: e.max, phase: 'running', turn: s.turn, ...(e.burst ? { burst: true as const } : {}), ...(e.ignore ? { ignore: e.ignore } : {}), ...(e.neverAnswer ? { neverAnswer: e.neverAnswer } : {}) }
       fx.push(toast('Auto mode on: ' + e.plan))
       return s.turn ? base : send({ ...base, turns: 0 }, fx, startPrompt(e.plan))
     }
     case 'stop': {
+      if (s.sent) fx.push({ kind: 'recall' })
       if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
       if (s.check) fx.push({ kind: 'killCheck' })
       fx.push({ kind: 'disarm', timer: 'all' }, toast('Auto mode off'))
@@ -219,7 +247,7 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[]): Run {
         fx.push({ kind: 'arm', timer: 'retry', at: at + BACK_OFF })
         return n
       }
-      if (t?.owner === 'user') return proceed(n, room, at, fx)
+      if (t && t.owner !== 'pace') return proceed(n, room, at, fx)
       const progressed = !!t?.progressed || e.progressed === true
       const waiting = !!n.wait || e.running || !!n.block || !!n.wake
       const stalls = progressed ? 0 : waiting ? n.stalls : n.stalls + 1
@@ -253,6 +281,17 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[]): Run {
       return proceed({ ...drop(s, 'due'), check: null, reviews: s.reviews + 1, ...(due ? { due } : {}) }, room, at, fx)
     }
     case 'compaction': return s
+    case 'burst': {
+      if (!live(s)) { fx.push(toast('No run: /pace auto <plan file> starts one')); return s }
+      fx.push(toast(e.on ? 'Burst on: the run holds only for a quota gassed out' : 'Burst off: the run holds for pacing again'))
+      return e.on ? { ...s, burst: true } : drop(s, 'burst')
+    }
+    case 'ignore': {
+      if (!live(s)) { fx.push(toast('No run: /pace auto <plan file> starts one')); return s }
+      fx.push(toast(ignoreText(e.model, e.on)))
+      const { ignore, ...rest } = withIgnore({ plan: s.plan, turns: 0, max: 0, ...(s.ignore ? { ignore: s.ignore } : {}) }, e.model, e.on)
+      return ignore ? { ...s, ignore } : drop({ ...s, ...rest, plan: s.plan, turns: s.turns, max: s.max }, 'ignore')
+    }
     case 'timer': {
       if (!live(s)) return s
       if (e.name === 'retry') {

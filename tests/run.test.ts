@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { Step } from '../core/plan.ts'
 import { HANDOFF_FILE, startPrompt } from '../core/auto.ts'
-import { idle, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
+import { idle, ownerOf, step, turnEndOf, type Effect, type Run, type RunEvent } from '../core/run.ts'
 import type { Room } from '../core/throttle.ts'
 
 const T = Date.UTC(2026, 10, 23, 12)
@@ -369,5 +369,69 @@ describe('the run, the rest', () => {
     expect(s.burst).toBe(true)
     expect(s.ignore).toEqual(['fable'])
     expect(s.neverAnswer).toEqual(['pricing'])
+  })
+})
+
+describe('who started a turn, and why one ended', () => {
+  test('the owner is read from prompt.submit\'s origin kind: the user\'s own are theirs, pace\'s own are its, the rest are neither', () => {
+    expect(ownerOf({ kind: 'composer' })).toBe('user')
+    expect(ownerOf({ kind: 'bridge' })).toBe('user')
+    expect(ownerOf({ kind: 'plugin', name: 'pace' }, 'pace')).toBe('pace')
+    for (const kind of ['task-notification', 'scheduled-trigger', 'peer', 'sdk', 'auto-continuation', 'unclassified', 'channel']) expect(ownerOf({ kind })).toBe('other')
+    expect(ownerOf({ kind: 'plugin', name: 'other-plugin' }, 'pace')).toBe('other')
+    expect(ownerOf(undefined)).toBe('other')
+  })
+
+  test('a turn\'s reason maps to how it ended: aborted is the interrupt, an error stays one, a refusal is an answer', () => {
+    expect(turnEndOf('answer')).toBe('answer')
+    expect(turnEndOf('aborted')).toBe('interrupt')
+    expect(turnEndOf('error')).toBe('error')
+    expect(turnEndOf('refusal')).toBe('answer')
+  })
+
+  test('a turn another source started (a task\'s answer, a schedule) is no one\'s to count: no stall, and pace sends after it', () => {
+    const s = under()
+    const other = play([{ kind: 'turn.start', owner: 'other' }, END], room(), s)
+    expect(other.state.stalls).toBe(0)
+    expect(sent(other.effects).length).toBe(1)
+  })
+})
+
+describe('the run, a start that replaces one, burst and ignore', () => {
+  test('a start over a run under way takes back its prompt, its wait and its Check, and says it replaced it', () => {
+    const waiting = play([START, PACE_TURN, { kind: 'tool', call: { tool: 'pace_wait', items: [{ kind: 'time', max: 60 }], any: false }, steps: STEPS }, END]).state
+    const out = play([{ ...START, plan: 'OTHER.md' }], room(), waiting)
+    expect(kinds(out.effects)).toContain('unpoll')
+    expect(kinds(out.effects)).toContain('disarm')
+    expect(JSON.stringify(out.effects)).toContain('replaces')
+    expect(out.state.plan).toBe('OTHER.md')
+    expect(out.state.wait).toBe(null)
+    const fresh = play([START]).state
+    expect(play([{ ...START, plan: 'OTHER.md' }], room(), fresh).effects.some(e => e.kind === 'recall')).toBe(true)
+    expect(play([{ kind: 'stop' }], room(), fresh).effects.some(e => e.kind === 'recall')).toBe(true)
+  })
+
+  test('burst on and off are events: the run keeps it, and says so', () => {
+    const on = play([{ kind: 'burst', on: true }], room(), under())
+    expect(on.state.burst).toBe(true)
+    expect(JSON.stringify(on.effects)).toContain('Burst on')
+    const off = play([{ kind: 'burst', on: false }], room(), on.state)
+    expect(off.state.burst).toBe(undefined)
+  })
+
+  test('ignoring a model\'s week, and counting it again, are events; a model is listed once, in lower case', () => {
+    const a = play([{ kind: 'ignore', model: 'Fable', on: true }, { kind: 'ignore', model: 'fable', on: true }], room(), under())
+    expect(a.state.ignore).toEqual(['fable'])
+    expect(JSON.stringify(a.effects)).toContain('fable')
+    const b = play([{ kind: 'ignore', model: 'fable', on: false }], room(), a.state)
+    expect(b.state.ignore).toBe(undefined)
+  })
+
+  test('burst and ignore with no run on say so and change nothing', () => {
+    for (const e of [{ kind: 'burst', on: true }, { kind: 'ignore', model: 'fable', on: true }]) {
+      const out = play([e], room())
+      expect(out.state).toEqual(idle())
+      expect(JSON.stringify(out.effects)).toContain('No run')
+    }
   })
 })

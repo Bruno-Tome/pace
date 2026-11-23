@@ -286,7 +286,7 @@ pace holds the run's state.
       start and a stop. Red first, one test per event; `tests/auto.test.ts`'s cases pass through it.
       Review: the run's current step and the steps done are what `/pace status` says on every host: `statusText` gets its `steps` from the
       plan only in Claude Code today, and pi, Codex, ACP and Hermes say it without a step.
-- [ ] **The run's turns: who started them.** A turn's owner is read from `prompt.submit`'s `origin.kind`
+- [x] **The run's turns: who started them.** A turn's owner is read from `prompt.submit`'s `origin.kind`
       (`claude-code/index.d.ts:11920`: `composer` the user, `task-notification`, `scheduled-trigger`, a plugin), never
       guessed; a turn the user typed is theirs: pace sends nothing until it ends, and it counts against neither the turn
       cap nor the stall rule; a user's turn also lifts a block. A turn that ended on an API error (`turn.complete`
@@ -294,7 +294,7 @@ pace holds the run's state.
       a pace call or the plan or handoff changing, never the reply's words; a turn with a wait set or a script running
       is no stall. A wake that comes while a turn is under way is held to its end. Red first, one test per rule, in
       `tests/run.test.ts`.
-- [ ] **The run's start, stop and resume as events.** What the Claude Code adapter learned in group A moves into
+- [x] **The run's start, stop and resume as events.** What the Claude Code adapter learned in group A moves into
       `step`, so every host has it: a start resolves its plan (`resolvePlan`) and checks it (`planLacks`: auto needs a
       step left, ultra a goal) and is refused with what it needs; it stops the other mode's run first and says so; one
       prompt waits at a time, and a stop or a replacing start takes it back; a start under a turn in flight sends
@@ -309,6 +309,7 @@ pace holds the run's state.
       failed checks, 3 quiet reviews, the gear's climb and drop, the fan-out. A step changed while the Check runs
       makes its result stale: a stale pass is run again, never taken for done. Red: `tests/ultra.test.ts`'s cases
       pass through `step`.
+      Also here (from *The run's start, stop and resume as events*): a start of one mode stops the other mode's run first, and says so.
 - [ ] **The run's invariants, on random sequences.** `tests/run-invariants.test.ts`: a seeded generator (no new
       dependency, the seed printed on a failure) feeds `step` thousands of event sequences, tool calls in any order
       and repeated, wakes from replaced waits, Checks finishing late, compactions mid-wait, and asserts the
@@ -654,3 +655,7 @@ pace holds the run's state.
 - 2026-11-23 · *The run as a state machine: auto mode's rules* done: `core/run.ts` (state, events, effects, `step`) and `tests/run.test.ts` (one or more tests per event and rule, 31 in all), red on the missing module. `auto.ts` exports what `decide` shares with it (`needsHandoff`, `continueWith`, `handoffWith`, `stallWait`);
   `decide` and its tests stand until *Claude Code runs on `core/run.ts`* replaces them, the table of its cases being `tests/run.test.ts`'s hold, cap, stall, handoff and interrupt tests. Mutation-checked: 16 mutations, 14 killed at once; the two that lived, a repeated nudge (dead state: `nudged` removed) and a stale timer firing after a pause (guarded now, with a test).
   The review note: the state keeps `step` and `done`, so `statusText` can say the run's step on every host once they carry the run (*The run stored and read back*).
+- 2026-11-23 · *The run's turns: who started them* and *The run's start, stop and resume as events* done together (fewer, fuller steps; the first's rules were already in `step` from the step before): `ownerOf(origin)` reads a turn's owner from `prompt.submit`'s `origin.kind` (`composer` and `bridge` the user's, pace's own plugin its, the rest neither),
+  `turnEndOf(reason)` maps `turn.complete`'s reason (`aborted` the interrupt, `error` an error, a refusal an answer); a turn that is neither pace's nor the user's (a task's answer, a schedule) is judged by no stall rule; a start over a run replaces it and takes back its prompt (the `recall` effect), wait and Check; a stop recalls a queued prompt;
+  `burst` and `ignore` are events (with no run they say so). Red: eleven tests in `tests/run.test.ts`, failing on the missing exports; five mutations killed. Not done here, moved: stopping the *other mode's* run belongs to *ultra pace's rules* (added to that step), `/pace status` as a query on the state to *The run stored and read back*, and the host scenarios of
+  `tests/claude/modes.test.ts` run through the contract suite in *One contract suite for every host*; `resolvePlan` and `planLacks` stay with the host, which passes what they said as `lacks`.
