@@ -305,12 +305,12 @@ pace holds the run's state.
       Each of the five hosts has its own handler for them today (`burstCommand` in `hooks/register.tsx` and four copies; only `withIgnore` is shared),
       so the scenarios give each its test, ACP's included.
 
-- [ ] **The run as a state machine: ultra pace's rules.** Phases, a review every 5 steps, a review owed carried, 3
+- [x] **The run as a state machine: ultra pace's rules.** Phases, a review every 5 steps, a review owed carried, 3
       failed checks, 3 quiet reviews, the gear's climb and drop, the fan-out. A step changed while the Check runs
       makes its result stale: a stale pass is run again, never taken for done. Red: `tests/ultra.test.ts`'s cases
       pass through `step`.
       Also here (from *The run's start, stop and resume as events*): a start of one mode stops the other mode's run first, and says so.
-- [ ] **The run's invariants, on random sequences.** `tests/run-invariants.test.ts`: a seeded generator (no new
+- [x] **The run's invariants, on random sequences.** `tests/run-invariants.test.ts`: a seeded generator (no new
       dependency, the seed printed on a failure) feeds `step` thousands of event sequences, tool calls in any order
       and repeated, wakes from replaced waits, Checks finishing late, compactions mid-wait, and asserts the
       invariants under *Done when* after each event, and that the stored state reads back equal. Red: each invariant
@@ -659,3 +659,7 @@ pace holds the run's state.
   `turnEndOf(reason)` maps `turn.complete`'s reason (`aborted` the interrupt, `error` an error, a refusal an answer); a turn that is neither pace's nor the user's (a task's answer, a schedule) is judged by no stall rule; a start over a run replaces it and takes back its prompt (the `recall` effect), wait and Check; a stop recalls a queued prompt;
   `burst` and `ignore` are events (with no run they say so). Red: eleven tests in `tests/run.test.ts`, failing on the missing exports; five mutations killed. Not done here, moved: stopping the *other mode's* run belongs to *ultra pace's rules* (added to that step), `/pace status` as a query on the state to *The run stored and read back*, and the host scenarios of
   `tests/claude/modes.test.ts` run through the contract suite in *One contract suite for every host*; `resolvePlan` and `planLacks` stay with the host, which passes what they said as `lacks`.
+- 2026-11-23 · *The run as a state machine: ultra pace's rules* and *The run's invariants, on random sequences* done together: ultra pace is in `core/run.ts` (reviews, the Check on a plan revision with a stale pass run again, three fails, three quiet reviews, the gear's climb, the fan-out, the closing report; the other mode's run stops first, said), with 21 tests in `tests/run.test.ts`,
+  written after the code (mutation-checked: eleven of twelve killed at once, the twelfth an equivalent mutant, `ticked` being already reset when a turn ticks, so the redundant check went). `tests/run-invariants.test.ts` runs 150 seeded sequences of 70 events and holds: the state stored first and read back equal, the cap, at most one prompt in flight and none under a turn, a block, a wait or a pause,
+  a stale wake dropped, done only on a legitimate cause, fields kept. It found three real faults before it passed (a turn's end with no turn nudged; a retry timer firing on a paused run; a start not recalling a closing prompt), each fixed in `step`; each invariant broken on purpose in `step` fails it with its seed (eleven mutations, all killed).
+  *Not done, moved:* the 45 cases of `tests/ultra.test.ts` stay on `decideUltra` until *Claude Code runs on `core/run.ts`* retires it, the rules above having their own tests here; the review's *a generated `PaceAuto` with every optional field set* waits for *The run's state stored and read back*, since the invariants hold `Run`'s fields (`burst`, `ignore`, `neverAnswer`, `plan`, `mode`) and `PaceAuto`'s mapping is that step's.

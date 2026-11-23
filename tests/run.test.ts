@@ -3,6 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import type { Step } from '../core/plan.ts'
 import { HANDOFF_FILE, startPrompt } from '../core/auto.ts'
 import { idle, ownerOf, step, turnEndOf, type Effect, type Run, type RunEvent } from '../core/run.ts'
+import { CLAUDE_LADDER, gearOf } from '../core/gears.ts'
 import type { Room } from '../core/throttle.ts'
 
 const T = Date.UTC(2026, 10, 23, 12)
@@ -114,7 +115,7 @@ describe('the tools, as events', () => {
     const { state, effects } = play([START, PACE_TURN, DONE_STEP])
     expect(effects.find(e => e.kind === 'tick')).toEqual({ kind: 'tick', index: 1 })
     expect(answered(effects)[0]!.text).toContain('Ticked step 2')
-    expect(state.turn).toEqual({ owner: 'pace', calls: 1, progressed: true })
+    expect(state.turn).toEqual({ owner: 'pace', calls: 1, progressed: true, ticked: true })
     expect(state.done).toBe(2)
   })
 
@@ -433,5 +434,206 @@ describe('the run, a start that replaces one, burst and ignore', () => {
       expect(out.state).toEqual(idle())
       expect(JSON.stringify(out.effects)).toContain('No run')
     }
+  })
+})
+
+// Ultra pace's rules, through the same machine
+const GEAR = { model: 'opus', effort: 'high', subagents: 2, subagentModel: 'sonnet', fanout: false } as const
+const ULTRA = { goal: 'pace ships.', check: 'npm test', models: { floor: 'sonnet', ceiling: 'opus' }, gear: GEAR, phase: 'work' as const }
+const U_START = { ...START, ultra: ULTRA }
+const TICK = (n: number, steps: Step[] = STEPS) => ({ kind: 'tool', call: { tool: 'pace_step_done', step: n, evidence: 'x' }, steps })
+/** A turn that ticked a step, then ended */
+const worked = (...extra: In[]) => [PACE_TURN, TICK(2), { ...END, steps: STEPS }, ...extra]
+const ultraRun = (...events: In[]) => play([U_START, ...events])
+
+describe('ultra pace, start and work', () => {
+  test('a start with no steps yet plans first; one with steps works', () => {
+    expect(sent(play([{ ...START, ultra: { ...ULTRA, phase: 'plan' } }]).effects)[0]!.prompt).toContain('write the steps')
+    const a = play([U_START])
+    expect(sent(a.effects)[0]!.prompt).toContain('Work toward the goal in PLAN.md')
+    expect(sent(a.effects)[0]!.prompt).toContain('Pace allows 2 subagents on sonnet')
+    expect(a.state.mode).toBe('ultra')
+    expect(a.state.ultra!.goal).toBe('pace ships.')
+  })
+
+  test('a start of one mode stops the other\'s run first, and says so', () => {
+    const out = play([{ ...START, plan: 'OTHER.md' }], room(), play([U_START]).state)
+    expect(JSON.stringify(out.effects)).toContain('Auto mode on OTHER.md replaces the Ultra pace run on PLAN.md')
+    expect(out.state.mode).toBe('auto')
+    expect(out.state.ultra).toBe(undefined)
+    expect(JSON.stringify(play([U_START], room(), play([START]).state).effects)).toContain('Ultra pace on PLAN.md replaces the Auto mode run')
+  })
+
+  test('a turn that ticked a step goes on to the next, at the gear the room allows', () => {
+    const out = ultraRun(...worked())
+    expect(sent(out.effects)[0]!.prompt).toContain('Work toward the goal')
+    expect(out.state.ultra!.phase).toBe('work')
+    expect(out.state.ultra!.sinceReview).toBe(1)
+  })
+
+  test('a step ticked in ultra pace does not end the run: the goal does', () => {
+    const last: Step[] = [{ ...STEPS[0]!, state: 'done' }, { ...STEPS[1]!, state: 'done' }, STEPS[2]!]
+    const out = ultraRun(PACE_TURN, TICK(3, last))
+    expect(out.state.phase).not.toBe('done')
+  })
+})
+
+describe('ultra pace, reviews', () => {
+  test('a review comes after every five steps, then the count starts over', () => {
+    let s = play([U_START]).state
+    const phases: string[] = []
+    for (let i = 0; i < 6; i++) {
+      const out = play([PACE_TURN, TICK(2), { ...END, steps: STEPS }], room(), s)
+      s = out.state
+      phases.push(s.ultra!.phase)
+    }
+    expect(phases).toEqual(['work', 'work', 'work', 'work', 'review', 'work'])
+    expect(s.ultra!.sinceReview).toBe(0)
+  })
+
+  test('pace_replan owes a review, in the next prompt, with its why', () => {
+    const out = play([PACE_TURN, { kind: 'tool', call: { tool: 'pace_replan', why: 'a step is missing' }, steps: STEPS }, END], room(), play([U_START]).state)
+    expect(sent(out.effects)[0]!.prompt).toContain('Review the plan in PLAN.md against its goal')
+    expect(out.state.ultra!.phase).toBe('review')
+    expect(out.state.reviews).toBe(0)
+  })
+
+  test('a review owed while a hold or a wait stands is carried until pace prompts again', () => {
+    const hold = { kind: 'pacing' as const, until: T + 15 * MIN, why: 'Pacing' }
+    const held = play([PACE_TURN, { kind: 'tool', call: { tool: 'pace_replan', why: 'x' }, steps: STEPS }, END], room({ hold }), play([U_START]).state)
+    expect(sent(held.effects)).toEqual([])
+    expect(held.state.reviews).toBe(1)
+    const later = play([{ kind: 'timer', name: 'hold' }], room(), held.state)
+    expect(sent(later.effects)[0]!.prompt).toContain('Review the plan')
+  })
+
+  test('three reviews in a row with no new step done stop the run as stuck', () => {
+    let s = play([U_START]).state
+    const replan = { kind: 'tool', call: { tool: 'pace_replan', why: 'x' }, steps: STEPS }
+    let last: Effect[] = []
+    for (let i = 0; i < 3; i++) {
+      const out = play([PACE_TURN, replan, END], room(), s)
+      s = out.state
+      last = out.effects
+    }
+    expect(s.phase).toBe('paused')
+    expect(s.why).toContain('3 reviews in a row')
+    expect(sent(last)).toEqual([])
+  })
+
+  test('a quiet turn past the nudge owes a review, and the stall wait carries it', () => {
+    const out = ultraRun(PACE_TURN, END, PACE_TURN, END)
+    expect(out.state.reviews).toBe(1)
+    expect(out.state.due!.reason).toContain('no progress')
+    expect(out.effects.find(e => e.kind === 'arm')).toMatchObject({ timer: 'stall' })
+  })
+})
+
+describe('ultra pace, the goal and its Check', () => {
+  const GOAL = (revision = 1) => ({ kind: 'tool', call: { tool: 'pace_goal', summary: 'all ticked' }, steps: STEPS, revision })
+  const claimed = () => play([U_START, PACE_TURN, GOAL(), END]).state
+  const finished = (over: Record<string, unknown>, s: Run = claimed()) => play([{ kind: 'check.finished', result: 'pass', revision: 1, current: 1, allTicked: true, ...over }], room(), s)
+
+  test('pace_goal starts the Check on the plan\'s revision, and answers', () => {
+    const out = play([U_START, PACE_TURN, GOAL(4)])
+    expect(out.effects.find(e => e.kind === 'check')).toEqual({ kind: 'check', revision: 4 })
+    expect(out.state.check).toEqual({ revision: 4 })
+    expect(answered(out.effects)[0]!.text).toContain('Check')
+  })
+
+  test('a claim while the Check runs is refused', () => {
+    expect(answered(play([GOAL()], room(), claimed()).effects)[0]!.ok).toBe(false)
+  })
+
+  test('a pass on the current revision with every step ticked is the goal reached: the closing report is the last prompt', () => {
+    const out = finished({})
+    expect(out.state.phase).toBe('done')
+    expect(sent(out.effects)[0]!.prompt).toContain('closing report')
+    expect(JSON.stringify(out.effects)).toContain('Goal reached')
+  })
+
+  test('a pass for a plan that changed since it started is stale: run again, never taken for done', () => {
+    const out = finished({ revision: 1, current: 2 })
+    expect(out.state.phase).not.toBe('done')
+    expect(out.effects.find(e => e.kind === 'check')).toEqual({ kind: 'check', revision: 2 })
+    expect(out.state.check).toEqual({ revision: 2 })
+  })
+
+  test('a pass with steps unticked is not done: a review is owed', () => {
+    const out = finished({ allTicked: false })
+    expect(out.state.phase).not.toBe('done')
+    expect(sent(out.effects)[0]!.prompt).toContain('check passed with steps still unticked')
+  })
+
+  test('a failure, a timeout and a Check that could not start each owe a review that says which, with the output', () => {
+    const fail = finished({ result: 'fail', output: 'FAIL 3 tests' })
+    expect(sent(fail.effects)[0]!.prompt).toContain('the goal\'s check failed')
+    expect(sent(fail.effects)[0]!.prompt).toContain('FAIL 3 tests')
+    expect(sent(finished({ result: 'timeout' }).effects)[0]!.prompt).toContain('timed out')
+    expect(sent(finished({ result: 'unstarted' }).effects)[0]!.prompt).toContain('could not start')
+  })
+
+  test('three failed checks in a row stop the run', () => {
+    let s = claimed()
+    let out = finished({ result: 'fail', output: 'a\nlast words' }, s)
+    for (let i = 0; i < 2; i++) {
+      s = play([PACE_TURN, GOAL(), ], room(), out.state).state
+      out = finished({ result: 'fail', output: 'a\nlast words' }, s)
+    }
+    expect(out.state.phase).toBe('paused')
+    expect(out.state.why).toContain('failed 3 times in a row: last words')
+  })
+
+  test('with no Check, the claim is verified first, and a second claim ends the run', () => {
+    const noCheck = { ...U_START, ultra: { ...ULTRA, check: null } }
+    const a = play([noCheck, PACE_TURN, GOAL(), END])
+    expect(sent(a.effects)[0]!.prompt).toContain('Verify the goal in PLAN.md')
+    expect(a.state.ultra!.phase).toBe('verify')
+    const b = play([PACE_TURN, GOAL()], room(), a.state)
+    expect(b.state.phase).toBe('done')
+    expect(sent(b.effects)[0]!.prompt).toContain('closing report')
+  })
+})
+
+describe('ultra pace, the gear and the fan-out', () => {
+  test('the gear climbs one notch after two decisions that point to it, never past the room', () => {
+    const push = room({ headroom: 'push' })
+    const lowGear = { ...GEAR, subagents: 1, effort: 'medium' as const }
+    let s = play([{ ...START, ultra: { ...ULTRA, gear: lowGear } }]).state
+    const efforts: string[] = []
+    for (let i = 0; i < 4; i++) {
+      s = play([PACE_TURN, TICK(2), { ...END, steps: STEPS }], push, s).state
+      efforts.push(s.ultra!.gear.effort)
+    }
+    expect(new Set(efforts).size).toBeGreaterThan(1)
+    expect(s.ultra!.headroomStreak).toBeGreaterThanOrEqual(0)
+  })
+
+  test('a gear note says what subagents the gear allows, in each prompt', () => {
+    expect(sent(ultraRun(...worked()).effects)[0]!.prompt).toContain('Pace allows')
+  })
+
+  const PAR: Step[] = [{ text: 'Read', state: 'done', section: 'A' }, { text: 'Left', state: 'now', section: 'A' }, { text: 'Right', state: 'next', section: 'A', parallel: true }, { text: 'Third', state: 'next', section: 'A', parallel: true }]
+  const AFTER: Step[] = PAR.map(x => (x.text === 'Left' ? { ...x, state: 'done' as const } : x))
+  const fan = gearOf('push', CLAUDE_LADDER, { ...ULTRA.models, model: 'opus', effort: 'high' })
+
+  test('a step ticked with parallel steps ahead and room to fan out sends subagents out, and waits for their reports', () => {
+    const s = play([{ ...START, ultra: { ...ULTRA, gear: fan } }]).state
+    const out = play([PACE_TURN, TICK(2, PAR), { ...END, steps: AFTER }], room({ headroom: 'push', gear: fan, subagents: 3 }), s)
+    expect(out.effects.find(e => e.kind === 'fanout')).toEqual({ kind: 'fanout', steps: ['Right', 'Third'] })
+    expect(sent(out.effects)).toEqual([])
+    expect(out.state.ultra!.phase).toBe('fanout')
+  })
+
+  test('the integrate turn comes when the last subagent has reported, not before', () => {
+    const s0 = play([{ ...START, ultra: { ...ULTRA, gear: fan } }]).state
+    const out = play([PACE_TURN, TICK(2, PAR), { ...END, steps: AFTER }, { kind: 'agents', ids: ['a1', 'a2'] }], room({ headroom: 'push', gear: fan, subagents: 3 }), s0)
+    const one = play([{ kind: 'report', agentId: 'a1' }], room(), out.state)
+    expect(sent(one.effects)).toEqual([])
+    const stranger = play([{ kind: 'report', agentId: 'zz' }], room(), one.state)
+    expect(stranger.effects).toEqual([])
+    const two = play([{ kind: 'report', agentId: 'a2' }], room(), one.state)
+    expect(sent(two.effects)[0]!.prompt).toContain('Integrate the subagents')
+    expect(two.state.ultra!.fanout).toBe(undefined)
   })
 })
