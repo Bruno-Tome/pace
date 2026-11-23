@@ -142,6 +142,9 @@ types/index.d.ts    the public contract: stored shapes and `$.pace`
 
 ### Rules
 
+- **The meter never imports the driver.** Quotas, rate and room (`core/quota`, `rate`, `spend`, `cache`, `estimate`, `alerts`, `model`,
+  `throttle`, `gears`, `meter`) know nothing of auto mode, ultra pace or the run (`core/auto`, `ultra`, `run`, `tools`, `waits`), directly
+  or through what they import: `testing/seams.node-test.ts` reads every file's imports and fails on it. [ADR 0027](decisions/0027-meter-driver-tools.md).
 - **A pure core and thin adapters.** `core/` is pure, and so are `hooks/usage.ts`, `adapters/codex/rollout.ts`,
   `adapters/pi/feed.ts`, `adapters/pi/commands.ts` and `adapters/herdr/draw.ts`. Of the rest, only `register.tsx` touches `$`; the hook, the bins, the mod and the
   scripts do the I/O around pure functions. In the core: values in, values out, no `$`, no

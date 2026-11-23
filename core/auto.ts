@@ -9,7 +9,7 @@
 
 import { AUTO_TURNS } from './command.ts'
 import type { PaceAuto, PaceSnapshot, PaceWarmMode } from '../types'
-import { clockAt, drawsOn, formatDuration } from './quota.ts'
+import { clockAt, forModel, formatDuration } from './quota.ts'
 
 export const HANDOFF_FILE = '.pace/handoff.md'
 
@@ -71,17 +71,6 @@ export type Decision =
  * or the handoff file; undefined with no turn to judge (a hold or a wait ending), which keeps the stall count.
  */
 export type DecideInput = { auto: PaceAuto; snap: PaceSnapshot; answer: string; aborted: boolean; model?: string; progressed?: boolean }
-
-/** Whether a run's `ignore` names a quota: a model's own week, by the family (`fable`) or the id a person typed */
-const isIgnored = (key: string, ignore: readonly string[]) => key.startsWith('seven_day_') && ignore.some(m => drawsOn(key, m))
-
-/** The snapshot without the weeks of the models a run ignores; the snapshot itself when it ignores none */
-export const withoutIgnored = (s: PaceSnapshot, ignore: readonly string[] | undefined): PaceSnapshot =>
-  ignore?.length ? { ...s, quotas: s.quotas.filter(q => !isIgnored(q.key, ignore)) } : s
-
-/** The snapshot as a session on `model` sees it, with the weeks its run ignores left out: only the quotas it draws on */
-export const forModel = (s: PaceSnapshot, model: string | undefined, ignore?: readonly string[]): PaceSnapshot =>
-  withoutIgnored(model ? { ...s, quotas: s.quotas.filter(q => drawsOn(q.key, model)) } : s, ignore)
 
 /** The run told to ignore, or to count again, a model's own week: the model in lower case, listed once, the list left out when empty */
 export function withIgnore(a: PaceAuto, model: string, on: boolean): PaceAuto {

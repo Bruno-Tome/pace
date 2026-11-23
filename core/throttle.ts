@@ -4,7 +4,7 @@
 // every other surface reads (each quota's status and rate level), never a second opinion.
 
 import type { PaceGear, PaceGears, PaceQuota, PaceSnapshot } from '../types'
-import { forModel } from './auto.ts'
+import { forModel } from './quota.ts'
 import { CLAUDE_LADDER, gearOf, type Ladder } from './gears.ts'
 
 /** How hard the quotas let ultra pace drive, from most room to none */

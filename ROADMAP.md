@@ -246,8 +246,8 @@ pace holds the run's state.
       spawn and kill the Check, probe a wait, write the plan, store the state, now, toast), the tools' contract and
       its versioning, which modules form the meter, the driver and each host and which may import which, and
       Claude Code's Code Mode (no tool blocks, a script that outlives its turn, several calls in one script), and the start, stop and resume rules group A found (one mode at a time, one prompt waiting, nothing sent under a running turn, the plan resolved and checked). No code.
-- [ ] **The meter apart from the driver.** `forModel` moves from `core/auto.ts` into the meter (`core/throttle.ts:7`
-      imports it from the driver today). Red: `tests/seams.test.ts`, reading the imports of every `.ts` file, says
+- [x] **The meter apart from the driver.** `forModel` moves from `core/auto.ts` into the meter (`core/throttle.ts:7`
+      imports it from the driver today). Red: `testing/seams.node-test.ts`, reading the imports of every `.ts` file, says
       that no meter module imports from `core/auto.ts`, `core/ultra.ts` or `core/run.ts`, and that `core/` imports
       nothing from `hooks/`, `adapters/` or `bin/`. Behavior unchanged: the suite proves it.
       Review: `withoutIgnored` (the run's `ignore` applied to a snapshot, `core/auto.ts`) moves into the meter with `forModel`, which takes it as its
@@ -316,7 +316,7 @@ pace holds the run's state.
       `core/api.ts` (today `hooks/register.tsx`, `adapters/pi/extension.ts`, `adapters/codex/hook.ts`,
       `bin/pace-acp.ts` and `bin/pace-hermes.ts` import `core/auto.ts` or `core/throttle.ts` directly), with the
       `RunHost` port and `runEffects(effects, host)` carrying out a step's effects in order, the state stored first.
-      Red: `tests/seams.test.ts` gains the rule; `tests/api.test.ts` drives `runEffects` on a fake port.
+      Red: `testing/seams.node-test.ts` gains the rule; `tests/api.test.ts` drives `runEffects` on a fake port.
       Review: no host's action switch ends in a catch-all. ACP's `default: 'Not over ACP yet'` and Hermes's `default: 'Not in Hermes yet'` answer an action
       nobody wired for them, which a new `/pace` command would have got had the step that added it not wired each host by hand; every `PaceAction` is named by
       each host, with what it cannot carry said. Red: `tsc` fails on a kind added to `PaceAction` that a host does not name.
@@ -613,3 +613,7 @@ pace holds the run's state.
   checks every 60 s; no free-form command, since pace runs outside the permission prompts), Claude Code's registration (`$.tool.register` at `session.start`, `tool.call` hooks, `tool.describe` pinned `isDeferred: false`), the other hosts
   (one MCP server; Hermes through it too, its plugin registering hooks and a command today, and Hermes's source was not here to confirm it could register tools), and the markers' mapping. Engine facts checked in `claude-code/index.d.ts`.
   Two points are left open for their steps, as the ADR says: whether Code Mode scripts are in `background_tasks`, and a per-session key for Codex and Hermes. The cost of six tools listed in every session is recorded, with its lever.
+- 2026-11-23 · *The meter apart from the driver* done: `forModel`, `withoutIgnored` and `isIgnored` moved from `core/auto.ts` into `core/quota.ts` beside `drawsOn` (`throttle`, `ultra`, `auto` and Claude Code import them from there);
+  the seams are `testing/seams.node-test.ts`, not `tests/seams.test.ts`: a `*.test.ts` runs in the engine, which cannot read files, so the test that reads every file's imports is Node-only (`scripts/goal-check.sh` and the *driver through
+  `core/api.ts`* step name it). Red: the meter reached the driver by `throttle`, `gears` and `meter`; the rule is checked through what a module imports, so `gears` and `meter`, which reached it through `host.ts`, were caught too. The second rule
+  (`core/` imports nothing from `hooks/`, `adapters/` or `bin/`) already held and passes from the start, as a guard. Mutation-checked three ways. `core/ultra.ts` still calls `withoutIgnored` for its pacing note until *The driver asks the room*.

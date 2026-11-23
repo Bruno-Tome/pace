@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceQuota, PaceSnapshot } from '../types'
-import { answerQuestions, decide, effortFor, forModel, markerOf, protocol, resumed, upkeep, warmModeFor, withIgnore, withoutIgnored } from '../core/auto.ts'
+import { answerQuestions, decide, effortFor, markerOf, protocol, resumed, upkeep, warmModeFor, withIgnore } from '../core/auto.ts'
+import { forModel, withoutIgnored } from '../core/quota.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
 const H = 3600_000

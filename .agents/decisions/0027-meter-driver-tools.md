@@ -36,7 +36,7 @@ copy of what to do with its answer.
   the context's fill and the cache (what a handoff needs), and the pacing notes. `run` is only the person's two calls
   about the meter, `burst` and `ignore`, and the room applies them: a week the run ignores is in no field of the answer.
   The driver reads the meter through `roomOf` and through nothing else of it.
-- **The seams are a test** (`tests/seams.test.ts`, reading every file's imports): the meter imports nothing from the
+- **The seams are a test** (`testing/seams.node-test.ts`, reading every file's imports): the meter imports nothing from the
   driver; `core/` imports nothing from `hooks/`, `adapters/` or `bin/`; no host imports `core/run.ts`, `auto.ts`, `ultra.ts` or
   `tools.ts` except through `core/api.ts`, the one surface of [18](0018-core-api-acp-ports.md). A host's action switch names
   every `PaceAction` and ends in no catch-all, so a new command that a host does not carry is a type error there.
@@ -198,3 +198,8 @@ One MCP server on stdio, `bin/pace-mcp.ts`, with the same six tools over `core/r
 - **A session key for Codex and Hermes.** A config file names a server once, not a session: where the host gives the server
   no per-session value, the server finds its session from the host's process id, which the host's hook writes in its feed.
   Settled in each host's step.
+
+## Amended
+
+- 2026-11-23: the seams test is `testing/seams.node-test.ts`, not `tests/seams.test.ts`: a `*.test.ts` runs in the engine, which cannot
+  read files, so the test that reads every file's imports is Node-only. `forModel` and `withoutIgnored` live in `core/quota.ts`.

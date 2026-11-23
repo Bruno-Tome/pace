@@ -1,7 +1,7 @@
 // The quotas: what a reading says about a rate-limit window, how its usage stands against the clock, and the
 // readings themselves (built, kept, merged). Pure; times are ms timestamps, window lengths seconds.
 
-import type { PaceReading, PaceSample } from '../types'
+import type { PaceReading, PaceSample, PaceSnapshot } from '../types'
 
 export type { PaceReading, PaceSample }
 
@@ -60,6 +60,17 @@ export function pacedBy(key: string, model: string | undefined, keys: readonly s
   if (isPerModel(key)) return drawsOn(key, model)
   return !keys.some(k => isPerModel(k) && drawsOn(k, model))
 }
+
+/** Whether a run's `ignore` names a quota: a model's own week, by the family (`fable`) or the id a person typed */
+const isIgnored = (key: string, ignore: readonly string[]) => key.startsWith('seven_day_') && ignore.some(m => drawsOn(key, m))
+
+/** The snapshot without the weeks of the models a run ignores; the snapshot itself when it ignores none */
+export const withoutIgnored = (s: PaceSnapshot, ignore: readonly string[] | undefined): PaceSnapshot =>
+  ignore?.length ? { ...s, quotas: s.quotas.filter(q => !isIgnored(q.key, ignore)) } : s
+
+/** The snapshot as a session on `model` sees it, with the weeks its run ignores left out: only the quotas it draws on */
+export const forModel = (s: PaceSnapshot, model: string | undefined, ignore?: readonly string[]): PaceSnapshot =>
+  withoutIgnored(model ? { ...s, quotas: s.quotas.filter(q => drawsOn(q.key, model)) } : s, ignore)
 
 /** A quota's name mid-sentence: `the 5-hour window`, `the week · Fable` */
 export const theName = (name: string) => `the ${name.startsWith('5-hour') ? name : name.replace(/^Week/, 'week')}`

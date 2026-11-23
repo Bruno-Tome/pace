@@ -28,7 +28,7 @@ import { repoOfGitDir } from '../core/dims.ts'
 import { ALREADY_OPEN, herdrOpen, herdrReuse, paceViewOf, registryIn, sharedFile } from '../adapters/herdr/open.ts'
 import { ACCOUNTS_FILE, KEY_FILE, keysFile, planFeedFile, ROW_FILE, stateFile, viewFile } from './files.ts'
 import { isSessionKey, isStale, prefsFrom, sessionKey, sessionOf, sharedOf } from '../core/prefs.ts'
-import { answerQuestions, askedAbout, continuePrompt, decide, effortFor, forModel, HANDOFF_FILE, ignoreText, neverAnswerMessage, pacingNote, protocol, startPrompt, upkeep, warmModeFor, withIgnore, type Decision } from '../core/auto.ts'
+import { answerQuestions, askedAbout, continuePrompt, decide, effortFor, HANDOFF_FILE, ignoreText, neverAnswerMessage, pacingNote, protocol, startPrompt, upkeep, warmModeFor, withIgnore, type Decision } from '../core/auto.ts'
 import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../core/cache.ts'
 import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
@@ -1402,7 +1402,7 @@ async function resumeAuto($: Engine): Promise<string> {
   const { fanout: _, ...rest } = u ?? ({} as PaceUltra)
   const ultra = u && out ? { ultra: { ...rest, phase: 'integrate' as const } } : {}
   await setAuto($, { ...running(auto), ...ultra, turns: auto.turns + 1, max: auto.turns >= auto.max ? auto.turns + more : auto.max })
-  const snap = forModel(published ?? snapshotOf(await snapshot($), await $.clock.now()), await modelOf($), auto.ignore)
+  const snap = Q.forModel(published ?? snapshotOf(await snapshot($), await $.clock.now()), await modelOf($), auto.ignore)
   const prompt = !u ? continuePrompt(auto.plan, snap)
     : `${out ? integratePrompt(auto.plan, out.steps) : workPrompt(auto.plan, u.reviewers)}${pacingNote(snap)}${gearNote(u.gear)}`
   await submitSoon($, prompt)
@@ -1733,7 +1733,7 @@ export const register: Register = (on, options) => {
       // Claude Code's gears come from Claude's ladder (core/gears.ts), so the effort is one of its own
       step = { ...e, model: requestModel(mainModel, e.model), ...(e.effort != null ? { effort: ultra.gear.effort as NonNullable<typeof e.effort> } : {}) }
     } else if (prefs.onPace && published && e.effort != null) {
-      step = { ...e, effort: effortFor(forModel(published, e.model), e.effort) }
+      step = { ...e, effort: effortFor(Q.forModel(published, e.model), e.effort) }
     }
     const r = yield* next(step)
     // Whose the next dollars are: subagents' requests come through here too
