@@ -5,7 +5,7 @@
 
 import type { PaceGear, PaceRun, PaceTurnOwner, PaceUltra } from '../types'
 import { AUTO_TURNS } from './command.ts'
-import { continueWith, HANDOFF_FILE, ignoreText, withIgnore, handoffWith, needsHandoff, startPrompt, stallWait, STALL_LIMIT } from './auto.ts'
+import { continueWith, HANDOFF_FILE, ignoreText, markerOf, withIgnore, handoffWith, needsHandoff, startPrompt, stallWait, STALL_LIMIT } from './auto.ts'
 import { gearFor } from './gearing.ts'
 import type { Step } from './plan.ts'
 import type { Room } from './throttle.ts'
@@ -44,6 +44,8 @@ export type RunEvent = { at: number } & (
   | { kind: 'wait.item'; id: string; index: number; text: string; timedOut?: boolean }
   | { kind: 'check.finished'; result: 'pass' | 'fail' | 'timeout' | 'unstarted'; revision: number; current: number; allTicked: boolean; output?: string }
   | { kind: 'compaction' }
+  /** The run is over: the plan is done (the marker fallback's `DONE` in auto mode); `why` is what is said */
+  | { kind: 'done'; why?: string }
   /** The person's two calls about the meter, on and off */
   | { kind: 'burst'; on: boolean }
   | { kind: 'ignore'; model: string; on: boolean }
@@ -216,7 +218,7 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
     }
     case 'pace_replan':
       fx.push({ kind: 'answer', result: replanResult() })
-      return counted({ ...s, reviews: s.reviews + 1 })
+      return counted({ ...s, reviews: s.reviews + 1, due: { reason: call.why } })
     case 'pace_room':
       fx.push({ kind: 'answer', result: roomResult(room, at) })
       return counted(s)
@@ -241,6 +243,35 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       if (u.phase === 'verify') return finish(s, fx, 'Goal verified: ' + u.goal)
       return counted({ ...s, verify: true })
     }
+  }
+}
+
+const MARKED = /^PACE: (NEXT|DONE|BLOCKED|WAITING|GOAL|REPLAN)\b/m
+
+/**
+ * What a turn's answer stands for, for a host with no tools yet and as the fallback after them: the last `PACE:` line mapped onto the events the tools
+ * would have made, then the turn's end. `NEXT` is a turn with progress; `DONE` ends an auto mode run and claims the goal in ultra pace, where `GOAL` does
+ * too (auto mode reads it as `NEXT`); `BLOCKED` parks the run, as does a turn that ends on a question; `WAITING` is a turn ended with work running;
+ * `REPLAN` owes a review in ultra pace (auto mode reads it as `NEXT`); no marker is a turn that made no pace call. A turn that ended on an error or an
+ * interrupt is that, whatever it said. Deprecated, like the markers: the tools are the way.
+ */
+export function markerEvents(answer: string, o: { at: number; steps: readonly Step[]; mode: Run['mode']; why?: 'answer' | 'error' | 'interrupt'; revision?: number }): RunEvent[] {
+  const { at, steps } = o
+  if (o.why && o.why !== 'answer') return [{ at, kind: 'turn.end', why: o.why, running: false }]
+  const m = markerOf(answer)
+  const end = (extra: { running?: boolean; progressed?: boolean } = {}): RunEvent => ({ at, kind: 'turn.end', why: 'answer', running: extra.running ?? false, steps, ...(extra.progressed ? { progressed: true } : {}) })
+  const tool = (call: ToolCall): RunEvent => ({ at, kind: 'tool', call, steps, ...(o.revision !== undefined ? { revision: o.revision } : {}) })
+  const marked = MARKED.test(answer)
+  if (!marked && m.kind === 'next') return [end()]
+  switch (m.kind) {
+    case 'blocked': return [tool({ tool: 'pace_block', task: 'marker', why: m.reason ?? 'no reason given' }), end()]
+    case 'waiting': return [end({ running: true })]
+    case 'done': case 'goal':
+      if (o.mode === 'ultra') return [tool({ tool: 'pace_goal', summary: 'claimed with PACE: ' + m.kind.toUpperCase() }), end()]
+      return m.kind === 'done' ? [{ at, kind: 'done' }, end()] : [end({ progressed: true })]
+    case 'replan':
+      return o.mode === 'ultra' ? [tool({ tool: 'pace_replan', why: m.reason ?? 'the last turn asked for one' }), end()] : [end({ progressed: true })]
+    case 'next': return [end({ progressed: true })]
   }
 }
 
@@ -397,6 +428,13 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[]): Run {
       return proceed({ ...s, ultra: { ...s.ultra, fanout: { ...f, reported: [...(f.reported ?? []), e.agentId] } } }, room, at, fx)
     }
     case 'compaction': return s
+    case 'done': {
+      if (!live(s)) return s
+      if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
+      if (s.check) fx.push({ kind: 'killCheck' })
+      fx.push({ kind: 'disarm', timer: 'all' }, toast(e.why ?? 'Plan done: ' + s.plan))
+      return { ...s, phase: 'done', wait: null, check: null }
+    }
     case 'burst': {
       if (!live(s)) { fx.push(toast('No run: /pace auto <plan file> starts one')); return s }
       fx.push(toast(e.on ? 'Burst on: the run holds only for a quota gassed out' : 'Burst off: the run holds for pacing again'))

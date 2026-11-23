@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { Step } from '../core/plan.ts'
 import { HANDOFF_FILE, startPrompt } from '../core/auto.ts'
-import { idle, ownerOf, rearm, step, turnEndOf, type Effect, type Run, type RunEvent } from '../core/run.ts'
+import { idle, markerEvents, ownerOf, rearm, step, turnEndOf, type Effect, type Run, type RunEvent } from '../core/run.ts'
 import { CLAUDE_LADDER, gearOf } from '../core/gears.ts'
 import type { Room } from '../core/throttle.ts'
 
@@ -687,5 +687,87 @@ describe('a run read back after an unload: what is armed again', () => {
   test('a run with nothing under way, or no run, arms nothing', () => {
     expect(rearm(under(), T)).toEqual({ effects: [], events: [] })
     expect(rearm(idle(), T)).toEqual({ effects: [], events: [] })
+  })
+})
+
+describe('the PACE: markers, as the events they stand for', () => {
+  /** The events a turn's answer makes, played on a run with its turn started */
+  const answer = (text: string, mode: 'auto' | 'ultra' = 'auto', over: Partial<Parameters<typeof markerEvents>[1]> = {}) => {
+    const s = play([mode === 'ultra' ? U_START : START, PACE_TURN]).state
+    const events = markerEvents(text, { at: T, steps: STEPS, mode, ...over })
+    return { events, ...play(events as unknown as In[], room(), s) }
+  }
+
+  test('NEXT is a turn that made progress: the next prompt goes out', () => {
+    const out = answer('Done with the band.\nPACE: NEXT')
+    expect(sent(out.effects)[0]!.prompt).toContain('Continue with the next unfinished step')
+    expect(out.state.stalls).toBe(0)
+  })
+
+  test('the last marker line is the one that counts', () => {
+    const out = answer('PACE: BLOCKED early\nmore work\nPACE: NEXT')
+    expect(out.state.block).toBe(null)
+  })
+
+  test('DONE ends an auto mode run: the plan is done', () => {
+    const out = answer('All steps ticked.\nPACE: DONE')
+    expect(out.state.phase).toBe('done')
+    expect(JSON.stringify(out.all)).toContain('Plan done: PLAN.md')
+  })
+
+  test('BLOCKED parks the run on the reason, and no prompt goes out', () => {
+    const out = answer('PACE: BLOCKED need the API key')
+    expect(out.state.phase).toBe('parked')
+    expect(out.state.block!.why).toBe('need the API key')
+    expect(sent(out.all)).toEqual([])
+  })
+
+  test('a turn that ends on a question is blocked on it, as markerOf has it', () => {
+    const out = answer('I looked at both.\nWhich one do you want?')
+    expect(out.state.block!.why).toContain('Which one do you want?')
+  })
+
+  test('WAITING is a turn ended with work running: nothing is sent, and it is no stall', () => {
+    const out = answer('Started the build.\nPACE: WAITING the build')
+    expect(sent(out.all)).toEqual([])
+    expect(out.state.stalls).toBe(0)
+    expect(out.state.phase).toBe('waiting')
+  })
+
+  test('no marker is a turn with no pace call: nudged once to say what it did', () => {
+    const out = answer('Did some work.')
+    expect(sent(out.effects)[0]!.prompt).toContain('pace tool')
+  })
+
+  test('REPLAN in ultra pace owes a review with its reason; in auto mode it is read as NEXT', () => {
+    const u = answer('PACE: REPLAN the plan misses the docs', 'ultra')
+    expect(sent(u.effects)[0]!.prompt).toContain('the plan misses the docs')
+    expect(u.state.ultra!.phase).toBe('review')
+    const a = answer('PACE: REPLAN the plan misses the docs')
+    expect(sent(a.effects)[0]!.prompt).toContain('Continue with the next unfinished step')
+  })
+
+  test('GOAL in ultra pace claims the goal: the Check starts; with none, the claim is verified first', () => {
+    const withCheck = answer('PACE: GOAL', 'ultra', { revision: 5 })
+    expect(withCheck.all.some(e => e.kind === 'check' && e.revision === 5)).toBe(true)
+    const noCheck = play([{ ...START, ultra: { ...ULTRA, check: null } }, PACE_TURN]).state
+    const out = play(markerEvents('PACE: DONE', { at: T, steps: STEPS, mode: 'ultra' }) as unknown as In[], room(), noCheck)
+    expect(sent(out.effects)[0]!.prompt).toContain('Verify the goal')
+  })
+
+  test('GOAL in auto mode is read as NEXT', () => {
+    expect(sent(answer('PACE: GOAL').effects)[0]!.prompt).toContain('Continue with the next unfinished step')
+  })
+
+  test('a turn that ended on an error or an interrupt is those, whatever the answer said', () => {
+    expect(markerEvents('PACE: DONE', { at: T, steps: STEPS, mode: 'auto', why: 'error' })).toEqual([{ at: T, kind: 'turn.end', why: 'error', running: false }])
+    const out = answer('PACE: NEXT', 'auto', { why: 'interrupt' })
+    expect(out.state.phase).toBe('paused')
+  })
+
+  test('the done event ends a run that has not ended itself, once', () => {
+    const out = play([{ kind: 'done', why: 'Plan done: PLAN.md' }], room(), under())
+    expect(out.state.phase).toBe('done')
+    expect(play([{ kind: 'done', why: 'again' }], room(), out.state).effects).toEqual([])
   })
 })

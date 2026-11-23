@@ -338,7 +338,7 @@ pace holds the run's state.
       Check under way is run again, so no wake is lost to an unload. Red: prefs read-back tests; types and
       CHANGELOG.
       Review (from *The run's invariants*): a generated `PaceAuto` with every optional field set keeps every field a transition did not change; `tests/run-invariants.test.ts` holds `Run`'s own fields, and the mapping to `PaceAuto` is held the same way here.
-- [ ] **The `PACE:` markers as events.** One pure mapping in `core/run.ts` for every host that has no tools yet, and the fallback after: `NEXT` is a turn
+- [x] **The `PACE:` markers as events.** One pure mapping in `core/run.ts` for every host that has no tools yet, and the fallback after: `NEXT` is a turn
       ended with progress, `DONE` and `GOAL` the goal claimed (`pace_goal`; in auto mode the plan done), `BLOCKED` a `pace_block`, `WAITING` a turn ended with work running (`running`),
       `REPLAN` a `pace_replan`; no marker is a turn ended with no pace call (nudged once); a turn that ends on a question is blocked as `markerOf` reads it today. Red:
       `markerOf`'s cases in `tests/auto.test.ts` and the marker cases of `tests/ultra.test.ts` as `step` cases, so the five hosts have one reading of the model's words and the deprecated path has a test of its own.
@@ -680,3 +680,5 @@ pace holds the run's state.
   no run, burst, ignore and stop, the store-before-effects order) on a fake port in `tests/run-contract.test.ts`, which each host's step runs on its own port; `PaceAuto.run` (`PaceRun`) with `runOf` and `rearm`, and CHANGELOG. Red: the prefs read-back and rearm tests failed on the missing code; the contract passed its first run against the machine except one,
   which found that the step's answer came before its tick (now the tick, then the answer). `claude plugin validate` caught that `types/` may import nothing: `PaceWaitItem` lives there now. Mutation-checked (nine mutations on the read-back, the rearm and the runner, all killed). The review's fields-kept test: a `Required<PaceAuto>` fixture, which stops compiling when a field is added without being set, round-trips whole.
   The Node-only shim lacks `toHaveLength` and `toContainEqual` as well (the tests avoid them).
+- 2026-11-23 · *The `PACE:` markers as events* done: `markerEvents` in `core/run.ts` (one mapping for every host, deprecated like the markers) and a `done` event for auto mode's `DONE`; twelve tests in `tests/run.test.ts`, red on the missing export, play each marker through `step` on both modes, and six mutations of the mapping are killed. The cases of `markerOf` itself stay in `tests/auto.test.ts` (it is still the parser);
+  the marker cases of `tests/ultra.test.ts` go with `decideUltra`, their rules held by the ultra tests here. Found on the way: `pace_replan` dropped its reason, so a review said "the last turn asked for one" whatever the model had said; it keeps it now.
