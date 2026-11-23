@@ -115,3 +115,20 @@ export function revisionsOf(markdown: string): number {
   }
   return n
 }
+
+/**
+ * The entry of a folder that a typed plan name means: the name itself, else the one entry that differs from it only in
+ * case (a case-insensitive disk says every spelling exists, and a run must keep the name on disk). None when there is
+ * not exactly one: two files that differ only in case are never guessed between.
+ */
+export function nameOnDisk(entries: readonly string[], typed: string): string | undefined {
+  if (entries.includes(typed)) return typed
+  const same = entries.filter(n => n.toLowerCase() === typed.toLowerCase())
+  return same.length === 1 ? same[0] : undefined
+}
+
+/** The entries a typed name could mean when none is it: the same name with an extension after it, in any case */
+export function similarNames(entries: readonly string[], typed: string): string[] {
+  const t = typed.toLowerCase()
+  return entries.filter(n => n.toLowerCase().startsWith(`${t}.`))
+}

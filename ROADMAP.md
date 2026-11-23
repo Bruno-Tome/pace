@@ -161,7 +161,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
 - [x] **Keywords are not plans.** `core/command.ts` reads `/pace auto on` as a plan named `on`. Red in
       `tests/command.test.ts`: `on`, `off`, `resume`, `burst`, `status` after `auto` or `ultra` are keywords or a
       usage error, never a plan.
-- [ ] **A plan file that is there, by its real name.** `/pace auto ROADMAP` started a run on a file that does not
+- [x] **A plan file that is there, by its real name.** `/pace auto ROADMAP` started a run on a file that does not
       exist, and prompts named one plan `ROADMAP.md`, `ROADMAP.MD` and `roadmap.md`. Red in a `tests/claude/` test:
       a missing file is refused, and `ROADMAP.MD` is stored as `ROADMAP.md`, the name on disk, for auto and ultra.
 - [ ] **Resume and an empty plan.** `/pace auto resume` and `/pace ultra resume` on a plan that has gone say so; a
@@ -486,3 +486,5 @@ pace holds the run's state.
   The user stopped the load work here.
 - 2026-11-23 · *Keywords are not plans* done: `on` and `status` after `auto`/`ultra`, and any keyword with words after it or in the other
   mode (`ultra burst`), are a usage error, not a plan; `/pace status` itself is its own step.
+- 2026-11-23 · *A plan file that is there, by its real name* done for Claude Code (`planOnDisk`, pure `nameOnDisk` and `similarNames` in
+  `core/plan.ts`); the test world now holds a `ROADMAP.md` in the session folder, as a missing plan is refused.

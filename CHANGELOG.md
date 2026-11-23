@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **A plan file that is there, by its real name.** `/pace auto ROADMAP` started a run on a file that does not exist,
+  and a run's prompts named one plan `ROADMAP.md`, `ROADMAP.MD` and `roadmap.md` (a case-insensitive disk says every
+  spelling exists). Claude Code now refuses a plan that is not there ("No such plan file: ROADMAP (in /repo). Did you
+  mean ROADMAP.md?", before the first-run pane opens), and a run keeps the name on disk, in every folder of the path,
+  for auto mode and ultra pace. Other hosts take this in their own steps.
 - **A keyword is never a plan.** `/pace auto on` started a run on a plan file named "on". After `auto` or `ultra`,
   `on`, `off`, `resume`, `burst`, `status` (and ultra's `preview`) are read as what they mean where they mean
   something (`auto off`, `auto resume`, `auto burst [off]`, `ultra preview`), and anywhere else, with more words after

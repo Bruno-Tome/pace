@@ -71,7 +71,9 @@ test('a subagent starting a turn of its own does not keep the cache from being k
 })
 
 test('auto mode asks first: the onboarding pane says what it does and that it spends quota on its own', async ($, on) => {
-  const { opens, submitted, clock } = world(on)
+  const { opens, submitted, clock, files } = world(on)
+  // A second plan beside the roadmap: a plan that is not there is refused, so it is there for the run it starts at the end
+  files['/tmp/PLAN.md'] = '- [ ] a step'
   await start($)
   await pace($, 'auto ROADMAP.md')
   expect(opens.map(o => o.id)).toContain('pace-auto')
@@ -410,7 +412,8 @@ test('the timeline animates while its text stays the same', async ($, on) => {
 })
 
 test('starting auto mode opens the plan\'s timeline', async ($, on) => {
-  const { opens, clock } = world(on)
+  const { opens, clock, files } = world(on)
+  files['/tmp/PLAN.md'] = '- [ ] a step'
   await start($)
   await pace($, 'auto PLAN.md')
   await onboard($, clock)

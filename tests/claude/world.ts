@@ -20,7 +20,8 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
   const clock = mock.clock(on, { now: NOW })
   const stored: Record<string, unknown> = {}
   const status: (string | undefined)[] = []
-  const files: Record<string, string> = {}
+  // The session's folder holds the roadmap auto mode works through unless a test says otherwise: a plan that is not there is refused
+  const files: Record<string, string> = { '/tmp/ROADMAP.md': '- [ ] a step' }
   on('store.get', (_$: unknown, e: { key: string }) => ({ value: stored[e.key] }))
   on('store.set', (_$: unknown, e: { key: string; value: unknown }) => { stored[e.key] = e.value; return { value: undefined } })
   on('store.delete', (_$: unknown, e: { key: string }) => { delete stored[e.key]; return { value: undefined } })
@@ -41,9 +42,10 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
   on('fs.exists', (_$: unknown, e: { path: string }) => ({ value: e.path in files }))
   on('fs.read', (_$: unknown, e: { path: string }) => ({ value: files[e.path] ?? '' }))
   // A folder's entries: the files written under it, one level down
-  on('fs.list', (_$: unknown, e: { path: string }) => ({
-    value: [...new Set(Object.keys(files).filter(f => f.startsWith(`${e.path}/`)).map(f => f.slice(e.path.length + 1).split('/')[0]!))].map(name => ({ name, kind: 'file' })),
-  }))
+  on('fs.list', (_$: unknown, e: { path: string }) => {
+    const prefix = e.path.endsWith('/') ? e.path : `${e.path}/`
+    return { value: [...new Set(Object.keys(files).filter(f => f.startsWith(prefix)).map(f => f.slice(prefix.length).split('/')[0]!))].map(name => ({ name, kind: 'file' })) }
+  })
   const registered: any[] = []
   on('command.register', (_$: unknown, e: { name: string }) => { registered.push(e); return { value: { command: e.name } } })
   const runs: string[][] = []
