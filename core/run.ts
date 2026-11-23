@@ -474,7 +474,9 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[]): Run {
     case 'agents': {
       const f = s.ultra?.fanout
       if (!s.ultra || !f) return s
-      return { ...s, ultra: { ...s.ultra, fanout: { ...f, agentIds: e.ids } } }
+      const sent: Run = { ...s, ultra: { ...s.ultra, fanout: { ...f, agentIds: e.ids } } }
+      // None started: nothing to wait for, so the main thread takes the next step itself
+      return e.ids.length ? sent : proceed(sent, room, at, fx)
     }
     case 'report': {
       const f = s.ultra?.fanout

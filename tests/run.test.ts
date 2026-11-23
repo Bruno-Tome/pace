@@ -625,6 +625,12 @@ describe('ultra pace, the gear and the fan-out', () => {
     expect(out.state.ultra!.phase).toBe('fanout')
   })
 
+  test('a fan-out that started no subagent has nothing to wait for: the main thread goes on', () => {
+    const s0 = play([{ ...START, ultra: { ...ULTRA, gear: fan } }]).state
+    const out = play([PACE_TURN, TICK(2, PAR), { ...END, steps: AFTER }, { kind: 'agents', ids: [] }], room({ headroom: 'push', gear: fan, subagents: 3 }), s0)
+    expect(sent(out.effects)[0]!.prompt).toContain('Integrate the subagents')
+  })
+
   test('the integrate turn comes when the last subagent has reported, not before', () => {
     const s0 = play([{ ...START, ultra: { ...ULTRA, gear: fan } }]).state
     const out = play([PACE_TURN, TICK(2, PAR), { ...END, steps: AFTER }, { kind: 'agents', ids: ['a1', 'a2'] }], room({ headroom: 'push', gear: fan, subagents: 3 }), s0)

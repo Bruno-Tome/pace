@@ -43,6 +43,15 @@ export function recorder(): { host: RunHost; calls: Calls } {
   return { host, calls }
 }
 
+/** Two ports as one: each call goes to both, the first's own done before the second is told */
+export function tee(a: RunHost, b: RunHost): RunHost {
+  const both = <K extends keyof RunHost>(k: K) => (async (...args: unknown[]) => {
+    await (a[k] as (...x: unknown[]) => unknown)(...args)
+    await (b[k] as (...x: unknown[]) => unknown)(...args)
+  }) as RunHost[K]
+  return { store: both('store'), send: both('send'), recall: both('recall'), tick: both('tick'), answer: both('answer'), arm: both('arm'), disarm: both('disarm'), poll: both('poll'), unpoll: both('unpoll'), check: both('check'), killCheck: both('killCheck'), fanout: both('fanout'), toast: both('toast') }
+}
+
 const START: RunEvent = { at: T, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null }
 const PACE_TURN: RunEvent = { at: T, kind: 'turn.start', owner: 'pace' }
 const USER_TURN: RunEvent = { at: T, kind: 'turn.start', owner: 'user' }

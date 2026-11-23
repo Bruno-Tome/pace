@@ -105,6 +105,32 @@ export function stepsOf(markdown: string, active: boolean): Step[] {
     })
 }
 
+/** The lines of the plan's steps, in order: the same outermost checklist items `stepsOf` returns */
+export function stepLinesOf(markdown: string): number[] {
+  const items: { line: number; indent: number }[] = []
+  let section: string | null = null
+  markdown.split('\n').forEach((line, i) => {
+    const h = HEADING.exec(line)
+    if (h) section = plain(h[1]!)
+    if (section && NOT_STEPS.has(section.toLowerCase())) return
+    const m = ITEM.exec(line)
+    if (m) items.push({ line: i, indent: m[1]!.replace(/\t/g, '  ').length })
+  })
+  const top = Math.min(...items.map(i => i.indent))
+  return items.filter(i => i.indent === top).map(i => i.line)
+}
+
+/** The plan with its nth step (as `stepsOf` counts them) ticked, the rest of the file as it was; null for a step already ticked or one the plan has not */
+export function tickStep(markdown: string, index: number): string | null {
+  const at = stepLinesOf(markdown)[index]
+  if (at === undefined) return null
+  const lines = markdown.split('\n')
+  const ticked = lines[at]!.replace(/\[ \]/, '[x]')
+  if (ticked === lines[at]) return null
+  lines[at] = ticked
+  return lines.join('\n')
+}
+
 /**
  * How the plan's steps moved over a turn, matched by their text. `dropped`: steps not yet done that are gone;
  * `reopened`: done steps now unticked; `rewrittenDone`: done steps whose text is gone, reworded or removed alike.

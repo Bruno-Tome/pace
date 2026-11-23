@@ -1,0 +1,302 @@
+import { describe, expect, test } from 'claude-code/testing'
+
+import { idle, runner, type Run, type RunEvent, type ToolResult } from '../core/api.ts'
+import type { Room } from '../core/throttle.ts'
+import { checkEnded, claudeRunHost, type RunEngine, type RunPorts } from '../hooks/run-host.ts'
+import { runContract, tee } from '../testing/run-contract.ts'
+
+const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }
+const PLAN = '- [x] a\n- [ ] b\n- [ ] c'
+
+/** An engine on a fake clock: timers fire as the clock is moved, and what was asked of it is noted */
+function fake(files: Record<string, string> = { 'PLAN.md': PLAN }) {
+  let now = 1_000_000
+  const timers: { at: number; fn: () => void; live: boolean }[] = []
+  const log: string[] = []
+  const probes: { exitCode: number; stdout: string }[] = []
+  const exists = new Set<string>()
+  const spawned: { prompt: string; model: string }[] = []
+  const eng: RunEngine = {
+    now: async () => now,
+    after: (ms, fn) => { const t = { at: now + ms, fn, live: true }; timers.push(t); return { cancel: () => { t.live = false } } },
+    submit: async text => { log.push('submit ' + text.slice(0, 12)) },
+    clear: async () => { log.push('clear') },
+    toast: t => { log.push('toast ' + t) },
+    readFile: async path => files[path] ?? '',
+    writeFile: async (path, text) => { files[path] = text },
+    exists: async path => exists.has(path),
+    run: async argv => { log.push('run ' + argv.join(' ')); return probes.shift() ?? { exitCode: 0, stdout: '' } },
+    spawnAgent: async o => { spawned.push(o); return { agentId: 'agent-' + spawned.length } },
+  }
+  /** Moves the clock, firing what falls due, in order, and letting what each starts settle */
+  const advance = async (ms: number) => {
+    const end = now + ms
+    for (;;) {
+      const due = timers.filter(t => t.live && t.at <= end).sort((a, b) => a.at - b.at)[0]
+      if (!due) break
+      due.live = false
+      now = Math.max(now, due.at)
+      due.fn()
+      for (let i = 0; i < 8; i++) await Promise.resolve()
+    }
+    now = end
+    for (let i = 0; i < 20; i++) await Promise.resolve()
+  }
+  return { eng, files, log, probes, exists, spawned, advance, live: () => timers.filter(t => t.live).length }
+}
+
+function setup(over: Partial<RunPorts> = {}, files?: Record<string, string>) {
+  const f = fake(files)
+  const events: RunEvent[] = []
+  const answers: ToolResult[] = []
+  const saved: Run[] = []
+  let current = idle()
+  const ports: RunPorts = {
+    run: () => current, save: async s => { saved.push(s); current = s }, dispatch: e => { events.push(e) }, answer: r => { answers.push(r) },
+    runCheck: async () => ({ ok: true, tail: '' }), fanoutPrompt: (g, s, n) => g + '|' + s + '|' + n, ...over,
+  }
+  const host = claudeRunHost(f.eng, ports)
+  return { ...f, host, events, answers, saved, setRun: (r: Run) => { current = r } }
+}
+const ultraRun = (over: Partial<Run> = {}): Run => ({ ...idle(), mode: 'ultra', plan: 'PLAN.md', phase: 'running', max: 40, ultra: { goal: 'ship', check: 'npm test', phase: 'work', sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0, models: { floor: 'sonnet', ceiling: 'opus' }, gear: { model: 'opus', effort: 'high', subagents: 2, subagentModel: 'sonnet', fanout: true } }, ...over })
+
+describe('Claude Code\'s run host: a prompt', () => {
+  test('goes out once the hook that asked has returned, not before', async () => {
+    const s = setup()
+    await s.host.send('Work on it', false)
+    expect(s.log).toEqual([])
+    await s.advance(0)
+    expect(s.log).toEqual(['submit Work on it'])
+  })
+
+  test('a newer prompt replaces one still waiting, and a recall takes it back', async () => {
+    const s = setup()
+    await s.host.send('first', false)
+    await s.host.send('second', false)
+    await s.advance(0)
+    expect(s.log).toEqual(['submit second'])
+    await s.host.send('third', false)
+    await s.host.recall()
+    await s.advance(0)
+    expect(s.log).toEqual(['submit second'])
+  })
+
+  test('a handoff says so, clears the context, and only then sends', async () => {
+    const s = setup()
+    await s.host.send('Resume from', true)
+    await s.advance(0)
+    expect(s.log).toEqual(['toast pace: handing off to a fresh context', 'clear', 'submit Resume from'])
+  })
+
+  test('the state is saved as the run, and a toast is the engine\'s', async () => {
+    const s = setup()
+    await s.host.store(idle())
+    s.host.toast('hello')
+    expect(s.saved.length).toBe(1)
+    expect(s.log).toEqual(['toast hello'])
+  })
+})
+
+describe('Claude Code\'s run host: the plan', () => {
+  test('a step done is ticked in the plan file, as the run\'s plan names it', async () => {
+    const s = setup()
+    s.setRun({ ...idle(), plan: 'PLAN.md', phase: 'running' })
+    await s.host.tick(1)
+    expect(s.files['PLAN.md']).toBe('- [x] a\n- [x] b\n- [ ] c')
+    await s.host.tick(0)
+    expect(s.files['PLAN.md']).toBe('- [x] a\n- [x] b\n- [ ] c')
+  })
+
+  test('the answer to a call goes to the hook that is waiting for it', () => {
+    const s = setup()
+    s.host.answer({ ok: true, text: 'Ticked' })
+    expect(s.answers).toEqual([{ ok: true, text: 'Ticked' }])
+  })
+})
+
+describe('Claude Code\'s run host: timers', () => {
+  test('an armed timer comes back as an event when it is due, once', async () => {
+    const s = setup()
+    await s.host.arm('hold', 1_000_000 + 5000)
+    await s.advance(4999)
+    expect(s.events).toEqual([])
+    await s.advance(1)
+    expect(s.events).toEqual([{ at: 1_005_000, kind: 'timer', name: 'hold' }])
+    await s.advance(60_000)
+    expect(s.events.length).toBe(1)
+  })
+
+  test('arming again replaces the timer, and a disarm cancels one or all', async () => {
+    const s = setup()
+    await s.host.arm('hold', 1_000_000 + 1000)
+    await s.host.arm('hold', 1_000_000 + 9000)
+    await s.advance(2000)
+    expect(s.events).toEqual([])
+    await s.host.arm('stall', 1_000_000 + 3000)
+    s.host.disarm('stall')
+    await s.advance(8000)
+    expect(s.events.map(e => e.kind === 'timer' && e.name)).toEqual(['hold'])
+    await s.host.arm('retry', 1_000_000 + 20_000)
+    s.host.disarm('all')
+    await s.advance(60_000)
+    expect(s.events.length).toBe(1)
+  })
+})
+
+describe('Claude Code\'s run host: a wait\'s probes', () => {
+  test('a process is looked for with ps until it is gone, then its item is cleared', async () => {
+    const s = setup()
+    s.probes.push({ exitCode: 0, stdout: 'alive' }, { exitCode: 1, stdout: '' })
+    s.host.poll('w1', [{ kind: 'process', pid: 7, max: 600 }])
+    await s.advance(0)
+    expect(s.events).toEqual([])
+    await s.advance(15_000)
+    expect(s.log.filter(l => l === 'run ps -p 7').length).toBe(2)
+    expect(s.events).toEqual([{ at: 1_015_000, kind: 'wait.item', id: 'w1', index: 0, text: 'process 7 is gone' }])
+  })
+
+  test('a file is looked for, and the items\' positions in the wait are kept', async () => {
+    const s = setup()
+    s.host.poll('w2', [{ kind: 'file', path: 'done.txt', max: 600 }], [3])
+    await s.advance(0)
+    expect(s.events).toEqual([])
+    s.exists.add('done.txt')
+    await s.advance(15_000)
+    expect(s.events).toEqual([{ at: 1_015_000, kind: 'wait.item', id: 'w2', index: 3, text: 'done.txt is there' }])
+  })
+
+  test('a PR\'s checks are read as gh gives them, every minute', async () => {
+    const s = setup()
+    s.probes.push({ exitCode: 8, stdout: JSON.stringify([{ name: 'ci', bucket: 'pending' }]) }, { exitCode: 0, stdout: JSON.stringify([{ name: 'ci', bucket: 'pass' }]) })
+    s.host.poll('w3', [{ kind: 'pr', pr: 9, max: 3600 }])
+    await s.advance(60_000)
+    expect(s.events.length).toBe(1)
+    expect(s.events[0]).toMatchObject({ kind: 'wait.item', text: 'PR #9\'s checks finished: 1 passed' })
+  })
+
+  test('a probe that cannot be read clears the item, saying so, so the run is not left waiting on it', async () => {
+    const s = setup()
+    s.probes.push({ exitCode: 127, stdout: '' })
+    s.host.poll('w4', [{ kind: 'process', pid: 7, max: 600 }])
+    await s.advance(0)
+    expect(s.events[0]).toMatchObject({ kind: 'wait.item', text: 'could not look for process 7 (ps exited 127)' })
+  })
+
+  test('an item that reaches its maximum times out; a time is over instead', async () => {
+    const s = setup()
+    s.host.poll('w5', [{ kind: 'task', task: 't1', max: 30 }, { kind: 'time', max: 20 }])
+    await s.advance(30_000)
+    expect(s.events).toEqual([
+      { at: 1_020_000, kind: 'wait.item', id: 'w5', index: 1, text: '20 s is up' },
+      { at: 1_030_000, kind: 'wait.item', id: 'w5', index: 0, text: 'task t1', timedOut: true },
+    ])
+  })
+
+  test('a probe still being read when its wait is cleared says nothing when it comes back', async () => {
+    const s = setup()
+    let answer: (r: { exitCode: number; stdout: string }) => void = () => {}
+    s.eng.run = () => new Promise(r => { answer = r })
+    s.host.poll('w8', [{ kind: 'process', pid: 7, max: 600 }])
+    await s.advance(0)
+    s.host.unpoll('w8')
+    answer({ exitCode: 1, stdout: '' })
+    await s.advance(0)
+    expect(s.events).toEqual([])
+  })
+
+  test('an unpoll stops every probe and maximum of the wait', async () => {
+    const s = setup()
+    s.host.poll('w6', [{ kind: 'process', pid: 7, max: 600 }, { kind: 'time', max: 60 }])
+    s.host.unpoll('w6')
+    await s.advance(700_000)
+    expect(s.events).toEqual([])
+    expect(s.log.filter(l => l.startsWith('run')).length).toBe(0)
+  })
+
+  test('a second poll for the same wait replaces the first', async () => {
+    const s = setup()
+    s.host.poll('w7', [{ kind: 'time', max: 10 }])
+    s.host.poll('w7', [{ kind: 'time', max: 50 }])
+    await s.advance(10_000)
+    expect(s.events).toEqual([])
+    await s.advance(40_000)
+    expect(s.events.length).toBe(1)
+  })
+})
+
+describe('Claude Code\'s run host: the Check', () => {
+  const at = (n: number) => 'plan\n## Revisions\n' + '- r\n'.repeat(n)
+  test('it runs the captured command and comes back as the Check finished, on the plan as it stands', async () => {
+    const ran: string[] = []
+    const s = setup({ runCheck: async (c, plan, minutes) => { ran.push(c + '|' + plan + '|' + minutes); return { ok: true, tail: 'all passed' } } }, { 'PLAN.md': '- [x] a\n- [x] b\n' + at(2) })
+    s.setRun(ultraRun())
+    await s.host.check(1)
+    await s.advance(0)
+    expect(ran).toEqual(['npm test|PLAN.md|10'])
+    expect(s.events[0]).toMatchObject({ kind: 'check.finished', result: 'pass', revision: 1, current: 2, allTicked: true, output: 'all passed' })
+  })
+
+  test('a failure, a timeout and a Check that could not start are told apart; unticked steps are not all ticked', async () => {
+    expect(checkEnded({ ok: false, tail: 'FAIL' })).toBe('fail')
+    expect(checkEnded({ ok: false, tail: 'The check took longer than 10 minutes' })).toBe('timeout')
+    expect(checkEnded({ ok: false, tail: 'The check could not start: no sh' })).toBe('unstarted')
+    const s = setup({ runCheck: async () => ({ ok: false, tail: 'FAIL' }) })
+    s.setRun(ultraRun())
+    await s.host.check(1)
+    await s.advance(0)
+    expect(s.events[0]).toMatchObject({ result: 'fail', allTicked: false })
+  })
+
+  test('a Check killed, or replaced, says nothing when it finishes', async () => {
+    let finish: (r: { ok: boolean; tail: string }) => void = () => {}
+    const s = setup({ runCheck: () => new Promise(r => { finish = r }) })
+    s.setRun(ultraRun())
+    await s.host.check(1)
+    s.host.killCheck()
+    finish({ ok: true, tail: '' })
+    await s.advance(0)
+    expect(s.events).toEqual([])
+  })
+
+  test('a run with no Check has nothing to run', async () => {
+    const s = setup()
+    s.setRun(ultraRun({ ultra: { ...ultraRun().ultra!, check: null } }))
+    await s.host.check(1)
+    await s.advance(0)
+    expect(s.events).toEqual([])
+  })
+})
+
+describe('Claude Code\'s run host: a fan-out', () => {
+  test('each step goes to a subagent on the gear\'s model, and the ids come back as one event', async () => {
+    const s = setup()
+    s.setRun(ultraRun())
+    await s.host.fanout(['Left', 'Right'])
+    expect(s.spawned.map(x => x.prompt)).toEqual(['ship|Left|1', 'ship|Right|2'])
+    expect(s.spawned[0]!.model).toBe('sonnet')
+    expect(s.events).toEqual([{ at: 1_000_000, kind: 'agents', ids: ['agent-1', 'agent-2'] }])
+  })
+
+  test('a subagent that was denied or did not start is left out', async () => {
+    const s = setup()
+    s.setRun(ultraRun())
+    s.eng.spawnAgent = async () => ({ deny: 'no' })
+    await s.host.fanout(['Left'])
+    expect(s.events).toEqual([{ at: 1_000_000, kind: 'agents', ids: [] }])
+    s.eng.spawnAgent = async () => ({ deny: 'no', agentId: 'agent-x' })
+    await s.host.fanout(['Left'])
+    expect((s.events[1] as { ids: string[] }).ids).toEqual([])
+  })
+})
+
+// The contract, on this host's own port: the machine, the runner and Claude Code's effects together
+{
+  const files = { 'PLAN.md': PLAN }
+  runContract('Claude Code', port => {
+    const s = setup({}, { ...files })
+    let r: ReturnType<typeof runner>
+    const host = claudeRunHost(s.eng, { run: () => r.state(), save: async () => {}, dispatch: e => { void r.dispatch(e) }, answer: () => {}, runCheck: () => new Promise(() => {}), fanoutPrompt: () => '' })
+    r = runner(tee(host, port), () => ROOM, idle())
+    return r
+  })
+}
