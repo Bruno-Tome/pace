@@ -48,8 +48,8 @@ Check timeout: 20m (the Check runs in about 12 minutes on this machine)
 
 ## Phases
 
-`decideUltra` in `hooks/ultra.ts` (pure) first defers to `decide()` in `auto.ts` for what it already owns: an abort,
-a gassed-out quota, a rate that would gas one out, a wait, a handoff, the turn cap. Then:
+`step` in `core/run.ts` (pure, [ADR 0027](decisions/0027-meter-driver-tools.md)) first settles what both modes own: an interrupt,
+a gassed-out quota or a rate that would gas one out (the meter's room), a wait, a handoff, the turn cap. Then:
 
 | Phase       | The turn's prompt asks for                                                       | Next |
 |-------------|----------------------------------------------------------------------------------|------|
@@ -60,15 +60,14 @@ a gassed-out quota, a rate that would gas one out, a wait, a handoff, the turn c
 | `review`    | Re-read the goal and the plan; add, split, drop or reorder; log each change.     | `work` |
 | `verify`    | (no check command) Each *Done when* line against the code, with evidence.        | stop on a second `GOAL`, else `work` |
 
-**Review triggers:** every `REVIEW_EVERY = 5` work turns, a failed check, a stall (auto mode's count), `PACE: REPLAN`,
+**Review triggers:** every `REVIEW_EVERY = 5` work turns, a failed check, a stall (auto mode's count), `pace_replan`,
 a broken lock.
 
-**Markers:** `PACE: GOAL` claims the goal; `PACE: REPLAN <why>` asks for a review. In ultra pace `PACE: DONE` reads as
-`GOAL`.
+**Tools:** `pace_goal` claims the goal; `pace_replan` asks for a review; `pace_step_done`, `pace_wait`, `pace_block` and `pace_room` as in auto mode (core/tools.ts, [ADR 0027](decisions/0027-meter-driver-tools.md)). The `PACE:` last lines are a deprecated fallback that `markerEvents` (core/run.ts) maps onto the same events: `GOAL` is `pace_goal`, `REPLAN` is `pace_replan`, and in ultra pace `DONE` reads as `GOAL`.
 
-**The goal check:** on `GOAL`, `decideUltra` returns `{ kind: 'check'; command }`. The shell runs the stored command
+**The goal check:** on `pace_goal`, `step` (core/run.ts) emits a `check` effect. The host runs the stored command
 as a spawned child (`$.process.spawn`, not `$.process.run`, which the engine stops at ten minutes) on pace's own timer
-at the plan's limit, and decides again with `{ ok, tail }`: ok stops with *Goal reached*; a failure starts a `review`
+at the plan's limit, and the run steps again on `check.finished`: a pass stops with *Goal reached*; a failure starts a `review`
 whose prompt carries the last ~40 lines of output, so the failure becomes steps. A Check that outlasts its limit is
 stopped (the loop over the child is left, which kills it) and the review says it took longer than the limit; one that
 could not start says why.
@@ -99,7 +98,7 @@ reads (status from `quota.ts`, rate level from `rateOf`), never a second opinion
 | `push`    | status `early` or `under`, rate `idle` or `ok`   | ceiling model, effort `xhigh`, up to 3 subagents on `sonnet`, fan-out on |
 | `cruise`  | `onPace`, or rate `brisk`                        | the user's model and effort, up to 2 subagents on `sonnet`, fan-out off |
 | `ease`    | `over`, or rate `burst`                          | floor model, effort one lighter, 1 subagent on `haiku`, fan-out off |
-| `hold`    | rate `fast`, or `gassedOut`                      | nothing: `decide()` already holds |
+| `hold`    | rate `fast`, or `gassedOut`                      | nothing: the room's hold already holds |
 
 **Burst.** With `/pace auto burst` on, `quotaRoom(quota, burst)` is `push` for every quota but one `gassedOut`, which holds:
 the rate is the person's call, as for auto mode's own holds.
@@ -137,7 +136,7 @@ see it. The 5-hour window and the all-models week stay, and the band still draws
 ### Fan-out
 
 In `push`, when the next unticked steps include `(parallel)` ones and the main thread has just finished a step,
-`decideUltra` returns `{ kind: 'fanout'; steps }`, up to `gear.subagents`. The shell calls `$.agent.spawn` for each,
+`step` emits a `fanout` effect with the steps, up to `gear.subagents`. The host calls `$.agent.spawn` for each,
 in the background, with a prompt that holds the goal, that step alone, the rule to touch only the files the step needs,
 red first, and to write a report to `.pace/fanout/<n>.md` without ticking the plan. The main thread does not sit idle
 waiting: the decision is `wait` until every subagent has reported (a subagent ending starts a turn), then an

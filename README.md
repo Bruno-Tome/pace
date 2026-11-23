@@ -159,17 +159,18 @@ gassed out before it resets, and when it is gassed out.
 file is given. The first time, a
 pane says what it does and that it spends quota on its own; it starts when you press Start.
 
-- After each turn pace sends the next prompt, until Claude ends a turn with `PACE: DONE` or `PACE: BLOCKED`, or the
-  turn cap (40 by default) is reached.
-- It stops when Claude is waiting on you. Claude ends a turn with `PACE: BLOCKED <what it needs>` when it hands you a
-  task or needs your feedback, and a turn that ends on a question with no `PACE:` line reads the same way: pace
-  stops prompting and notifies you with the question.
+- After each turn pace sends the next prompt, until every step is ticked or the turn cap (40 by default) is reached.
+  Claude tells pace where the run stands with [its tools](#the-tools): `pace_step_done` when a step holds, and the
+  rest below. A turn that ends with no tool call is nudged once to say what it did.
+- It stops when Claude is waiting on you. Claude gives you a task and calls `pace_block`: pace sends nothing until you
+  answer or write. A turn that ends on a question with no tool call reads the same way.
 - Its last turn, done or blocked, ends with a report for when you are back: what got done, why it stopped, what
   needs you (each with its reason and urgency, most urgent first) and how to do it, and the plan's checklist as it
   now stands.
-- It never prompts a turn that would only wait. When Claude is waiting on background work (a test run, a
-  subagent, CI), it ends the turn with `PACE: WAITING <what>` and pace sends nothing: Claude Code starts the next
-  turn when the work reports, and pace checks in after 15 minutes in case it hung. Two turns in a row that change
+- It never prompts a turn that would only wait. When Claude is waiting on something (a test run, a subagent, CI, a
+  file, a task for you), it calls `pace_wait` and ends the turn: pace sends nothing and wakes the session when it
+  clears or its maximum passes, and checks in after 15 minutes in case a background job hung. A turn that ends with a
+  script or a cron still running is waiting on it, not stalled. Two turns in a row that change
   neither the plan nor `.pace/handoff.md` count as no progress: pace stops prompting and waits 5 minutes, then 10,
   20 and 30, until a turn moves the plan again.
 - `/pace auto burst` is for when you would rather spend the quota now: auto mode stops holding for pacing (a hold
@@ -189,6 +190,30 @@ pane says what it does and that it spends quota on its own; it starts when you p
   only the quotas the session's model draws on: the 5-hour window, the all-models week and that model's own week.
   An Opus session never waits on the Fable week.
 - It turns on on pace mode.
+
+## The tools
+
+Auto mode and ultra pace are driven by six tools Claude calls, not by pace reading its words. Each returns at once,
+says what changed and what to do next, and a refusal says why and that nothing changed. With no run on, a call is
+refused with how to start one.
+
+| Tool | What it does |
+| --- | --- |
+| `pace_step_done` | Marks a step of the plan done (by its number or first line); pace ticks it in the file |
+| `pace_replan` | Says the plan no longer fits; a review of it is owed once the turn is over |
+| `pace_room` | Says what the quotas leave: the headroom, the gear, the subagents allowed, a hold, the context's fill |
+| `pace_wait` | Waits on a process, a PR's checks, a file, a task, a subagent, a shell or a time, each with a maximum; never blocks |
+| `pace_block` | Parks the run on a task for you until you answer |
+| `pace_goal` | Ultra pace: claims the goal; pace runs the Check in the background and wakes the session with the result |
+
+Several calls may share one script; they apply in order and a repeated call changes nothing. Wait with `pace_wait`,
+never a script's `sleep`. Claude Code and pi register the tools natively; ACP agents, Codex and Hermes get them from
+`bin/pace-mcp.ts`, an MCP server (the proxy adds it to each ACP session; `node scripts/codex.ts install` and
+`node scripts/hermes.ts install` print the lines to add to their configs and never write them).
+
+**The `PACE:` last line is deprecated.** `PACE: NEXT`, `DONE`, `BLOCKED <why>`, `WAITING <what>`, `GOAL` and
+`REPLAN <why>` still work as a fallback where Claude cannot call a tool, and map onto the same events; a turn that made
+a tool call needs none.
 
 Auto mode, on pace mode and warm mode belong to the session you turn them on in. Another session never runs your
 plan, and `claude --resume` picks the run back up. The band and the status-line entry are yours everywhere, and the
@@ -255,9 +280,9 @@ Check: `tsc -p . && claude plugin validate . && claude plugin test .`
 
 `/pace ultra PLAN.md` starts it; a plan with no `## Goal` does not start. The first turn writes the steps; after that
 each turn is one step of work (red first), a review of the plan (every 5 steps, after a failed check, a stalled turn
-or a `PACE: REPLAN <why>`), or a turn integrating subagents' work.
+or a `pace_replan`), or a turn integrating subagents' work.
 
-- **The check.** When Claude ends a turn with `PACE: GOAL`, pace runs the `Check:` command itself, as it read it when
+- **The check.** When Claude calls `pace_goal`, pace runs the `Check:` command itself, as it read it when
   the run started: editing the line later changes nothing, and pace says so. A pass stops the run with a closing
   report; a failure becomes a review carrying the last 40 lines of its output. With no `Check:` line, Claude verifies
   each *Done when* line against the code, and a second claim stops the run.
@@ -422,8 +447,8 @@ the run ends. pi's cache is read from its replies: a reply that reads or writes 
 compact` compacts an idle cache with under ten minutes left; pi cannot ping its cache, so `warm ping` says so.
 Warnings are said once per window, as in Claude Code. Auto mode runs in pi as in Claude Code: `/pace auto [plan]
 [turns]` sends the first prompt with auto mode's instructions in the system prompt, and after each run sends the next,
-holds, pauses or stops as the plan and the quotas say; a handoff compacts, where Claude Code clears. `/pace plan` and
-`timeline` show the plan's timeline in a tmux split beside pi, or over it. Ultra pace is not in pi yet.
+holds, pauses or stops as the plan and the quotas say; a handoff goes in the next prompt, which resumes from `.pace/handoff.md`. `/pace plan` and
+`timeline` show the plan's timeline in a tmux split beside pi, or over it. Ultra pace runs in pi on a plan with a goal, its gear applied where pi's model names match.
 
 pi is told nothing of the quotas, so pace estimates them from what pi spends (each reply's cost at pi's prices). A
 window opens with the first prompt after the last one ended and resets 5 hours (or a week) later; its use is what was
@@ -542,7 +567,7 @@ core/log.ts            the history as an append-only log, a file a day a session
 core/activity.ts       activity: the log as hourly rows, a question asked of them, the chips that ask it
 core/dims.ts           what views slice by (provider, account, harness, repo, model) and how each is named
 core/chips.ts          chips: rows of choices to click, shared by the views that filter
-core/auto.ts           auto mode and on pace mode, as decisions
+core/auto.ts           auto mode's prompts, protocol and questions; core/run.ts is the run's machine
 core/plan.ts           the plan's checklist as steps: done, under way, next
 core/alerts.ts         the once-per-window warnings
 hooks/usage.ts         Claude Code's usage readings: the usage endpoint and ~/.claude.json

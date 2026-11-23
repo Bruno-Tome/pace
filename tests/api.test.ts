@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'claude-code/testing'
-import { plainText, plansFor, route, runEffects, stepOf, viewLines, warmStep, type Host, type RunHost, type WarmStepInput, ACTIVITY_WHERE, liveOf } from '../core/api.ts'
+import { plainText, plansFor, route, runEffects, viewLines, warmStep, type Host, type RunHost, type WarmStepInput, ACTIVITY_WHERE, liveOf } from '../core/api.ts'
 import { idle, step, type Effect } from '../core/run.ts'
 import type { PaceFeed } from '../core/host.ts'
 import { snapshotOf } from '../core/model.ts'
 import { commandOf } from '../core/command.ts'
-import { clockAt } from '../core/quota.ts'
 
 const H = 3600_000
 const NOW = Date.UTC(2026, 10, 5, 12)
@@ -141,29 +140,6 @@ describe('what drives the agent goes where the host can carry it out', () => {
     expect(r('close', claude)).toEqual({ kind: 'close' })
     expect(r('close', pi)).toEqual({ kind: 'say', text: 'Close the pace split with q there' })
     expect(r('nonsense', pi).kind).toBe('say')
-  })
-})
-
-describe('auto mode\'s decision, as a step the host carries out', () => {
-  test('a next prompt is sent; a handoff clears where the host can, else compacts, else just goes on', () => {
-    expect(stepOf({ kind: 'continue', prompt: 'next', stalls: 0 }, codex, NOW)).toEqual({ kind: 'send', prompt: 'next' })
-    expect(stepOf({ kind: 'handoff', prompt: 'resume', stalls: 0 }, claude, NOW)).toEqual({ kind: 'send', prompt: 'resume', clear: true })
-    expect(stepOf({ kind: 'handoff', prompt: 'resume', stalls: 0 }, pi, NOW)).toEqual({ kind: 'send', prompt: 'resume', compact: true })
-    expect(stepOf({ kind: 'handoff', prompt: 'resume', stalls: 0 }, codex, NOW)).toEqual({ kind: 'send', prompt: 'resume' })
-  })
-
-  test('a hold waits where the host can wait that long, and pauses the run where it cannot', () => {
-    // 5 minutes: within Codex's nine
-    expect(stepOf({ kind: 'hold', until: NOW + 5 * 60_000, why: 'Over pace' }, codex, NOW)).toEqual({ kind: 'hold', until: NOW + 5 * 60_000, note: `Auto mode holding until ${clockAt(NOW + 5 * 60_000, false)}. Over pace` })
-    const long = stepOf({ kind: 'hold', until: NOW + 2 * H, why: 'Over pace' }, codex, NOW)
-    expect(long).toEqual({ kind: 'pause', heldUntil: NOW + 2 * H, message: `Auto mode holding until ${clockAt(NOW + 2 * H, false)}. Over pace. Codex cannot wait that long: /pace auto resume picks it up then` })
-    expect(stepOf({ kind: 'hold', until: NOW + 2 * H, why: 'Over pace' }, pi, NOW).kind).toBe('hold')
-    expect(stepOf({ kind: 'wait', until: NOW + H, why: 'Agents at work', stalls: 0 }, pi, NOW)).toEqual({ kind: 'hold', until: NOW + H, note: `Auto mode sends nothing until ${clockAt(NOW + H, false)} or a turn of its own. Agents at work` })
-  })
-
-  test('a pause and a stop say why', () => {
-    expect(stepOf({ kind: 'pause', why: 'It asked you' }, pi, NOW)).toEqual({ kind: 'pause', message: 'Auto mode paused. It asked you' })
-    expect(stepOf({ kind: 'stop', why: 'Plan done' }, codex, NOW)).toEqual({ kind: 'stop', message: 'Auto mode off. Plan done' })
   })
 })
 

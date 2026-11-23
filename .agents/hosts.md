@@ -84,7 +84,7 @@ Codex has hooks but no custom prompt area, status line or pane (its `tui.status_
   (the reason shows to the user), except auto mode's start and resume, which go on with auto mode's instructions as
   `additionalContext`. Views go through Herdr first (decisions/0001-herdr-first.md), else a tmux split, a macOS
   window, or drawn into the answer. Auto mode runs at the Stop hook, synchronous with a 600-second timeout:
-  `decide()`'s next prompt is `decision: block` with the prompt as its reason, a hold under nine minutes is waited
+  the run machine's next prompt is `decision: block` with the prompt as its reason, a hold under nine minutes is waited
   out in the hook, a longer one pauses the run; an Interrupt hook pauses it. Its run lives in the feed's
   `snapshot.auto`. Warnings are `systemMessage`, once per window. Codex's hooks cannot change the model or effort
   or run `/compact`, so ultra pace, on pace mode and warm mode say so.

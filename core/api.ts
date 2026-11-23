@@ -4,14 +4,12 @@
 // rule here names a harness: the answers name the host by the name it gives. Pure; times in ms.
 
 import type { PaceCacheInfo, PaceSnapshot, PaceWarmMode } from '../types'
-import { type Decision } from './auto.ts'
 import { idle, step, type Effect, type Run, type RunEvent } from './run.ts'
 import type { Room } from './throttle.ts'
 import type { WaitItem } from './waits.ts'
 import { warmModeFor } from './onpace.ts'
 import { warmAction } from './cache.ts'
 import { DEFAULT_PLAN, type PaceCommand, type ViewWhere } from './command.ts'
-import { clockAt } from './quota.ts'
 import { agentOf, fleetOf, type PaceFeed } from './host.ts'
 import { stepsOf } from './plan.ts'
 import { agentLine, bandLines, fleetLines, paneLayout, paneLines, planLines, type Line } from './view.ts'
@@ -184,33 +182,6 @@ export function route(c: PaceCommand, h: Host): PaceAction {
 const canGear = (h: Host) => can(h, 'model') || can(h, 'effort')
 const noUltra = (h: Host): PaceAction => ({ kind: 'say', text: `Ultra pace is not in ${h.name}: it changes the model and the effort turn by turn, and pace cannot change them there` })
 const noAuto = (h: Host): PaceAction => ({ kind: 'say', text: `Auto mode is not in ${h.name}: pace cannot send it a prompt` })
-
-/** What a host does with auto mode's decision after a turn */
-export type PaceStep =
-  /** Send the next prompt; clear or compact the context first for a handoff */
-  | { kind: 'send'; prompt: string; clear?: true; compact?: true }
-  /** Look again at `until`, saying why */
-  | { kind: 'hold'; until: number; note: string }
-  /** Off until `/pace auto resume`; held until `heldUntil` when a hold the host cannot wait out paused it */
-  | { kind: 'pause'; message: string; heldUntil?: number }
-  | { kind: 'stop'; message: string }
-
-/** What a host does with auto mode's decision (core/auto.ts): a handoff clears where it can, else compacts */
-export function stepOf(d: Decision, h: Host, now: number): PaceStep {
-  const at = (t: number) => clockAt(t, t - now >= 86400_000)
-  switch (d.kind) {
-    case 'continue': return { kind: 'send', prompt: d.prompt }
-    case 'handoff':
-      return { kind: 'send', prompt: d.prompt, ...(can(h, 'clear') ? { clear: true as const } : can(h, 'compact') ? { compact: true as const } : {}) }
-    case 'hold': case 'wait': {
-      const note = d.kind === 'hold' ? `Auto mode holding until ${at(d.until)}. ${d.why}` : `Auto mode sends nothing until ${at(d.until)} or a turn of its own. ${d.why}`
-      if (h.holdUpTo == null || d.until - now <= h.holdUpTo) return { kind: 'hold', until: d.until, note }
-      return { kind: 'pause', heldUntil: d.until, message: `${note}. ${h.name} cannot wait that long: /pace auto resume picks it up then` }
-    }
-    case 'pause': return { kind: 'pause', message: `Auto mode paused. ${d.why}` }
-    case 'stop': return { kind: 'stop', message: `Auto mode off. ${d.why}` }
-  }
-}
 
 /** What keeping a cache warm needs: the preferences, the snapshot, the cache, and what warm mode did since the last prompt */
 export type WarmStepInput = {

@@ -7,10 +7,9 @@
 // in shape: it compacts a heavy context while the cache is warm, keeps an idle cache from lapsing, and thinks one
 // effort level lighter while the rate would run a quota out.
 
-import { AUTO_TURNS } from './command.ts'
-import type { PaceAuto, PaceSnapshot } from '../types'
+import type { PaceAuto } from '../types'
 import { HEAVY } from './onpace.ts'
-import { roomOf, type Room, type RoomRun } from './throttle.ts'
+import type { Room, RoomRun } from './throttle.ts'
 
 export const HANDOFF_FILE = '.pace/handoff.md'
 
@@ -18,8 +17,6 @@ const MIN = 60_000
 
 /** A cold context this large costs more to read again than a handoff costs to start over */
 const COLD_LARGE = 100_000
-/** How long auto mode waits on background work before checking in, in case it hung without reporting */
-const WAIT_CHECK = 15 * MIN
 /** Turns in a row without progress before auto mode stops prompting */
 export const STALL_LIMIT = 2
 /** The first wait after turns stop making progress, doubled each time after, up to the cap */
@@ -47,25 +44,6 @@ export function markerOf(answer: string): Marker {
 /** How long to wait after `stalls` turns in a row without progress: 5 minutes, doubling, at most half an hour */
 export const stallWait = (stalls: number) => Math.min(STALL_WAIT_MAX, STALL_WAIT * 2 ** (stalls - STALL_LIMIT))
 
-/** `stalls`: turns in a row without progress, carried to the next decision */
-export type Decision =
-  | { kind: 'continue'; prompt: string; stalls: number }
-  /** `/clear`, then the prompt, which resumes from the handoff file */
-  | { kind: 'handoff'; prompt: string; stalls: number }
-  /** Look again at `until`, turns ending meanwhile ignored */
-  | { kind: 'hold'; until: number; why: string }
-  /** Send nothing: the next turn's end decides again, as background work reporting starts one; check in at `until` */
-  | { kind: 'wait'; until: number; why: string; stalls: number }
-  /** Off until `/pace auto resume` */
-  | { kind: 'pause'; why: string }
-  | { kind: 'stop'; why: string }
-
-/**
- * `model`: the session's, by id; undefined before its first request. `progressed`: whether the turn moved the plan
- * or the handoff file; undefined with no turn to judge (a hold or a wait ending), which keeps the stall count.
- */
-export type DecideInput = { auto: PaceAuto; snap: PaceSnapshot; answer: string; aborted: boolean; model?: string; progressed?: boolean }
-
 /** The run told to ignore, or to count again, a model's own week: the model in lower case, listed once, the list left out when empty */
 export function withIgnore(a: PaceAuto, model: string, on: boolean): PaceAuto {
   const name = model.toLowerCase()
@@ -90,25 +68,6 @@ export const roomRunOf = (auto: PaceAuto, gear?: RoomRun['gear']): RoomRun => ({
   ...(auto.burst ? { burst: true } : {}), ...(auto.ignore ? { ignore: auto.ignore } : {}), ...(gear ? { gear } : {}),
 })
 
-/** What auto mode does after a turn, or after a hold */
-export function decide(i: DecideInput): Decision {
-  const { auto } = i
-  const room = roomOf(i.snap, i.model, roomRunOf(auto))
-  if (i.aborted) return { kind: 'pause', why: 'You interrupted: /pace auto resume picks the plan back up' }
-  const marker = markerOf(i.answer)
-  if (marker.kind === 'done') return { kind: 'stop', why: `Plan done: ${auto.plan}` }
-  if (marker.kind === 'blocked') return { kind: 'stop', why: `Blocked: ${marker.reason ?? 'no reason given'}` }
-  if (auto.turns >= auto.max) return { kind: 'stop', why: `Reached ${auto.max} turns: /pace auto resume for more` }
-  // In burst the rate is the person's call: only a quota already gassed out holds
-  if (room.hold) return { kind: 'hold', until: room.hold.until, why: room.hold.why }
-  // Background work reports by starting a turn of its own: prompting meanwhile only spends turns
-  const stalls = i.progressed == null ? (auto.stalls ?? 0) : i.progressed ? 0 : (auto.stalls ?? 0) + 1
-  if (marker.kind === 'waiting') return { kind: 'wait', until: i.snap.at + WAIT_CHECK, why: `Waiting on ${marker.reason ?? 'background work'}`, stalls }
-  if (i.progressed === false && stalls >= STALL_LIMIT) return { kind: 'wait', until: i.snap.at + stallWait(stalls), why: `No progress in ${stalls} turns: waiting for background work to report`, stalls }
-  if (needsHandoff(room)) return { kind: 'handoff', prompt: handoffWith(auto.plan, room.notes), stalls }
-  return { kind: 'continue', prompt: continueWith(auto.plan, room.notes), stalls }
-}
-
 export const startPrompt = (plan: string) =>
   `Work through the plan in ${plan}, one step per turn, following pace's auto mode instructions. Start with its first unfinished step.`
 
@@ -122,12 +81,6 @@ export const continueWith = (plan: string, notes: string) => `Continue with the 
 
 export const handoffWith = (plan: string, notes: string) =>
   `Resume the plan in ${plan} from ${HANDOFF_FILE}: it says what is done, what is next and what you need to know. Then continue with the next unfinished step.${notes}`
-
-/** The next prompt of a run, for a host that holds a snapshot and no room: the same words, the notes from the snapshot's room */
-export const continuePrompt = (plan: string, s: PaceSnapshot) => continueWith(plan, roomOf(s, undefined).notes)
-
-/** The prompt that resumes a run from the handoff file after `/clear`, for a host that holds a snapshot and no room */
-export const handoffPrompt = (plan: string, s: PaceSnapshot) => handoffWith(plan, roomOf(s, undefined).notes)
 
 /** Auto mode's instructions, a system-prompt section while it runs: fixed text, so the prompt cache keeps it */
 export function protocol(): string {
@@ -190,8 +143,3 @@ export function answerQuestions(questions: readonly Question[]): Record<string, 
   return out
 }
 
-/** A run picked back up: running again, the next turn counted, more turns when it ran out */
-export function resumed(a: PaceAuto): PaceAuto {
-  const { paused: _p, heldUntil: _h, waitingUntil: _w, why: _y, ...rest } = a
-  return { ...rest, turns: a.turns + 1, max: a.turns >= a.max ? a.turns + AUTO_TURNS : a.max }
-}

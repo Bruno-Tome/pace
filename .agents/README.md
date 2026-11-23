@@ -84,7 +84,7 @@ core/quota.ts       readings and windows, statuses, names
 core/rate.ts        the prompting rate; bar and sparkline primitives
 core/spend.ts       the shared spend; pacing in dollars an hour
 core/cache.ts       the prompt cache's timer and the next prompt's cost
-core/auto.ts        auto mode, as decisions the shell carries out
+core/auto.ts        auto mode's prompts, protocol and questions (the decisions are core/run.ts's)
 core/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold context and a rate that runs a quota out
 core/status.ts      what /pace status says about a run, in one line
 core/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds
@@ -157,8 +157,8 @@ types/index.d.ts    the public contract: stored shapes and `$.pace`
   scripts do the I/O around pure functions. In the core: values in, values out, no `$`, no
   I/O, no `Date.now()`. Time comes in as `now`, data as a `Snapshot`. This is what makes every rule testable in
   milliseconds.
-- **Decisions, not actions.** Logic that would act returns what to do instead: `decide()` in `auto.ts` returns a
-  `Decision` (`continue`, `hold`, `handoff`, `stop`, `pause`) and the shell carries it out. Keep new behavior in
+- **Decisions, not actions.** Logic that would act returns what to do instead: `step(state, event, room)` in `run.ts` returns the
+  next state and its effects (send a prompt, start the Check, poll a wait, tick a step, store, toast) as data, and a host carries them out. Keep new behavior in
   this shape.
 - **One rule, one owner.** Each rule lives in exactly one function, and every surface reads it from there.
   `rateOf` in `model.ts` owns the rate level of a quota (idle, steady, brisk, burst, too fast); the band, status
