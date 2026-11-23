@@ -326,13 +326,13 @@ pace holds the run's state.
       Review: no host's action switch ends in a catch-all. ACP's `default: 'Not over ACP yet'` and Hermes's `default: 'Not in Hermes yet'` answer an action
       nobody wired for them, which a new `/pace` command would have got had the step that added it not wired each host by hand; every `PaceAction` is named by
       each host, with what it cannot carry said. Red: `tsc` fails on a kind added to `PaceAction` that a host does not name.
-- [ ] **One contract suite for every host.** `testing/run-contract.ts`: the run's scenarios (a step done, a replan, a
+- [x] **One contract suite for every host.** `testing/run-contract.ts`: the run's scenarios (a step done, a replan, a
       wait on each kind cleared and timed out, a block answered, the Check passing and failing, a compaction, an
       interrupt, several calls in one turn, a turn ending with a script running) written once against `RunHost`;
       each host's adapter test runs it on its own port. Red: the suite on a fake port first; each host's step below
       runs it on that host.
       Review: the scenarios include the run's commands (`burst`, `ignore`, `status`, `stop`, `resume`) on each host's port.
-- [ ] **The run's state stored and read back.** An additive `run?` on `PaceAuto` in prefs, written strictly, read
+- [x] **The run's state stored and read back.** An additive `run?` on `PaceAuto` in prefs, written strictly, read
       defensively; a run stored by an older pace reads as a marker-driven one. On resume or a module reload the
       stored wait is armed again with what is left of its maximum (one past its maximum times out at once) and a
       Check under way is run again, so no wake is lost to an unload. Red: prefs read-back tests; types and
@@ -676,3 +676,7 @@ pace holds the run's state.
 - 2026-11-23 · *The driver through `core/api.ts`* done: `core/api.ts` re-exports the driver and holds `RunHost` and `runEffects`; the five hosts import auto mode, ultra pace, the gear policy and on pace mode only from it. Red: a seams rule that failed on eleven imports (register, codex, pi, ACP, Hermes), and `tests/api.test.ts` on `runEffects` (four tests, mutation-checked, four killed;
   the seams rule killed by a scratch import). The review: ACP lacked `close` and `preview`, Hermes `ultra`, `close` and `preview` (their `default` answered 'Not … yet' to them), and pi's `carry` was a void switch that never failed on a missing kind; each host now names every kind, with what it cannot carry said, and adding a kind to `PaceAction` fails `tsc` in all five (shown with a scratch kind: six errors).
   Left for their steps: the hosts' own use of `decide`, `resumed` and `continuePrompt` through the new import, which the host steps replace with `step` and `runEffects`.
+- 2026-11-23 · *One contract suite for every host* and *The run's state stored and read back* done together: `runner` and `runEffects` in `core/api.ts`; `testing/run-contract.ts` (28 scenarios: the start, a step, a replan, each of the seven wait kinds cleared and timed out, a replaced wait, a block answered, the Check passing, failing and stale, a compaction, an interrupt and resume, several calls in a turn, a script running,
+  no run, burst, ignore and stop, the store-before-effects order) on a fake port in `tests/run-contract.test.ts`, which each host's step runs on its own port; `PaceAuto.run` (`PaceRun`) with `runOf` and `rearm`, and CHANGELOG. Red: the prefs read-back and rearm tests failed on the missing code; the contract passed its first run against the machine except one,
+  which found that the step's answer came before its tick (now the tick, then the answer). `claude plugin validate` caught that `types/` may import nothing: `PaceWaitItem` lives there now. Mutation-checked (nine mutations on the read-back, the rearm and the runner, all killed). The review's fields-kept test: a `Required<PaceAuto>` fixture, which stops compiling when a field is added without being set, round-trips whole.
+  The Node-only shim lacks `toHaveLength` and `toContainEqual` as well (the tests avoid them).

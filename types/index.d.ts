@@ -23,7 +23,7 @@ export type PaceWarmMode = 'off' | 'compact' | 'ping'
  * turns in a row that made no progress; `burst`: never hold for pacing, only for a quota gassed out; `ignore`: the models
  * whose own weeks (a family such as `fable`, or an id, in lower case) the run leaves out of its decisions, which the band still shows
  */
-export type PaceAuto = { plan: string; turns: number; max: number; neverAnswer?: string[]; heldUntil?: number; waitingUntil?: number; why?: string; paused?: boolean; stalls?: number; burst?: true; ignore?: string[]; ultra?: PaceUltra; gears?: PaceGears }
+export type PaceAuto = { plan: string; turns: number; max: number; neverAnswer?: string[]; heldUntil?: number; waitingUntil?: number; why?: string; paused?: boolean; stalls?: number; burst?: true; ignore?: string[]; ultra?: PaceUltra; gears?: PaceGears; run?: PaceRun }
 
 /**
  * Ultra pace's gears on a host other than Claude Code (pi, an ACP agent), where `/pace ultra` works through a plan as
@@ -174,3 +174,67 @@ declare module 'claude-code' {
     }
   }
 }
+
+/** Who started a turn: pace's own prompt, the user, or neither (a task's answer, a schedule) */
+export type PaceTurnOwner = 'pace' | 'user' | 'other'
+
+/**
+ * The run's state (core/run.ts, ADR 0027), as stored in a session's prefs under `PaceAuto.run`: the mode and its phase, the turn under way and who
+ * started it, the one wait, a block, the Check under way, reviews owed, the prompts sent and the stalls. Additive: a run stored without it is
+ * driven by the markers
+ */
+export type PaceRun = {
+  v: 1
+  mode: 'auto' | 'ultra'
+  /** Ultra pace's part of the run: the goal, its Check, the phase, the gear and the fan-out */
+  ultra?: PaceUltra
+  plan: string
+  /** idle: no run; running; waiting (a wait set, work running, or turns that made no progress); held (a quota, until a timer); parked (on a block); paused (an interrupt or the cap); done */
+  phase: 'idle' | 'running' | 'waiting' | 'held' | 'parked' | 'paused' | 'done'
+  /** Prompts pace has sent, and the most it may */
+  turns: number
+  max: number
+  /** The turn under way, who started it, the pace calls it made and whether any of them (or a file) moved the plan */
+  turn: { owner: PaceTurnOwner; calls: number; progressed: boolean; ticked?: true } | null
+  /** Whether the last turn pace started ticked a step, and the parallel steps still ahead then */
+  ticked: boolean
+  parallel?: string[]
+  /** The session's model and effort as last seen, which the gear ranges within */
+  model?: string
+  effort?: PaceGear['effort']
+  /** The goal claimed with no Check: the next prompt verifies it */
+  verify?: true
+  /** A prompt sent whose turn has not started: at most one is in flight */
+  sent: boolean
+  last?: { prompt: string; clear?: true }
+  stalls: number
+  /** `at`: when it was set (ms), which a reload counts each item's maximum from */
+  wait: { id: string; items: PaceWaitItem[]; any: boolean; cleared: Record<number, string>; at: number } | null
+  waitSeq: number
+  /** What cleared a wait, to say in the next prompt */
+  wake: string[] | null
+  block: { task: string; why: string } | null
+  check: { revision: number } | null
+  reviews: number
+  /** Why a review is owed, and what the Check said when it failed */
+  due?: { reason: string; tail?: string }
+  /** The steps ticked, and the first not */
+  done: number
+  step?: string
+  hold?: { until: number; why: string }
+  why?: string
+  burst?: true
+  ignore?: string[]
+  neverAnswer?: string[]
+}
+
+
+/** What a run can wait on (core/waits.ts): each kind with its typed fields and a maximum in seconds, after which it is given up */
+export type PaceWaitItem =
+  | { kind: 'process'; pid: number; max: number }
+  | { kind: 'pr'; pr: number; repo?: string; max: number }
+  | { kind: 'file'; path: string; max: number }
+  | { kind: 'time'; max: number }
+  | { kind: 'task'; task: string; max: number }
+  | { kind: 'subagent'; agent: string; max: number }
+  | { kind: 'shell'; shell: string; max: number }

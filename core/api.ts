@@ -5,7 +5,8 @@
 
 import type { PaceCacheInfo, PaceSnapshot, PaceWarmMode } from '../types'
 import { type Decision } from './auto.ts'
-import type { Effect, Run } from './run.ts'
+import { idle, step, type Effect, type Run, type RunEvent } from './run.ts'
+import type { Room } from './throttle.ts'
 import type { WaitItem } from './waits.ts'
 import { warmModeFor } from './onpace.ts'
 import { warmAction } from './cache.ts'
@@ -283,12 +284,33 @@ export type RunHost = {
   answer(result: { ok: boolean; text: string }): void | Promise<void>
   arm(timer: 'hold' | 'stall' | 'retry', at: number): void | Promise<void>
   disarm(timer: 'hold' | 'stall' | 'retry' | 'all'): void | Promise<void>
-  poll(id: string, items: WaitItem[]): void | Promise<void>
+  poll(id: string, items: WaitItem[], indexes?: number[]): void | Promise<void>
   unpoll(id: string): void | Promise<void>
   check(revision: number): void | Promise<void>
   killCheck(): void | Promise<void>
   fanout(steps: string[]): void | Promise<void>
   toast(text: string): void | Promise<void>
+}
+
+/** A run on a host: the state and the one way in, `dispatch`, which steps the machine on an event against the room as it is now and carries the effects out on the port, one event at a time */
+export type Runner = { state(): Run; dispatch(e: RunEvent): Promise<Effect[]> }
+
+export function runner(host: RunHost, room: () => Room, from: Run = idle()): Runner {
+  let state = from
+  let queue: Promise<unknown> = Promise.resolve()
+  return {
+    state: () => state,
+    dispatch(e) {
+      const run = queue.then(async () => {
+        const out = step(state, e, room())
+        state = out.state
+        await runEffects(state, out.effects, host)
+        return out.effects
+      })
+      queue = run.catch(() => undefined)
+      return run
+    },
+  }
 }
 
 /** Carries out a step's effects on a host, in order: the `store` the step puts first stores `state`, then each effect runs once the one before is done */
@@ -302,7 +324,7 @@ export async function runEffects(state: Run, effects: readonly Effect[], host: R
       case 'answer': await host.answer(e.result); break
       case 'arm': await host.arm(e.timer, e.at); break
       case 'disarm': await host.disarm(e.timer); break
-      case 'poll': await host.poll(e.id, e.items); break
+      case 'poll': await host.poll(e.id, e.items, e.indexes); break
       case 'unpoll': await host.unpoll(e.id); break
       case 'check': await host.check(e.revision); break
       case 'killCheck': await host.killCheck(); break

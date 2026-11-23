@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A run's state is kept, and read back.** A run now stores its own state beside the plan, the turns and the gear: the wait it is in, the block it is parked on, the Check under way, the reviews owed. A run stored by an older pace has none and is driven as before; one that does not parse is dropped, a wait that does not is left out. After an unload, a wait is armed again with what is left of each item's maximum (one past it times out at once) and a Check under way is run again.
 - **Ultra pace's pacing note counts the session's quotas.** The note ultra pace puts in each prompt (a week over pace, a brisk rate) was
   built from every quota but the ignored ones, so a model's week the session was not on could appear in it. It now reads the same room
   the hold and the gear do: the quotas the session's model draws on, less the weeks the run ignores.

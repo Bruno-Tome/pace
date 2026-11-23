@@ -3,19 +3,14 @@
 // the permission prompts and cannot be quoted wrong. A host only runs a probe (a command, or a file to look for) and hands the
 // reading back; what it means is read here. Pure; a maximum is in seconds as the model gives it, a probe's interval in ms.
 
+import type { PaceWaitItem } from '../types'
+
 /** The shortest and longest a wait item's maximum can be, in seconds: ten seconds to a day. A wait with no way out is not one */
 export const WAIT_MIN_S = 10
 export const WAIT_MAX_S = 24 * 60 * 60
 
-/** What an item waits on; each has a maximum, `max`, after which it is given up (a time: after which it is over) */
-export type WaitItem =
-  | { kind: 'process'; pid: number; max: number }
-  | { kind: 'pr'; pr: number; repo?: string; max: number }
-  | { kind: 'file'; path: string; max: number }
-  | { kind: 'time'; max: number }
-  | { kind: 'task'; task: string; max: number }
-  | { kind: 'subagent'; agent: string; max: number }
-  | { kind: 'shell'; shell: string; max: number }
+/** What an item waits on, each with a maximum, `max`, after which it is given up (a time: after which it is over); the type is part of the stored run, in types/ */
+export type WaitItem = PaceWaitItem
 
 export const WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell'] as const
 

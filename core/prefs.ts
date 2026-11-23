@@ -2,7 +2,7 @@
 // same in every session. The modes a session runs in (warm mode, on pace mode, auto mode's run) are its own, kept
 // under its id: `claude --resume` finds them again, and no other session ever acts on them. Pure; times in ms.
 
-import type { PaceAuto, PaceGear, PaceGears, PacePrefs, PaceUltra, PaceWarmMode } from '../types'
+import type { PaceAuto, PaceGear, PaceGears, PacePrefs, PaceRun, PaceUltra, PaceWarmMode } from '../types'
 import { CHECK_MAX_MINUTES } from './plan.ts'
 
 const DAY = 24 * 60 * 60_000
@@ -66,12 +66,83 @@ function ultraOf(v: unknown): PaceUltra | null {
   }
 }
 
+const RUN_PHASES: readonly PaceRun['phase'][] = ['idle', 'running', 'waiting', 'held', 'parked', 'paused', 'done']
+/** The kinds of a wait's items (core/waits.ts), which this module may not import: tests/prefs.test.ts holds the two lists equal */
+export const STORED_WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell'] as const
+
+const isId = (x: unknown): x is string => typeof x === 'string' && x !== ''
+const isCount = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
+
+/** A wait item as stored, or null where it does not parse: its kind, its fields by kind and its maximum */
+function waitItemOf(v: unknown): PaceRun['wait'] extends infer W ? (W extends { items: (infer I)[] } ? I | null : never) : never {
+  if (!isObject(v) || !isCount(v.max) || !(STORED_WAIT_KINDS as readonly unknown[]).includes(v.kind)) return null
+  const max = v.max
+  switch (v.kind) {
+    case 'process': return Number.isInteger(v.pid) ? { kind: 'process', pid: v.pid as number, max } : null
+    case 'pr': return Number.isInteger(v.pr) ? { kind: 'pr', pr: v.pr as number, ...(isId(v.repo) ? { repo: v.repo } : {}), max } : null
+    case 'file': return isId(v.path) ? { kind: 'file', path: v.path, max } : null
+    case 'time': return { kind: 'time', max }
+    case 'task': return isId(v.task) ? { kind: 'task', task: v.task, max } : null
+    case 'subagent': return isId(v.agent) ? { kind: 'subagent', agent: v.agent, max } : null
+    case 'shell': return isId(v.shell) ? { kind: 'shell', shell: v.shell, max } : null
+  }
+  return null
+}
+
+/** The one wait of a run as stored, or null where it does not parse */
+function waitOf(v: unknown): PaceRun['wait'] {
+  if (!isObject(v) || !isId(v.id) || !Array.isArray(v.items) || !isCount(v.at) || !isObject(v.cleared)) return null
+  const items = v.items.map(waitItemOf)
+  if (!items.length || items.some(i => i === null)) return null
+  const cleared: Record<number, string> = {}
+  for (const [k, t] of Object.entries(v.cleared)) if (Number.isInteger(Number(k)) && typeof t === 'string') cleared[Number(k)] = t
+  return { id: v.id, items: items as NonNullable<ReturnType<typeof waitItemOf>>[], any: v.any === true, cleared, at: v.at }
+}
+
+/**
+ * The run's own state as stored under `PaceAuto.run`, or null where it does not parse (the run is then driven by the markers, as an older pace's was);
+ * a wait that does not parse is left out, the rest kept
+ */
+export function runOf(v: unknown): PaceRun | null {
+  if (!isObject(v) || v.v !== 1 || (v.mode !== 'auto' && v.mode !== 'ultra') || typeof v.plan !== 'string' || !RUN_PHASES.includes(v.phase as PaceRun['phase'])) return null
+  if (!isCount(v.turns) || !isCount(v.max) || !isCount(v.stalls) || !isCount(v.waitSeq) || !isCount(v.reviews) || !isCount(v.done)) return null
+  if (typeof v.sent !== 'boolean' || typeof v.ticked !== 'boolean') return null
+  const t = v.turn
+  if (t !== null && !(isObject(t) && (t.owner === 'pace' || t.owner === 'user' || t.owner === 'other') && isCount(t.calls) && typeof t.progressed === 'boolean')) return null
+  const b = v.block, c = v.check, h = v.hold, l = v.last, d = v.due
+  if (b !== null && !(isObject(b) && typeof b.task === 'string' && typeof b.why === 'string')) return null
+  if (c !== null && !(isObject(c) && isCount(c.revision))) return null
+  if (v.wake !== null && !isStrings(v.wake)) return null
+  if (v.ignore !== undefined && !isStrings(v.ignore)) return null
+  if (v.neverAnswer !== undefined && !isStrings(v.neverAnswer)) return null
+  const ultra = ultraOf(v.ultra)
+  return {
+    v: 1, mode: v.mode, plan: v.plan, phase: v.phase as PaceRun['phase'], turns: v.turns, max: v.max, sent: v.sent, ticked: v.ticked, stalls: v.stalls, waitSeq: v.waitSeq, reviews: v.reviews, done: v.done,
+    turn: t === null ? null : { owner: t.owner as 'pace' | 'user' | 'other', calls: t.calls as number, progressed: t.progressed as boolean, ...(t.ticked === true ? { ticked: true as const } : {}) },
+    wait: waitOf(v.wait), wake: v.wake as string[] | null, block: b === null ? null : { task: b.task as string, why: b.why as string }, check: c === null ? null : { revision: c.revision as number },
+    ...(ultra ? { ultra } : {}),
+    ...(isStrings(v.parallel) ? { parallel: v.parallel } : {}),
+    ...(typeof v.model === 'string' ? { model: v.model } : {}),
+    ...(EFFORTS.includes(v.effort as PaceGear['effort']) ? { effort: v.effort as PaceGear['effort'] } : {}),
+    ...(v.verify === true ? { verify: true as const } : {}),
+    ...(isObject(l) && typeof l.prompt === 'string' ? { last: { prompt: l.prompt, ...(l.clear === true ? { clear: true as const } : {}) } } : {}),
+    ...(isObject(d) && typeof d.reason === 'string' ? { due: { reason: d.reason, ...(typeof d.tail === 'string' ? { tail: d.tail } : {}) } } : {}),
+    ...(typeof v.step === 'string' ? { step: v.step } : {}),
+    ...(isObject(h) && isCount(h.until) && typeof h.why === 'string' ? { hold: { until: h.until, why: h.why } } : {}),
+    ...(typeof v.why === 'string' ? { why: v.why } : {}),
+    ...(v.burst === true ? { burst: true as const } : {}),
+    ...(isStrings(v.ignore) && v.ignore.length ? { ignore: v.ignore } : {}),
+    ...(isStrings(v.neverAnswer) && v.neverAnswer.length ? { neverAnswer: v.neverAnswer } : {}),
+  }
+}
+
 /** An auto mode run as stored, or null where it does not parse; an ultra pace part that does not is left out */
 export function autoOf(v: unknown): PaceAuto | null {
   if (!isObject(v) || typeof v.plan !== 'string' || typeof v.turns !== 'number' || typeof v.max !== 'number') return null
   const num = (k: string) => (typeof v[k] === 'number' ? { [k]: v[k] as number } : {})
   const ultra = ultraOf(v.ultra)
   const gears = gearsOf(v.gears)
+  const run = runOf(v.run)
   return {
     plan: v.plan, turns: v.turns, max: v.max,
     ...num('heldUntil'), ...num('waitingUntil'), ...num('stalls'),
@@ -82,6 +153,7 @@ export function autoOf(v: unknown): PaceAuto | null {
     ...(isStrings(v.ignore) && v.ignore.length ? { ignore: v.ignore } : {}),
     ...(ultra ? { ultra } : {}),
     ...(gears ? { gears } : {}),
+    ...(run ? { run } : {}),
   }
 }
 

@@ -3,7 +3,7 @@
 // happened), a file or the model's words; a host carries the effects out and feeds back what happened. This is auto mode's
 // rules; ultra pace's phases come in their own step. The state is versioned and reads back equal through JSON.
 
-import type { PaceGear, PaceUltra } from '../types'
+import type { PaceGear, PaceRun, PaceTurnOwner, PaceUltra } from '../types'
 import { AUTO_TURNS } from './command.ts'
 import { continueWith, HANDOFF_FILE, ignoreText, withIgnore, handoffWith, needsHandoff, startPrompt, stallWait, STALL_LIMIT } from './auto.ts'
 import { gearFor } from './gearing.ts'
@@ -15,7 +15,7 @@ import {
 import {
   closingPrompt, gearNote, integratePrompt, planPrompt, reviewPrompt, REVIEW_EVERY, verifyPrompt, workPrompt,
 } from './ultra.ts'
-import type { WaitItem } from './waits.ts'
+import { describeItem, endsAtMax, type WaitItem } from './waits.ts'
 
 /** Failed checks in a row, and reviews in a row with no new step done, before an ultra pace run stops */
 const CHECK_FAILS = 3
@@ -24,51 +24,8 @@ const QUIET_REVIEWS = 3
 /** How long a turn that ended on an error waits before it is sent again */
 const BACK_OFF = 30_000
 
-export type TurnOwner = 'pace' | 'user' | 'other'
-
-export type Run = {
-  v: 1
-  mode: 'auto' | 'ultra'
-  /** Ultra pace's part of the run: the goal, its Check, the phase, the gear and the fan-out */
-  ultra?: PaceUltra
-  plan: string
-  /** idle: no run; running; waiting (a wait set, work running, or turns that made no progress); held (a quota, until a timer); parked (on a block); paused (an interrupt or the cap); done */
-  phase: 'idle' | 'running' | 'waiting' | 'held' | 'parked' | 'paused' | 'done'
-  /** Prompts pace has sent, and the most it may */
-  turns: number
-  max: number
-  /** The turn under way, who started it, the pace calls it made and whether any of them (or a file) moved the plan */
-  turn: { owner: TurnOwner; calls: number; progressed: boolean; ticked?: true } | null
-  /** Whether the last turn pace started ticked a step, and the parallel steps still ahead then */
-  ticked: boolean
-  parallel?: string[]
-  /** The session's model and effort as last seen, which the gear ranges within */
-  model?: string
-  effort?: PaceGear['effort']
-  /** The goal claimed with no Check: the next prompt verifies it */
-  verify?: true
-  /** A prompt sent whose turn has not started: at most one is in flight */
-  sent: boolean
-  last?: { prompt: string; clear?: true }
-  stalls: number
-  wait: { id: string; items: WaitItem[]; any: boolean; cleared: Record<number, string> } | null
-  waitSeq: number
-  /** What cleared a wait, to say in the next prompt */
-  wake: string[] | null
-  block: { task: string; why: string } | null
-  check: { revision: number } | null
-  reviews: number
-  /** Why a review is owed, and what the Check said when it failed */
-  due?: { reason: string; tail?: string }
-  /** The steps ticked, and the first not */
-  done: number
-  step?: string
-  hold?: { until: number; why: string }
-  why?: string
-  burst?: true
-  ignore?: string[]
-  neverAnswer?: string[]
-}
+export type Run = PaceRun
+export type TurnOwner = PaceTurnOwner
 
 export type RunEvent = { at: number } & (
   /** `lacks`: what the plan lacks (planLacks, resolvePlan), null when it has what the run needs */
@@ -108,7 +65,8 @@ export type Effect =
   | { kind: 'answer'; result: ToolResult }
   | { kind: 'arm'; timer: Timer; at: number }
   | { kind: 'disarm'; timer: Timer | 'all' }
-  | { kind: 'poll'; id: string; items: WaitItem[] }
+  /** Arm the probes and maximums of a wait's items; `indexes` are the positions in the wait they stand for, when some have cleared (a reload) */
+  | { kind: 'poll'; id: string; items: WaitItem[]; indexes?: number[] }
   | { kind: 'unpoll'; id: string }
   | { kind: 'check'; revision: number }
   | { kind: 'killCheck' }
@@ -242,9 +200,10 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       const r = resolveStep(steps, call.step)
       if ('refusal' in r) return refuse(r.refusal + '.')
       const was = steps[r.index]!.state === 'done'
-      fx.push({ kind: 'answer', result: stepDoneResult(steps, r.index, was) })
-      if (was) return counted(s)
-      fx.push({ kind: 'tick', index: r.index })
+      const result = stepDoneResult(steps, r.index, was)
+      if (was) { fx.push({ kind: 'answer', result }); return counted(s) }
+      // The step is ticked in the plan before the model is told it is
+      fx.push({ kind: 'tick', index: r.index }, { kind: 'answer', result })
       const tickedTurn = (n: Run): Run => (n.turn ? { ...n, turn: { ...n.turn, ticked: true as const } } : n)
       const done = steps.filter(x => x.state === 'done').length + 1
       const next = steps.find((x, i) => i !== r.index && x.state !== 'done')
@@ -265,7 +224,7 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       const id = 'w' + (s.waitSeq + 1)
       if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
       fx.push({ kind: 'poll', id, items: call.items }, { kind: 'answer', result: waitResult(id, call.items, call.any) })
-      return counted({ ...s, waitSeq: s.waitSeq + 1, wait: { id, items: call.items, any: call.any, cleared: {} }, phase: 'waiting' })
+      return counted({ ...s, waitSeq: s.waitSeq + 1, wait: { id, items: call.items, any: call.any, cleared: {}, at }, phase: 'waiting' })
     }
     case 'pace_block':
       fx.push({ kind: 'answer', result: blockResult(call.task, call.why) })
@@ -289,6 +248,31 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
 function finish(s: Run, fx: Effect[], why: string): Run {
   fx.push({ kind: 'disarm', timer: 'all' }, toast(why), { kind: 'send', prompt: closingPrompt(s.plan, s.ultra?.goal ?? '') })
   return { ...s, check: null, verify: undefined, phase: 'done', sent: true, ...(s.wait ? { wait: null } : {}) }
+}
+
+/**
+ * What a run read back from storage arms again, so no wake is lost to an unload: its wait's items with what is left of each maximum (an item past it
+ * times out at once, as an event, a time being over instead), a Check under way, and a hold. `now` is when it was read.
+ */
+export function rearm(s: Run, now: number): { effects: Effect[]; events: RunEvent[] } {
+  const effects: Effect[] = []
+  const events: RunEvent[] = []
+  if (!live(s)) return { effects, events }
+  const w = s.wait
+  if (w) {
+    const items: WaitItem[] = []
+    const indexes: number[] = []
+    w.items.forEach((item, index) => {
+      if (w.cleared[index] !== undefined) return
+      const left = item.max * 1000 - (now - w.at)
+      if (left > 0) { items.push({ ...item, max: Math.ceil(left / 1000) }); indexes.push(index); return }
+      events.push({ at: now, kind: 'wait.item', id: w.id, index, text: describeItem(item) + (endsAtMax(item) ? ' is up' : ''), ...(endsAtMax(item) ? {} : { timedOut: true }) })
+    })
+    if (items.length) effects.push({ kind: 'poll', id: w.id, items, indexes })
+  }
+  if (s.check) effects.push({ kind: 'check', revision: s.check.revision })
+  if (s.hold) effects.push({ kind: 'arm', timer: 'hold', at: s.hold.until })
+  return { effects, events }
 }
 
 /** The next state and the effects, in the order they run; a state that changed is stored first */

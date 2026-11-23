@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { Step } from '../core/plan.ts'
 import { HANDOFF_FILE, startPrompt } from '../core/auto.ts'
-import { idle, ownerOf, step, turnEndOf, type Effect, type Run, type RunEvent } from '../core/run.ts'
+import { idle, ownerOf, rearm, step, turnEndOf, type Effect, type Run, type RunEvent } from '../core/run.ts'
 import { CLAUDE_LADDER, gearOf } from '../core/gears.ts'
 import type { Room } from '../core/throttle.ts'
 
@@ -635,5 +635,57 @@ describe('ultra pace, the gear and the fan-out', () => {
     const two = play([{ kind: 'report', agentId: 'a2' }], room(), one.state)
     expect(sent(two.effects)[0]!.prompt).toContain('Integrate the subagents')
     expect(two.state.ultra!.fanout).toBe(undefined)
+  })
+})
+
+describe('a run read back after an unload: what is armed again', () => {
+  const waiting = () => play([START, PACE_TURN, { kind: 'tool', call: { tool: 'pace_wait', items: [{ kind: 'process', pid: 9, max: 600 }, { kind: 'file', path: 'a', max: 120 }], any: false }, steps: STEPS }, END]).state
+
+  test('a wait is armed again with what is left of each item\'s maximum', () => {
+    const { effects, events } = rearm(waiting(), T + 100_000)
+    expect(events).toEqual([])
+    const poll = effects.find(e => e.kind === 'poll')
+    expect(poll).toMatchObject({ kind: 'poll', id: 'w1' })
+    expect(JSON.stringify(poll)).toContain('"max":500')
+    expect(JSON.stringify(poll)).toContain('"max":20')
+  })
+
+  test('an item past its maximum times out at once, and one that is not is polled', () => {
+    const { effects, events } = rearm(waiting(), T + 200_000)
+    expect(events.length).toBe(1)
+    expect(events[0]).toMatchObject({ kind: 'wait.item', id: 'w1', index: 1, timedOut: true })
+    expect(JSON.stringify(effects.find(e => e.kind === 'poll'))).toContain('"pid":9')
+  })
+
+  test('every item past its maximum times them all out, with nothing polled', () => {
+    const { effects, events } = rearm(waiting(), T + 700_000)
+    expect(events.map(e => e.kind === 'wait.item' && e.index)).toEqual([0, 1])
+    expect(effects.some(e => e.kind === 'poll')).toBe(false)
+  })
+
+  test('a time that ends by the clock is over, not timed out', () => {
+    const s = play([START, PACE_TURN, { kind: 'tool', call: { tool: 'pace_wait', items: [{ kind: 'time', max: 60 }], any: false }, steps: STEPS }, END]).state
+    const { events } = rearm(s, T + 61_000)
+    expect(events[0]).toMatchObject({ index: 0 })
+    expect((events[0] as { timedOut?: boolean }).timedOut).toBe(undefined)
+  })
+
+  test('an item that had cleared is not waited on again', () => {
+    const w = waiting()
+    const cleared = step(w, { at: T + 1, kind: 'wait.item', id: 'w1', index: 0, text: 'gone' }, room()).state
+    const { effects } = rearm(cleared, T + 10_000)
+    expect(JSON.stringify(effects.find(e => e.kind === 'poll'))).not.toContain('"pid":9')
+  })
+
+  test('a Check under way is run again, and a hold is armed again for when it ends', () => {
+    const claimed = play([{ ...START, ultra: ULTRA }, PACE_TURN, { kind: 'tool', call: { tool: 'pace_goal', summary: 's' }, steps: STEPS, revision: 3 }, END]).state
+    expect(rearm(claimed, T + 5000).effects.some(e => e.kind === 'check' && e.revision === 3)).toBe(true)
+    const held = play([END], room({ hold: { kind: 'pacing', until: T + 900_000, why: 'Pacing' } }), under()).state
+    expect(rearm(held, T + 5000).effects.some(e => e.kind === 'arm' && e.timer === 'hold' && e.at === T + 900_000)).toBe(true)
+  })
+
+  test('a run with nothing under way, or no run, arms nothing', () => {
+    expect(rearm(under(), T)).toEqual({ effects: [], events: [] })
+    expect(rearm(idle(), T)).toEqual({ effects: [], events: [] })
   })
 })

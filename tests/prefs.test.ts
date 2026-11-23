@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceUltra } from '../types'
-import { autoOf, prefsFrom } from '../core/prefs.ts'
+import type { PaceAuto, PaceRun } from '../types'
+import type { Room } from '../core/throttle.ts'
+import { autoOf, prefsFrom, STORED_WAIT_KINDS } from '../core/prefs.ts'
+import { WAIT_KINDS } from '../core/waits.ts'
+import { idle, step, type RunEvent } from '../core/run.ts'
 
 const ULTRA: PaceUltra = {
   goal: 'pace ships 1.0 with CI green.', check: 'claude plugin test .',
@@ -87,4 +91,59 @@ test('the models a run ignores read back; a run stored without them is not ignor
   expect(prefsFrom({}, { at: 0, auto: { ...RUN, ignore: [] } }).auto).toEqual(RUN)
   expect(prefsFrom({}, { at: 0, auto: { ...RUN, ignore: 'fable' } }).auto).toEqual(RUN)
   expect(prefsFrom({}, { at: 0, auto: { ...RUN, ignore: ['fable', 7] } }).auto).toEqual(RUN)
+})
+
+// The run's own state, stored under PaceAuto.run (ADR 0027)
+const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }
+const T = Date.UTC(2026, 10, 23, 12)
+const RUN_STATE = (): PaceRun => {
+  let s = idle()
+  const events: RunEvent[] = [
+    { at: T, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null, burst: true, ignore: ['fable'], neverAnswer: ['pricing'] },
+    { at: T, kind: 'turn.start', owner: 'pace' },
+    { at: T, kind: 'tool', call: { tool: 'pace_wait', items: [{ kind: 'process', pid: 7, max: 600 }, { kind: 'time', max: 60 }], any: false }, steps: [{ text: 'a', state: 'next', section: null }] },
+  ]
+  for (const e of events) s = step(s, e, ROOM).state
+  return s
+}
+
+test('a run stored under PaceAuto.run reads back whole, wait and all', () => {
+  const run = RUN_STATE()
+  expect(run.wait?.id).toBe('w1')
+  const stored = JSON.parse(JSON.stringify({ ...RUN, run }))
+  expect(prefsFrom({}, { at: 0, auto: stored }).auto).toEqual({ ...RUN, run })
+})
+
+test('a run stored by an older pace has no run, and reads as one the markers drive', () => {
+  expect(prefsFrom({}, { at: 0, auto: RUN }).auto).toEqual(RUN)
+})
+
+test('a run that does not parse is dropped, the rest of the stored run kept', () => {
+  const good = RUN_STATE()
+  const broken = [
+    { ...good, v: 2 }, { ...good, phase: 'dream' }, { ...good, turns: '3' }, { ...good, plan: 7 }, { ...good, mode: 'turbo' },
+    { ...good, turn: { owner: 'robot', calls: 0, progressed: false } }, { ...good, ignore: [3] }, { ...good, block: { task: 1 } }, 'run', null, 4,
+  ]
+  for (const run of broken) expect(prefsFrom({}, { at: 0, auto: { ...RUN, run } }).auto).toEqual(RUN)
+})
+
+test('a wait that does not parse is left out, the rest of the run kept', () => {
+  const good = RUN_STATE()
+  const { wait: _, ...noWait } = good
+  for (const wait of [{ ...good.wait, items: [{ kind: 'command', max: 60 }] }, { ...good.wait, items: [{ kind: 'process', pid: 'x', max: 60 }] }, { ...good.wait, id: 4 }, { ...good.wait, at: 'now' }, 'w1']) {
+    expect(prefsFrom({}, { at: 0, auto: { ...RUN, run: { ...good, wait } } }).auto).toEqual({ ...RUN, run: { ...noWait, wait: null } })
+  }
+})
+
+test('a PaceAuto with every optional field set keeps every one of them through the stored form', () => {
+  // Required<> makes this fixture fail to compile when a field is added to PaceAuto and not set here
+  const every: Required<PaceAuto> = {
+    plan: 'PLAN.md', turns: 7, max: 80, neverAnswer: ['pricing'], heldUntil: T + 60_000, waitingUntil: T + 120_000, why: 'Pacing', paused: true, stalls: 1, burst: true, ignore: ['fable'],
+    ultra: { ...ULTRA }, gears: { floor: 'minimal', ceiling: 'high', model: 'gpt', effort: 'low', gear: ULTRA.gear, streak: 1 }, run: RUN_STATE(),
+  }
+  expect(autoOf(JSON.parse(JSON.stringify(every)))).toEqual(every)
+})
+
+test('the kinds a stored wait item may have are the kinds a wait has', () => {
+  expect([...STORED_WAIT_KINDS]).toEqual([...WAIT_KINDS])
 })
