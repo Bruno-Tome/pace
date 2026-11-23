@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Questions pace does not answer.** While it worked alone, pace answered "who merges a PR that creates a database" and
+  "accept the change to a protected file" with the recommended option, at once. A question on merging, secrets,
+  credentials or protected files is now the user's: pace declines it and tells Claude to give the user a task and keep
+  working, ending with `PACE: BLOCKED` only when nothing else is left. A plan can name more with a `Never auto-answer:`
+  line (`Never auto-answer: database, deploys`), captured with the run at the start so an edited line changes nothing
+  (`neverAnswer` on the run: additive, older runs read as none). Any other question is answered as before, and both
+  protocols say which are the user's.
 - **A Check past ten minutes.** The engine stops `$.process.run` at ten minutes whatever it is asked, so a Check of
   11m40s failed twice with no defect. Ultra pace now spawns the Check (`$.process.spawn`) on its own timer at the
   plan's `Check timeout:` (an hour at most, ten minutes when there is none) and leaves the child's loop to kill it. A

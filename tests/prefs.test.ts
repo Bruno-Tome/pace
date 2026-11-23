@@ -68,3 +68,9 @@ test('a run\'s check timeout reads back with it; a run stored before it reads wi
   expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: { ...ULTRA, checkTimeout: 500 } } }).auto?.ultra?.checkTimeout).toBe(60)
   for (const bad of ['20m', 0, -1, NaN, null]) expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: { ...ULTRA, checkTimeout: bad } } }).auto?.ultra).toEqual(ULTRA)
 })
+
+test('the topics a run never auto-answers read back with it; a run stored before them reads with none', () => {
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, neverAnswer: ['database', 'deploys'] } }).auto).toEqual({ ...RUN, neverAnswer: ['database', 'deploys'] })
+  expect(prefsFrom({}, { at: 0, auto: RUN }).auto).toEqual(RUN)
+  for (const bad of ['database', 7, [3], null, []]) expect(prefsFrom({}, { at: 0, auto: { ...RUN, neverAnswer: bad } }).auto).toEqual(RUN)
+})

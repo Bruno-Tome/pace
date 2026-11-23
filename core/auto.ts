@@ -125,7 +125,7 @@ export function protocol(): string {
     '# Auto mode (pace)',
     'You are working through a plan with no one at the keyboard. pace sends the next prompt after each turn.',
     '- Do one step of the plan per turn, then stop. Tick it off in the plan file when it is done.',
-    '- Never wait for the user. Where you would ask, take the recommended option and say which you took.',
+    '- Never wait for the user. Where you would ask, take the recommended option and say which you took, except on merging, secrets, credentials and protected files, and on what the plan lists after `Never auto-answer:`: those are the user\'s, pace declines the question, and you give the user a task for it and keep working.',
     '- When you hand the user a task or need their feedback (a decision only they can make, a credential, an action on their machine or an account), end the turn with `PACE: BLOCKED <what you need>`: pace stops and tells them. Never end a turn on a question.',
     `- Before ending each turn, update ${HANDOFF_FILE}: what is done, what is next, and the facts a fresh session needs (files, commands, decisions). pace may clear the context and resume from it.`,
     '- Use subagents for work that does not need the main thread: searches, reading many files, mechanical edits, test runs. Give them a lighter model (haiku for search and reads, sonnet for routine edits) and keep the main thread for decisions.',
@@ -134,6 +134,36 @@ export function protocol(): string {
     '- End every turn with exactly one line: `PACE: NEXT` when steps remain, `PACE: WAITING <what>` while background work runs, `PACE: DONE` when the plan is finished, or `PACE: BLOCKED <reason>` when you cannot go on without the user.',
   ].join('\n')
 }
+
+/** What pace never answers for the user, whatever the plan says: a question on one of these is theirs to settle */
+export const NEVER_AUTO_ANSWER = ['merge', 'secret', 'credential', 'protected file'] as const
+
+/** A topic's words as a pattern: each word and the forms of it (merge: merges, merged, merging), together and in order */
+const topicPattern = (topic: string): RegExp => {
+  const stem = (w: string) => (w.length > 3 ? w.replace(/s$/, '').replace(/e$/, '') : w)
+  const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`\\b${topic.trim().split(/\s+/).map(w => `${esc(stem(w))}\\w*`).join('\\s+')}`, 'i')
+}
+
+type Asked = { question: string; header?: string; options?: readonly { label?: string; description?: string }[] }
+
+/**
+ * The topic, of those pace never answers (`NEVER_AUTO_ANSWER` and the plan's own `extra`), that the first question
+ * touching one is about, in its text, header or options; undefined when none does
+ */
+export function askedAbout(questions: readonly Asked[], extra: readonly string[] = []): string | undefined {
+  const topics = [...NEVER_AUTO_ANSWER, ...extra].map(t => [t, topicPattern(t)] as const)
+  for (const q of questions) {
+    const text = [q.question, q.header ?? '', ...(q.options ?? []).flatMap(o => [o.label ?? '', o.description ?? ''])].join('\n')
+    const hit = topics.find(([, rx]) => rx.test(text))
+    if (hit) return hit[0]
+  }
+  return undefined
+}
+
+/** What pace tells Claude when it declines to answer a question on `topic` */
+export const neverAnswerMessage = (topic: string) =>
+  `pace does not answer questions about ${topic}: it is the user's to decide. Give the user a task for it (a task in human-in-the-loop, or a line in the plan) and keep working on what does not wait on it; end the turn with PACE: BLOCKED <what you need> only when nothing else is left.`
 
 type Question = { question: string; header?: string; kind?: string; multiSelect?: boolean; options: readonly { label: string }[]; min?: number; max?: number; defaultValue?: number }
 

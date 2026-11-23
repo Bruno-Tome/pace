@@ -165,7 +165,7 @@ export function ultraProtocol(): string {
     '- Revise the plan freely: add, split, drop or reorder steps. Log every change as one line under ## Revisions: the turn, what changed and why.',
     '- A ticked step is locked. Unticking, rewording or removing one needs its own line under ## Revisions, or pace asks for a review to restore it.',
     '- Mark a step `(parallel)` when it does not depend on its neighbours and touches its own files: pace may hand it to a subagent.',
-    '- Never wait for the user. Where you would ask, take the recommended option and say which you took.',
+    '- Never wait for the user. Where you would ask, take the recommended option and say which you took, except on merging, secrets, credentials and protected files, and on what the plan lists after `Never auto-answer:`: those are the user\'s, pace declines the question, and you give the user a task for it and keep working.',
     '- When you hand the user a task or need their feedback (a decision only they can make, a credential, an action on their machine or an account), end the turn with `PACE: BLOCKED <what you need>`: pace stops and tells them. Never end a turn on a question.',
     `- Before ending each turn, update ${HANDOFF_FILE}: the goal, what is done, what is next, and the facts a fresh session needs. pace may clear the context and resume from it.`,
     '- Never poll background work. When the next step waits on it, end the turn with `PACE: WAITING <what>`.',

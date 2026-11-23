@@ -192,7 +192,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
       `tests/claude/`: a Check of 12 fake minutes under a 20m limit passes; a timeout says "took longer than 20
       minutes"; a Check that could not start says why. The ultra-pace instructions tell the planner to time the
       Check and set the line.
-- [ ] **Questions pace must not answer.** pace answered "who merges a PR that creates a database" and "accept the
+- [x] **Questions pace must not answer.** pace answered "who merges a PR that creates a database" and "accept the
       change to a protected file" with the recommended option in 0 s. Red: a plan's `Never auto-answer:` line (and
       the default topics) makes the `AskUserQuestion` hook decline with a message that tells Claude to give the user
       a task and keep working, and to end with `PACE: BLOCKED` only if nothing else is left (group B's prompts step
@@ -560,3 +560,5 @@ pace holds the run's state.
 - 2026-11-23 · split *The turn's end*: Code Mode's script that outlives its turn is its own step, with its own red tests.
 - 2026-11-23 · notes (first lines untouched): `pace_goal` runs the Check for the run's own limit and tells a pass, a failure, a timeout and one that could not start apart;
   ADR 0027 lists the start, stop and resume rules among the contract; a rule the adapter needs goes in `core/` first, and the test world's streaming stand-ins answer `{ value }` or `{ deny }`.
+- 2026-11-23 · *Questions pace must not answer* done for Claude Code's `AskUserQuestion` hook (`askedAbout`, `neverAutoAnswerOf`, `NEVER_AUTO_ANSWER`; topics captured on the run as `neverAnswer`).
+  The default topics are word forms, in any case, in a question's text, header or options; a multi-word topic is a phrase. The other hosts have no such hook yet.

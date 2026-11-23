@@ -28,12 +28,12 @@ import { repoOfGitDir } from '../core/dims.ts'
 import { ALREADY_OPEN, herdrOpen, herdrReuse, paceViewOf, registryIn, sharedFile } from '../adapters/herdr/open.ts'
 import { ACCOUNTS_FILE, KEY_FILE, keysFile, planFeedFile, ROW_FILE, stateFile, viewFile } from './files.ts'
 import { isSessionKey, isStale, prefsFrom, sessionKey, sessionOf, sharedOf } from '../core/prefs.ts'
-import { answerQuestions, continuePrompt, decide, effortFor, forModel, HANDOFF_FILE, pacingNote, protocol, startPrompt, upkeep, warmModeFor, type Decision } from '../core/auto.ts'
+import { answerQuestions, askedAbout, continuePrompt, decide, effortFor, forModel, HANDOFF_FILE, neverAnswerMessage, pacingNote, protocol, startPrompt, upkeep, warmModeFor, type Decision } from '../core/auto.ts'
 import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../core/cache.ts'
 import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
-import { checkMinutes, goalOf, lockBroken, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
+import { checkMinutes, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
 import { coldAt, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor } from '../core/throttle.ts'
 import { closingPrompt, decideUltra, fanoutPrompt, gearNote, integratePrompt, planPrompt, ultraProtocol, workPrompt, type UltraDecision, type UltraInput } from '../core/ultra.ts'
 import { nowRow, type PlanFeed } from '../core/timeline.ts'
@@ -897,7 +897,7 @@ async function setAuto($: Engine, auto: PaceAuto | null): Promise<void> {
 }
 
 /** Auto mode's run, without a hold, a wait or a pause */
-const running = (a: PaceAuto): PaceAuto => ({ plan: a.plan, turns: a.turns, max: a.max, ...(a.stalls ? { stalls: a.stalls } : {}), ...(a.burst ? { burst: true } : {}), ...(a.ultra ? { ultra: a.ultra } : {}) })
+const running = (a: PaceAuto): PaceAuto => ({ plan: a.plan, turns: a.turns, max: a.max, ...(a.stalls ? { stalls: a.stalls } : {}), ...(a.burst ? { burst: true } : {}), ...(a.neverAnswer ? { neverAnswer: a.neverAnswer } : {}), ...(a.ultra ? { ultra: a.ultra } : {}) })
 
 /** A file's text, its path relative to the session's working directory; empty when it is not there */
 async function fileText($: Engine, path: string): Promise<string> {
@@ -955,9 +955,11 @@ async function stopOtherMode($: Engine, startingUltra: boolean): Promise<string 
 async function startAuto($: Engine, plan: string, max: number, ultra?: PaceUltra): Promise<string | undefined> {
   const stopped = await stopOtherMode($, !!ultra)
   const said = stopped ? `${stopped}. ` : ''
-  await setPrefs($, p => ({ ...p, onPace: true, auto: { plan, turns: 1, max, ...(ultra ? { ultra } : {}) } }))
-  progressMark = await progressText($, plan).catch(() => null)
   planMark = await fileText($, plan).catch(() => null)
+  // What the plan says pace never answers is captured with the run, like the Check: an edited line changes nothing
+  const never = neverAutoAnswerOf(planMark ?? '')
+  await setPrefs($, p => ({ ...p, onPace: true, auto: { plan, turns: 1, max, ...(never.length ? { neverAnswer: never } : {}), ...(ultra ? { ultra } : {}) } }))
+  progressMark = await progressText($, plan).catch(() => null)
   mainModel = null
   await tell($, ultra
     ? `${said}Ultra pace on: works toward the goal in ${plan} on its own and spends quota while you are away. /pace ultra off stops it.`
@@ -1705,6 +1707,9 @@ export const register: Register = (on, options) => {
   on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
     const auto = ((await read($, prefsA)) ?? DEFAULT_PREFS).auto
     if (!auto || auto.paused) return next(e)
+    // Some questions are the user's: declined, with what to do instead
+    const topic = askedAbout(e.questions, auto.neverAnswer)
+    if (topic) return { deny: neverAnswerMessage(topic) }
     return { result: { questions: e.questions, answers: answerQuestions(e.questions) } }
   })
 

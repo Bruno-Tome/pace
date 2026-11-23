@@ -85,6 +85,11 @@ describe('ultra pace\'s instructions', () => {
     for (const l of ['PACE: NEXT', 'PACE: WAITING', 'PACE: REPLAN', 'PACE: GOAL', 'PACE: BLOCKED']) expect(p).toContain(l)
   })
 
+  test('they say which questions pace does not answer, so a declined one is no surprise', () => {
+    const p = ultraProtocol()
+    for (const word of ['merging', 'secrets', 'credentials', 'protected files', 'Never auto-answer:']) expect(p).toContain(word)
+  })
+
   test('they tell the planner to time the Check and set its limit, and say what the limits are', () => {
     // A Check of 11m40s was stopped at ten minutes with no defect: the plan says how long its Check may run
     const p = ultraProtocol()

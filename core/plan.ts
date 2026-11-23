@@ -182,6 +182,23 @@ export async function resolvePlan(list: (dir: string) => Promise<readonly string
 }
 
 /**
+ * The topics a plan says pace never answers a question on: the words after `Never auto-answer:` (anywhere in the plan),
+ * split on commas, semicolons and "and", lower-cased, with what is in parentheses left out
+ */
+export function neverAutoAnswerOf(markdown: string): string[] {
+  const out: string[] = []
+  for (const line of markdown.split('\n')) {
+    const m = /^\s*never auto-answer:\s*(.*)$/i.exec(line)
+    if (!m) continue
+    for (const part of m[1]!.replace(/\([^)]*\)/g, '').split(/[;,]|\s+and\s+/i)) {
+      const topic = part.trim().toLowerCase()
+      if (topic && !out.includes(topic)) out.push(topic)
+    }
+  }
+  return out
+}
+
+/**
  * What a plan lacks for a run of this kind, as the refusal says it, or null when it has it: auto mode works through a
  * checklist and needs a step not yet ticked; ultra pace works toward a goal and needs the `## Goal` block (its steps
  * it writes itself, and a plan whose steps are all ticked is still a goal to check).
