@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { idle, runner, type Run, type RunEvent, type ToolResult } from '../core/api.ts'
 import type { Room } from '../core/throttle.ts'
-import { checkEnded, claudeRunHost, type RunEngine, type RunPorts } from '../hooks/run-host.ts'
+import { claudeRunHost, type RunEngine, type RunPorts } from '../hooks/run-host.ts'
 import { runContract, tee } from '../testing/run-contract.ts'
 
 const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }
@@ -53,7 +53,7 @@ function setup(over: Partial<RunPorts> = {}, files?: Record<string, string>) {
   let current = idle()
   const ports: RunPorts = {
     run: () => current, save: async s => { saved.push(s); current = s }, dispatch: e => { events.push(e) }, answer: r => { answers.push(r) },
-    runCheck: async () => ({ ok: true, tail: '' }), fanoutPrompt: (g, s, n) => g + '|' + s + '|' + n, ...over,
+    runCheck: async () => ({ ended: 'pass', tail: '' }), fanoutPrompt: (g, s, n) => g + '|' + s + '|' + n, ...over,
   }
   const host = claudeRunHost(f.eng, ports)
   return { ...f, host, events, answers, saved, setRun: (r: Run) => { current = r } }
@@ -228,7 +228,7 @@ describe('Claude Code\'s run host: the Check', () => {
   const at = (n: number) => 'plan\n## Revisions\n' + '- r\n'.repeat(n)
   test('it runs the captured command and comes back as the Check finished, on the plan as it stands', async () => {
     const ran: string[] = []
-    const s = setup({ runCheck: async (c, plan, minutes) => { ran.push(c + '|' + plan + '|' + minutes); return { ok: true, tail: 'all passed' } } }, { 'PLAN.md': '- [x] a\n- [x] b\n' + at(2) })
+    const s = setup({ runCheck: async (c, plan, minutes) => { ran.push(c + '|' + plan + '|' + minutes); return { ended: 'pass', tail: 'all passed' } } }, { 'PLAN.md': '- [x] a\n- [x] b\n' + at(2) })
     s.setRun(ultraRun())
     await s.host.check(1)
     await s.advance(0)
@@ -237,23 +237,22 @@ describe('Claude Code\'s run host: the Check', () => {
   })
 
   test('a failure, a timeout and a Check that could not start are told apart; unticked steps are not all ticked', async () => {
-    expect(checkEnded({ ok: false, tail: 'FAIL' })).toBe('fail')
-    expect(checkEnded({ ok: false, tail: 'The check took longer than 10 minutes' })).toBe('timeout')
-    expect(checkEnded({ ok: false, tail: 'The check could not start: no sh' })).toBe('unstarted')
-    const s = setup({ runCheck: async () => ({ ok: false, tail: 'FAIL' }) })
-    s.setRun(ultraRun())
-    await s.host.check(1)
-    await s.advance(0)
-    expect(s.events[0]).toMatchObject({ result: 'fail', allTicked: false })
+    for (const ended of ['fail', 'timeout', 'unstarted'] as const) {
+      const s = setup({ runCheck: async () => ({ ended, tail: 'why' }) })
+      s.setRun(ultraRun())
+      await s.host.check(1)
+      await s.advance(0)
+      expect(s.events[0]).toMatchObject({ result: ended, allTicked: false, output: 'why' })
+    }
   })
 
   test('a Check killed, or replaced, says nothing when it finishes', async () => {
-    let finish: (r: { ok: boolean; tail: string }) => void = () => {}
+    let finish: (r: { ended: 'pass'; tail: string }) => void = () => {}
     const s = setup({ runCheck: () => new Promise(r => { finish = r }) })
     s.setRun(ultraRun())
     await s.host.check(1)
     s.host.killCheck()
-    finish({ ok: true, tail: '' })
+    finish({ ended: 'pass', tail: '' })
     await s.advance(0)
     expect(s.events).toEqual([])
   })

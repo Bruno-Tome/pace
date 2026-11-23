@@ -404,7 +404,7 @@ describe('the run, a start that replaces one, burst and ignore', () => {
     const out = play([{ ...START, plan: 'OTHER.md' }], room(), waiting)
     expect(kinds(out.effects)).toContain('unpoll')
     expect(kinds(out.effects)).toContain('disarm')
-    expect(JSON.stringify(out.effects)).toContain('replaces')
+    expect(JSON.stringify(out.effects)).toContain('Auto mode on: works through OTHER.md')
     expect(out.state.plan).toBe('OTHER.md')
     expect(out.state.wait).toBe(null)
     const fresh = play([START]).state
@@ -458,10 +458,10 @@ describe('ultra pace, start and work', () => {
 
   test('a start of one mode stops the other\'s run first, and says so', () => {
     const out = play([{ ...START, plan: 'OTHER.md' }], room(), play([U_START]).state)
-    expect(JSON.stringify(out.effects)).toContain('Auto mode on OTHER.md replaces the Ultra pace run on PLAN.md')
+    expect(JSON.stringify(out.effects)).toContain('Ultra pace stopped. Auto mode on: works through OTHER.md')
     expect(out.state.mode).toBe('auto')
     expect(out.state.ultra).toBe(undefined)
-    expect(JSON.stringify(play([U_START], room(), play([START]).state).effects)).toContain('Ultra pace on PLAN.md replaces the Auto mode run')
+    expect(JSON.stringify(play([U_START], room(), play([START]).state).effects)).toContain('Auto mode stopped. Ultra pace on: works toward the goal in PLAN.md')
   })
 
   test('a turn that ticked a step goes on to the next, at the gear the room allows', () => {

@@ -5,7 +5,7 @@
 
 import type { PaceGear, PaceRun, PaceTurnOwner, PaceUltra } from '../types'
 import type { PaceAuto } from '../types'
-import { AUTO_TURNS } from './command.ts'
+import { AUTO_TURNS, ULTRA_TURNS } from './command.ts'
 import { continueWith, HANDOFF_FILE, ignoreText, markerOf, withIgnore, handoffWith, needsHandoff, startPrompt, stallWait, STALL_LIMIT } from './auto.ts'
 import { gearFor } from './gearing.ts'
 import type { Step } from './plan.ts'
@@ -93,6 +93,12 @@ export const turnEndOf = (reason: 'answer' | 'aborted' | 'refusal' | 'error'): '
 export type UltraStart = Pick<PaceUltra, 'goal' | 'check' | 'models' | 'gear'> & Partial<Pick<PaceUltra, 'checkTimeout' | 'reviewers'>> & { phase: 'plan' | 'work' }
 
 const modeName = (m: Run['mode']) => (m === 'ultra' ? 'Ultra pace' : 'Auto mode')
+
+/** What a start says: what it stopped of the other mode, and what the run does and costs */
+const startText = (m: Run['mode'], plan: string, stopped?: Run['mode']) =>
+  (stopped ? modeName(stopped) + ' stopped. ' : '') + (m === 'ultra'
+    ? 'Ultra pace on: works toward the goal in ' + plan + ' on its own and spends quota while you are away. /pace ultra off stops it.'
+    : 'Auto mode on: works through ' + plan + ' on its own and spends quota while you are away. /pace auto off stops it.')
 
 /** No run */
 export const idle = (): Run => ({ v: 1, mode: 'auto', plan: '', phase: 'idle', turns: 0, max: 0, turn: null, sent: false, ticked: false, stalls: 0, wait: null, waitSeq: 0, wake: null, block: null, check: null, reviews: 0, done: 0 })
@@ -278,6 +284,12 @@ export function markerEvents(answer: string, o: { at: number; steps: readonly St
   }
 }
 
+/** A hold ended early: its timer goes, and the run decides again */
+function release(s: Run, room: Room, at: number, fx: Effect[]): Run {
+  fx.push({ kind: 'disarm', timer: 'hold' })
+  return proceed({ ...drop(s, 'hold', 'why'), phase: 'running' }, room, at, fx)
+}
+
 /** An ultra pace run whose goal holds: the closing report is its last prompt */
 function finish(s: Run, fx: Effect[], why: string): Run {
   fx.push({ kind: 'disarm', timer: 'all' }, toast(why), { kind: 'send', prompt: closingPrompt(s.plan, s.ultra?.goal ?? '') })
@@ -343,7 +355,14 @@ export function autoOfRun(s: Run): PaceAuto {
  * kept. What the views read of it, `autoOfRun` gives back. One that has its state is that state.
  */
 export function runOfAuto(a: PaceAuto): Run {
-  if (a.run) return a.run
+  // The machine's state, unless the fields the views read were changed since it was stored (another pace's turn path, a person): those win
+  if (a.run) {
+    const { run, ...stored } = a
+    const { run: _, ...read } = autoOfRun(run)
+    const same = (x: object, y: object) => JSON.stringify(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) === JSON.stringify(Object.entries(y).sort(([p], [q]) => (p < q ? -1 : 1)))
+    if (same(stored, read)) return run
+    return runOfAuto(stored)
+  }
   const phase: Run['phase'] = a.paused ? 'paused' : a.heldUntil != null ? 'held' : a.waitingUntil != null ? 'waiting' : 'running'
   const due = a.ultra?.due
   return {
@@ -368,7 +387,7 @@ export function step(state: Run, e: RunEvent, room: Room): { state: Run; effects
   return { state: next, effects: changed ? [{ kind: 'store' }, ...fx] : fx }
 }
 
-function advance(s: Run, e: RunEvent, room: Room, fx: Effect[]): Run {
+function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Run['mode']): Run {
   const at = e.at
   switch (e.kind) {
     case 'start': {
@@ -379,13 +398,14 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[]): Run {
         if (s.sent) fx.push({ kind: 'recall' })
         if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
         if (s.check) fx.push({ kind: 'killCheck' })
-        fx.push({ kind: 'disarm', timer: 'all' }, toast(modeName(e.ultra ? 'ultra' : 'auto') + ' on ' + e.plan + ' replaces the ' + modeName(s.mode) + ' run on ' + s.plan))
-        return advance({ ...idle(), turn: s.turn }, { ...e, lacks: null }, room, fx)
+        fx.push({ kind: 'disarm', timer: 'all' })
+        // Another mode's run stops first, and the start says so; the same mode's is simply replaced
+        return advance({ ...idle(), turn: s.turn }, { ...e, lacks: null }, room, fx, s.mode !== (e.ultra ? 'ultra' : 'auto') ? s.mode : undefined)
       }
       const u = e.ultra
       const base: Run = { ...idle(), plan: e.plan, max: e.max, phase: 'running', turn: s.turn, mode: u ? 'ultra' : 'auto',
         ...(u ? { ultra: { goal: u.goal, check: u.check, models: u.models, gear: u.gear, phase: u.phase, sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0, ...(u.checkTimeout ? { checkTimeout: u.checkTimeout } : {}), ...(u.reviewers ? { reviewers: u.reviewers } : {}) } } : {}), ...(e.burst ? { burst: true as const } : {}), ...(e.ignore ? { ignore: e.ignore } : {}), ...(e.neverAnswer ? { neverAnswer: e.neverAnswer } : {}) }
-      fx.push(toast(modeName(base.mode) + ' on: ' + e.plan))
+      fx.push(toast(startText(base.mode, e.plan, stoppedMode)))
       if (s.turn) return base
       const first = u ? (u.phase === 'plan' ? planPrompt(e.plan) : workPrompt(e.plan, u.reviewers) + gearNote(u.gear)) : startPrompt(e.plan)
       return send({ ...base, turns: 0 }, fx, first)
@@ -401,7 +421,9 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[]): Run {
       if (!live(s)) { fx.push(toast('No run to resume: /pace auto <plan file> starts one')); return s }
       if (e.lacks) { fx.push(toast(e.lacks)); return s }
       fx.push({ kind: 'disarm', timer: 'all' })
-      const woke: Run = { ...drop(s, 'hold', 'why'), phase: 'running', stalls: 0, turns: s.turns + 1, max: s.turns >= s.max ? s.turns + AUTO_TURNS : s.max }
+      const fan = s.ultra?.fanout
+      const integrate: Partial<Run> = s.ultra && fan ? { ultra: { ...s.ultra, fanout: { ...fan, reported: fan.agentIds } } } : {}
+      const woke: Run = { ...drop(s, 'hold', 'why'), ...integrate, phase: 'running', stalls: 0, turns: s.turns + 1, max: s.turns >= s.max ? s.turns + (s.mode === 'ultra' ? ULTRA_TURNS : AUTO_TURNS) : s.max }
       if (woke.turn || woke.sent || woke.block) return { ...woke, turns: s.turns, phase: woke.block ? 'parked' : 'running' }
       return proceed({ ...woke, turns: s.turns }, room, at, fx)
     }
@@ -493,14 +515,18 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[]): Run {
     }
     case 'burst': {
       if (!live(s)) { fx.push(toast('No run: /pace auto <plan file> starts one')); return s }
-      fx.push(toast(e.on ? 'Burst on: the run holds only for a quota gassed out' : 'Burst off: the run holds for pacing again'))
-      return e.on ? { ...s, burst: true } : drop(s, 'burst')
+      fx.push(toast(e.on ? 'Burst on: auto mode no longer holds for pacing, only for a quota gassed out. /pace auto burst off brings the holds back' : 'Burst off: auto mode holds again while the rate would gas a quota out'))
+      const set: Run = e.on ? { ...s, burst: true as const } : drop(s, 'burst')
+      // A pacing hold under way ends at once: the rate is the person's call now
+      return e.on && s.phase === 'held' && s.hold?.why.startsWith('Pacing') ? release(set, room, at, fx) : set
     }
     case 'ignore': {
       if (!live(s)) { fx.push(toast('No run: /pace auto <plan file> starts one')); return s }
       fx.push(toast(ignoreText(e.model, e.on)))
       const { ignore, ...rest } = withIgnore({ plan: s.plan, turns: 0, max: 0, ...(s.ignore ? { ignore: s.ignore } : {}) }, e.model, e.on)
-      return ignore ? { ...s, ignore } : drop({ ...s, ...rest, plan: s.plan, turns: s.turns, max: s.max }, 'ignore')
+      const set = ignore ? { ...s, ignore } : drop({ ...s, ...rest, plan: s.plan, turns: s.turns, max: s.max }, 'ignore')
+      // A hold under way ends at once, to be decided again without that week
+      return e.on && s.phase === 'held' ? release(set, room, at, fx) : set
     }
     case 'timer': {
       if (!live(s)) return s

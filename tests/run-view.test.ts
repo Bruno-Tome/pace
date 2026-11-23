@@ -98,7 +98,15 @@ describe('a run stored by an older pace, lifted onto the machine', () => {
 
   test('a stored run that has the machine\'s state is that state', () => {
     const run = play([START, TURN])
-    expect(runOfAuto({ ...OLD, run })).toEqual(run)
+    expect(runOfAuto(autoOfRun(run))).toEqual(run)
+  })
+
+  test('a stored run whose view fields were changed since is lifted from them, not taken whole', () => {
+    const run = play([START, TURN])
+    const stored = { ...autoOfRun(run), turns: 80, max: 80 }
+    expect(runOfAuto(stored)).toMatchObject({ turns: 80, max: 80, phase: 'running' })
+    expect(runOfAuto(stored).turn).toBe(null)
+    expect(runOfAuto({ ...autoOfRun(run), paused: true, why: 'x' }).phase).toBe('paused')
   })
 
   test('what the views read of a lifted run is what they read of the old one', () => {

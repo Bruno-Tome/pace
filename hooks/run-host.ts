@@ -28,21 +28,21 @@ export type RunPorts = {
   /** An event the host heard: a timer, a probe, the Check, a subagent started */
   dispatch(e: RunEvent): void
   answer(result: ToolResult): void
-  /** Runs the goal's Check as captured at the start; its tail says how it ended (see \`checkEnded\`) */
-  runCheck(command: string, plan: string, minutes: number): Promise<{ ok: boolean; tail: string }>
+  /** Runs the goal's Check as captured at the start: how it ended, and the end of its output */
+  runCheck(command: string, plan: string, minutes: number): Promise<{ tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted' }>
   /** The prompt for a subagent out on a fan-out, for its step */
   fanoutPrompt(goal: string, step: string, n: number): string
 }
 
-/** How a Check that did not pass ended, from the words \`runCheck\` gives its tail */
-export const checkEnded = (r: { ok: boolean; tail: string }): 'pass' | 'fail' | 'timeout' | 'unstarted' =>
-  r.ok ? 'pass' : r.tail.startsWith('The check took longer') ? 'timeout' : r.tail.startsWith('The check could not start') ? 'unstarted' : 'fail'
+/**
+ * What a host keeps between calls: the prompt waiting to go out, the armed timers, each wait's probes, the Check under way. Hooks build a host (and its engine) on
+ * each call, as the engine's `$` may not be kept, so this lives apart, once.
+ */
+export type HostState = { pending: { cancel(): void } | undefined; timers: Map<Timer, { cancel(): void }>; polls: Map<string, () => void>; checking: number }
+export const newHostState = (): HostState => ({ pending: undefined, timers: new Map(), polls: new Map(), checking: 0 })
 
-export function claudeRunHost(eng: RunEngine, p: RunPorts): RunHost {
-  let pending: { cancel(): void } | undefined
-  const timers = new Map<Timer, { cancel(): void }>()
-  const polls = new Map<string, () => void>()
-  let checking = 0
+export function claudeRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHostState()): RunHost {
+  const { timers, polls } = st
   const emit = async (make: (at: number) => RunEvent) => p.dispatch(make(await eng.now()))
 
   /** One item's probe, polled until it clears (or the item's maximum, which the other timer holds) */
@@ -68,14 +68,14 @@ export function claudeRunHost(eng: RunEngine, p: RunPorts): RunHost {
   return {
     store: state => p.save(state),
     send(prompt, clear) {
-      pending?.cancel()
-      pending = undefined
-      const go = () => { pending = eng.after(0, () => { pending = undefined; void eng.submit(prompt).catch(() => {}) }) }
+      st.pending?.cancel()
+      st.pending = undefined
+      const go = () => { st.pending = eng.after(0, () => { st.pending = undefined; void eng.submit(prompt).catch(() => {}) }) }
       if (!clear) return go()
       eng.toast('pace: handing off to a fresh context')
       return eng.clear().then(go)
     },
-    recall() { pending?.cancel(); pending = undefined },
+    recall() { st.pending?.cancel(); st.pending = undefined },
     async tick(index) {
       const plan = p.run().plan
       const out = tickStep(await eng.readFile(plan), index)
@@ -106,15 +106,15 @@ export function claudeRunHost(eng: RunEngine, p: RunPorts): RunHost {
       const run = p.run()
       const command = run.ultra?.check
       if (!command) return
-      const mine = ++checking
+      const mine = ++st.checking
       void p.runCheck(command, run.plan, checkMinutes(run.ultra?.checkTimeout)).then(async r => {
-        if (mine !== checking) return
+        if (mine !== st.checking) return
         const text = await eng.readFile(run.plan).catch(() => '')
         const steps = stepsOf(text, false)
-        await emit(at => ({ at, kind: 'check.finished', result: checkEnded(r), revision, current: revisionsOf(text), allTicked: steps.length > 0 && steps.every(s => s.state === 'done'), ...(r.tail ? { output: r.tail } : {}) }))
+        await emit(at => ({ at, kind: 'check.finished', result: r.ended, revision, current: revisionsOf(text), allTicked: steps.length > 0 && steps.every(s => s.state === 'done'), ...(r.tail ? { output: r.tail } : {}) }))
       })
     },
-    killCheck() { checking++ },
+    killCheck() { st.checking++ },
     async fanout(steps) {
       const run = p.run()
       const ids: string[] = []

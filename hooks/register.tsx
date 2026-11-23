@@ -19,7 +19,7 @@ import type { ElementConstructor, EngineInterface as Engine, Register, RenderEle
 import type { Pace, PaceAuto, PaceCacheInfo, PaceCacheTtl, PaceGear, PaceSnapshot, PacePrefs, PaceReading, PaceSample, PaceSpend, PaceUltra, PaceWarmMode } from '../types'
 import { alertsOf } from '../core/alerts.ts'
 import { AUTO_TURNS, commandOf, DEFAULT_PLAN, ULTRA_TURNS, USAGE, type PaceCommand } from '../core/command.ts'
-import { route, ACTIVITY_WHERE, liveOf, answerQuestions, askedAbout, continuePrompt, decide, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, startPrompt, withIgnore, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, closingPrompt, decideUltra, fanoutPrompt, gearNote, integratePrompt, planPrompt, ultraProtocol, workPrompt, type Host, type PaceAction, type Surface, type Decision, type UltraDecision, type UltraInput } from '../core/api.ts'
+import { route, ACTIVITY_WHERE, idle, runner, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, liveOf, answerQuestions, askedAbout, decide, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, closingPrompt, decideUltra, fanoutPrompt, gearNote, ultraProtocol, workPrompt, type Host, type PaceAction, type Surface, type Decision, type UltraDecision, type UltraInput } from '../core/api.ts'
 import { accountId, numbered, type Accounts } from '../core/account.ts'
 import { FEED_STALE, FEEDS_DIR, feedFile, feedOf as parseFeed, type PaceFeed } from '../core/host.ts'
 import { checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, History, LOG_DIR, logDays, logFile, logText, parseLog, slimSnapshot, type LogEntry, type LogEvent, type LogHead } from '../core/log.ts'
@@ -33,7 +33,8 @@ import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
 import { checkMinutes, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
-import { coldAt, pacingNote } from '../core/throttle.ts'
+import { coldAt, roomOf, type Room } from '../core/throttle.ts'
+import { claudeRunHost, newHostState, type RunEngine } from './run-host.ts'
 import { statusText } from '../core/status.ts'
 import { nowRow, type PlanFeed } from '../core/timeline.ts'
 import { mergeModelPrompts, mergePrompts } from '../core/rate.ts'
@@ -936,59 +937,89 @@ async function progressed($: Engine, plan: string): Promise<boolean | undefined>
   return before == null || now == null ? undefined : now !== before
 }
 
-/** The prompt waiting to go out (see `submitSoon`), so a run that is stopped or replaced before it went takes it back */
-let pendingSubmit: { cancel: () => void } | undefined
-
 /**
- * A prompt for a turn of its own, sent once the hook that asked has returned: a command's hook holds the turn it would
- * wait on. One prompt waits at a time: a newer one replaces it, and a stopped run takes it back.
+ * The run: core/run.ts's machine, carried out by Claude Code's host (hooks/run-host.ts). The commands are its events; the turn hooks still decide through
+ * the legacy path until their own step, and a run they save without the machine's state is lifted onto it again (`runOfAuto`) at the next command.
  */
-async function submitSoon($: Engine, text: string): Promise<void> {
-  pendingSubmit?.cancel()
-  const t = $.clock.after(0, () => { pendingSubmit = undefined; void $.prompt.submit({ text }).catch(() => {}) })
-  pendingSubmit = t
-  timers.push(t)
+let hostState = newHostState()
+/** The run as the machine last had it, which the host reads its plan and Check from */
+let currentRun: Run = idle()
+/** Whether the toasts of the effects are held back: a command answers in its own words */
+let muted = false
+
+const absPath = (p: string) => (p.startsWith('/') ? p : `${cwd}/${p}`)
+
+/** The few things of the engine the host uses */
+function engineOf($: Engine): RunEngine {
+  return {
+    now: () => $.clock.now(),
+    after: (ms, fn) => { const t = $.clock.after(ms, fn); timers.push(t); return t },
+    submit: text => $.prompt.submit({ text }),
+    clear: () => $.command.run({ command: 'clear' }),
+    toast: text => { if (!muted) void tell($, text) },
+    readFile: path => fileText($, path).catch(() => ''),
+    writeFile: async (path, text) => { await $.fs.write(absPath(path), text) },
+    exists: path => $.fs.exists(absPath(path)),
+    run: async argv => { const r = await $.process.run(argv); return { exitCode: r.exitCode, stdout: r.stdout } },
+    spawnAgent: o => $.agent.spawn(o).catch(() => null),
+  }
+}
+
+/** The room the quotas leave a run, as of now */
+async function roomFor($: Engine, auto: PaceAuto | null): Promise<Room> {
+  const snap = published ?? snapshotOf(await snapshot($), await $.clock.now())
+  return roomOf(snap, await modelOf($), auto ? roomRunOf(auto) : {})
+}
+
+/** A runner on the run stored in the prefs (or `stored`, named another way): its events step the machine and its effects go out on the host */
+async function runnerOf($: Engine, stored?: PaceAuto | null): Promise<Runner> {
+  const auto = stored === undefined ? await autoOf($) : stored
+  currentRun = auto ? runOfAuto(auto) : idle()
+  const host = claudeRunHost(engineOf($), {
+    run: () => currentRun,
+    save: async s => { currentRun = s; await setAuto($, s.phase === 'idle' ? null : autoOfRun(s)) },
+    dispatch: e => { void (async () => { const r = await runnerOf($); await r.dispatch(e) })().catch(() => {}) },
+    answer: () => {},
+    runCheck: (command, plan, minutes) => runCheck($, command, plan, minutes),
+    fanoutPrompt,
+  }, hostState)
+  const room = await roomFor($, auto)
+  return runner(host, () => room, currentRun)
+}
+
+/** Steps the run by a command's event; the toasts of what it does are the command's answer, not said twice */
+async function runCommand($: Engine, e: (at: number) => RunEvent, stored?: PaceAuto | null): Promise<void> {
+  const r = await runnerOf($, stored)
+  muted = true
+  try { await r.dispatch(e(await $.clock.now())) } finally { muted = false }
 }
 
 /** The run's own timers and the prompt it had not yet sent, taken back: what stopping a run ends */
 function dropPending(): void {
   holdTimer?.cancel()
-  pendingSubmit?.cancel()
-  pendingSubmit = undefined
-}
-
-/**
- * Auto mode and ultra pace are one run, one mode at a time: starting the one stops the other first. What it stopped,
- * for the toast; none when there was no run, or one of the mode being started.
- */
-async function stopOtherMode($: Engine, startingUltra: boolean): Promise<string | undefined> {
-  const run = await autoOf($)
-  if (!run || !!run.ultra === startingUltra) return undefined
-  dropPending()
-  await setAuto($, null)
-  return run.ultra ? 'Ultra pace stopped' : 'Auto mode stopped'
 }
 
 /** Starts a run; what it stopped of the other mode, if anything, for the answer */
 async function startAuto($: Engine, plan: string, max: number, ultra?: PaceUltra): Promise<string | undefined> {
-  const stopped = await stopOtherMode($, !!ultra)
-  const said = stopped ? `${stopped}. ` : ''
+  const was = await autoOf($)
+  const stopped = was && !!was.ultra !== !!ultra ? (was.ultra ? 'Ultra pace stopped' : 'Auto mode stopped') : undefined
+  dropPending()
   planMark = await fileText($, plan).catch(() => null)
   // What the plan says pace never answers is captured with the run, like the Check: an edited line changes nothing
   const never = neverAutoAnswerOf(planMark ?? '')
-  await setPrefs($, p => ({ ...p, onPace: true, auto: { plan, turns: 1, max, ...(never.length ? { neverAnswer: never } : {}), ...(ultra ? { ultra } : {}) } }))
+  await setPrefs($, p => ({ ...p, onPace: true }))
   progressMark = await progressText($, plan).catch(() => null)
   mainModel = null
-  await tell($, ultra
-    ? `${said}Ultra pace on: works toward the goal in ${plan} on its own and spends quota while you are away. /pace ultra off stops it.`
-    : `${said}Auto mode on: works through ${plan} on its own and spends quota while you are away. /pace auto off stops it.`)
   planShown = null
   try { await openPlan($) } catch {}
   // A turn under way ends by deciding: a prompt now would queue on top of it, and the turn's end sends the next one
-  if (!working) {
-    // Last, with nothing awaited after it: a prompt sent while the command's hook still runs is refused and lost
-    await submitSoon($, ultra ? planPrompt(plan) : startPrompt(plan))
-  }
+  const r = await runnerOf($, null)
+  if (working) await r.dispatch({ at: await $.clock.now(), kind: 'turn.start', owner: 'other' })
+  // Last, with nothing awaited after it: a prompt sent while the command's hook still runs is refused and lost (the host sends it once the hook has returned)
+  await r.dispatch({
+    at: await $.clock.now(), kind: 'start', plan, max, lacks: null, ...(never.length ? { neverAnswer: never } : {}),
+    ...(ultra ? { ultra: { goal: ultra.goal, check: ultra.check, models: ultra.models, gear: ultra.gear, phase: 'plan' as const, ...(ultra.reviewers ? { reviewers: ultra.reviewers } : {}), ...(ultra.checkTimeout ? { checkTimeout: ultra.checkTimeout } : {}) } } : {}),
+  })
   return stopped
 }
 
@@ -1217,7 +1248,7 @@ const CHECK_TAIL_CHARS = 20_000
  * plan's limit instead (`minutes`), leaving the child's loop to kill it. A check that outlasts the limit and one that
  * could not start are told apart.
  */
-async function runCheck($: Engine, command: string, plan: string, minutes: number): Promise<{ ok: boolean; tail: string }> {
+async function runCheck($: Engine, command: string, plan: string, minutes: number): Promise<{ ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted' }> {
   if (goalOf(await fileText($, plan).catch(() => ''))?.check !== command) {
     $.ui.toast(`pace: the plan's Check: line changed; ultra pace runs the one captured at the start: ${command}`)
   }
@@ -1246,10 +1277,10 @@ async function runCheck($: Engine, command: string, plan: string, minutes: numbe
   })
   timer?.cancel()
   if (outcome.timedOut) {
-    return { ok: false, tail: `The check took longer than ${minutes} minutes and was stopped (its limit is the plan's Check timeout: line, ten minutes when there is none).${out.trim() ? ` The end of its output so far:\n${tailOf(out)}` : ''}` }
+    return { ok: false, ended: 'timeout', tail: `The check took longer than ${minutes} minutes and was stopped (its limit is the plan's Check timeout: line, ten minutes when there is none).${out.trim() ? ` The end of its output so far:\n${tailOf(out)}` : ''}` }
   }
-  if (outcome.error !== undefined) return { ok: false, tail: `The check could not start: ${outcome.error}` }
-  return { ok: outcome.code === 0, tail: tailOf(out) }
+  if (outcome.error !== undefined) return { ok: false, ended: 'unstarted', tail: `The check could not start: ${outcome.error}` }
+  return { ok: outcome.code === 0, ended: outcome.code === 0 ? 'pass' : 'fail', tail: tailOf(out) }
 }
 
 /** Carries out what ultra pace decided: the check and the fan-out here, everything else as auto mode does */
@@ -1359,6 +1390,7 @@ function drawOnboarding($: Engine, e: RenderInput<'Pane'>): RenderElement {
 /** `/pace auto off` and `/pace ultra off` */
 async function stopCommand($: Engine, ultra: boolean): Promise<string> {
   dropPending()
+  await runCommand($, at => ({ at, kind: 'stop' }))
   await setAuto($, null)
   return ultra ? 'Ultra pace off' : 'Auto mode off'
 }
@@ -1394,17 +1426,7 @@ async function resumeAuto($: Engine): Promise<string> {
   if (lacks) return `${lacks}. Fix the plan and /pace ${mode} resume, or /pace ${mode} off ends this run`
   // Named as it is on disk from here on
   const auto = { ...stored, plan: found.plan }
-  const more = auto.ultra ? ULTRA_TURNS : AUTO_TURNS
-  const u = auto.ultra
-  // Resumed while waiting on a fan-out: you say go on, so what the subagents did is integrated now
-  const out = u?.phase === 'fanout' ? u.fanout : undefined
-  const { fanout: _, ...rest } = u ?? ({} as PaceUltra)
-  const ultra = u && out ? { ultra: { ...rest, phase: 'integrate' as const } } : {}
-  await setAuto($, { ...running(auto), ...ultra, turns: auto.turns + 1, max: auto.turns >= auto.max ? auto.turns + more : auto.max })
-  const snap = Q.forModel(published ?? snapshotOf(await snapshot($), await $.clock.now()), await modelOf($), auto.ignore)
-  const prompt = !u ? continuePrompt(auto.plan, snap)
-    : `${out ? integratePrompt(auto.plan, out.steps) : workPrompt(auto.plan, u.reviewers)}${pacingNote(snap)}${gearNote(u.gear)}`
-  await submitSoon($, prompt)
+  await runCommand($, at => ({ at, kind: 'resume', lacks: null }), auto)
   return `${auto.ultra ? 'Ultra pace' : 'Auto mode'} resumed: ${auto.plan}`
 }
 
@@ -1412,13 +1434,8 @@ async function resumeAuto($: Engine): Promise<string> {
 async function burstCommand($: Engine, on: boolean): Promise<string> {
   const auto = await autoOf($)
   if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
-  const { burst: _, ...rest } = auto
-  const pacing = on && auto.heldUntil != null && (auto.why ?? '').startsWith('Pacing')
-  await setAuto($, on ? { ...rest, burst: true } : rest)
-  if (pacing) {
-    holdTimer?.cancel()
-    timers.push($.clock.after(0, () => { void endHold($).catch(() => {}) }))
-  }
+  holdTimer?.cancel()
+  await runCommand($, at => ({ at, kind: 'burst', on }))
   return on
     ? 'Burst on: auto mode no longer holds for pacing, only for a quota gassed out. /pace auto burst off brings the holds back'
     : 'Burst off: auto mode holds again while the rate would gas a quota out'
@@ -1428,11 +1445,8 @@ async function burstCommand($: Engine, on: boolean): Promise<string> {
 async function ignoreCommand($: Engine, model: string, on: boolean): Promise<string> {
   const auto = await autoOf($)
   if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
-  await setAuto($, withIgnore(auto, model, on))
-  if (on && auto.heldUntil != null) {
-    holdTimer?.cancel()
-    timers.push($.clock.after(0, () => { void endHold($).catch(() => {}) }))
-  }
+  holdTimer?.cancel()
+  await runCommand($, at => ({ at, kind: 'ignore', model, on }))
   return ignoreText(model, on)
 }
 
@@ -1626,6 +1640,7 @@ export const register: Register = (on, options) => {
     await $.command.register({ name: 'pace', description: 'Rate-limit pace, prompting rate and the prompt cache, charted', argumentHint: USAGE, immediate: true })
     // A fresh set of timers before `load`, which re-arms a resumed run's hold among them
     for (const t of timers) t.cancel()
+    hostState = newHostState()
     keysTimer = undefined
     homeDir = null
     terminalId = null
