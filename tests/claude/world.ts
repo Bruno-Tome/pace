@@ -93,6 +93,8 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
     spawns.push(e)
     return { model: e.model ?? 'm', agentId: `agent-${spawns.length}` }
   })
+  const registeredTools: any[] = []
+  on('tool.register', (_$: unknown, e: any) => { registeredTools.push(e); return { value: { tool: `mcp__pace__${e.name}` } } })
   const commands: string[] = []
   on('command.run', { command: 'compact' }, () => { commands.push('compact'); return { text: '' } as any })
   on('command.run', { command: 'clear' }, () => { commands.push('clear'); return { text: '' } as any })
@@ -113,7 +115,7 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
   on('ui.open', (_$: unknown, e: unknown) => { opens.push(e); return { value: { isPlaced: true } } })
   on('ui.close', () => ({ value: undefined }))
   on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Box', props: { key: 'native' }, children: [] }) as any)
-  return { stored, status, clock, files, opens, runs, failing, shell, git, slow, spawns, commands, forks, toasts, registered, notices, submitted, fetches: () => fetches }
+  return { registeredTools, stored, status, clock, files, opens, runs, failing, shell, git, slow, spawns, commands, forks, toasts, registered, notices, submitted, fetches: () => fetches }
 }
 
 /** Every string in a drawn tree, joined: what the terminal shows, without the styling */

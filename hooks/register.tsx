@@ -19,7 +19,7 @@ import type { ElementConstructor, EngineInterface as Engine, Register, RenderEle
 import type { Pace, PaceAuto, PaceCacheInfo, PaceCacheTtl, PaceGear, PaceSnapshot, PacePrefs, PaceReading, PaceSample, PaceSpend, PaceUltra, PaceWarmMode } from '../types'
 import { alertsOf } from '../core/alerts.ts'
 import { AUTO_TURNS, commandOf, DEFAULT_PLAN, ULTRA_TURNS, USAGE, type PaceCommand } from '../core/command.ts'
-import { route, ACTIVITY_WHERE, idle, markerEvents, runner, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, liveOf, answerQuestions, askedAbout, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, fanoutPrompt, ultraProtocol, type Host, type PaceAction, type Surface } from '../core/api.ts'
+import { route, ACTIVITY_WHERE, callOf, idle, markerEvents, NO_RUN, runner, TOOLS, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, liveOf, answerQuestions, askedAbout, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, fanoutPrompt, ultraProtocol, type Host, type PaceAction, type Surface } from '../core/api.ts'
 import { accountId, numbered, type Accounts } from '../core/account.ts'
 import { FEED_STALE, FEEDS_DIR, feedFile, feedOf as parseFeed, type PaceFeed } from '../core/host.ts'
 import { checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, History, LOG_DIR, logDays, logFile, logText, parseLog, slimSnapshot, type LogEntry, type LogEvent, type LogHead } from '../core/log.ts'
@@ -999,6 +999,24 @@ async function runCommand($: Engine, e: (at: number) => RunEvent, stored?: PaceA
   try { await r.dispatch(e(await $.clock.now())) } finally { muted = false; inCommand = false }
 }
 
+/** The tools' calls wait in turn: a script's calls apply in order, one at a time, each on the run as the last left it */
+let toolChain: Promise<unknown> = Promise.resolve()
+
+/** What one of the six tools answers the model: the contract's refusals, the run's own, or the machine's answer to the call (core/tools.ts, core/run.ts) */
+async function paceTool($: Engine, name: string, e: Record<string, unknown>): Promise<{ result: string } | { deny: string }> {
+  const { tool: _tool, tool_use_id: _id, consent: _consent, agentId, ...input } = e
+  const read = callOf(name, input, typeof agentId === 'string' ? agentId : undefined)
+  if ('result' in read) return { deny: read.result.text }
+  const auto = await autoOf($)
+  if (!auto) return { deny: NO_RUN.text }
+  const text = await fileText($, auto.plan).catch(() => '')
+  const r = await runnerOf($)
+  const effects = await r.dispatch({ at: await $.clock.now(), kind: 'tool', call: read.call, steps: stepsOf(text, false), revision: revisionsOf(text) })
+  const answer = effects.find(x => x.kind === 'answer')
+  if (!answer || answer.kind !== 'answer') return { result: '' }
+  return answer.result.ok ? { result: answer.result.text } : { deny: answer.result.text }
+}
+
 /** A turn's hook holds the turn until the Check the run started is done, its end told to the run (and any Check that sends it again) */
 async function checkSettled(): Promise<void> {
   for (let d = hostState.checkDone; d; d = hostState.checkDone) {
@@ -1563,6 +1581,10 @@ export const register: Register = (on, options) => {
     surface = e.surface ?? 'terminal'
     spendId = await $.session.id().catch(() => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`)
     await $.command.register({ name: 'pace', description: 'Rate-limit pace, prompting rate and the prompt cache, charted', argumentHint: USAGE, immediate: true })
+    // The tools a run is driven by, listed from the first prompt in every session, refused while no run is on
+    for (const t of TOOLS) {
+      try { await $.tool.register({ name: t.name, description: t.description, inputSchema: t.input as unknown as Record<string, unknown>, isDeferred: false }) } catch {}
+    }
     // A fresh set of timers before `load`, which re-arms a resumed run's hold among them
     for (const t of timers) t.cancel()
     hostState = newHostState()
@@ -1699,6 +1721,14 @@ export const register: Register = (on, options) => {
     if (topic) return { deny: neverAnswerMessage(topic) }
     return { result: { questions: e.questions, answers: answerQuestions(e.questions) } }
   })
+
+  for (const t of TOOLS) {
+    on('tool.call', { tool: `mcp__pace__${t.name}` } as never, ((async ($: Engine, e: Record<string, unknown>) => {
+      const turn = toolChain.then(() => paceTool($, t.name, e))
+      toolChain = turn.catch(() => undefined)
+      return turn
+    }) as never))
+  }
 
   // Ultra pace's gear on the Agent tool: subagents on its model, and no more at once than it allows
   on('agent.spawn', async ($, e, next) => {

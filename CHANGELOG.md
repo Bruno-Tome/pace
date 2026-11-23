@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Auto mode and ultra pace are driven by tools.** Claude Code now lists six tools, `pace_step_done`, `pace_replan`, `pace_room`, `pace_wait`, `pace_block` and `pace_goal`, from the first prompt of every session. A run moves on the model's calls, not on the last line of its reply: a step done is ticked in the plan file by pace, a replan owes a review, a wait returns at once and pace wakes the session when it is over. With no run on, a call is refused with how to start one; a subagent's is refused, so two loops never move one run. The `PACE:` markers still work as a fallback.
 - **A run's state is kept, and read back.** A run now stores its own state beside the plan, the turns and the gear: the wait it is in, the block it is parked on, the Check under way, the reviews owed. A run stored by an older pace has none and is driven as before; one that does not parse is dropped, a wait that does not is left out. After an unload, a wait is armed again with what is left of each item's maximum (one past it times out at once) and a Check under way is run again.
 - **Ultra pace's pacing note counts the session's quotas.** The note ultra pace puts in each prompt (a week over pace, a brisk rate) was
   built from every quota but the ignored ones, so a model's week the session was not on could appear in it. It now reads the same room

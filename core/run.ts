@@ -217,7 +217,8 @@ function ultraSend(s: Run, room: Room, at: number, fx: Effect[]): Run {
 function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: number, fx: Effect[], revision = 0): Run {
   if (!live(s)) { fx.push({ kind: 'answer', result: NO_RUN }); return s }
   const refuse = (text: string) => { fx.push({ kind: 'answer', result: { ok: false, text: text + ' Nothing was changed.' } }); return s }
-  const counted = (n: Run): Run => (n.turn ? { ...n, turn: { ...n.turn, calls: n.turn.calls + 1, progressed: true } } : n)
+  // A pace call is made in a turn: one that was not heard to start (a host that missed it) is taken to be pace's own
+  const counted = (n: Run): Run => ({ ...n, sent: false, turn: { owner: n.turn?.owner ?? 'pace', calls: (n.turn?.calls ?? 0) + 1, progressed: true, ...(n.turn?.ticked ? { ticked: true as const } : {}) } })
   switch (call.tool) {
     case 'pace_step_done': {
       const r = resolveStep(steps, call.step)

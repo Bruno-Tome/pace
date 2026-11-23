@@ -94,7 +94,8 @@ function violation(before: Run, e: RunEvent, after: Run, fx: Effect[], flight: {
       if (after.phase === 'paused' || after.phase === 'held' || after.phase === 'idle') return 'a prompt sent while ' + after.phase
     }
   }
-  if (e.kind === 'turn.start') flight.sent = false
+  // A pace call proves its turn has begun, so the prompt that started it is no longer in flight
+  if (e.kind === 'turn.start' || (e.kind === 'tool' && after.turn)) flight.sent = false
   if (after.phase === 'idle') flight.sent = false
   // A wake from a wait that was replaced or cleared is dropped, by id
   if (e.kind === 'wait.item' && before.wait?.id !== e.id && (changed || fx.length)) return 'a wake from a wait that is not the one set changed something'
