@@ -124,6 +124,9 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
   `ui.advance`; put what a rule needs in a Node test. The test world holds a `ROADMAP.md` in the session folder.
   `tests/claude/idle.test.ts` holds an idle minute's budget of engine calls: keep it.
 - **Line numbers in steps** point at the code as the plan was written; find the function by its name.
+- **A rule the Claude Code adapter needs goes in `core/` first**, pure and tested on Node (as `resolvePlan`, `planLacks` and
+  `checkMinutes` did), so every host can call it. In the test world a stand-in for a streaming event (`process.spawn`)
+  answers `{ value }` or `{ deny }`; a hook that throws is skipped and the call falls to the bottom, which fails.
 
 ## Decisions taken for this run
 
@@ -242,7 +245,7 @@ pace holds the run's state.
       event: next state, effects), the invariants (the ones under *Done when*), the `RunHost` port (send a prompt,
       spawn and kill the Check, probe a wait, write the plan, store the state, now, toast), the tools' contract and
       its versioning, which modules form the meter, the driver and each host and which may import which, and
-      Claude Code's Code Mode (no tool blocks, a script that outlives its turn, several calls in one script). No code.
+      Claude Code's Code Mode (no tool blocks, a script that outlives its turn, several calls in one script), and the start, stop and resume rules group A found (one mode at a time, one prompt waiting, nothing sent under a running turn, the plan resolved and checked). No code.
 - [ ] **The meter apart from the driver.** `forModel` moves from `core/auto.ts` into the meter (`core/throttle.ts:7`
       imports it from the driver today). Red: `tests/seams.test.ts`, reading the imports of every `.ts` file, says
       that no meter module imports from `core/auto.ts`, `core/ultra.ts` or `core/run.ts`, and that `core/` imports
@@ -268,16 +271,25 @@ pace holds the run's state.
       revision it started on, reviews owed, turns pace started) and `step(state, event, room)` returning
       `{ state, effects }`, the effects as data in the order they run, with auto mode's rules (a pause on interrupt,
       gassed out, a pacing hold, a wait, the stall rule, a handoff, the turn cap). The events: each tool call, a
-      turn started (by pace, the user, human-in-the-loop or Claude Code), a turn ended (with its pace calls, and
-      whether a script is still running), a wait's probe, a wait timed out, the Check finished (pass, fail, timed
-      out, could not start), a compaction, an interrupt, a resume. Who started a turn is read from `prompt.submit`'s
-      `origin.kind` (`claude-code/index.d.ts:11920`: `composer` the user, `task-notification`, `scheduled-trigger`,
-      a plugin), never guessed; a turn the user typed is theirs: pace sends nothing until it ends, and it counts
-      against neither the turn cap nor the stall rule; a user's turn also lifts a block. A turn that ended on an API
-      error (`turn.complete` reason `error`) is sent again after a back-off, never counted as a stall; `aborted` is
-      the interrupt. Progress is a pace call or the plan or handoff changing, never the reply's words; a turn with a wait set or a script running is no stall. A wake that comes
-      while a turn is under way is held to its end. Red first, one test per event; `tests/auto.test.ts`'s cases
-      pass through it.
+      turn started, a turn ended (with its pace calls, and whether a script is still running), a wait's probe, a wait
+      timed out, the Check finished (pass, fail, timed out, could not start), a compaction, an interrupt, a resume, a
+      start and a stop. Red first, one test per event; `tests/auto.test.ts`'s cases pass through it.
+- [ ] **The run's turns: who started them.** A turn's owner is read from `prompt.submit`'s `origin.kind`
+      (`claude-code/index.d.ts:11920`: `composer` the user, `task-notification`, `scheduled-trigger`, a plugin), never
+      guessed; a turn the user typed is theirs: pace sends nothing until it ends, and it counts against neither the turn
+      cap nor the stall rule; a user's turn also lifts a block. A turn that ended on an API error (`turn.complete`
+      reason `error`) is sent again after a back-off, never counted as a stall; `aborted` is the interrupt. Progress is
+      a pace call or the plan or handoff changing, never the reply's words; a turn with a wait set or a script running
+      is no stall. A wake that comes while a turn is under way is held to its end. Red first, one test per rule, in
+      `tests/run.test.ts`.
+- [ ] **The run's start, stop and resume as events.** What the Claude Code adapter learned in group A moves into
+      `step`, so every host has it: a start resolves its plan (`resolvePlan`) and checks it (`planLacks`: auto needs a
+      step left, ultra a goal) and is refused with what it needs; it stops the other mode's run first and says so; one
+      prompt waits at a time, and a stop or a replacing start takes it back; a start under a turn in flight sends
+      nothing, the turn's end sends the next prompt; a resume resolves the plan again and says when it has gone or lost
+      what the run needs. Red: the scenarios of `tests/claude/modes.test.ts` and `tests/claude/plan-file.test.ts` as
+      `step` cases in `tests/run.test.ts`; the contract suite repeats them for each host.
+
 - [ ] **The run as a state machine: ultra pace's rules.** Phases, a review every 5 steps, a review owed carried, 3
       failed checks, 3 quiet reviews, the gear's climb and drop, the fan-out. A step changed while the Check runs
       makes its result stale: a stale pass is run again, never taken for done. Red: `tests/ultra.test.ts`'s cases
@@ -317,28 +329,36 @@ pace holds the run's state.
       answers from `roomOf`. Red: `tests/claude/` through the tool calls.
 - [ ] **`pace_wait`.** Returns at once with the wait's id; it never blocks, so a Code Mode script calling it is never
       cut at 10 minutes. One wait at a time, of one or more items, cleared when all of them clear (or any, if asked);
-      a new `pace_wait` replaces the one set, and the old one's wakes are dropped by id. Kinds: a process id, a PR's
-      checks (`gh pr checks <n> --json bucket,name,state` through `$.process`), a file, a human-in-the-loop task, a
-      subagent, a background shell, a time; each with a maximum and a poll interval within the playbook's rule. A
-      subagent's item clears on its `agent.report` (`claude-code/index.d.ts:457`, by `agentId`, any status). A task, a subagent or a background shell clears on the turn Claude
-      Code or human-in-the-loop starts for it (pace's `prompt.submit` sees it) and pace sends no prompt of its own;
-      pace never calls `list_tasks`, which would take the answer from Claude. The others wake the session with what
-      happened, cleared or timed out, after the turn under way ends. Red: `tests/claude/` on the fake clock, one test
-      per kind, one timeout, a replaced wait's late wake, and a wake held until a turn ends.
+      a new `pace_wait` replaces the one set, and the old one's wakes are dropped by id. The kinds pace polls: a
+      process id, a PR's checks (`gh pr checks <n> --json bucket,name,state` through `$.process`), a file, a time; each
+      with a maximum and a poll interval within the playbook's rule. The session is woken with what happened, cleared
+      or timed out, after the turn under way ends. Red: `tests/claude/` on the fake clock, one test per kind, one
+      timeout, a replaced wait's late wake, and a wake held until a turn ends.
+- [ ] **`pace_wait` on what a turn clears: a task, a subagent, a background shell.** A subagent's item clears on its
+      `agent.report` (`claude-code/index.d.ts:457`, by `agentId`, any status). A task, a subagent or a background shell
+      clears on the turn Claude Code or human-in-the-loop starts for it (pace's `prompt.submit` sees it) and pace sends
+      no prompt of its own; pace never calls `list_tasks`, which would take the answer from Claude. Red:
+      `tests/claude/`, one test per kind, a task answered, a subagent that reported before the wait was set, and that
+      no prompt of pace's goes out on the turn that clears it.
+
 - [ ] **`pace_block`.** Parks the run on a task id with no prompt sent while parked; the turn human-in-the-loop starts
       with the answer resumes it. Red: `tests/claude/`.
 - [ ] **`pace_goal`.** Returns at once (a second call while one runs answers with the one under way) and runs the Check detached (the spawn from group A), then wakes the session
       with PASS, or with the failing output and a review owed; a Check under way when the module unloads is run again
-      on resume. Red: `tests/claude/` with a passing, a failing, a timed-out and an interrupted Check.
+      on resume. The Check runs for the run's own limit (`checkMinutes(ultra.checkTimeout)`) on pace's own timer, as `runCheck` does, and what wakes the session tells a pass, a failure, a timeout and a Check that could not start apart. Red: `tests/claude/` with each of them and an interrupted Check.
+
 - [ ] **The turn's end.** A turn that ended with no pace tool call: nudged once ("say what you did with a pace tool"),
-      then read as continue; the `PACE:` markers map onto the same events as a fallback. In Code Mode a turn that
-      ends with a script still running is a wait on that script, cleared when the script's result starts a turn:
-      no nudge, no stall. The engine says what is still running: the classic `Stop` hook's `background_tasks`
-      (shells, subagents, monitors, workflows, scripts) and `session_crons` (`claude-code/index.d.ts:16302-16316`);
-      a turn that ends with any of them is waiting on them, and with a cron set, on the cron. If Code Mode's scripts
-      prove absent from `background_tasks`, a red test says so and the ADR records the fallback chosen. A compaction, an interrupt or
+      then read as continue; the `PACE:` markers map onto the same events as a fallback. A compaction, an interrupt or
       a task's answer resumes from the stored state. Red: `tests/claude/` for each, and that a run with steps never
       gets the plan prompt again.
+- [ ] **Code Mode: a script that outlives its turn.** A turn that ends with a script still running is a wait on that
+      script, cleared when the script's result starts a turn: no nudge, no stall. The engine says what is still
+      running: the classic `Stop` hook's `background_tasks` (shells, subagents, monitors, workflows, scripts) and
+      `session_crons` (`claude-code/index.d.ts:16302-16316`); a turn that ends with any of them is waiting on them, and
+      with a cron set, on the cron. If Code Mode's scripts prove absent from `background_tasks`, a red test says so and
+      the ADR records the fallback chosen. Red: `tests/claude/` with a script running at the turn's end, a cron set,
+      and neither.
+
 - [ ] **Prompts and tool descriptions carry the protocol.** Auto mode's and ultra pace's system-prompt protocol, the
       plan, review and work prompts, and each tool's description say what to call when, with no path to look up; the
       never-auto-answer message points to `pace_block`, and `Reviewers:` is said. Waiting is said as `pace_wait` and
@@ -532,3 +552,11 @@ pace holds the run's state.
   The engine rejects a `$.process.run` over ten minutes, so a longer limit is only read and kept until *A Check past ten minutes* (the next step) spawns the Check.
 - 2026-11-23 · *A Check past ten minutes* done: `runCheck` spawns the Check on pace's own timer at the plan's limit; a timeout and a Check that could not start are told apart,
   and the protocol tells the planner to time the Check. The test world mocks `process.spawn` (a stand-in answers `{ value }` or `{ deny }`, and a throw is a skipped hook).
+- 2026-11-23 · reviewed after 5 steps (one resolver, resume, one mode, the Check's limit, a Check past ten minutes); none dropped or reordered, 4 added by splitting:
+- 2026-11-23 · split *The run as a state machine: auto mode's rules* in three: the state, `step` and the events; who started a turn (origin, the user's turn, API errors, progress,
+  held wakes); and *The run's start, stop and resume as events*, new: what the Claude Code adapter learned in group A (the plan resolved and checked, the other mode stopped,
+  one prompt waiting that a stop takes back, nothing sent under a running turn, a resume that re-resolves) is core rules, so Codex, pi, ACP and Hermes get it from `core/run.ts`.
+- 2026-11-23 · split `pace_wait` in two: the kinds pace polls (a process, a PR's checks, a file, a time) and the kinds a turn clears (a task, a subagent, a background shell).
+- 2026-11-23 · split *The turn's end*: Code Mode's script that outlives its turn is its own step, with its own red tests.
+- 2026-11-23 · notes (first lines untouched): `pace_goal` runs the Check for the run's own limit and tells a pass, a failure, a timeout and one that could not start apart;
+  ADR 0027 lists the start, stop and resume rules among the contract; a rule the adapter needs goes in `core/` first, and the test world's streaming stand-ins answer `{ value }` or `{ deny }`.
