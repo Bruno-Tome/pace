@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { Step } from '../core/plan.ts'
 import { CLAUDE_LADDER, gearOf } from '../core/gears.ts'
-import { idle, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
+import { autoOfRun, idle, runOfAuto, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
 import type { Room } from '../core/throttle.ts'
 import { WAIT_MAX_S, WAIT_MIN_S, type WaitItem } from '../core/waits.ts'
 
@@ -125,6 +125,20 @@ describe('the run holds its invariants on random sequences of events', () => {
         const why = violation(state, e, out.state, out.effects, flight)
         if (why) throw new Error('seed ' + seed + ', event ' + n + ' (' + e.kind + (e.kind === 'tool' ? ' ' + e.call.tool : '') + '): ' + why)
         state = out.state
+      }
+    }
+  })
+
+  test('what the views read of a run is what they read of it after it is stored without its state and lifted again', () => {
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      let state = idle()
+      let n = 0
+      for (const { e, room } of events(seed)) {
+        n++
+        state = step(state, e, room).state
+        const { run: _, ...legacy } = autoOfRun(state)
+        const { run: __, ...again } = autoOfRun(runOfAuto(legacy))
+        if (JSON.stringify(again) !== JSON.stringify(legacy) && JSON.stringify(Object.entries(again).sort()) !== JSON.stringify(Object.entries(legacy).sort())) throw new Error('seed ' + seed + ', event ' + n + ': ' + JSON.stringify(legacy) + ' lifted reads ' + JSON.stringify(again))
       }
     }
   })

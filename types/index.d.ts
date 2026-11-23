@@ -222,6 +222,8 @@ export type PaceRun = {
   done: number
   step?: string
   hold?: { until: number; why: string }
+  /** While waiting on turns that made no progress (or a lifted older run): when the wait is looked at again */
+  until?: number
   why?: string
   burst?: true
   ignore?: string[]
