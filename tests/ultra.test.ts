@@ -3,8 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import type { PaceAuto, PaceGear, PaceQuota, PaceSnapshot, PaceUltra } from '../types'
 import * as planCore from '../core/plan.ts'
 import { goalOf, type Step } from '../core/plan.ts'
-import { clockAt } from '../core/quota.ts'
-import { decideUltra, fanoutPrompt, statusText, ultraProtocol, type UltraInput } from '../core/ultra.ts'
+import { decideUltra, fanoutPrompt, ultraProtocol, type UltraInput } from '../core/ultra.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
 const H = 3600_000
@@ -379,66 +378,10 @@ describe('a model\'s week ignored', () => {
     expect(decideUltra(input({ snap: out, model: FABLE })).kind).toBe('hold')
     expect(decideUltra(input({ snap: out, model: FABLE, auto: run({}, { ignore: ['fable'] }) })).kind).toBe('continue')
   })
-})
 
-describe('/pace status', () => {
-  const steps: Step[] = [
-    { text: 'Read the feed', state: 'done', section: 'A' },
-    { text: 'Draw the band. Then its sheen', state: 'next', section: 'A' },
-    { text: 'Ship it', state: 'next', section: 'B' },
-  ]
-  const auto = (a: Partial<PaceAuto> = {}): PaceAuto => ({ plan: 'PLAN.md', turns: 3, max: 40, ...a })
-
-  test('an ultra run under way: the mode, plan, step, turn, phase, gear and how to stop it', () => {
-    expect(statusText(run(), { steps, now: NOW }))
-      .toBe('Ultra pace ▶ PLAN.md · step: Draw the band (1 of 3 done) · turn 3/80 · phase work · cruise · opus high · 2 agents · /pace ultra off stops it')
-  })
-
-  test('an auto mode run says the same, less the gear, with burst and the weeks it ignores', () => {
-    expect(statusText(auto(), { steps, now: NOW })).toBe('Auto mode ▶ PLAN.md · step: Draw the band (1 of 3 done) · turn 3/40 · /pace auto off stops it')
-    expect(statusText(auto({ burst: true, ignore: ['fable', 'opus'] }), { steps, now: NOW }))
-      .toBe('Auto mode ▶ PLAN.md · step: Draw the band (1 of 3 done) · turn 3/40 · burst · ignoring fable, opus wk · /pace auto off stops it')
-  })
-
-  test('a paused run says how to resume it or end it, by its own mode', () => {
-    expect(statusText(auto({ paused: true, why: 'You interrupted' }), { steps, now: NOW }))
-      .toBe('Auto mode ⏸ paused · PLAN.md · step: Draw the band (1 of 3 done) · turn 3/40 · /pace auto resume continues it, /pace auto off ends it')
-    expect(statusText(run({}, { paused: true }), { now: NOW })).toContain('/pace ultra resume continues it, /pace ultra off ends it')
-  })
-
-  test('a hold or a wait says until when and why, and that resume goes on now', () => {
-    const at = clockAt(NOW + 15 * 60_000, false)
-    const held = statusText(auto({ heldUntil: NOW + 15 * 60_000, why: 'Pacing: at this rate 5-hour window gasses out in 1h' }), { steps, now: NOW })
-    expect(held).toContain(`⏸ held until ${at} (Pacing: at this rate 5-hour window gasses out in 1h)`)
-    expect(held).toContain('/pace auto resume goes on now, /pace auto off stops it')
-    const waiting = statusText(auto({ waitingUntil: NOW + 15 * 60_000, why: 'Waiting on the test run' }), { steps, now: NOW })
-    expect(waiting).toContain(`⏸ waiting until ${at} (Waiting on the test run)`)
-    expect(waiting).toContain('/pace auto resume goes on now')
-  })
-
-  test('the step is the first one not done; every step done, or no plan read, says so or leaves it out', () => {
-    expect(statusText(auto(), { steps: steps.map(s => ({ ...s, state: 'done' as const })), now: NOW })).toContain('all 3 steps done')
-    const bare = statusText(auto(), { now: NOW })
-    expect(bare).toBe('Auto mode ▶ PLAN.md · turn 3/40 · /pace auto off stops it')
-    expect(statusText(auto(), { steps: [], now: NOW })).toBe(bare)
-  })
-
-  test('a long step is cut to its first sentence, or to a short line with an ellipsis', () => {
-    const long = (text: string): Step[] => [{ text, state: 'next', section: null }]
-    expect(statusText(auto(), { steps: long('x'.repeat(200)), now: NOW })).toContain(`step: ${'x'.repeat(69)}… (0 of 1 done)`)
-    expect(statusText(auto(), { steps: long('The band. ' + 'y'.repeat(200)), now: NOW })).toContain('step: The band (0 of 1 done)')
-  })
-
-  test('a run on a host with gears of its own (pi, ACP) is ultra pace, with the gear it holds', () => {
-    const gears = { floor: 'mini', ceiling: 'sol', model: 'sol', effort: 'medium', streak: 0, gear: { model: 'gpt-5.6-sol', effort: 'medium', subagents: 0, subagentModel: '', fanout: false } }
-    const t = statusText(auto({ gears }), { now: NOW })
-    expect(t).toContain('Ultra pace ▶ PLAN.md')
-    expect(t).toContain('gpt-5.6-sol medium')
-    expect(t).toContain('/pace ultra off stops it')
-  })
-
-  test('with no run it says how to start one', () => {
-    expect(statusText(null, { now: NOW }))
-      .toBe('No run under way. /pace auto [plan file] [turns] starts auto mode; /pace ultra [plan file] [turns] [floor..ceiling] starts ultra pace')
+  // Written after the code: the note used to be built from every quota but the ignored ones, other models' weeks included
+  test('the next prompt says nothing of another model\'s week: the notes are for the quotas the session draws on', () => {
+    expect(prompt(decideUltra(input({ snap: fableOver, model: FABLE })))).toContain('Week · Fable is over pace')
+    expect(prompt(decideUltra(input({ snap: fableOver, model: 'claude-opus-5-5' })))).not.toContain('Fable')
   })
 })

@@ -259,7 +259,7 @@ pace holds the run's state.
       Review: `roomOf` applies the run's `burst` and `ignore`: today `headroomOf(snap, model, burst, ignore)`, `decide` (through `forModel(…, auto.ignore)`) and
       `pacingNote(withoutIgnored(…))` in `core/ultra.ts` each read them. The hold, the headroom and the notes all leave out an ignored week. Red: a Fable week
       gassed out, or over pace, with `ignore: ['fable']` gives no hold and no note.
-- [ ] **The driver asks the room.** `decide` and `decideUltra` read `roomOf` instead of the quotas, the cache and the
+- [x] **The driver asks the room.** `decide` and `decideUltra` read `roomOf` instead of the quotas, the cache and the
       resets (`core/auto.ts:86-102`). Red: a test that the driver imports nothing of the meter but `roomOf`; the
       auto and ultra suites unchanged and green.
       Review (after *The room, the meter's one answer*): the driver and the hosts import more than `roomOf` from `core/throttle.ts` today: `core/ultra.ts` takes `gearFor`, `gearText`, `coldAt`, `headroomOf` and
@@ -642,3 +642,7 @@ pace holds the run's state.
   Next: on pace and warm mode (`runsOut`, `effortFor`, `upkeep`, `warmModeFor`), which read the meter and sit in `core/auto.ts`, leave it; then `statusText`, which needs `clockAt`; then `decide` and `decideUltra` ask `roomOf`, with the seams rule.
 - 2026-11-23 · *The driver asks the room*, second commit of three: on pace mode and warm mode (`effortFor`, `upkeep`, `warmModeFor`) leave `core/auto.ts` for `core/onpace.ts`, with `HEAVY`; `runsOut`, the verdict they read, goes to the meter (`core/throttle.ts`).
   Their tests move to `tests/onpace.test.ts`. Verbatim moves; behavior unchanged.
+- 2026-11-23 · *The driver asks the room* done, third commit of three: `decide` and `decideUltra` read `roomOf`'s fields (hold, fill, cache, notes; headroom, cold) through `roomRunOf(auto, gear?)`, the one mapping of a run onto `RoomRun`; `statusText` leaves `core/ultra.ts` for
+  `core/status.ts` (it needs `clockAt`; its tests are `tests/status.test.ts`). Red: a seams rule in `testing/seams.node-test.ts`, that no driver module imports a value of the meter but `roomOf` (types are free), failed on nine imports (`auto`: `forModel`, `fillOf`, `holdOf`, `pacingNote`; `ultra`:
+  `clockAt`, `withoutIgnored`, `coldAt`, `headroomOf`, `pacingNote`). The auto and ultra suites pass as they were, bar the status and on-pace tests that moved. One deliberate change: ultra pace's note was built from every quota but the ignored ones, and is now the room's, by the session's model (a test written
+  after the code pins it, mutation-checked; CHANGELOG). Hosts still import the gear policy, `onpace` and `status` directly: *The driver through `core/api.ts`* routes them.

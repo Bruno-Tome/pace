@@ -86,6 +86,7 @@ core/spend.ts       the shared spend; pacing in dollars an hour
 core/cache.ts       the prompt cache's timer and the next prompt's cost
 core/auto.ts        auto mode, as decisions the shell carries out
 core/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold context and a rate that runs a quota out
+core/status.ts      what /pace status says about a run, in one line
 core/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds
 core/gearing.ts     ultra pace's gear policy, the driver's: the climb after two decisions, subagent and model rules, reviewers
 core/ultra.ts       ultra pace, as decisions on top of auto mode's

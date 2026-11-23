@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Ultra pace's pacing note counts the session's quotas.** The note ultra pace puts in each prompt (a week over pace, a brisk rate) was
+  built from every quota but the ignored ones, so a model's week the session was not on could appear in it. It now reads the same room
+  the hold and the gear do: the quotas the session's model draws on, less the weeks the run ignores.
 - **Every bin is type-checked, strictly, and linted.** `tsc -p .` covered neither `bin/` nor the hosts' hooks and extensions, so
   the edits of the last steps to `bin/pace-acp.ts`, `bin/pace-hermes.ts`, `adapters/codex/hook.ts` and `adapters/pi/extension.ts`
   were never checked. It now includes them (`@types/node`, in a new `package.json` that lists dev tools only: `@types/node`,

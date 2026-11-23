@@ -9,9 +9,8 @@
 
 import { AUTO_TURNS } from './command.ts'
 import type { PaceAuto, PaceSnapshot } from '../types'
-import { forModel } from './quota.ts'
 import { HEAVY } from './onpace.ts'
-import { fillOf, holdOf, pacingNote } from './throttle.ts'
+import { roomOf, type RoomRun } from './throttle.ts'
 
 export const HANDOFF_FILE = '.pace/handoff.md'
 
@@ -83,34 +82,47 @@ export const ignoreText = (model: string, on: boolean): string => {
     : `The run counts the ${name} week again`
 }
 
+/**
+ * What a run tells the meter about itself: its `burst` and the weeks it `ignore`s, and, under ultra pace, the bounds (and a
+ * ladder) its gear ranges within. The one way the driver asks the meter for a room.
+ */
+export const roomRunOf = (auto: PaceAuto, gear?: RoomRun['gear']): RoomRun => ({
+  ...(auto.burst ? { burst: true } : {}), ...(auto.ignore ? { ignore: auto.ignore } : {}), ...(gear ? { gear } : {}),
+})
+
 /** What auto mode does after a turn, or after a hold */
 export function decide(i: DecideInput): Decision {
   const { auto } = i
-  const snap = forModel(i.snap, i.model, auto.ignore)
+  const room = roomOf(i.snap, i.model, roomRunOf(auto))
   if (i.aborted) return { kind: 'pause', why: 'You interrupted: /pace auto resume picks the plan back up' }
   const marker = markerOf(i.answer)
   if (marker.kind === 'done') return { kind: 'stop', why: `Plan done: ${auto.plan}` }
   if (marker.kind === 'blocked') return { kind: 'stop', why: `Blocked: ${marker.reason ?? 'no reason given'}` }
   if (auto.turns >= auto.max) return { kind: 'stop', why: `Reached ${auto.max} turns: /pace auto resume for more` }
   // In burst the rate is the person's call: only a quota already gassed out holds
-  const hold = holdOf(snap, auto.burst)
-  if (hold) return { kind: 'hold', until: hold.until, why: hold.why }
+  if (room.hold) return { kind: 'hold', until: room.hold.until, why: room.hold.why }
   // Background work reports by starting a turn of its own: prompting meanwhile only spends turns
   const stalls = i.progressed == null ? (auto.stalls ?? 0) : i.progressed ? 0 : (auto.stalls ?? 0) + 1
-  if (marker.kind === 'waiting') return { kind: 'wait', until: snap.at + WAIT_CHECK, why: `Waiting on ${marker.reason ?? 'background work'}`, stalls }
-  if (i.progressed === false && stalls >= STALL_LIMIT) return { kind: 'wait', until: snap.at + stallWait(stalls), why: `No progress in ${stalls} turns: waiting for background work to report`, stalls }
-  const c = snap.cache
-  if (c && (fillOf(snap) >= HEAVY || (c.secondsLeft === 0 && c.tokens >= COLD_LARGE))) return { kind: 'handoff', prompt: handoffPrompt(auto.plan, snap), stalls }
-  return { kind: 'continue', prompt: continuePrompt(auto.plan, snap), stalls }
+  if (marker.kind === 'waiting') return { kind: 'wait', until: i.snap.at + WAIT_CHECK, why: `Waiting on ${marker.reason ?? 'background work'}`, stalls }
+  if (i.progressed === false && stalls >= STALL_LIMIT) return { kind: 'wait', until: i.snap.at + stallWait(stalls), why: `No progress in ${stalls} turns: waiting for background work to report`, stalls }
+  const c = room.cache
+  if (c && (room.fill >= HEAVY || (c.secondsLeft === 0 && c.tokens >= COLD_LARGE))) return { kind: 'handoff', prompt: handoffWith(auto.plan, room.notes), stalls }
+  return { kind: 'continue', prompt: continueWith(auto.plan, room.notes), stalls }
 }
 
 export const startPrompt = (plan: string) =>
   `Work through the plan in ${plan}, one step per turn, following pace's auto mode instructions. Start with its first unfinished step.`
 
-export const continuePrompt = (plan: string, s: PaceSnapshot) => `Continue with the next unfinished step of ${plan}.${pacingNote(s)}`
+const continueWith = (plan: string, notes: string) => `Continue with the next unfinished step of ${plan}.${notes}`
 
-export const handoffPrompt = (plan: string, s: PaceSnapshot) =>
-  `Resume the plan in ${plan} from ${HANDOFF_FILE}: it says what is done, what is next and what you need to know. Then continue with the next unfinished step.${pacingNote(s)}`
+const handoffWith = (plan: string, notes: string) =>
+  `Resume the plan in ${plan} from ${HANDOFF_FILE}: it says what is done, what is next and what you need to know. Then continue with the next unfinished step.${notes}`
+
+/** The next prompt of a run, for a host that holds a snapshot and no room: the same words, the notes from the snapshot's room */
+export const continuePrompt = (plan: string, s: PaceSnapshot) => continueWith(plan, roomOf(s, undefined).notes)
+
+/** The prompt that resumes a run from the handoff file after `/clear`, for a host that holds a snapshot and no room */
+export const handoffPrompt = (plan: string, s: PaceSnapshot) => handoffWith(plan, roomOf(s, undefined).notes)
 
 /** Auto mode's instructions, a system-prompt section while it runs: fixed text, so the prompt cache keeps it */
 export function protocol(): string {

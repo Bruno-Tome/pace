@@ -37,6 +37,27 @@ describe('the meter and the driver', () => {
   })
 })
 
+describe('the driver and the meter', () => {
+  /** The values a file imports from each relative module, by repo path: a type-only import, or a type named inline, is no value */
+  function valuesImported(file: string): Map<string, string[]> {
+    const out = new Map<string, string[]>()
+    for (const m of readFileSync(join(ROOT, file), 'utf8').matchAll(/import\s+(type\s+)?(\*\s+as\s+\w+|\{([^}]*)\}|\w+)\s+from\s+'(\.\.?\/[^']+\.tsx?)'/g)) {
+      if (m[1]) continue
+      const from = join(dirname(file), m[4]!)
+      const names = m[3] === undefined ? [m[2]!] : m[3].split(',').map(s => s.trim()).filter(s => s && !s.startsWith('type '))
+      out.set(from, [...(out.get(from) ?? []), ...names])
+    }
+    return out
+  }
+
+  test('the driver asks the meter one thing, roomOf: it imports no other value of it', () => {
+    const found = DRIVER.filter(d => existsSync(join(ROOT, d))).flatMap(d =>
+      [...valuesImported(d)].filter(([from]) => METER.includes(from)).flatMap(([from, names]) =>
+        names.filter(n => !(from === 'core/throttle.ts' && n === 'roomOf')).map(n => `${d} imports ${n} from ${from}`)))
+    expect(found).toEqual([])
+  })
+})
+
 describe('the pure core', () => {
   test('core/ imports nothing from hooks/, adapters/ or bin/', () => {
     const found = sources('core').flatMap(f => importsOf(f).filter(i => /^(hooks|adapters|bin)\//.test(i)).map(i => `${f} imports ${i}`))

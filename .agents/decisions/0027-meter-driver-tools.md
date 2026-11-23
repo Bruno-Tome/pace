@@ -213,3 +213,6 @@ One MCP server on stdio, `bin/pace-mcp.ts`, with the same six tools over `core/r
   `pacingNote` and `coldAt`.
 - 2026-11-23: on pace mode and warm mode (`effortFor`, `upkeep`, `warmModeFor`) are neither the meter nor the driver: they read the meter's
   verdicts and need no plan, so they are in `core/onpace.ts`, not `core/auto.ts`; `runsOut`, the verdict they read, is the meter's.
+- 2026-11-23: `statusText` (what `/pace status` says) is a view of the run, not the driver: `core/status.ts`. The driver builds a room's `run`
+  with `roomRunOf(auto, gear?)` (`core/auto.ts`), the one place a run is mapped onto `RoomRun`; `decide` and `decideUltra` read `roomOf`'s fields and
+  no other value of the meter, which `testing/seams.node-test.ts` holds (types are free).

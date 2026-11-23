@@ -19,7 +19,7 @@ import { dirname, join } from 'node:path'
 
 import type { PaceAuto } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
-import { statusText } from '../../core/ultra.ts'
+import { statusText } from '../../core/status.ts'
 import { continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore } from '../../core/auto.ts'
 import { commandOf } from '../../core/command.ts'
 import { feedFile, type PaceFeed } from '../../core/host.ts'
