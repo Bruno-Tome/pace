@@ -250,10 +250,15 @@ pace holds the run's state.
       imports it from the driver today). Red: `tests/seams.test.ts`, reading the imports of every `.ts` file, says
       that no meter module imports from `core/auto.ts`, `core/ultra.ts` or `core/run.ts`, and that `core/` imports
       nothing from `hooks/`, `adapters/` or `bin/`. Behavior unchanged: the suite proves it.
+      Review: `withoutIgnored` (the run's `ignore` applied to a snapshot, `core/auto.ts`) moves into the meter with `forModel`, which takes it as its
+      third argument since *A model's week ignored*; `core/ultra.ts` stops calling it once its pacing note comes from `roomOf`.
 - [ ] **The room, the meter's one answer.** A pure `roomOf(snapshot, model, auto)` returning headroom, gear,
       subagents allowed, a hold and its why (gassed out, a pacing hold), the context's fill and the cache (for a
       handoff), and the pacing notes (`pacingNote`, `core/auto.ts:106-111`). Red: `tests/throttle.test.ts` for each
       field from a snapshot.
+      Review: `roomOf` applies the run's `burst` and `ignore`: today `headroomOf(snap, model, burst, ignore)`, `decide` (through `forModel(…, auto.ignore)`) and
+      `pacingNote(withoutIgnored(…))` in `core/ultra.ts` each read them. The hold, the headroom and the notes all leave out an ignored week. Red: a Fable week
+      gassed out, or over pace, with `ignore: ['fable']` gives no hold and no note.
 - [ ] **The driver asks the room.** `decide` and `decideUltra` read `roomOf` instead of the quotas, the cache and the
       resets (`core/auto.ts:86-102`). Red: a test that the driver imports nothing of the meter but `roomOf`; the
       auto and ultra suites unchanged and green.
@@ -274,6 +279,8 @@ pace holds the run's state.
       turn started, a turn ended (with its pace calls, and whether a script is still running), a wait's probe, a wait
       timed out, the Check finished (pass, fail, timed out, could not start), a compaction, an interrupt, a resume, a
       start and a stop. Red first, one test per event; `tests/auto.test.ts`'s cases pass through it.
+      Review: the run's current step and the steps done are what `/pace status` says on every host: `statusText` gets its `steps` from the
+      plan only in Claude Code today, and pi, Codex, ACP and Hermes say it without a step.
 - [ ] **The run's turns: who started them.** A turn's owner is read from `prompt.submit`'s `origin.kind`
       (`claude-code/index.d.ts:11920`: `composer` the user, `task-notification`, `scheduled-trigger`, a plugin), never
       guessed; a turn the user typed is theirs: pace sends nothing until it ends, and it counts against neither the turn
@@ -289,6 +296,9 @@ pace holds the run's state.
       nothing, the turn's end sends the next prompt; a resume resolves the plan again and says when it has gone or lost
       what the run needs. Red: the scenarios of `tests/claude/modes.test.ts` and `tests/claude/plan-file.test.ts` as
       `step` cases in `tests/run.test.ts`; the contract suite repeats them for each host.
+      Review (after *`/pace status`*): `burst` and `ignore` (on, off) are events too, and `/pace status` a query on the state (`statusText`).
+      Each of the five hosts has its own handler for them today (`burstCommand` in `hooks/register.tsx` and four copies; only `withIgnore` is shared),
+      so the scenarios give each its test, ACP's included.
 
 - [ ] **The run as a state machine: ultra pace's rules.** Phases, a review every 5 steps, a review owed carried, 3
       failed checks, 3 quiet reviews, the gear's climb and drop, the fan-out. A step changed while the Check runs
@@ -300,16 +310,22 @@ pace holds the run's state.
       invariants under *Done when* after each event, and that the stored state reads back equal. Red: each invariant
       broken on purpose once in a scratch copy of `step` fails it; then the real `step` passes. A failing seed found
       on the way becomes a named test.
+      Review: a generated `PaceAuto` with every optional field set (`burst`, `ignore`, `neverAnswer`, `reviewers`, `checkTimeout`, …) keeps every field a transition did
+      not change. Claude Code's `running()` lists the fields it carries by hand and `ignore` was one more to remember, with no test to fail had it been forgotten.
 - [ ] **The driver through `core/api.ts`.** Hosts import auto mode, ultra pace, the run and the tools only from
       `core/api.ts` (today `hooks/register.tsx`, `adapters/pi/extension.ts`, `adapters/codex/hook.ts`,
       `bin/pace-acp.ts` and `bin/pace-hermes.ts` import `core/auto.ts` or `core/throttle.ts` directly), with the
       `RunHost` port and `runEffects(effects, host)` carrying out a step's effects in order, the state stored first.
       Red: `tests/seams.test.ts` gains the rule; `tests/api.test.ts` drives `runEffects` on a fake port.
+      Review: no host's action switch ends in a catch-all. ACP's `default: 'Not over ACP yet'` and Hermes's `default: 'Not in Hermes yet'` answer an action
+      nobody wired for them, which a new `/pace` command would have got had the step that added it not wired each host by hand; every `PaceAction` is named by
+      each host, with what it cannot carry said. Red: `tsc` fails on a kind added to `PaceAction` that a host does not name.
 - [ ] **One contract suite for every host.** `testing/run-contract.ts`: the run's scenarios (a step done, a replan, a
       wait on each kind cleared and timed out, a block answered, the Check passing and failing, a compaction, an
       interrupt, several calls in one turn, a turn ending with a script running) written once against `RunHost`;
       each host's adapter test runs it on its own port. Red: the suite on a fake port first; each host's step below
       runs it on that host.
+      Review: the scenarios include the run's commands (`burst`, `ignore`, `status`, `stop`, `resume`) on each host's port.
 - [ ] **The run's state stored and read back.** An additive `run?` on `PaceAuto` in prefs, written strictly, read
       defensively; a run stored by an older pace reads as a marker-driven one. On resume or a module reload the
       stored wait is armed again with what is left of its maximum (one past its maximum times out at once) and a
@@ -371,6 +387,7 @@ pace holds the run's state.
       `session/load` and `session/resume` (`adapters/acp/proxy.ts:58-62`, stdio form `{name, command, args, env}`)
       and starts the turn a cleared wait asks for; a plan named in a start command goes through `resolvePlan`. Red:
       `adapters/acp/proxy.test.ts`, `bin/pace-acp.node-test.ts`.
+      Review: `bin/pace-acp.node-test.ts` tests none of the run's commands today (auto, burst, ignore, status, resume, stop): they get theirs here, through the contract suite.
 - [ ] **Codex on the run and the tools.** `adapters/codex/hook.ts:264` runs on `core/run.ts`; `scripts/codex.ts install`
       prints the `[mcp_servers.pace]` lines to add (it never writes `~/.codex/config.toml`); the Stop hook says a
       cleared wait within its budget (`HOOK_BUDGET_MS`), else at the next turn; a plan named in a start command goes
@@ -479,6 +496,8 @@ pace holds the run's state.
       `USAGE` and fails on a command in one and not the other. Red: it fails on today's README, or it passes and the
       step says so. It reads the table from `README.json` as rows (no Markdown parsed) and compares each row's command
       to `USAGE`'s.
+      Review: it also reads the command hint in `adapters/codex/pace.md`: every command the hint names is in `USAGE`, and every `USAGE` command Codex carries is in the
+      hint (it lacked `auto ignore` and `status` until the steps that added them).
 - [ ] **Security pass** *(review)*. Review the hooks and bins for what someone else's machine would run: the Check runs through
       `sh -c` from the captured plan line, tmux commands built from feed values (quote every argument, never
       interpolate a feed's text into a shell string), files written under `~`. Fix with tests what is found.
@@ -572,3 +591,10 @@ pace holds the run's state.
 - 2026-11-23 · *`/pace status`* done: `statusText` in `core/ultra.ts` (the mode, plan, step, turn, phase, gear, burst, ignored weeks, and the command to resume or stop, or how to start one), `{ kind: 'status' }` from
   `commandOf` and `route`; `auto status` and `ultra status` point to it. Claude Code reads the step from the plan; the other hosts say it without one. The Codex, pi and Hermes tests were written before the wiring
   but first seen passing, then checked by breaking the call; ACP's call has no test of its own.
+- 2026-11-23 · review after five steps (*Questions pace must not answer* to *`/pace status`*): no step added, dropped, reordered or reworded (first lines untouched, as the run's rules ask); nine notes added to
+  unticked steps, each from something the five steps showed. The run's commands: `burst`, `ignore` and `status` are events and a query in *The run's start, stop and resume as events*, each with its test
+  per host (five hosts have their own handler for each today; ACP's have no test, noted in *ACP on the run and the tools* and *One contract suite for every host*); `/pace status` reads the current step from
+  the run's state on every host (*auto mode's rules*; Claude Code alone reads the plan today). The meter and the driver: `withoutIgnored` moves with `forModel` (*The meter apart from the driver*) and
+  `roomOf` applies `burst` and `ignore`, pacing notes included (*The room, the meter's one answer*). Seams: no host's action switch ends in a catch-all (*The driver through `core/api.ts`*: ACP's and
+  Hermes's did); a generated `PaceAuto` keeps every field across transitions (*The run's invariants*: `running()` lists fields by hand). Docs: *The command table matches `USAGE`* also reads
+  `adapters/codex/pace.md`'s hint, which had drifted. The plan's Check (`scripts/goal-check.sh`) exists and still covers the goal; no ordering change: the next step is *The band's I/O out of the render*.
