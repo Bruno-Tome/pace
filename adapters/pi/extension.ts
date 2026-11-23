@@ -9,26 +9,25 @@
 // dropped, and the next event tries again.
 
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import type { PaceAuto, PaceGears } from '../../types'
+import type { PaceAuto } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
-import { statusText } from '../../core/status.ts'
 import { runsOut } from '../../core/throttle.ts'
 import { commandOf, DEFAULT_PLAN, USAGE } from '../../core/command.ts'
 import { learn, type Capacities } from '../../core/estimate.ts'
 import { FEED_STALE, feedFile, fleetOf, type PaceFeed, type PaceProvider } from '../../core/host.ts'
 import { eventsOf, type Tokens } from '../../core/log.ts'
 import { snapshotOf } from '../../core/model.ts'
-import { stepsOf } from '../../core/plan.ts'
+import { revisionsOf, stepsOf } from '../../core/plan.ts'
 import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line } from '../../core/view.ts'
 import { openInHerdr } from '../codex/open.ts'
-import { HOST_PREFS, route, stepOf, warmStep, liveOf, continuePrompt, decide, ignoreText, protocol, resumed, startPrompt, withIgnore, upkeep, shiftGears, startGears, type Host, type HostPrefs, type PaceAction } from '../../core/api.ts'
+import { HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
+import { nodeRunHost } from '../run-host.ts'
 import { PI_THINKING, thinkingFor } from './commands.ts'
-import { ladderFor, type Ladder } from '../../core/gears.ts'
-import { coldAt, headroomOf } from '../../core/throttle.ts'
+import { roomOf } from '../../core/throttle.ts'
 import { emailOfJwt, soleAccount } from '../../core/account.ts'
 import { accountFor } from '../account.ts'
 import { appendLog, pruneLog, readFeeds, sessionFeeds, writeFeed } from '../log.ts'
@@ -59,6 +58,7 @@ type Overlay = { render(width: number): string[]; handleInput?(data: string): vo
 type Pi = {
   on(event: string, handler: (event: any, ctx: Ctx) => unknown): void
   registerCommand(name: string, options: { description: string; handler: (args: string, ctx: Ctx) => unknown }): void
+  registerTool?(tool: { name: string; label: string; description: string; parameters: unknown; execute(id: string, params: unknown): Promise<unknown> }): void
   sendUserMessage(text: string, options?: { deliverAs?: 'steer' | 'followUp' }): void
   getThinkingLevel(): string
   setThinkingLevel(level: string): void
@@ -74,7 +74,6 @@ const TICK_MS = 30_000
 
 /** Where pi's sessions keep the capacities learned on a provider, relative to the home directory */
 const capacityFile = (provider: PaceProvider) => `.local/state/pace/pi/${provider}.json`
-const NOT_RUNNING = 'Auto mode is not running: /pace auto <plan file> starts it'
 
 /** pi's preferences, and the warnings already said, shared by its sessions */
 const PREFS_FILE = '.local/state/pace/pi/prefs.json'
@@ -243,46 +242,7 @@ export default function pace(pi: Pi): void {
       case 'refresh':
         safely(ctx)
         return say(action.text)
-      case 'auto':
-        setAuto(ctx, { plan: action.plan, turns: 1, max: action.max })
-        send(ctx, startPrompt(action.plan))
-        return say(`Auto mode on: ${action.plan}`)
-      case 'resume': {
-        const auto = prev?.snapshot.auto
-        if (!auto) return say(NOT_RUNNING)
-        setAuto(ctx, resumed(auto))
-        send(ctx, continuePrompt(auto.plan, snapshotOf(prev!.snapshot, Date.now())))
-        return say(`Auto mode resumed: ${auto.plan}`)
-      }
-      case 'stop':
-        setAuto(ctx, null)
-        return say(action.text)
-      case 'burst': {
-        const auto = prev?.snapshot.auto
-        if (!auto) return say(NOT_RUNNING)
-        const { burst: _, ...rest } = auto
-        setAuto(ctx, action.on ? { ...rest, burst: true } : rest)
-        if (action.on && (auto.why ?? '').startsWith('Pacing')) endHold()
-        return say(action.on
-          ? 'Burst on: auto mode no longer holds for pacing, only for a quota gassed out. /pace auto burst off brings the holds back'
-          : 'Burst off: auto mode holds again while the rate would gas a quota out')
-      }
-      case 'status': return say(statusText(prev?.snapshot.auto ?? null, { now: Date.now() }))
-      case 'ignore': {
-        const auto = prev?.snapshot.auto
-        if (!auto) return say(NOT_RUNNING)
-        setAuto(ctx, withIgnore(auto, action.model, action.on))
-        if (action.on && auto.heldUntil != null) endHold()
-        return say(ignoreText(action.model, action.on))
-      }
-      case 'ultra': {
-        const ladder = piLadder(ctx)
-        if (!ladder || !ctx.model?.id) return say('Ultra pace needs a model pace can see the ladder of')
-        const gears = startGears(ladder, ctx.model.id, pi.getThinkingLevel(), action.floor, action.ceiling)
-        setAuto(ctx, { plan: action.plan, turns: 1, max: action.max, gears })
-        send(ctx, startPrompt(action.plan))
-        return say(`Ultra pace on: ${action.plan}, from ${gears.floor} to ${gears.ceiling}`)
-      }
+      case 'auto': case 'ultra': case 'resume': case 'stop': case 'burst': case 'ignore': case 'status': return void runCommand(action, ctx)
       case 'close': case 'preview': return say('Not in pi')
       case 'open': {
         if (action.surface === 'herdr') {
@@ -356,62 +316,89 @@ export default function pace(pi: Pi): void {
   /** A prompt for pi: now when it is idle, after the run under way otherwise */
   const send = (ctx: Ctx, text: string) => pi.sendUserMessage(text, ctx.isIdle && !ctx.isIdle() ? { deliverAs: 'followUp' } : undefined)
 
-  /** pi's ladder on the session's sign-in: the models it offers on its provider, and its thinking levels (core/gears.ts) */
-  function piLadder(ctx: Ctx): Ladder | null {
-    const provider = ctx.model ? providerOf(ctx.model.provider, ctx.modelRegistry.isUsingOAuth(ctx.model)) : null
-    if (!provider || !ctx.model) return null
-    const models = (ctx.modelRegistry.getAvailable?.() ?? []).filter(m => m.provider === ctx.model!.provider).map(m => m.id)
-    return ladderFor(provider, models, PI_THINKING)
+  /** The run: core/run.ts's machine on the Node host, over pi's ways of sending a prompt and saying a thing; rebuilt at each session start from what the feed stores */
+  let rn: Runner | null = null
+  /** The toasts of the effects are held back while a command answers in its own words */
+  let muted = false
+  /** Whether the first prompt of a run is yet to go: the instructions are in the system prompt, so nothing more is added */
+  function runnerOf(ctx: Ctx): Runner {
+    if (rn) return rn
+    const room = () => roomOf(snapshotOf((prev ?? ({} as PaceFeed)).snapshot ?? ({} as PaceFeed['snapshot']), Date.now()), (last ?? ctx).model?.id, prev?.snapshot.auto ? roomRunOf(prev.snapshot.auto) : {})
+    const host = nodeRunHost({
+      cwd: ctx.cwd,
+      send: async text => { send(last ?? ctx, text) },
+      say: text => { if (!muted) (last ?? ctx).ui.notify(`pace: ${text}`, 'info') },
+    }, {
+      run: () => rn!.state(),
+      save: async r => { setAuto(last ?? ctx, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
+      dispatch: e => { void rn!.dispatch(e).catch(() => {}) },
+      answer: () => {},
+    })
+    rn = runner(host, room, prev?.snapshot.auto ? runOfAuto(prev.snapshot.auto) : idle())
+    return rn
   }
 
-  /** Ultra pace's next gear, carried out: the thinking level at once, the model once the cache is cold */
-  function shift(ctx: Ctx, g: PaceGears, snap: ReturnType<typeof snapshotOf>, now: number, burst = false, ignore?: readonly string[]): PaceGears {
-    const ladder = piLadder(ctx)
-    if (!ladder) return g
-    const { gears, set } = shiftGears(g, headroomOf(snap, ctx.model?.id, burst, ignore), ladder, coldAt(snap, now))
-    if (set.effort) pi.setThinkingLevel(set.effort)
-    const model = set.model && ctx.model ? ctx.modelRegistry.find?.(ctx.model.provider, set.model) : undefined
-    if (model) void pi.setModel?.(model)
-    return gears
-  }
-
-  /** Auto mode after a run, or after a hold with no run to judge: core/auto.ts decides, pi carries it out */
-  function runAuto(ctx: Ctx, said: string, interrupted: boolean): void {
-    const was = prev?.snapshot.auto
-    if (!prev || !was || was.paused || was.heldUntil != null || was.waitingUntil != null) return
-    const now = Date.now()
-    // Ultra pace's gear shifts at every turn's end, whatever auto mode decides next
-    const auto = was.gears ? { ...was, gears: shift(ctx, was.gears, snapshotOf(prev.snapshot, now), now, was.burst, was.ignore) } : was
-    const d = decide({ auto, snap: snapshotOf(prev.snapshot, now), answer: said, aborted: interrupted })
-    const step = stepOf(d, piHost(), now)
-    if (step.kind === 'send') {
-      setAuto(ctx, { ...auto, turns: auto.turns + 1, ...('stalls' in d ? { stalls: d.stalls } : {}) })
-      if (step.compact) ctx.compact()
-      return send(ctx, step.prompt)
-    }
-    if (step.kind === 'hold') {
-      const waiting = d.kind === 'wait'
-      setAuto(ctx, { ...auto, ...(waiting ? { waitingUntil: step.until } : { heldUntil: step.until }), why: 'why' in d ? d.why : '' })
+  /** `/pace auto`, `ultra`, `resume`, `off`, `burst`, `ignore` and `status`: read once in core/driver.ts, carried out as events on the run */
+  async function runCommand(action: PaceAction, ctx: Ctx): Promise<void> {
+    if (!prev) update(ctx)
+    const say = (text: string) => ctx.ui.notify(text, 'info')
+    const stored = prev?.snapshot.auto ?? null
+    const d = await drive(action, {
+      cwd: ctx.cwd, now: Date.now(), stored, ...(ctx.model?.id ? { model: ctx.model.id } : {}), effort: pi.getThinkingLevel(),
+      list: async dir => { try { return readdirSync(dir) } catch { return [] } },
+      read: async p => { try { return readFileSync(p, 'utf8') } catch { return '' } },
+    })
+    if (!d) return say('pace does not know this command in pi')
+    const first = d.events[0]
+    if (first) {
+      let r = runnerOf(ctx)
+      if (first.kind === 'start') { rn = null; prev = prev && { ...prev, snapshot: (({ auto: _a, ...rest }) => rest)(prev.snapshot) }; r = runnerOf(ctx) }
+      if (first.kind === 'resume' && d.plan && stored) { rn = null; prev = prev && { ...prev, snapshot: { ...prev.snapshot, auto: { ...stored, plan: d.plan } } }; r = runnerOf(ctx) }
       if (holdTimer) clearTimeout(holdTimer)
-      holdTimer = setTimeout(endHold, Math.max(0, step.until - now))
-      holdTimer.unref?.()
-      return ctx.ui.notify(`pace: ${step.note}`, 'warning')
+      muted = true
+      try { for (const e of d.events) await r.dispatch(e) } finally { muted = false }
+      applyGear(ctx)
     }
-    if (step.kind === 'pause') setAuto(ctx, { ...auto, paused: true, why: step.message })
-    else setAuto(ctx, null)
-    ctx.ui.notify(`pace: ${step.message}`, 'info')
+    say(d.say)
   }
 
-  /** A hold or a wait is over: fresh figures, then decide again, with no run to judge */
-  function endHold(): void {
-    if (holdTimer) clearTimeout(holdTimer)
-    holdTimer = null
+  /** An ultra run's gear on pi: the thinking level where pi has it, the model where one of pi's names holds the gear's */
+  function applyGear(ctx: Ctx): void {
+    const g = rn?.state().ultra?.gear
+    if (!g) return
+    if ((PI_THINKING as readonly string[]).includes(g.effort) && g.effort !== pi.getThinkingLevel()) pi.setThinkingLevel(g.effort)
+    const wanted = ctx.model && (ctx.modelRegistry.getAvailable?.() ?? []).find(m => m.provider === ctx.model!.provider && m.id.includes(g.model))
+    if (wanted && wanted.id !== ctx.model?.id) { const model = ctx.modelRegistry.find?.(wanted.provider, wanted.id); if (model) void pi.setModel?.(model) }
+  }
+
+  /** The run's turn ended: the agent's tool calls are in already; a turn that made none reads as its last `PACE:` line, the fallback */
+  async function turnEnded(ctx: Ctx, said: string, interrupted: boolean): Promise<void> {
     const auto = prev?.snapshot.auto
-    if (!last || !auto || auto.paused) return
-    const { heldUntil: _h, waitingUntil: _w, why: _y, ...running } = auto
-    setAuto(last, running)
-    safely(last)
-    runAuto(last, '', false)
+    if (!auto || !rn) return
+    const r = rn
+    const now = Date.now()
+    if (!r.state().turn) await r.dispatch({ at: now, kind: 'turn.start', owner: r.state().sent ? 'pace' : 'other' })
+    const text = planText(ctx.cwd, r.state().plan)
+    for (const e of markerEvents(said, { at: now, steps: stepsOf(text, false), mode: r.state().mode, why: interrupted ? 'interrupt' : 'answer', revision: revisionsOf(text) })) await r.dispatch(e)
+    applyGear(ctx)
+  }
+
+  /** pi's six tools, built from core/tools.ts: a refusal is an error, an answer is the machine's */
+  for (const t of TOOLS) {
+    pi.registerTool?.({
+      name: t.name, label: t.name, description: t.description, parameters: t.input,
+      async execute(_id: string, params: unknown) {
+        const read = callOf(t.name, params ?? {})
+        if ('result' in read) throw new Error(read.result.text)
+        if (!rn || !prev?.snapshot.auto) throw new Error(NO_RUN.text)
+        const text = planText(last?.cwd ?? '', rn.state().plan)
+        const effects = await rn.dispatch({ at: Date.now(), kind: 'tool', call: read.call, steps: stepsOf(text, false), revision: revisionsOf(text) })
+        const answer = effects.find(x => x.kind === 'answer')
+        if (!answer || answer.kind !== 'answer') return { content: [{ type: 'text', text: '' }], details: {} }
+        if (!answer.result.ok) throw new Error(answer.result.text)
+        return { content: [{ type: 'text', text: answer.result.text }], details: {} }
+      },
+    })
   }
 
   /** On pace mode's thinking level holds for one run; the level before it comes back when the run settles */
@@ -456,12 +443,13 @@ export default function pace(pi: Pi): void {
     }
     // Auto mode's instructions, a section of the system prompt while it runs: fixed text, so the cache keeps it
     const auto = prev.snapshot.auto
-    if (auto && !auto.paused && typeof e?.systemPrompt === 'string') return { systemPrompt: `${e.systemPrompt}\n\n${protocol()}` }
+    if (auto && !auto.paused && typeof e?.systemPrompt === 'string') return { systemPrompt: `${e.systemPrompt}\n\n${auto.ultra ? ultraProtocol() : protocol()}` }
     return undefined
   })
 
   pi.on('session_start', (_e, ctx) => {
     prev = null
+    rn = null
     safely(ctx)
     if (timer) clearInterval(timer)
     timer = setInterval(() => {
@@ -473,6 +461,7 @@ export default function pace(pi: Pi): void {
   })
   pi.on('input', (e, ctx) => {
     if (e?.source !== 'extension') warmActions = 0
+    if (rn && prev?.snapshot.auto) void rn.dispatch({ at: Date.now(), kind: 'turn.start', owner: e?.source === 'extension' ? 'pace' : 'user' }).catch(() => {})
     safely(ctx, { prompted: e?.source !== 'extension' })
   })
   pi.on('message_end', (e, ctx) => {
@@ -498,7 +487,7 @@ export default function pace(pi: Pi): void {
     ownLevel = null
     safely(ctx)
     try {
-      if (prev?.snapshot.auto) runAuto(ctx, answer, aborted)
+      if (prev?.snapshot.auto) void turnEnded(ctx, answer, aborted).catch(() => {})
       else upkeepAfter(ctx)
     } catch {}
   })

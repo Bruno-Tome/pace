@@ -20,8 +20,9 @@ function fakePi(o: { oauth?: boolean; provider?: string; cwd?: string } = {}) {
   const handlers = new Map<string, Handler[]>()
   const drawn = { widget: undefined as string[] | undefined, status: undefined as string | undefined, notes: [] as string[], overlay: undefined as string[] | undefined, compacted: 0, sent: [] as string[], models: [] as string[], thinking: [] as string[] }
   // The models pi offers on the sign-in: ChatGPT's two
-  const models = [{ provider: 'openai', id: 'gpt-5.6-sol' }, { provider: 'openai', id: 'gpt-5.4-mini' }, { provider: 'anthropic', id: 'claude-opus-5-5' }]
+  const models = [{ provider: 'openai', id: 'gpt-5.6-sol' }, { provider: 'openai', id: 'gpt-5.4-mini' }, { provider: 'anthropic', id: 'claude-opus-5-5' }, { provider: 'anthropic', id: 'claude-sonnet-5-5' }, { provider: 'anthropic', id: 'claude-haiku-5-5' }]
   const commands = new Map<string, { handler: (args: string, ctx: unknown) => unknown }>()
+  const tools = new Map<string, { description: string; parameters: unknown; execute: (id: string, params: unknown) => Promise<{ content: { text: string }[] }> }>()
   const ctx = {
     cwd: o.cwd ?? '/work/pace', hasUI: true,
     model: { provider: o.provider ?? 'openai', id: 'gpt-5.6-sol' },
@@ -42,18 +43,20 @@ function fakePi(o: { oauth?: boolean; provider?: string; cwd?: string } = {}) {
   const pi = {
     on: (name: string, h: Handler) => handlers.set(name, [...(handlers.get(name) ?? []), h]),
     registerCommand: (name: string, c: { handler: (args: string, ctx: unknown) => unknown }) => commands.set(name, c),
+    registerTool: (t: { name: string; description: string; parameters: unknown; execute: (id: string, params: unknown) => Promise<{ content: { text: string }[] }> }) => tools.set(t.name, t),
     sendUserMessage: (text: string) => { drawn.sent.push(text) },
     getThinkingLevel: () => 'medium',
     setThinkingLevel: (level: string) => { drawn.thinking.push(level) },
     setModel: async (m: { id: string }) => { drawn.models.push(m.id); ctx.model = { provider: 'openai', id: m.id }; return true },
   }
-  const pace = async (args: string) => { await commands.get('pace')!.handler(args, ctx) }
+  // A prompt of the run's goes out a tick after the command's hook returns, as Claude Code's does
+  const pace = async (args: string) => { await commands.get('pace')!.handler(args, ctx); await new Promise(r => setTimeout(r, 20)) }
   const fire = async (name: string, event: object = {}) => {
     let out: unknown
     for (const h of handlers.get(name) ?? []) out = (await h({ type: name, ...event }, ctx)) ?? out
     return out
   }
-  return { pi, fire, drawn, pace }
+  return { pi, fire, drawn, pace, tools }
 }
 
 /** A scratch home; with `codex`, a live Codex session's feed in it: the 5-hour window 40% used, a prompt five minutes ago */
@@ -300,96 +303,152 @@ describe('the pi extension', () => {
   })
 })
 
+/** A folder with a plan in it, which is where pi runs */
+function work(plan = '- [ ] one\n- [ ] two\n'): string {
+  const dir = mkdtempSync(join(tmpdir(), 'pace-work-'))
+  writeFileSync(join(dir, 'PLAN.md'), plan)
+  return dir
+}
+const GOAL = '## Goal\nShip it.\nDone when:\n- ok\nCheck: `true`\n## Steps\n- [ ] one\n- [ ] two\n'
+/** The message a promise rejects with, or '' when it does not */
+const failure = (p: Promise<unknown>): Promise<string> => p.then(() => '', e => String(e instanceof Error ? e.message : e))
+const settle = async (fire: (n: string, e?: object) => Promise<unknown>, r: object) => { await fire('message_end', r); await fire('agent_settled'); await new Promise(res => setTimeout(res, 20)) }
+
 describe('auto mode in pi', () => {
-  test('/pace auto starts a run: its first prompt sent, auto mode\'s instructions in the system prompt', async () => {
+  test('/pace auto starts a run on the plan by its name on disk: its first prompt sent, the instructions in the system prompt', async () => {
     const dir = home()
-    const { pi, fire, drawn, pace } = fakePi()
+    const cwd = work()
+    const { pi, fire, drawn, pace } = fakePi({ cwd })
     extension(pi)
-    await pace('auto PLAN.md')
-    expect(drawn.sent).toEqual(['Work through the plan in PLAN.md, one step per turn, following pace\'s auto mode instructions. Start with its first unfinished step.'])
+    await pace('auto plan.md')
+    expect(drawn.sent.length).toBe(1)
+    expect(drawn.sent[0]).toContain('PLAN.md')
     expect(drawn.notes).toContain('Auto mode on: PLAN.md')
-    expect(feedIn(dir).snapshot.auto).toEqual({ plan: 'PLAN.md', turns: 1, max: 40 })
+    expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: 'PLAN.md', max: 40, run: { phase: 'running' } })
     const r = (await fire('before_agent_start', { systemPrompt: 'You are pi.' })) as { systemPrompt: string }
     expect(r.systemPrompt).toContain('You are pi.')
     expect(r.systemPrompt).toContain('# Auto mode (pace)')
+    expect(r.systemPrompt).toContain('pace_step_done')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('a plan that is not there is refused, and no run starts', async () => {
+    const dir = home()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
+    extension(pi)
+    await pace('auto ROADMAP')
+    expect(drawn.sent).toEqual([])
+    expect(drawn.notes.at(-1)).toContain('ROADMAP')
+    expect(feedIn(dir)?.snapshot.auto ?? null).toBeNull()
     await fire('session_shutdown', { reason: 'quit' })
   })
 
   test('after each run it sends the next prompt, until the plan is done', async () => {
     const dir = home()
-    const { pi, fire, drawn, pace } = fakePi()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
     await pace('auto PLAN.md')
-    await fire('message_end', reply({ text: 'Ticked step 1.\nPACE: NEXT' }))
-    await fire('agent_settled')
+    await settle(fire, reply({ text: 'Ticked step 1.\nPACE: NEXT' }))
     expect(drawn.sent.at(-1)).toBe('Continue with the next unfinished step of PLAN.md.')
     expect(feedIn(dir).snapshot.auto).toMatchObject({ turns: 2 })
-    await fire('message_end', reply({ text: 'PACE: DONE' }))
-    await fire('agent_settled')
-    expect(drawn.notes).toContain('pace: Auto mode off. Plan done: PLAN.md')
+    await settle(fire, reply({ text: 'PACE: DONE' }))
+    expect(drawn.notes.some(n => n.includes('Plan done: PLAN.md'))).toBe(true)
     expect(feedIn(dir).snapshot.auto ?? null).toBeNull()
     expect(drawn.sent.length).toBe(2)
     await fire('session_shutdown', { reason: 'quit' })
   })
 
-  test('an interrupted run pauses until /pace auto resume', async () => {
-    const dir = home()
-    const { pi, fire, drawn, pace } = fakePi()
+  test('a turn that made no pace call is nudged once', async () => {
+    home()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
     await pace('auto PLAN.md')
-    await fire('message_end', reply({ aborted: true }))
-    await fire('agent_settled')
-    expect(feedIn(dir).snapshot.auto).toMatchObject({ paused: true })
-    await pace('auto resume')
-    expect(feedIn(dir).snapshot.auto).toEqual({ plan: 'PLAN.md', turns: 2, max: 40 })
+    await settle(fire, reply({ text: 'Thought about it.' }))
+    expect(drawn.sent.at(-1)).toContain('Say what you did with a pace tool')
+    const n = drawn.sent.length
+    await settle(fire, reply({ text: 'Still thinking.' }))
+    expect(drawn.sent.length).toBe(n)
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('the six tools are registered from the contract; a call ticks the plan and is answered, a bad one or one with no run is an error', async () => {
+    home()
+    const cwd = work()
+    const { pi, fire, tools, pace } = fakePi({ cwd })
+    extension(pi)
+    expect([...tools.keys()]).toEqual(['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal'])
+    for (const t of tools.values()) expect(t.description.length).toBeGreaterThan(80)
+    expect(await failure(tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'x' }))).toContain('No pace run is on')
+    await pace('auto PLAN.md')
+    await fire('input', { source: 'extension' })
+    const r = await tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'did it' })
+    expect(r.content[0]!.text).toContain('Ticked step 1')
+    expect(readFileSync(join(cwd, 'PLAN.md'), 'utf8')).toContain('- [x] one')
+    expect(await failure(tools.get('pace_step_done')!.execute('2', { step: 1 }))).toContain('evidence is required')
+    // The machine's own refusal is an error too, and changes nothing
+    expect(await failure(tools.get('pace_step_done')!.execute('3', { step: 9, evidence: 'x' }))).toContain('no step 9')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('a turn that called a tool is not nudged: the next prompt goes on', async () => {
+    home()
+    const { pi, fire, drawn, pace, tools } = fakePi({ cwd: work() })
+    extension(pi)
+    await pace('auto PLAN.md')
+    await fire('input', { source: 'extension' })
+    await tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'ok' })
+    await settle(fire, reply({ text: 'Done with one.' }))
     expect(drawn.sent.at(-1)).toBe('Continue with the next unfinished step of PLAN.md.')
     await fire('session_shutdown', { reason: 'quit' })
   })
 
-  test('/pace ultra works through the plan on pi\'s own ladder, and shifts down when a quota runs ahead', async () => {
-    const dir = home(true)
-    const path = join(dir, feedFile('codex', 'c1'))
-    // The 5-hour window over pace and moving slowly: 60% an hour ago, 62% now, with three of its five hours left
-    const now = Date.now()
-    const codex = JSON.parse(readFileSync(path, 'utf8'))
-    const reset = now + 3 * 3600_000
-    codex.snapshot.samples = [{ at: now - 3600_000, quotas: { five_hour: { percent: 60, resetsAt: reset } } }, { at: now - 60_000, quotas: { five_hour: { percent: 62, resetsAt: reset } } }]
-    codex.snapshot.prompts = []
-    writeFileSync(path, JSON.stringify(codex))
-    const { pi, fire, drawn, pace } = fakePi()
+  test('an interrupted run pauses until /pace auto resume', async () => {
+    const dir = home()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
-    await fire('session_start', { reason: 'startup' })
-    await pace('ultra PLAN.md 10 mini..sol')
-    expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: 'PLAN.md', max: 10, gears: { floor: 'gpt-5.4-mini', ceiling: 'gpt-5.6-sol', model: 'gpt-5.6-sol', effort: 'medium' } })
-    expect(drawn.sent.length).toBe(1)
-    await fire('message_end', reply({ text: 'Step one done.' }))
-    await fire('agent_settled')
-    expect(drawn.thinking).toContain('low')
-    expect(drawn.models).toEqual(['gpt-5.4-mini'])
-    expect(feedIn(dir).snapshot.auto!.gears!.gear).toMatchObject({ model: 'gpt-5.4-mini', effort: 'low' })
+    await pace('auto PLAN.md')
+    await settle(fire, reply({ aborted: true }))
+    expect(feedIn(dir).snapshot.auto).toMatchObject({ paused: true })
+    await pace('auto resume')
+    expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: 'PLAN.md' })
+    expect(feedIn(dir).snapshot.auto!.paused).toBeUndefined()
+    expect(drawn.sent.at(-1)).toBe('Continue with the next unfinished step of PLAN.md.')
     await fire('session_shutdown', { reason: 'quit' })
   })
 
-  test('/pace auto burst keeps ultra pace\'s gear: a quota running ahead no longer shifts it down', async () => {
-    const dir = home(true)
-    const path = join(dir, feedFile('codex', 'c1'))
-    const now = Date.now()
-    const codex = JSON.parse(readFileSync(path, 'utf8'))
-    const reset = now + 3 * 3600_000
-    codex.snapshot.samples = [{ at: now - 3600_000, quotas: { five_hour: { percent: 60, resetsAt: reset } } }, { at: now - 60_000, quotas: { five_hour: { percent: 62, resetsAt: reset } } }]
-    codex.snapshot.prompts = []
-    writeFileSync(path, JSON.stringify(codex))
-    const { pi, fire, drawn, pace } = fakePi()
+  test('/pace ultra on a plan with a goal starts its plan turn, with ultra pace\'s instructions in the system prompt', async () => {
+    const dir = home()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: work(GOAL) })
     extension(pi)
     await fire('session_start', { reason: 'startup' })
-    await pace('ultra PLAN.md 10 mini..sol')
+    await pace('ultra PLAN.md 10')
+    expect(drawn.notes).toContain('Ultra pace on: PLAN.md')
+    expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: 'PLAN.md', max: 10, ultra: { phase: 'plan' } })
+    expect(drawn.sent.length).toBe(1)
+    const r = (await fire('before_agent_start', { systemPrompt: 'You are pi.' })) as { systemPrompt: string }
+    expect(r.systemPrompt).toContain('# Ultra pace (pace)')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('/pace ultra on a plan with no goal says what it needs', async () => {
+    home()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
+    extension(pi)
+    await pace('ultra PLAN.md')
+    expect(drawn.notes.at(-1)).toContain('## Goal')
+    expect(drawn.sent).toEqual([])
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('/pace auto burst is taken and said, and refused with no run', async () => {
+    home()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
+    extension(pi)
     await pace('auto burst')
-    await fire('message_end', reply({ text: 'Step one done.' }))
-    await fire('agent_settled')
-    // The same run without burst shifts to low thinking on the lightest model (the test above)
-    expect(drawn.thinking).not.toContain('low')
-    expect(drawn.models).toEqual([])
-    expect(feedIn(dir).snapshot.auto!.gears!.gear).toMatchObject({ model: 'gpt-5.6-sol', effort: 'medium' })
+    expect(drawn.notes.at(-1)).toContain('not running')
+    await pace('auto PLAN.md')
+    await pace('auto burst')
+    expect(drawn.notes.at(-1)).toContain('Burst on')
     await fire('session_shutdown', { reason: 'quit' })
   })
 
@@ -397,11 +456,10 @@ describe('auto mode in pi', () => {
     const dir = home(true)
     const path = join(dir, feedFile('codex', 'c1'))
     writeFileSync(path, readFileSync(path, 'utf8').replace('"percent":40', '"percent":100'))
-    const { pi, fire, drawn, pace } = fakePi()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
     await pace('auto PLAN.md')
-    await fire('message_end', reply({ text: 'PACE: NEXT' }))
-    await fire('agent_settled')
+    await settle(fire, reply({ text: 'PACE: NEXT' }))
     expect(drawn.sent.length).toBe(1)
     expect(drawn.notes.some(n => n.includes('Auto mode holding until'))).toBe(true)
     expect(feedIn(dir).snapshot.auto!.heldUntil).toBeGreaterThan(Date.now())
@@ -416,41 +474,39 @@ describe('auto mode in pi', () => {
     // The window has room; the model's own week is gassed out
     codex.snapshot.samples = [{ at: now - 60_000, quotas: { five_hour: { percent: 40, resetsAt: now + 2 * 3600_000 }, seven_day_gpt: { percent: 100, resetsAt: now + 3 * 86400_000 } } }]
     writeFileSync(path, JSON.stringify(codex))
-    const { pi, fire, drawn, pace } = fakePi()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
     await pace('auto PLAN.md')
     await pace('auto ignore gpt')
     expect(feedIn(dir).snapshot.auto).toMatchObject({ ignore: ['gpt'] })
     expect(drawn.notes.at(-1)).toBe('The run ignores the gpt week: auto mode and ultra pace decide without it. /pace auto ignore gpt off puts it back')
-    await fire('message_end', reply({ text: 'PACE: NEXT' }))
-    await fire('agent_settled')
+    await settle(fire, reply({ text: 'PACE: NEXT' }))
     // The start and the next step: no hold
     expect(drawn.sent.length).toBe(2)
     expect(feedIn(dir).snapshot.auto!.heldUntil).toBeUndefined()
     await pace('auto ignore gpt off')
     expect(feedIn(dir).snapshot.auto!.ignore).toBeUndefined()
-    await fire('message_end', reply({ text: 'PACE: NEXT' }))
-    await fire('agent_settled')
+    await settle(fire, reply({ text: 'PACE: NEXT' }))
     expect(feedIn(dir).snapshot.auto!.heldUntil).toBeGreaterThan(Date.now())
     await fire('session_shutdown', { reason: 'quit' })
   })
 
   test('/pace status says where the run is, and how to start one when there is none', async () => {
     home()
-    const { pi, fire, drawn, pace } = fakePi()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
     await pace('status')
     expect(drawn.notes.at(-1)).toContain('No run under way. /pace auto [plan file] [turns] starts auto mode')
     await pace('auto PLAN.md')
     await pace('status')
-    expect(drawn.notes.at(-1)).toBe('Auto mode ▶ PLAN.md · turn 1/40 · /pace auto off stops it')
+    expect(drawn.notes.at(-1)).toContain('Auto mode ▶ PLAN.md')
     expect(drawn.sent.length).toBe(1)
     await fire('session_shutdown', { reason: 'quit' })
   })
 
   test('/pace auto off ends the run', async () => {
     const dir = home()
-    const { pi, fire, drawn, pace } = fakePi()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
     await pace('auto PLAN.md')
     await pace('auto off')
