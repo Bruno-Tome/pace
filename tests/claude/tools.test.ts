@@ -363,3 +363,38 @@ test('a failing Check wakes the session with its output and a review owed; a Che
   expect(w.submitted.at(-1)).toContain('(fail) the cache key')
   expect((w.stored['session:session-a'] as any).auto.ultra.checkFails).toBe(1)
 })
+
+const stop = ($: any, more: object) => $.classic.Stop({ stop_hook_active: false, ...more } as any)
+
+test('a turn that ends with a script still running is waiting on it: no nudge, and its result\'s turn goes on', async ($, on) => {
+  const w = world(on)
+  await running($, w)
+  const n = w.submitted.length
+  await stop($, { background_tasks: [{ id: 's1', type: 'script', status: 'running', description: 'the build' }] })
+  await turnEnds($, 'Started the build.')
+  expect(w.submitted.length).toBe(n)
+  await w.clock.advance(60_000)
+  expect(w.submitted.length).toBe(n)
+  // the script's result starts a turn that is not pace's; the run goes on at its end
+  await $.turn.start({ turnId: 'r1', origin: { kind: 'task-notification' } } as any)
+  await call($, 'pace_step_done', { step: 2, evidence: 'the build passed' })
+  await turnEnds($, 'Ticked.')
+  expect(w.submitted.at(-1)).toContain('Continue with the next unfinished step')
+})
+
+test('a turn that ends with a cron set is waiting on the cron: no nudge', async ($, on) => {
+  const w = world(on)
+  await running($, w)
+  const n = w.submitted.length
+  await stop($, { background_tasks: [], session_crons: [{ id: 'c1', schedule: '*/5 * * * *', recurring: false, prompt: 'check' }] })
+  await turnEnds($, 'Will check later.')
+  expect(w.submitted.length).toBe(n)
+})
+
+test('a turn that ends with nothing in flight is nudged as before', async ($, on) => {
+  const w = world(on)
+  await running($, w)
+  await stop($, { background_tasks: [], session_crons: [] })
+  await turnEnds($, 'Thought.')
+  expect(w.submitted.at(-1)).toContain('Say what you did with a pace tool')
+})

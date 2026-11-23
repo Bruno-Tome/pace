@@ -34,6 +34,7 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
   on('prompt.submit', (_$: unknown, e: { text: string }) => { submitted.push(e.text); return e })
   on('session.measure', (_$: unknown, e: { changed: string[] }) => ({ changed: e.changed }))
   on('classic.PostModelSwitch', () => ({}) as any)
+  on('classic.Stop', () => ({}) as any)
   on('session.authorize', () => ({ value: { kind: 'bearer', handle: 'h' } }))
   let fetches = 0
   on('http.fetch', () => (fetches++, { value: { ok: true, status: 200, text: JSON.stringify(usage), headers: {} } }))

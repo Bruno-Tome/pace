@@ -383,6 +383,8 @@ let lastFetch = 0
 let lastFetchPrompt = 0
 /** A turn is running: warm mode waits */
 let working = false
+/** What the engine said was still in flight when the turn stopped (`classic.Stop`): scripts, shells, subagents, monitors and crons */
+let inFlight: string | undefined
 /** Warm-mode actions since the person's last prompt, and the reply it last acted on */
 let warmActions = 0
 let warmFor: number | null = null
@@ -1278,7 +1280,7 @@ async function turnStarted($: Engine): Promise<void> {
 }
 
 /** After a turn of the main loop: the run's next move, else on pace mode's upkeep */
-async function afterTurn($: Engine, answer: string, aborted: boolean): Promise<void> {
+async function afterTurn($: Engine, answer: string, aborted: boolean, inFlight?: string): Promise<void> {
   const prefs = (await read($, prefsA)) ?? DEFAULT_PREFS
   await refreshLine($)
   const auto = prefs.auto
@@ -1293,7 +1295,7 @@ async function afterTurn($: Engine, answer: string, aborted: boolean): Promise<v
     const model = await modelOf($)
     const events = markerEvents(answer, {
       at: await $.clock.now(), steps: stepsOf(text, false), mode: auto.ultra ? 'ultra' : 'auto', why: aborted ? 'interrupt' : 'answer', revision: revisionsOf(text),
-      ...(moved ? { progressed: true } : {}), ticked: doneCount(text) > doneCount(before),
+      ...(moved ? { progressed: true } : {}), ticked: doneCount(text) > doneCount(before), ...(inFlight ? { running: true } : {}),
       lock: auto.ultra ? lockBroken(planChanges(before, text), revisionsOf(text) > revisionsOf(before)) : [],
     })
     for (const e of events) await r.dispatch(e.kind === 'turn.end' ? { ...e, ...(model ? { model } : {}), effort: lastEffort } : e)
@@ -1742,6 +1744,14 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  // A turn that stops with background work or a cron set is waiting on it, not stalled: what ends it starts the next turn
+  on('classic.Stop', async (_$, e, next) => {
+    const tasks = (e.background_tasks ?? []).map(t => `${t.type} ${t.description}`.slice(0, 80))
+    const crons = (e.session_crons ?? []).map(c => `cron ${c.schedule}`)
+    inFlight = [...tasks, ...crons].join('; ') || undefined
+    return next(e)
+  })
+
   on('turn.complete', async ($, e, next) => {
     // The turn's tokens, a subagent's too: what it spent on the account (core/log.ts)
     try { await recordTokens($, e.usage) } catch {}
@@ -1754,7 +1764,9 @@ export const register: Register = (on, options) => {
     }
     working = false
     const r = await next(e)
-    try { await afterTurn($, e.answer, e.isAborted) } catch {}
+    const waitingOn = inFlight
+    inFlight = undefined
+    try { await afterTurn($, e.answer, e.isAborted, waitingOn) } catch {}
     return r
   })
 

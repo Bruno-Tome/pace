@@ -383,7 +383,7 @@ pace holds the run's state.
       then read as continue; the `PACE:` markers map onto the same events as a fallback. A compaction, an interrupt or
       a task's answer resumes from the stored state. Red: `tests/claude/` for each, and that a run with steps never
       gets the plan prompt again.
-- [ ] **Code Mode: a script that outlives its turn.** A turn that ends with a script still running is a wait on that
+- [x] **Code Mode: a script that outlives its turn.** A turn that ends with a script still running is a wait on that
       script, cleared when the script's result starts a turn: no nudge, no stall. The engine says what is still
       running: the classic `Stop` hook's `background_tasks` (shells, subagents, monitors, workflows, scripts) and
       `session_crons` (`claude-code/index.d.ts:16302-16316`); a turn that ends with any of them is waiting on them, and
@@ -714,3 +714,4 @@ pace holds the run's state.
   a wait item cleared by a notification is `quiet` (the turn says it itself, so no prompt of pace's does; the notification carries no task id, so every task and shell item of the wait clears: the engine does not say which); `rearm` runs at load; `start` carries `turnUnderway`; any turn that is not pace's lifts a block; a Check the model starts with the tool no longer holds the turn hook, one a marker starts still does. The Check's own "interrupted on unload is run again" is `rearm`'s, tested in `tests/run.test.ts`. Five machine tests, mutation-checked.
 
 - 2026-11-23 · Review after five more steps (Claude Code's turns, its autopilot suites, the tools registered with `pace_step_done`/`pace_replan`/`pace_room`, `pace_wait` and `pace_block`/`pace_goal`/the turn's end): the Claude Code host is on the machine and the contract holds, so what is left is the Code Mode step, the protocol in the prompts, the MCP server, one Node `RunHost`, four more hosts, then the README, tmux and the closing reviews. No step added, split, dropped or reordered: the Node hosts' steps stay after the shared `RunHost`, and the README-as-JSON and tmux groups stay independent of group B. No first line changed.
+- 2026-11-23 · *Code Mode: a script that outlives its turn* done: a `classic.Stop` hook keeps the engine's `background_tasks` and `session_crons` and the turn's end reads them as `running` (no nudge, no stall; the 15-minute check-in stays), and any turn that is not pace's carries the run on. Two tests red first, a third pins the nudge with nothing in flight. *Unverified:* that `classic.Stop` is heard before `turn.complete` and lists Code Mode's scripts, which the fake world cannot show; if a live run nudges after a script, the order is the cause.
