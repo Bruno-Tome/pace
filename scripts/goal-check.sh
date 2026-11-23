@@ -12,6 +12,7 @@ step "oxlint" npx oxlint
 step "core suite on Node" sh -c 'node --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts'
 step "Node-only tests" sh -c 'node --test testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts'
 step "claude plugin validate" claude plugin validate .
+step "README.md generated from README.json" node scripts/readme.ts --check
 # The engine suite is run twice before it is believed red: it has failed once under load with every test passing
 claude plugin test . >/dev/null 2>&1 || step "claude plugin test" claude plugin test .
 
@@ -21,7 +22,7 @@ left=$(git grep -il herdr -- . $history; git ls-files -o --exclude-standard -z -
 [ -z "$left" ] || fail "Herdr is still named in: $(echo $left)"
 
 # What replaces it is there
-for f in core/tmux.ts bin/fleet.ts core/run.ts core/tools.ts core/waits.ts bin/pace-mcp.ts testing/seams.node-test.ts tests/run-invariants.test.ts testing/run-contract.ts; do [ -f "$f" ] || fail "$f is missing"; done
+for f in README.json core/readme.ts scripts/readme.ts core/tmux.ts bin/fleet.ts core/run.ts core/tools.ts core/waits.ts bin/pace-mcp.ts testing/seams.node-test.ts tests/run-invariants.test.ts testing/run-contract.ts; do [ -f "$f" ] || fail "$f is missing"; done
 for n in 0026 0027; do ls .agents/decisions/$n-*.md >/dev/null 2>&1 || fail "ADR $n is missing"; done
 grep -qi "superseded" .agents/decisions/0001-*.md || fail "ADR 0001 does not say it is superseded"
 

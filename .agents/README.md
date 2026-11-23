@@ -218,6 +218,7 @@ npm run typecheck                       # tsc -p .: the core, the Claude adapter
 npm run lint                            # oxlint (.oxlintrc.json): correctness and suspicious code, in under a second
 node --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts      # the core suite on Node
 node --test testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts  # Node-only
+node scripts/readme.ts --check          # README.md is what README.json renders (edit README.json, then node scripts/readme.ts)
 node scripts/herdr.ts check             # Herdr: the mod, the core suite in a check-only mod, and each of the
                                         # mod's steps on a week of feeds (testing/load.ts) within Herdr's budget
 ```
@@ -232,5 +233,5 @@ Herdr mod builds from import only relative `.ts` files, never `node:` or a packa
 - [ ] `claude plugin validate .` passes.
 - [ ] `npm run typecheck` and `npm run lint` are clean.
 - [ ] The core suite and the Node-only tests pass on Node, and `node scripts/herdr.ts check` passes.
-- [ ] The README and `CHANGELOG.md` say what changed, if a user or another mod can see it.
+- [ ] The README (edit `README.json` by section, then `node scripts/readme.ts`; `README.md` is generated) and `CHANGELOG.md` say what changed, if a user or another mod can see it.
 - [ ] The diff holds only what the task asked for.
