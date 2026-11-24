@@ -39,7 +39,7 @@ import { isJsonPlan, PLAN_FILE, resolveFrom } from '../core/paths.ts'
 import { checkArgv, checkStart, confinedArgv } from '../core/checkrun.ts'
 import { clampGear, policyStart, type PolicyStart } from '../core/policy.ts'
 import { recallRun } from '../core/runstore.ts'
-import { lacksOf, planEditDenied, planFacts, planMoved, planPutBack, planState, underway, type PlanState } from '../core/planread.ts'
+import { guardPlanText, lacksOf, planEditDenied, planFacts, planMoved, planState, underway, type PlanState } from '../core/planread.ts'
 import { coldAt, roomOf, type Room } from '../core/throttle.ts'
 import { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type RunEngine } from '../core/run-host.ts'
 import { statusText } from '../core/status.ts'
@@ -1346,12 +1346,8 @@ async function turnStarted($: Engine): Promise<void> {
 async function guardPlan($: Engine, plan: string): Promise<string | undefined> {
   const base = planBaseline
   if (!base || base.path !== plan || !isJsonPlan(plan)) return undefined
-  const now = await fileText($, plan).catch(() => '')
-  if (now === base.text) return undefined
-  await $.fs.write(absPath(plan + '.rejected'), now)
-  await $.fs.write(absPath(plan), base.text)
-  const said = planPutBack(plan)
-  $.ui.toast('pace: ' + said)
+  const said = await guardPlanText({ read: p => fileText($, p), write: (p, text) => $.fs.write(absPath(p), text) }, plan, base.text)
+  if (said) $.ui.toast('pace: ' + said)
   return said
 }
 

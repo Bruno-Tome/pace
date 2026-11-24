@@ -103,7 +103,7 @@ core/paths.ts       where pace's files are, by name: the plan, the run, the flee
 core/planconvert.ts a Markdown plan as a plan file and back: the steps with their marks, groups and ticks, every line with no place listed, the seed run file, and the roadmap rendered from the plan and the run (ADR 0030)
 core/seal.ts        the seal on the files only pace writes: canonical JSON, a rev that only grows and a sum, and what a sum that does not match says (ADR 0030)
 core/sealedfile.ts  a sealed file loaded and saved through a port (a read, a write, a remove): what a refused file keeps as .prev, and the rev that goes up by one with each save; the Node store and every host's run file are this (ADR 0030)
-core/planread.ts    a plan read by its kind, for every host: the steps, the revision, the facts (goal, checks, what it lacks) and the ticks of a Markdown plan, or of a plan file with the run file beside it, the tick that writes either, and a patch applied to a plan file and its run file, both or neither (ADR 0030)
+core/planread.ts    a plan read by its kind, for every host: the steps, the revision, the facts (goal, checks, what it lacks) and the ticks of a Markdown plan, or of a plan file with the run file beside it, the tick that writes either, a patch applied to a plan file and its run file, both or neither, and a plan file put back as a turn began when anything but pace changed it (`guardPlanText`) (ADR 0030)
 core/planpatch.ts   pace_replan's patch to a plan file: ops over the steps that are not done, by their ids, applied to a copy and read as a plan file is, taken or refused entire, with the revision it appends; pure (ADR 0030)
 core/runstore.ts   a run kept in its run file and read back from it: what a save keeps of the file (the steps and their ticks), nothing written when nothing changed, a file that is refused never written over (ADR 0030)
 core/checkrun.ts   a Check run as data: the argv or shell line, the folder inside the worktree, the environment it sees (the basics and the names it lists), the argv for a host that cannot clear its environment (ADR 0028)
@@ -148,6 +148,7 @@ adapters/hermes/    events.ts: Hermes's providers, windows and its two modes as 
 adapters/log.ts     the log on disk for the Node hosts: appended, read on from where it was left, feeds read hydrated
                     and written slim, pruned by whole files
 adapters/filestore.ts a file only pace writes, on disk: atomic write, strict read, the last good copy as .prev, and a file that fails refused (ADR 0030)
+adapters/plan-guard.ts the plan file's guard on the persistent Node hosts (pi, ACP, Hermes): its text as a turn begins, moved when pace writes it itself, put back when the turn ends changed, and the refusal of a call that names it
 adapters/plan-steps.ts the steps and revision of a plan as ACP and Hermes need them where a call cannot wait: the last reading of a plan by its kind, refreshed and stored in the order the calls came, kept when a plan file is briefly unreadable, with the plan state's ticks and why a read failed, and whether a refresh changed it
 adapters/views.ts   a view opened where the core routed it, for the Node bridges
 adapters/tmux.ts    a view in a tmux split, marked `@pace_view` and found again, for the Node hosts (core/tmux.ts builds the commands)

@@ -5,7 +5,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../core/account.ts'
 import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
-import { isJsonPlan, planFacts, lacksOf, planMoved, planState, runFileOf, tickPlan, goalOfPlan, stepsOfPlan, underway, type PlanIO } from '../core/planread.ts'
+import { guardPlanText, isJsonPlan, planFacts, lacksOf, planMoved, planPutBack, planState, runFileOf, tickPlan, goalOfPlan, stepsOfPlan, underway, type PlanIO } from '../core/planread.ts'
 import { readRunFile } from '../core/runfile.ts'
 import { stepsOf } from '../core/plan.ts'
 import { readPlan } from '../core/planfile.ts'
@@ -344,5 +344,30 @@ describe('the ticks of a plan', () => {
     await tickPlan(m.io, P, 2, TICK)
     expect((await planState(m.io, P)).ticks).toBe(3)
     expect(JSON.parse(m.files['.pace/run.json']!).ticks).toBe(3)
+  })
+})
+
+describe('a plan file changed in a turn by anything but pace', () => {
+  const P = '.pace/plan.json'
+  const EDIT = JSON_TEXT.replace('Write the ADR', 'Write the ADR, and more')
+  test('is put back as the turn began, the edit kept beside it, and said (planPutBack)', async () => {
+    const m = memory({ [P]: EDIT })
+    const said = await guardPlanText(m.io, P, JSON_TEXT)
+    expect(said).toBe(planPutBack(P))
+    expect(m.files[P]).toBe(JSON_TEXT)
+    expect(m.files[P + '.rejected']).toBe(EDIT)
+  })
+
+  test('is left alone when it is what the turn began with: nothing is written, nothing said', async () => {
+    const m = memory({ [P]: JSON_TEXT })
+    expect(await guardPlanText(m.io, P, JSON_TEXT)).toBeUndefined()
+    expect(m.writes).toEqual([])
+  })
+
+  test('is put back when the turn deleted it, and the rejected file is empty', async () => {
+    const m = memory({})
+    expect(await guardPlanText(m.io, P, JSON_TEXT)).toBe(planPutBack(P))
+    expect(m.files[P]).toBe(JSON_TEXT)
+    expect(m.files[P + '.rejected']).toBe('')
   })
 })

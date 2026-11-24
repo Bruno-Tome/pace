@@ -18,6 +18,8 @@ export type NodeHostOptions = {
   clear?(): Promise<unknown>
   say(text: string): void
   spawnAgent?: RunEngine['spawnAgent']
+  /** Told each file the engine wrote, by its full path, once it is written: a host that guards the plan file moves its baseline when pace writes it */
+  wrote?(path: string, text: string): void
 }
 
 export function nodeEngine(o: NodeHostOptions): RunEngine {
@@ -30,7 +32,7 @@ export function nodeEngine(o: NodeHostOptions): RunEngine {
     clear: async () => { await o.clear?.() },
     toast: text => o.say(text),
     readFile: p => readFile(at(p), 'utf8'),
-    writeFile: (p, text) => writeFile(at(p), text),
+    writeFile: async (p, text) => { await writeFile(at(p), text); o.wrote?.(at(p), text) },
     exists: p => access(at(p)).then(() => true, () => false),
     run: argv => new Promise(done => {
       execFile(argv[0]!, argv.slice(1), { cwd: o.cwd, encoding: 'utf8', timeout: 60_000 }, (err, stdout) => {

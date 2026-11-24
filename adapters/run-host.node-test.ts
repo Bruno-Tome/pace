@@ -50,6 +50,15 @@ describe('the Node engine', () => {
     await e.readFile('nope.md').catch(() => { failed = true })
     expect(failed).toBe(true)
   })
+  test('a file the engine writes is told to the host that asked, with its full path, once written; a host that asked for nothing is told nothing', async () => {
+    const dir = scratch()
+    const wrote: [string, string][] = []
+    const e = nodeEngine({ ...options(dir), wrote: (p, t) => { wrote.push([p, t]) } })
+    await e.writeFile('PLAN.md', '- [ ] a')
+    expect(wrote).toEqual([[join(dir, 'PLAN.md'), '- [ ] a']])
+    await nodeEngine(options(dir)).writeFile('PLAN.md', '- [ ] b')
+    expect(wrote.length).toBe(1)
+  })
   test('a command runs with its argv, never a shell: its exit code and output come back, a missing one is 127', async () => {
     const e = nodeEngine(options(scratch()))
     expect(await e.run([process.execPath, '-e', 'console.log("hi"); process.exit(3)'])).toEqual({ exitCode: 3, stdout: 'hi\n' })

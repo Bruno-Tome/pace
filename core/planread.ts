@@ -144,6 +144,18 @@ export const planEditDenied = (plan: string): string =>
 export const planPutBack = (plan: string): string =>
   `${plan} was edited during the turn and pace put it back as the turn began, keeping the edit in ${plan}.rejected: the plan changes only through pace_replan, not by hand`
 
+/**
+ * A plan file as a turn ends, against its text as the turn began (the host keeps that text, and moves it when pace itself writes the plan): changed by anything but pace, it is put back and the edit kept in `<plan>.rejected`,
+ * so that a person who edited while the turn ran loses nothing. What is said, for the host to say and the review to carry, or undefined when the file is as it was.
+ */
+export async function guardPlanText(io: Pick<PlanIO, 'read' | 'write'>, plan: string, base: string): Promise<string | undefined> {
+  const now = await io.read(plan).catch(() => '')
+  if (now === base) return undefined
+  await io.write(plan + '.rejected', now)
+  await io.write(plan, base)
+  return planPutBack(plan)
+}
+
 /** What a patch to the plan file came to: the revision it made and what it did, or why nothing was changed */
 export async function patchPlan(io: PlanIO, plan: string, patch: PlanPatch, o: { why: string; at: number }): Promise<{ ok: true; revision: number; summary: string } | { ok: false; why: string }> {
   if (!isJsonPlan(plan)) return { ok: false, why: `${plan} is a Markdown plan: a patch applies to a plan file (.pace/plan.json), so change the steps in the review and log it under Revisions` }
