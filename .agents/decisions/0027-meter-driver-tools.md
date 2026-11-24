@@ -6,7 +6,7 @@ Status: accepted, 2026-11-23. Supersedes the part of [12](0012-auto-mode.md) and
 
 ## Context
 
-A week of auto mode and ultra pace runs (ai-quoting-prototype, 2026-11-12 to 2026-11-16) went wrong wherever pace guessed
+A week of auto mode and ultra pace runs (on a prototype project, 2026-11-12 to 2026-11-16) went wrong wherever pace guessed
 from the model's words or from the plan file's text:
 
 - 105 reviews for "no progress", 38 of them while the run waited, 3 of which said `PACE: WAITING`;

@@ -1,5 +1,7 @@
 # Open-sourcing pace
 
+Archived plan, finished but for what is unticked: kept as the history it is, as `roadmap-0.x.md` is.
+
 Goal: a public GitHub repo for pace, a terminal-first take on
 [weektoken](https://github.com/3dnow/claude-mods/tree/main/weektoken)'s idea with its own code, installable with
 `/plugin install`, that someone else can read and extend.
@@ -8,7 +10,7 @@ Every step keeps `claude plugin test .`, `claude plugin validate .` and `tsc -p 
 
 ## 1. Repository and licensing
 
-- [x] Git repository at `~/personal-projects/pace`, developed through `CLAUDE_CODE_PLUGIN_DIRS` / `--plugin-dir`.
+- [x] Git repository, developed through `CLAUDE_CODE_PLUGIN_DIRS` / `--plugin-dir`.
 - [x] `LICENSE` (MIT). No weektoken code is kept, so no second licence.
 - [x] `.gitignore`: `.claude-plugin/types/`, `node_modules/`, `.DS_Store`.
 - [x] `.claude-plugin/marketplace.json`.
@@ -17,7 +19,7 @@ Every step keeps `claude plugin test .`, `claude plugin validate .` and `tsc -p 
       tracked and untracked file and the full history, for keys, tokens, private keys, home paths and emails.
       None found. The credential is only ever a handle from `$.session.authorize()`. Commits carry the author's
       personal email, which goes public with the history.
-- [x] Public repo at [Bruno-Tome/pace](https://github.com/Bruno-Tome/pace), the owner in both READMEs' install line.
+- [x] Public repo, the owner in both READMEs' install line.
 
 ## 2. Positioning
 

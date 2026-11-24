@@ -75,15 +75,14 @@ conversation's feed (`rootConversationId`).
 
 Antigravity has no surface a hook can draw in, so pace draws beside it. `/pace` reaches the hook as `lastUserInput`
 on `PreInvocation`; the hook carries it out once per run and answers `terminate`, so the model never gets it. The
-answer is a macOS notification, never the conversation. Following `.agents/decisions/0001-herdr-first.md`: in Herdr
-(`agy` in a Herdr terminal sets `HC_TERMINAL_ID`) every view opens there first; outside Herdr, or when Herdr fails, in a
-Terminal window running `bin/band.ts`.
+answer is a macOS notification, never the conversation. Views follow the other Node hosts (ADR 0026): in a tmux split when `agy`
+runs in tmux (found again by its `@pace_view` pane option, never opened twice), else in a Terminal window running `bin/band.ts`, else drawn as text.
 
 | Command | Antigravity |
 | --- | --- |
-| `/pace`, `split`, `pane`, `window` | the charts: in Herdr, else a Terminal window (`bin/band.ts --pane <feed>`) |
-| `band` | the band: in Herdr, else a Terminal window |
-| `fleet` | the fleet: in Herdr, else a Terminal window (`bin/fleet.ts`) |
+| `/pace`, `split`, `pane`, `window` | the charts of every live Antigravity session (`bin/band.ts --harness antigravity`): a tmux split, else a Terminal window |
+| `band` | the band (`bin/band.ts <feed>`): a short tmux split under the session, else a Terminal window |
+| `fleet` | the fleet (`bin/fleet.ts`): a tmux split, else a Terminal window |
 | `refresh` | the readings asked for again, the feed written |
 | `hide`, `show`, `line on/off` | says Antigravity has no band or status line of pace's, and that `/pace band` opens one |
 | `on`, `off`, `warm …` | says they are not in Antigravity: its hooks cannot change the model, and it reports no cache |
@@ -105,5 +104,3 @@ go-ahead, since the hooks run in every conversation.
    either prefix; `order` sets them after `seven_day`. `windowOf` already gives five hours. Test (`tests/quota.test.ts`):
    a history with `five_hour_gemini_3_1_pro` (name `Gemini 3.1 Pro`) knows that quota, names it `5-hour · Gemini 3.1
    Pro`, paces it over five hours, and a Claude model does not draw on it.
-3. `adapters/herdr/open.ts` and the mod's `{view: 'pane', provider}` take the new provider once (1) is in; nothing to
-   change but the type.

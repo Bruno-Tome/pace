@@ -12,7 +12,7 @@ These are not optional. A change that skips one is not done.
 1. **Red first.** No production code without a failing test that asks for it. See
    [Test-driven development](#test-driven-development-red-first).
 2. **Green on every host.** Claude Code (`claude plugin test .`, `claude plugin validate .`, `npm run typecheck`, `npm run lint`), Node (the
-   core suite and the Node-only tests) and Herdr (`node scripts/herdr.ts check`) pass before a change is called
+   core suite and the Node-only tests) pass before a change is called
    done; the commands are under [Checks](#checks). Run them and read the output; never claim a result you did not
    see.
 3. **Never weaken a test to get green.** Do not delete, skip, loosen or rewrite an assertion to fit the code.
@@ -50,7 +50,7 @@ Choosing the test:
 - **What the user sees** (the band, the pane, a toast, a command) gets an integration test through the engine
   with the fake world in `tests/claude/world.ts`: submit prompts, move the clock, measure a reading, mount the
   surface and read what was drawn. Tests that need the engine live in `tests/claude/`.
-- **A host adapter's I/O** (the Codex hook, `bin/band.ts`, the Herdr build) gets an end-to-end test on Node: run
+- **A host adapter's I/O** (the Codex hook, `bin/band.ts`, `bin/fleet.ts`) gets an end-to-end test on Node: run
   it in a scratch home and read what it wrote.
 - **Where a test runs.** A `*.test.ts` runs on every host: Claude Code loads every one under the repo, so it
   imports only its own relative files and `claude-code/testing`, with the matchers `testing/expect.ts` has. A test
@@ -69,8 +69,8 @@ Writing the test:
 ## Architecture
 
 pace is a core of pure functions, host-agnostic, with a thin adapter for each host it runs under: Claude Code,
-Codex, pi and Herdr. [hosts.md](hosts.md) is the spec for the hosts; the decisions that shape them are in
-[decisions/](decisions/README.md), the first being that [Herdr comes first](decisions/0001-herdr-first.md) for every command.
+Codex, pi, Antigravity, Hermes and ACP agents, with tmux for the views they open. [hosts.md](hosts.md) is the spec for the hosts; the decisions
+that shape them are in [decisions/](decisions/README.md) (views open in tmux, ADR 0026).
 
 ```
 hooks/register.tsx  the Claude Code adapter: hooks, commands, state atoms, the shared store. The only module that
@@ -87,6 +87,8 @@ core/cache.ts       the prompt cache's timer and the next prompt's cost
 core/auto.ts        auto mode's prompts, protocol and questions (the decisions are core/run.ts's)
 core/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold context and a rate that runs a quota out
 core/status.ts      what /pace status says about a run, in one line
+core/prefs.ts       preferences by reach: what the person sets for every session, what a session's own modes and run keep
+core/driver.ts      a run's commands (`/pace auto`, `ultra`, `resume`, `off`, `burst`, `ignore`, `status`) for a host with none of its own: what to say, which events to give the run
 core/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds
 core/gearing.ts     ultra pace's gear policy, the driver's: the climb after two decisions, subagent and model rules, reviewers
 core/ultra.ts       ultra pace's words: its prompts, the gear note, the subagent's brief and its instructions (its decisions are core/run.ts's)
@@ -114,10 +116,16 @@ core/dims.ts        what views slice by and how each value is named, for the fle
 core/chips.ts       chips: one-of and any-of rows of choices, a click's toggle, the keyboard over them
 core/view.ts        every drawing as lines of styled segments, the fleet's too
 core/chart.ts       braille burn-up charts
+core/tmux.ts        tmux as data: the commands pace builds, the pane listing it parses, an agent's `@brnt_agent` option
+core/viewspec.ts    the views /pace opens: the key each view's split carries (`@pace_view`) and where it goes
+core/send.ts        Send work: the form, its keys, its screen, and the `tmux new-window` that starts the agent
+core/readme.ts      the README as a typed document: validate and render (README.json to README.md)
 core/plan.ts        the plan's checklist as steps on a timeline
 core/timeline.ts    the plan timeline's animation as frames, shared by the pane and the sidebar
 adapters/account.ts the account a Node adapter's session spends: pace's key made once, the email hashed, numbered
 adapters/acp/       proxy.ts: pace between an ACP client and agent, the traffic as metered events, pure
+adapters/mcp/       server.ts: the protocol over the six tools; state.ts: the run file and inbox the server and the
+                    host's process share; disk.ts: those files on disk (bin/pace-mcp.ts runs it)
 adapters/antigravity/ status.ts: GetUserStatus read into readings, the server found, pure; feed.ts: the hook's input
                     and the shared history, pure; server.ts: the server asked on loopback; hook.ts: the hook
 adapters/hermes/    events.ts: Hermes's providers, windows and its two modes as hosts, pure; plugin/: the Hermes plugin
@@ -127,11 +135,8 @@ adapters/log.ts     the log on disk for the Node hosts: appended, read on from w
 adapters/views.ts   a view opened where the core routed it, for the Node bridges
 adapters/tmux.ts    a view in a tmux split, marked `@pace_view` and found again, for the Node hosts (core/tmux.ts builds the commands)
 adapters/codex/     rollout.ts: Codex's rollout and hook input, pure; hook.ts: the hook that writes the feed;
-                    open.ts: /pace's views opened in Herdr; pace.md and skill/: /prompts:pace and $pace
-adapters/herdr/     main.ts: the Herdr mod, three views; draw.ts: segments as the theme's colors, which view, pure;
-                    open.ts: the herdr-app commands /pace runs to open a view beside a session, pure
-                    send.ts: the fleet's Send work as a popup or a pane that stays open, pure; log.ts: the log as
-                    the mods read it, a past day once
+                    run.ts: the run in a hook, one event at a time; fixtures.ts: rollout lines for tests;
+                    open.ts: /pace's views opened in a tmux split; pace.md and skill/: /prompts:pace and $pace
 adapters/pi/        feed.ts: the quota a pi session spends and its feed, pure; commands.ts: pi's thinking levels,
                     pure; extension.ts: the pi extension that writes the feed, draws the band and runs /pace
 bin/viewer.ts       the full-screen window, a Node process fed through a state file
@@ -143,12 +148,15 @@ adapters/fleet.ts   what the fleet reads: tmux's panes each time, the feeds and 
 bin/activity.ts     activity full screen in any terminal, from the log: chips on top, the chart under them
 bin/pace-hermes.ts  the Hermes bridge: the plugin's events in, the core run on them, replies and prompts out
 bin/pace-acp.ts     pace as an ACP proxy: `pace-acp -- <agent>`; meters, answers /pace, runs auto mode
+bin/pace-mcp.ts     pace's tools as an MCP server on stdio, for the hosts that cannot register tools (ACP agents, Codex, Hermes)
 testing/            expect.ts: the matchers, host-neutral; node.ts and register.ts: the suite on node:test;
-                    herdr.ts: the suite inside Herdr; load.ts: feeds the size real use makes;
+                    load.ts: feeds the size real use makes; budget.ts: a step held to a time budget; bridge.ts: a bridge run
+                    for a Node test, waiting for the output the test expects;
                     fake-tmux.ts: a tmux of a Node test's own, on the PATH, that records its calls and lists the panes it made;
                     live.ts: a program run as in a terminal, its frames read and its keys sent
-scripts/herdr.ts    builds the Herdr mod and the check-only core suite; installs or checks them
 scripts/codex.ts    installs /prompts:pace and the pace skill into ~/.codex
+scripts/readme.ts   writes README.md from README.json; `--check` fails when it is stale
+scripts/antigravity.ts installs the Antigravity plugin whose hooks run adapters/antigravity/hook.ts
 scripts/hermes.ts   installs the Hermes plugin into ~/.hermes/plugins and enables it
 scripts/pi.ts       installs the pi extension into ~/.pi/agent/extensions
 types/index.d.ts    the public contract: stored shapes and `$.pace`
@@ -160,7 +168,7 @@ types/index.d.ts    the public contract: stored shapes and `$.pace`
   `throttle`, `meter`) know nothing of auto mode, ultra pace or the run (`core/auto`, `ultra`, `gearing`, `run`, `tools`, `waits`), directly
   or through what they import: `testing/seams.node-test.ts` reads every file's imports and fails on it. [ADR 0027](decisions/0027-meter-driver-tools.md).
 - **A pure core and thin adapters.** `core/` is pure, and so are `hooks/usage.ts`, `adapters/codex/rollout.ts`,
-  `adapters/pi/feed.ts`, `adapters/pi/commands.ts` and `adapters/herdr/draw.ts`. Of the rest, only `register.tsx` touches `$`; the hook, the bins, the mod and the
+  `adapters/pi/feed.ts` and `adapters/pi/commands.ts`. Of the rest, only `register.tsx` touches `$`; the hook, the bins and the
   scripts do the I/O around pure functions. In the core: values in, values out, no `$`, no
   I/O, no `Date.now()`. Time comes in as `now`, data as a `Snapshot`. This is what makes every rule testable in
   milliseconds.
@@ -221,17 +229,14 @@ Write code that reads like the code around it.
 claude plugin test .                    # Claude Code: every *.test.ts, in the engine
 claude plugin validate .
 npm install                             # once: @types/node, TypeScript, oxlint (dev tools only)
-npm run typecheck                       # tsc -p .: the core, the Claude adapter, the bins and every host's hook, strict
+npm run typecheck                       # tsc -p .: every .ts and .tsx the repo tracks, tests and scripts too, strict
 npm run lint                            # oxlint (.oxlintrc.json): correctness and suspicious code, in under a second
 node --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts      # the core suite on Node
 node --test testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts  # Node-only
 node scripts/readme.ts --check          # README.md is what README.json renders (edit README.json, then node scripts/readme.ts)
-node scripts/herdr.ts check             # Herdr: the mod, the core suite in a check-only mod, and each of the
-                                        # mod's steps on a week of feeds (testing/load.ts) within Herdr's budget
 ```
 
-Node 23.6 or later runs these (it strips the types); the Herdr check needs `herdr-app` on the `PATH`. Modules a
-Herdr mod builds from import only relative `.ts` files, never `node:` or a package.
+Node 23.6 or later runs these (it strips the types).
 
 ## Definition of done
 
@@ -239,6 +244,6 @@ Herdr mod builds from import only relative `.ts` files, never `node:` or a packa
 - [ ] `claude plugin test .` passes, with the new test among the passes.
 - [ ] `claude plugin validate .` passes.
 - [ ] `npm run typecheck` and `npm run lint` are clean.
-- [ ] The core suite and the Node-only tests pass on Node, and `node scripts/herdr.ts check` passes.
+- [ ] The core suite and the Node-only tests pass on Node.
 - [ ] The README (edit `README.json` by section, then `node scripts/readme.ts`; `README.md` is generated) and `CHANGELOG.md` say what changed, if a user or another mod can see it.
 - [ ] The diff holds only what the task asked for.

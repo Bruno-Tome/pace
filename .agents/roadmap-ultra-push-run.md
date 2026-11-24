@@ -1,5 +1,7 @@
 # Ultra pace: a run in push
 
+Archived: a finished push run of ultra pace (2026-11-16), kept as an example of a plan with parallel steps; the paths in it are as they were then.
+
 A run to watch ultra pace drive hard: five independent steps marked `(parallel)`, each with a test file of its own,
 for the push gear to fan out to subagents. Start it with `/pace ultra ULTRA-PUSH.md 30` early in a 5-hour window,
 while the band says the window is under pace. The gear starts in cruise and climbs to push on the second decision;

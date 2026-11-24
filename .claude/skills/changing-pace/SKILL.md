@@ -1,6 +1,6 @@
 ---
 name: changing-pace
-description: Use when changing the pace repo (core, adapters, hooks, bins, Herdr mods, stored feeds or the log), when a reader is slow or lags the machine, when pace's data on disk looks wrong, or when committing pace work
+description: Use when changing the pace repo (core, adapters, hooks, bins, tmux views, stored feeds or the log), when a reader is slow or lags the machine, when pace's data on disk looks wrong, or when committing pace work
 ---
 
 # Changing pace
@@ -32,5 +32,5 @@ anything out twice.
 
 - Merging many copies of shared data as one list: copies get summed. Merge a pair at a time (`mergeCopies`).
 - Rebuilding history on every read: keep a `History` per reader and per home.
-- Wiring one host and calling it done: Claude Code, the Node hosts, Herdr and Antigravity each read or write.
+- Wiring one host and calling it done: Claude Code, the Node hosts, the tmux views and Antigravity each read or write.
 - A poll with no way out, or an unbounded search, left running.

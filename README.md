@@ -28,8 +28,9 @@ sessions, and modes that keep a long run on pace with no one at the keyboard.
 - [Ultra pace](#ultra-pace)
 - [Commands](#commands)
 - [Options](#options)
+- [What pace stores](#what-pace-stores)
 - [For other mods](#for-other-mods)
-- [Codex, pi and Herdr](#codex-pi-and-herdr)
+- [Codex, pi, ACP and tmux](#codex-pi-acp-and-tmux)
 - [Where the numbers come from](#where-the-numbers-come-from)
 - [How it is built](#how-it-is-built)
 - [Development](#development)
@@ -40,6 +41,16 @@ sessions, and modes that keep a long run on pace with no one at the keyboard.
 ```
 /plugin install pace --marketplace Bruno-Tome/pace
 ```
+
+From a clone, add its folder as a marketplace and install from it, or load it for one session:
+
+```
+claude plugin marketplace add /path/to/pace
+claude plugin install pace@pace
+claude --plugin-dir /path/to/pace    # or: one session, nothing installed
+```
+
+The plugin has no dependencies and needs no `npm install` (that is for contributors, under Development). Its views need Node 23.6 or later and tmux, as the table below says; the tests run against Claude Code 2.1.302.
 
 The band appears above the prompt after the first reply. Then:
 
@@ -52,13 +63,15 @@ The band appears above the prompt after the first reply. Then:
 | Feature | Needs |
 | --- | --- |
 | The band, the status line, `/pace pane`, on pace mode and auto mode | Anywhere Claude Code runs |
-| `/pace` in a split beside Claude | tmux, and Node 23.6 or later (it runs TypeScript directly) on your `PATH` |
+| `/pace` in a split beside Claude, the fleet, activity | tmux, and Node 23.6 or later (it runs TypeScript directly) on your `PATH` |
+| Send work (the fleet's form that starts an agent on a task) | tmux 3.0 or later: the task goes to `tmux new-window` as an argument of its own, which tmux runs directly only from 3.0 |
+| The branch beside an agent in the fleet | `git`, optional: without it no branch is shown |
 | `/pace` as the split in a pane, with native buttons | The Claude desktop app (or VS Code) |
 | `/pace window` | macOS, and Node 23.6 or later on your `PATH` |
 
 Outside tmux, `/pace` opens the pane instead; in the Claude desktop app that pane is the split itself.
 
-The same core paces Codex CLI and pi too, and draws every agent side by side in [Herdr](#codex-pi-and-herdr).
+The same core paces Codex CLI, pi, Hermes and ACP agents too, and draws every agent side by side in [tmux](#codex-pi-acp-and-tmux).
 
 ## What it shows
 
@@ -327,9 +340,13 @@ gassed out. The onboarding pane says so before the first run.
 | Command | Does |
 | --- | --- |
 | `/pace` | The charts, the modes and the plan's timeline in a tmux split beside Claude, or a pane outside tmux (the split itself, with buttons, in the desktop app) |
+| `/pace split` | The charts in a tmux split beside Claude (outside tmux, in a pane, saying so); found again, never opened twice |
 | `/pace pane` | The charts in a pane |
 | `/pace window` | The charts in a macOS terminal window of their own |
+| `/pace close` | Closes pace's own pane; a split closes with q there |
 | `/pace fleet` | Every harness's quotas, side by side: in a tmux split beside Claude, as `/pace split` opens the charts (`bin/fleet.ts`: the tabs and agents by key or click, enter or a click goes to an agent's pane; its Send work chip opens `bin/send.ts`, a form for the host, the folder and the task that asks once more and starts the agent in a new tmux window with the task as its first prompt) |
+| `/pace band` | The band: above the prompt in Claude Code (`/pace hide` hides it); on a host with no band of its own, in a short tmux split under the session |
+| `/pace activity` | What was spent over any range, sliced any way, from the log: `bin/activity.ts` in a tmux split beside Claude, else a terminal window |
 | `/pace refresh` | Reads every source again |
 | `/pace status` | Where the run is, in a toast: mode, plan, step, turn, gear, and the command to resume or stop it; with no run, how to start one |
 | `/pace on`, `/pace off` | On pace mode |
@@ -352,6 +369,22 @@ gassed out. The onboarding pane says so before the first run.
 | `cacheTtl` | `auto`, `1h`, `5m` | `auto` |
 | `terminal` | The macOS app `/pace window` opens in | `Terminal` |
 
+## What pace stores
+
+pace keeps its files under your home folder, apart from Claude Code's own per-session store and a project's `.pace/handoff.md` (the note a run's agent leaves for its next session). An account in them is a keyed hash, never an email.
+
+| Where | What |
+| --- | --- |
+| `~/.local/state/pace/feeds/<host>-<session>.json` | Each live session's state: its context, cache, auto mode and tmux pane. Dropped once 6 hours old |
+| `~/.local/state/pace/log/<day>/<host>-<session>.jsonl` | The history: readings, prompts, spend and tokens, appended. A day's raw lines are deleted after nine days; its checkpoint stays |
+| `~/.local/state/pace/key`, `~/.local/state/pace/accounts.json` | The key that hashes an account's email (made once, on this machine) and the accounts numbered as first seen: the hash is kept, never the email |
+| `~/.local/state/pace/mcp/` | The run file and inbox that pace's MCP server shares with the host's process (ACP agents, Codex, Hermes) |
+| `~/.local/state/pace/codex/`, `pi/`, `antigravity/`, `views/` | What a host keeps beside its feed: Codex's read offset and warnings, pi's learned capacities and preferences, Antigravity's shared history, the launcher of a terminal window |
+| `~/.claude/pace-*`, `~/.claude/pace-row.txt` | Claude Code's: each session's window state, keys, plan sidebar feed and launcher, and the status-line row |
+| `~/.codex/`, `~/.pi/agent/extensions/`, `~/.hermes/plugins/pace/`, `~/.gemini/config/plugins/pace/` | Written only by `node scripts/<host>.ts install`, for that host |
+
+To learn whose quota a session spends, pace reads the sign-in files the harnesses keep (`~/.claude.json`, `~/.codex/auth.json`, `~/.pi/agent/auth.json`), takes the email from the token and keeps only its hash. The only calls off the machine are Claude's usage endpoint and warm mode's one-word ping; Antigravity's own language server is asked on loopback. pace also runs `tmux` and, for the fleet, `git`, as commands.
+
 ## For other mods
 
 pace adds `$.pace` to the engine. List `pace` under `dependencies` in your `plugin.json`, and Claude Code lays its
@@ -370,11 +403,11 @@ snap.advice        // [{ level, text }]
 The snapshot is as of `snap.at`: pace refreshes it after every reply, reading and minute. The full contract is in
 [`types/index.d.ts`](types/index.d.ts).
 
-## Codex, pi and Herdr
+## Codex, pi, ACP and tmux
 
 pace's core is host-agnostic. Each host session writes a **feed**,
-`~/.local/state/pace/feeds/<host>-<session>.json`: its context, cache and auto mode, where it runs, and under Herdr
-the terminal it runs in (`HC_TERMINAL_ID`). Every Claude Code session writes one. A feed not written for 6 hours counts
+`~/.local/state/pace/feeds/<host>-<session>.json`: its context, cache and auto mode, where it runs, and the tmux pane
+it runs in (`$TMUX_PANE`; a feed an older pace wrote names its terminal otherwise, matches no pane and ages out). Every Claude Code session writes one. A feed not written for 6 hours counts
 as a session gone. The history (readings, prompts, spend) goes to an append-only **log**,
 `~/.local/state/pace/log/<day>/<host>-<session>.jsonl`, a line an event, each event in one file once; every reader
 puts a quota's history together from it. Each finished day is folded once into a checkpoint
@@ -426,8 +459,8 @@ interface, so a line it cannot read is skipped.
 
 **`/pace` in Codex.** Codex refuses an unknown slash command, so `/pace` comes as the custom prompt `/prompts:pace`
 or the skill `$pace` (`node scripts/codex.ts install`), and the hook answers it: the answer shows in place of the
-prompt, which never reaches the model. In Herdr every view opens there first. Elsewhere `/pace` opens the charts in
-a tmux split, `band` and `fleet` likewise, `window` in a macOS terminal window; outside tmux they are drawn into the
+prompt, which never reaches the model. In tmux `/pace` opens the charts of every live Codex session in a split beside it,
+`band` a short split under it and `fleet` the fleet, `window` opens a macOS terminal window; outside tmux they are drawn into the
 answer. `/pace plan [file] [file]` and `timeline` show the plan's timeline the same way. Auto mode runs in Codex:
 `/pace auto [plan] [turns]` sends the prompt on with auto mode's instructions, and at each turn's end the Stop hook
 sends the next prompt, ends the run when the plan is done or blocked, waits out a hold of up to nine minutes, and
@@ -442,9 +475,8 @@ loads this repo's `adapters/pi/extension.ts`, then restart pi or `/reload`. A pi
 subscription sign-in: ChatGPT spends Codex's quota, Claude spends Claude's, so in the fleet pi's agents count under
 that provider. On an API key pi has no quota to pace, and pace stays out of the way.
 
-`/pace` is a pi command and answers in a notification, never in the conversation. In Herdr every view opens beside
-pi first, and over pi when Herdr cannot; elsewhere `/pace` opens the charts over pi (q or Escape
-closes them), `/pace fleet` the fleet (in a tmux split inside tmux, as in every host), and `/pace split` in tmux the band in a split. `/pace hide` and `show`,
+`/pace` is a pi command and answers in a notification, never in the conversation. `/pace` opens the charts over pi (q or Escape
+closes them); in tmux `/pace split` opens them in a split beside pi, `/pace band` the band in a short split under it, and `/pace fleet` the fleet. `/pace hide` and `show`,
 `/pace line on` and `off` (the footer entry) and `/pace refresh` work as in Claude Code, shared by every pi session.
 `/pace on` turns on pace mode: it compacts a heavy context after a run while its cache is warm, keeps a large idle
 cache warm, and while the rate would gas a quota out each run goes one thinking level lower, the level coming back when
@@ -465,33 +497,17 @@ learned is kept for every pi session in `~/.local/state/pace/pi/<provider>.json`
 another machine, chatgpt.com) moves the real quota without moving the estimate, so a limit reached sooner than the
 estimate says resets what a window holds.
 
-**`/pace` in Herdr.** In a session running in Herdr, `/pace` opens the harness's charts in a Herdr pane beside
-it, ahead of tmux; `/pace band` opens the session's band under it and `/pace fleet` the fleet panel. Claude Code's
-`/pace` does it itself. Codex has no commands of its own, so the hook catches a prompt that is exactly `/pace`,
-`/pace band` or `/pace fleet`, opens the view and stops the prompt before the model. A view already open in a pane
-is focused rather than opened again: each pace pane records its view in Herdr's shared state (`pace.panes`). Codex's TUI refuses a slash
-command it does not know, so `node scripts/codex.ts install` adds two that send one: the custom prompt
-`/prompts:pace` and the skill `$pace`, each with `band` or `fleet` after it if you like. The hook catches either
-with no model turn; if the hook is not trusted yet, the skill runs `node adapters/codex/open.ts` itself.
+**`/pace` in tmux.** In a session running in tmux, `/pace` opens the harness's charts in a split beside it (every live session of that harness together), `/pace band` the session's band in a short split under it and `/pace fleet` the fleet. Claude Code's `/pace` does it itself. Codex has no commands of its own, so the hook catches a prompt that is exactly `/pace`, `/pace band` or `/pace fleet`, opens the view and stops the prompt before the model. A view already open is focused rather than opened again: each split records its view in the tmux pane option `@pace_view`, which the next `/pace` finds with `tmux list-panes`. Codex's TUI refuses a slash command it does not know, so `node scripts/codex.ts install` adds two that send one: the custom prompt `/prompts:pace` and the skill `$pace`, each with `band` or `fleet` after it if you like. The hook catches either with no model turn; if the hook is not trusted yet, the skill runs `node adapters/codex/open.ts` itself (it needs tmux and a feed from this Codex session: send a prompt first; where it cannot open the view it says why and exits 1).
 
 **The band in any terminal.** `node bin/band.ts` draws the newest live feed's band, live; `--terminal <pane>` draws
 the agent in that tmux pane; a feed file's path draws that feed; `--harness <provider>` (and `--account <id>`) draws that harness's charts, every live
 session of it together, which is what `/pace` opens in a tmux split for Codex, pi, ACP, Hermes and Antigravity. Put it in a pane
 beside Codex. The fleet is `node bin/fleet.ts`.
 
-**Herdr.** `node scripts/herdr.ts install` builds the mod into `~/.config/herdr-app/mods/pace/` and checks it. Open
-it with `herdr-app do pane.split --direction right --mod pace`. Its panel shows the **fleet**: every harness's quotas
-with their pace, the one with the most room first (`room to push`, `on pace`, `ease off`, `hold off`), and the
-agents on each, a line each: harness, repo, terminal, context use and what it is doing, by Herdr's status of its
-terminal (`working`, `blocked`, `done`, `idle`: what the agent reports to Herdr, ql's included). Click an agent to go
-to it. Two buttons open more of pace as Herdr panes:
+**ACP agents.** An agent that speaks the Agent Client Protocol (Antigravity's `agy acp`, and any other) is metered by a proxy that stands in its place: set the agent command of an ACP client (Zed, a JetBrains IDE, any client that starts its agent by a command) to `node /path/to/pace/bin/pace-acp.ts --host <host> --provider <provider> -- <the agent's own command>`. `--host` is one of `claude`, `codex`, `pi`, `antigravity` or `hermes`, and `--provider` one of `claude`, `codex` or `antigravity`; left out, the provider is guessed from the agent's name (`agy` is Antigravity, a name with `codex` in it Codex, anything else Claude) and the host is the provider. The proxy passes every message through, meters each session's prompts, cost and context into its feed, answers `/pace` itself (the agent never gets it), carries auto mode's prompts to the agent, and adds pace's tools to each session as an MCP server (`bin/pace-mcp.ts`). An ACP client gives it nothing to draw in, so `/pace` opens in the tmux split of the terminal the proxy runs in, and answers in text outside tmux.
 
-- `band ⇥` beside an agent: its band in a pane under it, as Claude Code draws it above the prompt.
-- `charts ⇥` beside a harness: its `/pace` pane, its charts, rates and suggestions, fed by every
-  live session of that harness together. A harness has no one prompt cache, so its pane leaves the cache out.
-
-**Activity.** `/pace activity` opens what was spent over all of history, as `/pace split` opens the charts: in Herdr
-a split beside the session, else a tmux split, else a terminal window; `node bin/activity.ts` runs it in any
+**Activity.** `/pace activity` opens what was spent over all of history, as `/pace split` opens the charts: in a tmux
+split beside the session, else a terminal window; `node bin/activity.ts` runs it in any
 terminal. Chips choose what it shows, a click each (in a terminal, the arrows and enter or space too, q quits):
 
 - **Metric:** tokens (in, out, cache read and cache write together), input, output, cache read, cache write,
@@ -503,24 +519,13 @@ terminal. Chips choose what it shows, a click each (in a terminal, the arrows an
 Under the bars, each group's total and share, and every metric's total for what is shown. Claude Code, Codex, pi
 and Hermes report a reply's tokens; an ACP agent and Antigravity show their dollars and prompts only.
 
-**The fleet across hosts.** The same install builds a second mod, `fleet`, into `~/.config/herdr-app/mods/fleet/`
-(docked right; open it with `herdr-app do mod.open --name fleet`). It joins every agent Herdr runs, by its terminal,
-to pace's feeds (quotas and context) and ql's (`~/.local/state/ql/feeds/`: repo, how long it has held its state, files
-edited and read), with the `ctx=<percent>` terminal label as a fallback for context. A host pace doesn't read, such as
-Gemini, shows under *No quotas*. Three views, by the tabs at the top:
+**The fleet.** `/pace fleet` opens `node bin/fleet.ts` in a tmux split; it runs in any terminal too (`--tab provider|repo|urgency` picks the view, `--once` draws one frame and exits). It lists every agent tmux runs: the panes whose `@brnt_agent` option says so (`state=working:app=claude-code`, as brnt writes it) and the panes a live pace or ql feed names as its terminal, each pane once, a shell none. It joins them by pane to pace's feeds (quotas and context) and ql's (`~/.local/state/ql/feeds/`: repo, how long it has held its state, files edited and read). An agent's status is what its pane says, else ql's, else what its feed implies (`working`, `blocked`, `done`, `idle`), and the branch beside it is asked of git once a minute for its folder. A host pace doesn't read, such as Gemini, shows under *No quotas*. Click a tab or an agent, or move with the arrows and press enter or space: on an agent that goes to its pane (its window, the pane, the client); q quits. Three views, by the tabs at the top:
 
 - **By provider:** each provider's quotas as pace draws them, the most room first, with its agents under it.
 - **By repo:** which agents work on each repo and branch; two on one tree are flagged.
 - **By urgency:** blocked first, then a context at 80% or more, then done, working and idle.
 
-Above them, the recommendation: the live provider with the most room, ties to the one with fewer agents working,
-and why in a line (`Send work to Codex: 62% of the week left, 0 agents working`). A provider whose newest reading is
-older than the 5-hour window is marked stale and never recommended. **Send work ⇥** opens a dialog with the
-recommended host picked: choose the host and folder, write the task, and Start asks once more before it opens a new
-tab running `claude` or `codex --no-daemon` with the task. It never types into an agent already running. **in a pane**,
-beside it, opens Send work as a pane that stays open, ready for the next task: it follows the fleet live (the host
-recommended now, the folders the agents work in now), and once an agent starts it clears instead of closing. A
-second click focuses the one already open.
+Above them, the recommendation: the live provider with the most room, ties to the one with fewer agents working, and why in a line (`Send work to Codex: 62% of the week left, 0 agents working`). A provider whose newest reading is older than the 5-hour window is marked stale and never recommended. **Send work** opens its form in a split of its own (pressed again, it focuses the one open): the host is picked first, the recommended one (Claude or Codex), then the folder (those its agents work in, else home); write the task, and Start asks once more before it opens a new tmux window in that folder running `claude` or `codex` with the task as its first prompt. It never types into an agent already running. The form follows the fleet live (the host recommended now, the folders the agents work in now) and, once an agent starts, clears for the next task.
 
 ## Where the numbers come from
 
@@ -530,7 +535,7 @@ second click focuses the one already open.
 - **Spend:** the session's cost ledger, what `/cost` totals.
 - **Codex:** the `token_count` events in the session's rollout (`~/.codex/sessions/…`), read by the hook.
 - **pi:** estimates from each reply's cost, learned from a usage limit reached or a live feed's real readings (see
-  [pi](#codex-pi-and-herdr)). pi makes no request for pace.
+  [pi](#codex-pi-acp-and-tmux)). pi makes no request for pace.
 - **Limits:** usage pace can't see (claude.ai, another machine) moves a quota with no spend recorded, which makes
   a dollar look dearer. Readings are whole points, so a quota's price waits for 8 points of movement.
 
@@ -566,9 +571,13 @@ core/view.ts           every drawing as lines of styled segments: band, status l
    ├─ hooks/plan-client.tsx  the timeline in a pane, on the surface's frame clock
    ├─ bin/plan-viewer.ts the timeline as a tmux sidebar, run by Node
    ├─ bin/viewer.ts    the full-screen window, run by Node in a tmux split or a terminal window
-   └─ bin/band.ts      the band or the fleet, live, in any terminal
+   ├─ bin/band.ts      the band, or a harness's charts (every live session of it together), live, in any terminal
+   └─ bin/fleet.ts     the fleet full screen: every agent tmux runs, by provider, repo or urgency
 core/host.ts           the feed every host writes, and the fleet: providers side by side
-core/fleet.ts          the fleet across hosts: Herdr's agents joined to pace's and ql's feeds, three views, a pick
+core/fleet.ts          the fleet across hosts: tmux's agents joined to pace's and ql's feeds, three views, a pick
+core/tmux.ts           tmux as data: the commands pace builds, the listing it parses, an agent's `@brnt_agent` option
+core/viewspec.ts       the key and the place of each view's split, so a view is found again, never opened twice
+core/send.ts           Send work: the form, its keys, and the tmux command that starts the agent
 core/log.ts            the history as an append-only log, a file a day a session, checkpoints kept for good
 core/activity.ts       activity: the log as hourly rows, a question asked of them, the chips that ask it
 core/dims.ts           what views slice by (provider, account, harness, repo, model) and how each is named
@@ -580,8 +589,9 @@ core/alerts.ts         the once-per-window warnings
 hooks/usage.ts         Claude Code's usage readings: the usage endpoint and ~/.claude.json
 hooks/files.ts         the files pace writes in ~/.claude, shared with the viewer
 adapters/codex/        the Codex adapter: rollout.ts reads the rollout and hook input, hook.ts writes the feed
-adapters/herdr/        the Herdr mod, built to plain JS by scripts/herdr.ts; fleet/, the fleet across hosts
-testing/               claude-code/testing's describe, test and expect on Node and inside Herdr
+adapters/tmux.ts       a view in a tmux split, marked and found again; adapters/fleet.ts reads the fleet's panes and feeds
+bin/pace-acp.ts        pace as an ACP proxy: `pace-acp -- <agent>`; bin/pace-mcp.ts, the tools as an MCP server
+testing/               claude-code/testing's describe, test and expect on Node, and a tmux of a test's own
 types/index.d.ts       the public contract: stored shapes and $.pace
 ```
 
@@ -592,19 +602,20 @@ done) are in [`.agents/README.md`](.agents/README.md).
 
 ```
 npm install                  # once: the type declarations, TypeScript and the linter (dev tools; pace itself has no dependencies)
-claude --plugin-dir .        # run it from this folder
+claude --plugin-dir .        # run it from this folder; loading it lays the engine's types in .claude-plugin/types
 claude plugin test .         # the tests, in Claude Code's engine
 claude plugin validate .     # what the engine would refuse
-npm run typecheck            # the types, strict: tsc -p . over the engine's code, the bins and the hosts' hooks
+npm run typecheck            # the types, strict: tsc -p . over every TypeScript file in the repo, tests and scripts too
 npm run lint                 # oxlint, under a second: correctness and suspicious code
 
 # the core suite and the adapters' tests on Node
 node --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts
-node --test testing/*.node-test.ts scripts/*.node-test.ts adapters/codex/*.node-test.ts adapters/pi/*.node-test.ts bin/*.node-test.ts
+node --test testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts
 
 node scripts/readme.ts --check  # README.md is what README.json renders
-node scripts/herdr.ts check  # the Herdr mod, and the core suite inside Herdr's runtime
 ```
+
+`npm run typecheck` needs those types, which Claude Code lays in `.claude-plugin/types` (git-ignored, so not in a clone) the first time a session loads the plugin from this folder; run it once before the first typecheck. CI does not run `tsc` for that reason: it runs lint, `claude plugin validate`, `claude plugin test` and the README check.
 
 The README is data: edit a section of `README.json` (its type and renderer are `core/readme.ts`), then run `node scripts/readme.ts` to write `README.md`, which GitHub and the marketplace render and which says it is generated. `node scripts/readme.ts --check` fails when the two differ.
 

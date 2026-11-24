@@ -1,6 +1,6 @@
-# pace on every host: Claude Code, Codex and Herdr
+# pace on every host: Claude Code, Codex, pi and the views in tmux
 
-The spec for running pace's one core under three hosts, each through a thin adapter. Read
+The spec for running pace's one core under every host, each through a thin adapter. Read
 [README.md](README.md) first: every guardrail there still holds, and this spec adds to them.
 
 ## Goal
@@ -9,33 +9,38 @@ The same pace, the same rules and nearly the same drawing, wherever the agent ru
 
 - **Claude Code:** today's plugin, unchanged for the user.
 - **Codex CLI:** the same quotas paced from Codex's own readings, and the same band, in a pane beside Codex.
-- **Herdr:** a mod that draws each agent's band, and a fleet view that sets every host's quotas side by side,
-  so work goes where there is room for it.
+- **tmux:** the views every host opens beside its agent (the charts, the band, activity, the plan's timeline), and a fleet view
+  that sets every host's quotas side by side, so work goes where there is room for it. Each view is a Node program (`bin/`) in a
+  tmux split, found again and never opened twice.
+- **pi, Antigravity, Hermes and ACP agents:** the same quotas and the same `/pace`, through each one's own extension, hook, bridge or proxy.
 
 ## Layout
 
 ```
-core/                 the pure core, host-agnostic: everything hooks/ holds today but register.tsx, the clients
-                      and the Claude-specific parts. Pure; times in ms.
+core/                 the pure core, host-agnostic: everything hooks/ holds but register.tsx, the clients and the
+                      Claude-specific parts. Pure; times in ms.
   host.ts             the contract a host's feed meets (PaceFeed), and the fleet: hosts side by side
-  fleet.ts            the fleet across hosts: Herdr's agents joined to pace's and ql's feeds, its views and pick
+  fleet.ts            the fleet across hosts: tmux's agents joined to pace's and ql's feeds, its views and pick
+  tmux.ts             tmux as data: the commands pace builds, the pane listing it parses, an agent's `@brnt_agent` option
+  viewspec.ts         the key each view's split carries (`@pace_view`) and where it goes
 hooks/                the Claude Code adapter, where Claude Code's plugin layout wants it: register.tsx,
                       band-client.tsx, plan-client.tsx, files.ts and usage.ts (the usage endpoint's and
                       ~/.claude.json's readings)
 adapters/codex/       hook.ts: a Codex hook (Node) that reads the session's rollout and writes its feed;
-                      rollout.ts: pure rollout and hook-input parsing; fixtures.ts: the shapes Codex 0.161 writes
-adapters/herdr/       main.ts: the Herdr mod; draw.ts: segments as the theme's colors and which view (pure); built
-                      to plain JS by scripts/herdr.ts
-  fleet/              main.ts: the fleet mod (panel, and Send work as a popup or a pane), its own build, mods/fleet
-  send.ts             Send work's rules, pure: popup or pane, its host and folders, the pane opened or focused
-bin/                  viewer.ts and plan-viewer.ts as today, plus band.ts: the band or the fleet, live, in any terminal
+                      rollout.ts: pure rollout and hook-input parsing; fixtures.ts: the shapes Codex 0.161 writes;
+                      open.ts: /pace's views in a tmux split
+adapters/tmux.ts      a view in a tmux split, marked and found again, for the Node hosts
+adapters/fleet.ts     what the fleet reads: tmux's panes each time, the feeds and ql's only when their files changed
+bin/                  viewer.ts and plan-viewer.ts as today, plus band.ts (the band, or a harness's charts), fleet.ts
+                      (the fleet), send.ts (Send work) and activity.ts, live in any terminal
 testing/              expect.ts: claude-code/testing's matchers, host-neutral; node.ts: describe and test on
-                      node:test, register.ts mapping the module name to it; herdr.ts: a collecting runner for Herdr
-scripts/herdr.ts      strips types (node:module stripTypeScriptTypes) into a mod folder; installs or checks it
+                      node:test, register.ts mapping the module name to it; fake-tmux.ts: a tmux of a test's own
 ```
 
+The full list of modules is in [README.md](README.md#architecture).
+
 Auto mode, ultra pace and throttle stay in `core/`: they are pure, and the band draws them; a host without them
-never turns them on. Imports between core files keep their `.ts` extensions; the Herdr build rewrites them to `.js`.
+never turns them on. Imports between core files keep their `.ts` extensions: Node runs the TypeScript directly.
 
 ## The seam
 
@@ -45,8 +50,8 @@ never turns them on. Imports between core files keep their `.ts` extensions; the
 - **Quota keys** stay as they are for Claude (`five_hour`, `seven_day`, `seven_day_<model>`). A feed names its
   provider (`claude`, `codex`), so two hosts' `five_hour` never mix.
 - **Feeds.** Each host session writes one file, `~/.local/state/pace/feeds/<host>-<session>.json`, a `PaceFeed`:
-  `{version, host, provider, session, terminal?, cwd, at, snapshot, context?}`. `terminal` is Herdr's
-  `HC_TERMINAL_ID` when the session runs in Herdr. Written atomically and slim (live state only), read defensively,
+  `{version, host, provider, session, terminal?, cwd, at, snapshot, context?}`. `terminal` is the tmux pane
+  (`$TMUX_PANE`) when the session runs in tmux; a feed an older pace wrote names its terminal otherwise, matches no pane and ages out. Written atomically and slim (live state only), read defensively,
   dropped once stale.
 - **The log** (`core/log.ts`, [ADR 0024](decisions/0024-append-only-log.md)): each session appends the events it saw
   itself (readings, prompts, costs) to `~/.local/state/pace/log/<YYYY-MM-DD>/<host>-<session>.jsonl`, a line each.
@@ -55,12 +60,12 @@ never turns them on. Imports between core files keep their `.ts` extensions; the
   headroom, and the agents on it with their context use. A pure rule: `fleetOf(feeds, now)`.
 - **A feed read back carries its quota's whole history**, hydrated from the log, not just its session's; on disk it
   carries none, so no history is copied. The fleet picks, per provider, the session with the newest reading.
-- **Readers have a budget.** Herdr interrupts any call into a mod past its budget (between half a second and a
-  second) and keeps showing what it drew before. The mod draws in steps (the fleet, one agent's band, a harness's
-  charts), each a call of its own; `node scripts/herdr.ts check` runs each step on feeds the size real use makes
-  (`testing/load.ts`), so a step that grows past the budget fails there, not in the app.
-- **The drawing** is `view.ts`'s `Seg`/`Line`, unchanged. Claude turns them into elements, `bin/` into ANSI,
-  Herdr into gpui-kit divs. A host never draws rules of its own.
+- **Readers have a budget.** A view is a process drawn again only when something it shows changed (a feed's file, the
+  panes, the size, the minute), and `testing/load.node-test.ts` holds each Node view's read and draw, and the band client's
+  call, to a time budget on feeds the size real use makes (`testing/load.ts`), so a step that grows past it fails there, not
+  on someone's machine. tmux is asked once a read (`list-panes`), counted, since a call is a process.
+- **The drawing** is `view.ts`'s `Seg`/`Line`, unchanged. Claude turns them into elements, `bin/` into ANSI.
+  A host never draws rules of its own.
 
 ## Codex
 
@@ -79,47 +84,41 @@ Codex has hooks but no custom prompt area, status line or pane (its `tui.status_
 - The hook prints only its event's JSON (a `UserPromptSubmit` hook's plain stdout joins the conversation), always exits 0, and keeps
   how far it has read in `~/.local/state/pace/codex/<session>.json`. Async hooks can overlap a prompt's hook, so
   it holds a lock while it reads and writes.
-- The band shows through `bin/band.ts` in a pane beside Codex; under Herdr the mod opens it.
+- The band shows through `bin/band.ts` in a pane beside Codex; `/pace band` opens it in a short tmux split under the session.
 - `/pace`'s commands (routed by `core/api.ts` for Codex's surfaces, ADR 0022): a `/pace` or `$pace` prompt is pace's; its answer blocks it
   (the reason shows to the user), except auto mode's start and resume, which go on with auto mode's instructions as
-  `additionalContext`. Views go through Herdr first (decisions/0001-herdr-first.md), else a tmux split, a macOS
-  window, or drawn into the answer. Auto mode runs at the Stop hook, synchronous with a 600-second timeout:
+  `additionalContext`. Views open in a tmux split, else a macOS
+  window, else are drawn into the answer. Auto mode runs at the Stop hook, synchronous with a 600-second timeout:
   the run machine's next prompt is `decision: block` with the prompt as its reason, a hold under nine minutes is waited
   out in the hook, a longer one pauses the run; an Interrupt hook pauses it. Its run lives in the feed's
   `snapshot.auto`. Warnings are `systemMessage`, once per window. Codex's hooks cannot change the model or effort
   or run `/compact`, so ultra pace, on pace mode and warm mode say so.
 - Installing writes hooks to `~/.codex/config.toml` only with the user's go-ahead.
 
-## Herdr
+## tmux
 
-- Mods are plain JS and import only from their own folder, so `scripts/herdr.ts` builds `adapters/herdr/` and
-  `core/` into `~/.config/herdr-app/mods/pace/`.
-- The mod reads every feed (`watchFolder`, a timer as fallback) and draws: per agent, its band in a panel; and
-  the fleet, every provider's quotas and pace with the agents on each, ordered by headroom.
-- `/pace` opens a view beside the session (`adapters/herdr/open.ts`: focus the session's terminal, split its pane).
-  Claude's shell runs the commands; the Codex hook does for a `/pace` or `$pace` prompt (adapters/codex/open.ts,
-  also a command the pace skill runs), then blocks it. Codex's TUI refuses an unknown slash command, so the way in
-  is the custom prompt `/prompts:pace` or the skill `$pace`, both installed by `node scripts/codex.ts install`. A pane already
-  showing the view is focused instead: Herdr names no mod's pane to it, so a copy opened with a `view` prop claims
-  the one pace pane not yet in the registry (`pace.panes` in Herdr's shared state, read from `shared.json`).
-- One mod, three views by its props: the panel; `{view: 'band', terminal}`, one agent's band; `{view: 'pane',
-  provider}`, a harness's `/pace` pane from the fleet's merged snapshot (every live session of it, no cache).
-- The mod works the drawing out when the feeds change and on its clock, never in `render`: Herdr interrupts a
-  render that runs long, and every agent's week of readings is real work.
+- Every view a host opens in tmux is a split of the session's pane running one of `bin/`'s programs (`liveOf` in `core/api.ts` names it: `bin/band.ts
+  --harness <provider>` for the charts, `bin/band.ts <feed>` for the band, `bin/fleet.ts`, `bin/activity.ts`). `core/viewspec.ts` says where it goes (`splitOf`: the band
+  short and under the session, the rest beside it at 64 columns) and the key it is marked with (`hostKeyOf`: a harness's charts are `pane:<provider>`
+  for every session of it; the band and the plan are one session's; the fleet and activity are everyone's).
+- A split is marked in the pane option `@pace_view` and the next `/pace` finds it with `tmux list-panes -a` and focuses it (`select-window`,
+  `select-pane`, `switch-client`) rather than open another; a pane that is gone, or whose program ended, is opened anew. `adapters/tmux.ts`'s `showInSplit` does
+  it for the Node hosts, `openMarked` in `hooks/register.tsx` for Claude Code.
+- `/pace` opens a view beside the session. Claude's shell runs the commands; the Codex hook does for a `/pace` or `$pace` prompt
+  (`adapters/codex/open.ts` is also a command the pace skill runs: it finds the session's feed by the pane it runs in), then blocks the prompt. Codex's TUI refuses an unknown slash command, so the way in
+  is the custom prompt `/prompts:pace` or the skill `$pace`, both installed by `node scripts/codex.ts install`.
+- Antigravity, pi, ACP and Hermes open views through `adapters/views.ts` (or their own call of `showInSplit`); outside tmux a view is a macOS terminal window, else text.
 
 ## The fleet across hosts
 
-- `core/fleet.ts`: `fleetModel({pace, ql, agents, now})`, pure. `agents` are Herdr's, each with its pane's folder
-  and branch and its `ctx` label. One member per Herdr agent, joined by terminal to the newest live pace and ql feed
-  of it; a live feed with no terminal is a member outside Herdr, pace's and ql's of one session together. Herdr's
-  status wins over a feed's. ql's feed is read by its shape (`qlFeedOf`): pace and ql share no code.
+- `core/fleet.ts`: `liveAgentsOf(panes, …)` turns `tmux list-panes` into the agents: a pane runs one when its `@brnt_agent` option says so (`state=working:app=claude-code`) or a live pace or
+  ql feed names it as its terminal, each pane once, a shell none, a pane whose program ended none. `fleetModel({pace, ql, agents, now})`, pure, makes one member per agent, joined by pane to the newest live pace and ql
+  feed of it; a live feed with no pane is a member outside tmux, pace's and ql's of one session together. The pane's status wins over a feed's. ql's feed is read by its shape (`qlFeedOf`): pace and ql share no code.
 - Providers come from `fleetOf`, each with its 5-hour and weekly use, the room left in the tighter one, its agents
   and how many work. Stale: its newest reading is older than the 5-hour window. The pick: live first, then
   headroom, then room left, then fewer agents working.
-- Views: `byProvider`, `byRepo` (a clash: two agents on one repo and branch), `byUrgency`; `groupLines` and
-  `memberLine` draw them with view.ts's segments.
-- The mod never types into a running agent: Send work opens a new tab (`tab.new {folder, argv, task}`) after a
-  second click. Codex starts as `codex --no-daemon`.
+- Views: `byProvider`, `byRepo` (a clash: two agents on one repo and branch), `byUrgency`; `fleetScreen` draws them with view.ts's segments and takes the focus and the scroll, and `bin/fleet.ts` reads the keys and the mouse.
+- Send work (`bin/send.ts`, `core/send.ts`) never types into a running agent: it starts the host in a new tmux window in the folder chosen (`tmux new-window -n <name> -c <folder> <agent> -- <task>`, the task an argument of its own), after a second confirm.
 
 ## pi
 
@@ -158,13 +157,11 @@ The guardrails' checks, plus one per host. All of them pass before a phase is do
 - **Codex (Node):** `node --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts` runs the
   core suite and the adapters' pure tests (rollout fixtures, hook stdin) on Node, through `testing/node.ts`; the
   files are named, since `tests/claude/` needs the engine. `node --test` on the `*.node-test.ts` files runs the
-  tests that need Node: the hook and `bin/band.ts` end to end, the Herdr build, the shim.
+  tests that need Node: the hooks, `bin/band.ts`, `bin/fleet.ts` and `bin/send.ts` end to end, the shim.
 - **Every `*.test.ts` runs on every host.** Claude Code loads each one under the repo and lets it import only
   relative files and `claude-code/testing`, so a Node-only test is a `*.node-test.ts`.
-- **Herdr:** `node scripts/herdr.ts check` builds the mod and the core suite into a check-only mod and runs
-  `herdr-app check` on both, so the core's tests pass inside Herdr's own JS runtime. A check renders once and
-  waits for nothing async, so the suite runs synchronously and a failure throws from `render` with every test
-  that failed.
+- **tmux:** a tmux of the test's own (`testing/fake-tmux.ts`, a program on the `PATH` that records its calls and lists the panes it made), so a view opened by one call is
+  found by the next; and `testing/load.node-test.ts` holds each Node view to its time budget on a busy week's feeds.
 
 ## Phases
 
@@ -175,5 +172,5 @@ Each phase is red first and leaves every host green. All six are done.
 2. **Node.** `testing/node.ts`; the core suite green on Node.
 3. **Feeds and fleet.** `PaceFeed`, `fleetOf`; the Claude adapter writes its feed.
 4. **Codex.** `rollout.ts`, `hook.ts`, `bin/band.ts`.
-5. **Herdr.** The build, the mod, the fleet view; the core suite green in Herdr.
+5. **The fleet view.** First built as a mod of another terminal tool, `bin/fleet.ts` on tmux since ADR 0026; the core suite green on every host.
 6. **Docs.** README, CHANGELOG, this file's layout in `.agents/README.md`.

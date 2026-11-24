@@ -33,4 +33,4 @@ Status: accepted, 2026-11-05. Being built.
   into the same `core/api.ts` events, so one session metered both ways is one session.
 - **Open:**
   - which RFDs (proxy chains, usage, notices) are stable enough to rely on, and which to treat as optional;
-  - whether Herdr launches agents over ACP. If it does, Herdr itself could run the proxy.
+  - which ACP clients run it: any that starts its agent by a command (Zed, the JetBrains IDEs) can start `pace-acp -- <agent>` instead, and the proxy's views open in the tmux split of the terminal it runs in.

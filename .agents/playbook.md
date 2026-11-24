@@ -23,7 +23,6 @@ step by step. Each step names what to run and what it should show.
   |---|---|---|
   | Claude Code | `hooks/register.tsx`, through `$.fs` (whole files only, no append, no delete: `$.process.run` for `mv`/`rm`) | same |
   | Codex, pi, ACP, Hermes, `bin/band.ts` | `adapters/log.ts` (`appendLog`, `writeFeed`, `pruneLog`) | `readFeeds`, `sessionFeeds`, `withHistory` |
-  | Herdr mods | nothing | `adapters/herdr/log.ts` (`HerdrLog`), through `exec` and `readTextFile` |
   | Antigravity | its own history file, its feeds from it | `readFeeds` |
 
 - A change to what is stored (a feed, the log, a checkpoint) is a decision: an ADR in `decisions/`, additive,
@@ -32,16 +31,16 @@ step by step. Each step names what to run and what it should show.
 ## 3. Red, green, on every host
 
 - Red first, at the owner: the unit test for the rule, then the test that shows it where the user sees it (a
-  `tests/claude/` integration test, a `*.node-test.ts` end to end in a scratch home, `scripts/herdr.ts check`).
+  `tests/claude/` integration test, a `*.node-test.ts` end to end in a scratch home, on `testing/fake-tmux.ts` where tmux is asked).
 - A stub that returns the wrong value makes the red an assertion, not an import error.
 - A test whose premise the change retires on purpose (a feed that no longer carries history) is changed to read
   what the user sees through the new path, and the change says why. A test written after its code says so.
 - Wire every host in the table above before calling it done; the checks under *Checks* in the README all pass.
-  The Herdr core suite runs under a time budget: a failure there under heavy load is rerun before it is believed.
+  The engine suite (`claude plugin test .`) runs under the engine's 5 s limit per test: a red under heavy load, with every test passing, is rerun once before it is believed.
 
 ## 4. Never work anything out twice
 
-Readers run in many copies (each Herdr pane, each session) and often (every event, every second). For anything
+Readers run in many copies (each view in a tmux split, each session) and often (every event, every second). For anything
 on a read path:
 
 - **Measure the stages** on real data with a scratch script (`performance.now()` around read, parse, hydrate,

@@ -1,5 +1,7 @@
 # Ultra pace: a test run
 
+Archived: a finished test run of ultra pace (2026-11-16), kept as an example of a plan; the paths in it are as they were then. Start one like it with `/pace ultra <plan> 30`.
+
 A small real goal to watch ultra pace on: the plan, the work red first, a review, the check, the gear moving and a
 fan-out. Start it with `/pace ultra ULTRA.md 30` and watch the band and the timeline.
 
