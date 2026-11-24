@@ -15,7 +15,6 @@ import { createInterface } from 'node:readline'
 import type { PaceSample } from '../types'
 import { roomOf } from '../core/throttle.ts'
 import { paneOfEnv } from '../core/tmux.ts'
-import { revisionsOf, stepsOf } from '../core/plan.ts'
 import { autoOfRun, drive, idle, markerEvents, route, runOfAuto, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner } from '../core/api.ts'
 import { commandOf } from '../core/command.ts'
 import { feedFile, HOSTS, PROVIDERS, type PaceFeed, type PaceHost, type PaceProvider } from '../core/host.ts'
@@ -27,6 +26,7 @@ import { answerPrompt, fromAgent, fromClient, PROXY_START, sendPrompt, setOption
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
 import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
+import { keepSteps, readSteps } from '../adapters/plan-steps.ts'
 import { readingNow } from '../adapters/antigravity/server.ts'
 import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../adapters/log.ts'
 import { liveFeeds, openView } from '../adapters/views.ts'
@@ -138,7 +138,7 @@ function prompt(session: string, text: string): void {
   void record(session, { prompted: true })
 }
 
-const sessionsRun = new Map<string, { runner: Runner; applied: { n: number }; protocol: boolean }>()
+const sessionsRun = new Map<string, { runner: Runner; applied: { n: number }; protocol: boolean; kept: ReturnType<typeof keepSteps> }>()
 
 /** pace's tools' server (bin/pace-mcp.ts), as the agent starts it: one run at a time per proxy shares its files with it */
 const MCP_DIR = join(home, '.local/state/pace/mcp')
@@ -156,7 +156,7 @@ function runnerOf(session: string, from?: Run): { runner: Runner; applied: { n: 
   if (have && !from) return have
   const stored = sessions.get(session)?.feed?.snapshot.auto
   const applied = { n: 0 }
-  const entry = { runner: undefined as unknown as Runner, applied, protocol: false }
+  const entry = { runner: undefined as unknown as Runner, applied, protocol: false, kept: keepSteps() }
   const room = () => {
     const feed = sessions.get(session)?.feed
     const auto = feed?.snapshot.auto
@@ -173,7 +173,9 @@ function runnerOf(session: string, from?: Run): { runner: Runner; applied: { n: 
     dispatch: e => { void entry.runner.dispatch(e).catch(() => {}) },
     answer: () => {},
   })
-  const host = fileHost(files, MCP_DIR, MCP_KEY, inner, { room, steps: () => stepsOf(textOf(absolute(session, entry.runner.state().plan)), false), applied: () => applied.n })
+  // The plan read by its kind (a Markdown plan, or a plan file with its run file's ticks): the last reading is what the run file keeps, read again before each store
+  const filed = fileHost(files, MCP_DIR, MCP_KEY, inner, { room, steps: entry.kept.steps, applied: () => applied.n })
+  const host = { ...filed, store: (s: Run) => entry.kept.store(absolute(session, s.plan), () => filed.store(s)) }
   entry.runner = runner(host, room, from ?? (stored ? runOfAuto(stored) : idle()))
   sessionsRun.set(session, entry)
   return entry
@@ -182,6 +184,7 @@ function runnerOf(session: string, from?: Run): { runner: Runner; applied: { n: 
 /** The tools' calls the agent made, applied to the run in order */
 async function pumpTools(): Promise<void> {
   const e = runSession ? sessionsRun.get(runSession) : undefined
+  if (e) await e.kept.refresh(absolute(runSession!, e.runner.state().plan))
   if (e) await pump(files, MCP_DIR, MCP_KEY, e.runner, e.applied).catch(() => 0)
 }
 setInterval(() => { void pumpTools() }, 300).unref()
@@ -238,9 +241,9 @@ async function afterTurn(session: string, answer: string, stopReason: string): P
   await pump(files, MCP_DIR, MCP_KEY, r, e.applied).catch(() => 0)
   const now = Date.now()
   if (!r.state().turn) await r.dispatch({ at: now, kind: 'turn.start', owner: 'other' })
-  const text = textOf(absolute(session, r.state().plan))
+  const read = await readSteps(absolute(session, r.state().plan))
   const why = stopReason === 'cancelled' ? 'interrupt' : stopReason === 'error' ? 'error' : 'answer'
-  for (const ev of markerEvents(answer, { at: now, steps: stepsOf(text, false), mode: r.state().mode, why, revision: revisionsOf(text) })) await r.dispatch(ev)
+  for (const ev of markerEvents(answer, { at: now, steps: read.steps, mode: r.state().mode, why, revision: read.revision })) await r.dispatch(ev)
   applyGear(session)
 }
 

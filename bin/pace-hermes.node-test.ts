@@ -9,9 +9,11 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { runBridge, type BridgeEvent } from '../testing/bridge.ts'
 import { feedOf } from '../core/host.ts'
+import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
+import { readRunFile } from '../core/runfile.ts'
 import { logFile } from '../core/log.ts'
 import { readFeeds } from '../adapters/log.ts'
-import { accountId } from '../core/account.ts'
+import { accountId, sha256Hex } from '../core/account.ts'
 
 const KEY = '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff'
 
@@ -158,13 +160,44 @@ describe('pace for Hermes', () => {
     let answer: any
     const got = await bridge(dir, [
       startIn(cwd), usage, cmd(1, 'auto PLAN.md'),
-      async () => { await new Promise(r => setTimeout(r, 300)); answer = mcp('pace_step_done', { step: 1, evidence: 'did it' }) },
+      async () => { for (let t = 0; t < 100; t++) { answer = mcp('pace_step_done', { step: 1, evidence: 'did it' }); if (answer.content[0].text.includes('Ticked step 1')) break; await new Promise(r => setTimeout(r, 50)) } },
       { method: 'turn_end', params: { session: 'h1', answer: 'Done with one.' } },
     ], {}, injected(2))
     expect(answer.content[0].text).toContain('Ticked step 1')
     expect(readFileSync(join(cwd, 'PLAN.md'), 'utf8')).toContain('- [x] one')
     const sent = got.filter(m => m.method === '_pace/inject').map(m => m.params.text)
     expect(sent.at(-1)).toContain('Continue with the next unfinished step of PLAN.md')
+  })
+
+  test('on a plan file the agent\'s step done ticks into run.json (its rev up) and plan.json is not written; a refused run file is said and not written over', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const planned = planText(plan)
+    const filed = (run: string) => { const cwd = mkdtempSync(join(tmpdir(), 'pace-work-')); mkdirSync(join(cwd, '.pace')); writeFileSync(join(cwd, '.pace/plan.json'), planned); writeFileSync(join(cwd, '.pace/run.json'), run); return cwd }
+    const cwd = filed(JSON.stringify(seedRun(plan, done, 1, 1, sha256Hex(planned)), null, 2) + '\n')
+    const runNow = () => readRunFile(readFileSync(join(cwd, '.pace/run.json'), 'utf8'), plan)
+    const mcp = (name: string, args: object) => {
+      const line = JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } }) + '\n'
+      const r = spawnSync(process.execPath, [join(import.meta.dirname, 'pace-mcp.ts')], { input: line, encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: dir, PACE_MCP_DIR: join(dir, '.local/state/pace/mcp'), PACE_MCP_KEY: 'hermes' } })
+      return JSON.parse(r.stdout.trim().split('\n').at(-1)!).result
+    }
+    let answer: any
+    let before = -1
+    await bridge(dir, [
+      startIn(cwd), usage, cmd(1, 'auto .pace/plan.json'),
+      async () => { for (let t = 0; t < 100 && !(runNow().ok && (runNow() as any).value.rev > 1); t++) await new Promise(r => setTimeout(r, 50)); const r = runNow(); before = r.ok ? r.value.rev : -1; for (let t = 0; t < 100; t++) { answer = mcp('pace_step_done', { step: 1, evidence: 'did it' }); if (answer.content[0].text.includes('Ticked step 1')) break; await new Promise(r => setTimeout(r, 50)) } },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Done with one.' } },
+    ], {}, injected(2))
+    expect(answer.content[0].text).toContain('Ticked step 1')
+    const now = runNow()
+    expect(now.ok && [now.value.rev > before, now.value.steps['read-the-feed']!.state, now.value.steps['read-the-feed']!.done?.evidence]).toEqual([true, 'done', 'did it'])
+    expect(readFileSync(join(cwd, '.pace/plan.json'), 'utf8')).toBe(planned)
+    // A run file edited by hand is refused where the run starts, said, and left as it is
+    const bad = filed('{"nonsense":true}\n')
+    const got = await bridge(dir, [startIn(bad), usage, cmd(2, 'auto .pace/plan.json')])
+    expect(text(got, 2)).toContain('run.json')
+    expect(readFileSync(join(bad, '.pace/run.json'), 'utf8')).toBe('{"nonsense":true}\n')
+    expect(readFileSync(join(bad, '.pace/plan.json'), 'utf8')).toBe(planned)
   })
 
   test('a background call (compression, Mixture of Agents) refreshes the figures, and leaves the session\'s context alone', async () => {

@@ -12,7 +12,6 @@ import { createInterface } from 'node:readline'
 
 import type { PaceSample } from '../types'
 import { autoOfRun, drive, idle, markerEvents, protocol, roomRunOf, route, runner, runOfAuto, type Run, type Runner } from '../core/api.ts'
-import { revisionsOf, stepsOf } from '../core/plan.ts'
 import { roomOf } from '../core/throttle.ts'
 import { paneOfEnv } from '../core/tmux.ts'
 import { emailOfJwt, soleAccount } from '../core/account.ts'
@@ -27,11 +26,12 @@ import { appendLog, pruneLog, readFeeds, writeFeed } from '../adapters/log.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
 import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
+import { keepSteps, readSteps } from '../adapters/plan-steps.ts'
 import { liveFeeds, openView } from '../adapters/views.ts'
 
 type Mode = 'session' | 'bot'
 /** A Hermes session: where it runs, the quota it spends now, and its feed on each quota it has spent, so a move between Claude and ChatGPT keeps both */
-type Session = { cwd: string; mode: Mode; key?: string; provider?: PaceProvider; feed: PaceFeed | null; feeds: Map<PaceProvider, PaceFeed>; prompted: number; run?: { runner: Runner; applied: { n: number }; protocol: boolean } }
+type Session = { cwd: string; mode: Mode; key?: string; provider?: PaceProvider; feed: PaceFeed | null; feeds: Map<PaceProvider, PaceFeed>; prompted: number; run?: { runner: Runner; applied: { n: number }; protocol: boolean; kept: ReturnType<typeof keepSteps> } }
 
 const home = homedir()
 const sessions = new Map<string, Session>()
@@ -127,7 +127,7 @@ function runOf(id: string, from?: Run): NonNullable<Session['run']> {
   const s = sessionOf(id)
   if (s.run && !from) return s.run
   const applied = { n: 0 }
-  const entry = { runner: undefined as unknown as Runner, applied, protocol: false }
+  const entry = { runner: undefined as unknown as Runner, applied, protocol: false, kept: keepSteps() }
   const room = () => roomOf(snapshotOf(s.feed?.snapshot ?? ({} as PaceFeed['snapshot']), Date.now()), undefined, s.feed?.snapshot.auto ? roomRunOf(s.feed.snapshot.auto) : {})
   const inner = nodeRunHost({
     cwd: s.cwd || process.cwd(),
@@ -140,7 +140,9 @@ function runOf(id: string, from?: Run): NonNullable<Session['run']> {
     dispatch: e => { void entry.runner.dispatch(e).catch(() => {}) },
     answer: () => {},
   })
-  const host = fileHost(files, MCP_DIR, MCP_KEY, inner, { room, steps: () => stepsOf(textOf(planPath(s, entry.runner.state().plan)), false), applied: () => applied.n })
+  // The plan read by its kind (a Markdown plan, or a plan file with its run file's ticks): the last reading is what the run file keeps, read again before each store
+  const filed = fileHost(files, MCP_DIR, MCP_KEY, inner, { room, steps: entry.kept.steps, applied: () => applied.n })
+  const host = { ...filed, store: (st: Run) => entry.kept.store(planPath(s, st.plan), () => filed.store(st)) }
   entry.runner = runner(host, room, from ?? (s.feed?.snapshot.auto ? runOfAuto(s.feed.snapshot.auto) : idle()))
   s.run = entry
   return entry
@@ -148,8 +150,9 @@ function runOf(id: string, from?: Run): NonNullable<Session['run']> {
 
 /** The tools' calls the agent made, applied to the run in order */
 setInterval(() => {
-  const e = runSession ? sessions.get(runSession)?.run : undefined
-  if (e) void pump(files, MCP_DIR, MCP_KEY, e.runner, e.applied).catch(() => 0)
+  const s = runSession ? sessions.get(runSession) : undefined
+  const e = s?.run
+  if (s && e) void e.kept.refresh(planPath(s, e.runner.state().plan)).then(() => pump(files, MCP_DIR, MCP_KEY, e.runner, e.applied)).catch(() => 0)
 }, 300).unref()
 
 /** `/pace <args>` in a session, carried out; what to say back */
@@ -193,8 +196,8 @@ async function afterTurn(id: string, answer: string): Promise<void> {
   const now = Date.now()
   const r = e.runner
   if (!r.state().turn) await r.dispatch({ at: now, kind: 'turn.start', owner: 'other' })
-  const text = textOf(planPath(s, r.state().plan))
-  for (const ev of markerEvents(answer, { at: now, steps: stepsOf(text, false), mode: r.state().mode, why: 'answer', revision: revisionsOf(text) })) await r.dispatch(ev)
+  const read = await readSteps(planPath(s, r.state().plan))
+  for (const ev of markerEvents(answer, { at: now, steps: read.steps, mode: r.state().mode, why: 'answer', revision: read.revision })) await r.dispatch(ev)
 }
 
 createInterface({ input: process.stdin }).on('line', line => {

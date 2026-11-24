@@ -2,12 +2,15 @@
 // home. Run by Node: `node --test bin/pace-acp.node-test.ts`.
 
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { feedOf } from '../core/host.ts'
+import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
+import { readRunFile } from '../core/runfile.ts'
+import { sha256Hex } from '../core/account.ts'
 import { logFile } from '../core/log.ts'
 import { fakeTmux } from '../testing/fake-tmux.ts'
 import { readFeeds } from '../adapters/log.ts'
@@ -195,6 +198,59 @@ describe('pace between an ACP client and an agent', () => {
     await until(() => readFileSync(join(dir, 'PLAN.md'), 'utf8').includes('[x] one'))
     expect(readFileSync(join(dir, 'PLAN.md'), 'utf8')).toContain('- [x] one')
     mcp.kill(); child.stdin.end(); child.kill()
+  })
+
+  test('on a plan file a call on the tools ticks into run.json (its rev up) and plan.json is not written; a refused run file is said and not written over', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const text = planText(plan)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(plan, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    const child = spawn(process.execPath, [BIN, '--host', 'codex', '--provider', 'codex', '--', process.execPath, fakeAgent(dir)], { env: { ...process.env, HOME: dir } })
+    let out = ''
+    child.stdout.on('data', d => { out += d })
+    const send = (m: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
+    const until = async (f: () => boolean) => { for (let t = 0; t < 100 && !f(); t++) await new Promise(r => setTimeout(r, 50)) }
+    const mcps: { kill(): void }[] = []
+    const stop = () => { mcps.forEach(m => m.kill()); child.stdin.end(); child.kill() }
+    try {
+    send(START[0]!); send({ id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } })
+    await until(() => out.includes('"id":2,'))
+    const servers = JSON.parse(readFileSync(join(dir, 'agent.log'), 'utf8').split('\n').find(l => l.startsWith('session/new'))!.slice('session/new '.length))
+    const pace = servers.find((s: any) => s.name === 'pace')
+    const env = Object.fromEntries(pace.env.map((e: any) => [e.name, e.value]))
+    send(ask(3, '/pace auto .pace/plan.json'))
+    await until(() => out.includes('"id":3,'))
+    const said = out.split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(m => m.method === 'session/update' && m.params.update.sessionUpdate === 'agent_message_chunk').map(m => m.params.update.content.text).join('\n')
+    expect(said).not.toContain('no step')
+    const revOf = () => { const r = readRunFile(readFileSync(join(dir, '.pace/run.json'), 'utf8'), plan); return r.ok ? r.value.rev : -1 }
+    await until(() => revOf() > 1)
+    const before = revOf()
+    const mcp = spawn(process.execPath, pace.args, { env: { ...process.env, ...env } })
+    mcps.push(mcp)
+    let reply = ''
+    mcp.stdout.on('data', d => { reply += d })
+    mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'pace_step_done', arguments: { step: 1, evidence: 'did it' } } }) + '\n')
+    await until(() => reply.includes('"id":9,'))
+    expect(reply).toContain('Ticked step 1')
+    const doneNow = () => { const r = readRunFile(readFileSync(join(dir, '.pace/run.json'), 'utf8'), plan); return r.ok && r.value.steps['read-the-feed']!.state === 'done' }
+    await until(doneNow)
+    const now = readRunFile(readFileSync(join(dir, '.pace/run.json'), 'utf8'), plan)
+    // The call's keep of what the run saw of the plan, then the tick: each a write of its own, so rev goes up
+    expect(now.ok && [now.value.rev > before, now.value.steps['read-the-feed']!.state, now.value.steps['read-the-feed']!.done?.evidence]).toEqual([true, 'done', 'did it'])
+    expect(readFileSync(join(dir, '.pace/plan.json'), 'utf8')).toBe(text)
+    } finally { stop() }
+    // A run file edited by hand is refused where the run starts, said, and left as it is
+    const bad = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    mkdirSync(join(bad, '.pace'))
+    writeFileSync(join(bad, '.pace/plan.json'), text)
+    writeFileSync(join(bad, '.pace/run.json'), '{"nonsense":true}\n')
+    const got = await session(bad, ['--host', 'codex', '--provider', 'codex'], [START[0]!, { id: 2, method: 'session/new', params: { cwd: bad, mcpServers: [] } }, ask(3, '/pace auto .pace/plan.json')], 800)
+    const refused = got.filter(m => m.method === 'session/update').map(m => m.params.update.content?.text ?? '').join('\n')
+    expect(refused).toContain('run.json')
+    expect(readFileSync(join(bad, '.pace/run.json'), 'utf8')).toBe('{"nonsense":true}\n')
+    expect(readFileSync(join(bad, '.pace/plan.json'), 'utf8')).toBe(text)
   })
 
   test('burst and ignore are refused with no run, a run is stopped by off, and status says where it is', async () => {
