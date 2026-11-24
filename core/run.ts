@@ -402,6 +402,7 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
     }
   }
 }
+
 const MARKED = /^PACE: (NEXT|DONE|BLOCKED|WAITING|GOAL|REPLAN)\b/m
 
 /**
