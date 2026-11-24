@@ -137,7 +137,7 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       st.checkDone = p.runCheck(command, run.plan, checkMinutes(run.ultra?.checkTimeout)).then(async r => {
         if (mine !== st.checking) return
         const plan = await planState(io, run.plan)
-        await emit(at => ({ at, kind: 'check.finished', result: r.ended, revision, current: plan.revision, allTicked: plan.steps.length > 0 && plan.steps.every(s => s.state === 'done'), ...(r.exit !== undefined ? { exit: r.exit } : {}), ...(r.tail ? { output: r.tail } : {}) }))
+        await emit(at => ({ at, kind: 'check.finished', result: r.ended, revision, current: plan.revision, ticks: plan.ticks, allTicked: plan.steps.length > 0 && plan.steps.every(s => s.state === 'done'), ...(r.exit !== undefined ? { exit: r.exit } : {}), ...(r.tail ? { output: r.tail } : {}) }))
       }).catch(() => {})
     },
     killCheck() { st.checking++ },

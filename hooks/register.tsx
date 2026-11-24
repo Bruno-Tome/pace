@@ -1107,7 +1107,7 @@ async function paceTool($: Engine, name: string, e: Record<string, unknown>): Pr
   if (!auto) return { deny: NO_RUN.text }
   const now = await planState(planIO($), auto.plan)
   const r = await runnerOf($)
-  const effects = await r.dispatch({ at: await $.clock.now(), kind: 'tool', call: read.call, steps: now.steps, revision: now.revision })
+  const effects = await r.dispatch({ at: await $.clock.now(), kind: 'tool', call: read.call, steps: now.steps, revision: now.revision, ticks: now.ticks })
   // A subagent that reported before the wait was set has nothing more to say
   const set = r.state().wait
   if (read.call.tool === 'pace_wait' && set) {
@@ -1338,7 +1338,7 @@ async function afterTurn($: Engine, answer: string, aborted: boolean, inFlight?:
     if (!r.state().turn) await r.dispatch({ at: await $.clock.now(), kind: 'turn.start', owner: r.state().sent ? 'pace' : 'other' })
     const model = await modelOf($)
     const events = markerEvents(answer, {
-      at: await $.clock.now(), steps: now.steps, mode: auto.ultra ? 'ultra' : 'auto', why: aborted ? 'interrupt' : 'answer', revision: now.revision,
+      at: await $.clock.now(), steps: now.steps, mode: auto.ultra ? 'ultra' : 'auto', why: aborted ? 'interrupt' : 'answer', revision: now.revision, ticks: now.ticks,
       ...(moved ? { progressed: true } : {}), ticked: turnMoved.ticked, ...(inFlight ? { running: true } : {}),
       lock: auto.ultra && !checkedOut ? turnMoved.lock : [],
     })

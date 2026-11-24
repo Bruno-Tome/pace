@@ -9,6 +9,7 @@ import { isJsonPlan, planFacts, lacksOf, planMoved, planState, runFileOf, tickPl
 import { readRunFile } from '../core/runfile.ts'
 import { stepsOf } from '../core/plan.ts'
 import { readPlan } from '../core/planfile.ts'
+import { sealed } from '../core/seal.ts'
 
 const TOY = `# Toy roadmap
 
@@ -312,5 +313,36 @@ describe('a run file that is there but reads empty', () => {
     expect(planMoved(now, before).ticked).toBe(false)
     const later = await planState(memory({ [P]: JSON_TEXT, '.pace/run.json': withRun(['write-the-adr', 'add-the-test', 'bump-plugin-json'], 1, 4) }).io, P)
     expect(planMoved(now, later).ticked).toBe(true)
+  })
+})
+
+describe('the ticks of a plan', () => {
+  const P = '.pace/plan.json'
+  const TICK = { at: 9, evidence: 'ran it', by: BY }
+
+  test('of a Markdown plan are the steps done, the stand-in the Markdown run has always had', async () => {
+    expect((await planState(memory({ 'PLAN.md': TOY }).io, 'PLAN.md')).ticks).toBe(1)
+  })
+
+  test('of a plan file are its run file\'s count: seeded at the steps done, one more with each tick; none yet is none done', async () => {
+    const m = memory({ [P]: JSON_TEXT, '.pace/run.json': withRun(['write-the-adr']) })
+    expect((await planState(m.io, P)).ticks).toBe(1)
+    await tickPlan(m.io, P, 1, TICK)
+    expect((await planState(m.io, P)).ticks).toBe(2)
+    await tickPlan(m.io, P, 2, TICK)
+    expect((await planState(m.io, P)).ticks).toBe(3)
+    const fresh = memory({ [P]: JSON_TEXT })
+    expect((await planState(fresh.io, P)).ticks).toBe(0)
+    await tickPlan(fresh.io, P, 0, TICK)
+    expect((await planState(fresh.io, P)).ticks).toBe(1)
+  })
+
+  test('of a run file with no count (one written before there was one) are the steps done, and the next tick writes the count', async () => {
+    const { sum: _sum, ticks: _ticks, ...bare } = JSON.parse(withRun(['write-the-adr', 'add-the-test']))
+    const m = memory({ [P]: JSON_TEXT, '.pace/run.json': JSON.stringify(sealed(bare), null, 2) + '\n' })
+    expect((await planState(m.io, P)).ticks).toBe(2)
+    await tickPlan(m.io, P, 2, TICK)
+    expect((await planState(m.io, P)).ticks).toBe(3)
+    expect(JSON.parse(m.files['.pace/run.json']!).ticks).toBe(3)
   })
 })

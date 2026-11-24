@@ -51,9 +51,10 @@ export function goalOfPlan(plan: Plan): Goal {
 
 /**
  * The plan as a run sees it at a moment: its steps and revision; `mark`, the text of what it is made of, which a turn that changed none of it made no progress on; `text`, a Markdown plan's own text;
- * `refused`, why the run file is refused (edited by hand, or cut short) when it is: the steps are then the .prev's, or none, and no tick is read from them.
+ * `ticks`, how many times a step was ticked, reopened or dropped, which makes a pass of a check stale (a Markdown plan has no count: the steps done stand in); `refused`, why the run file is refused
+ * (edited by hand, or cut short) when it is: the steps are then the .prev's, or none, and no tick is read from them.
  */
-export type PlanState = { kind: 'markdown' | 'json'; steps: Step[]; revision: number; mark: string; text: string; refused: string | null }
+export type PlanState = { kind: 'markdown' | 'json'; steps: Step[]; revision: number; ticks: number; mark: string; text: string; refused: string | null }
 
 /** Why a run file is refused, with its path, or null when it holds (or is not there) */
 const refusal = (path: string, loaded: Loaded<RunFile>): string | null =>
@@ -71,12 +72,13 @@ async function runOf(io: PlanReader, plan: string, valid: Plan): Promise<{ text:
 /** The state of the plan at `plan`: tolerant, as a Markdown plan that is not there has no steps: a plan file that is not valid has none either */
 export async function planState(io: PlanReader, plan: string): Promise<PlanState> {
   const text = await io.read(plan)
-  if (!isJsonPlan(plan)) return { kind: 'markdown', steps: stepsOf(text, false), revision: revisionsOf(text), mark: text, text, refused: null }
+  if (!isJsonPlan(plan)) { const steps = stepsOf(text, false); return { kind: 'markdown', steps, revision: revisionsOf(text), ticks: doneCount(steps), mark: text, text, refused: null } }
   const read = readPlan(text)
-  if (!read.ok) return { kind: 'json', steps: [], revision: 0, mark: `${text}\0${await io.read(runFileOf(plan))}`, text: '', refused: null }
+  if (!read.ok) return { kind: 'json', steps: [], revision: 0, ticks: 0, mark: `${text}\0${await io.read(runFileOf(plan))}`, text: '', refused: null }
   const { text: runText, loaded } = await runOf(io, plan, read.value)
   const run = loaded.state === 'ok' || loaded.state === 'prev' ? loaded.value : null
-  return { kind: 'json', steps: stepsOfPlan(read.value, run), revision: read.value.revisions.length, mark: `${text}\0${runText}`, text: '', refused: refusal(runFileOf(plan), loaded) }
+  const steps = stepsOfPlan(read.value, run)
+  return { kind: 'json', steps, revision: read.value.revisions.length, ticks: run?.ticks ?? doneCount(steps), mark: `${text}\0${runText}`, text: '', refused: refusal(runFileOf(plan), loaded) }
 }
 
 /** The steps with the first one not done marked as the one under way, when the plan is being worked on, as `stepsOf` marks it; the steps given are not changed */
@@ -139,9 +141,10 @@ export type Ticker = { at: number; evidence: string; by: { session: string; host
 function ticked(plan: Plan, was: RunFile | null, id: string, o: Ticker, rev: number, sha: string): RunFile {
   const base = was ?? seedRun(plan, [], o.at, rev, sha)
   const { sum: _sum, ...body } = base
+  const ticks = (base.ticks ?? plan.steps.filter(s => finished(base, s.id)).length) + 1
   const step = base.steps[id]!
   const substeps = Object.fromEntries(Object.keys(step.substeps).map(k => [k, 'done' as const]))
-  return sealed<Omit<RunFile, 'sum'>>({ ...body, rev, steps: { ...base.steps, [id]: { ...step, state: 'done', substeps, done: { at: o.at, evidence: o.evidence, commit: null, by: o.by } } } })
+  return sealed<Omit<RunFile, 'sum'>>({ ...body, rev, ticks, steps: { ...base.steps, [id]: { ...step, state: 'done', substeps, done: { at: o.at, evidence: o.evidence, commit: null, by: o.by } } } })
 }
 
 /**

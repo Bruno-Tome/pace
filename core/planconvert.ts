@@ -314,7 +314,7 @@ export function seedRun(plan: Plan, done: readonly string[], at: number, rev = 1
     assignee: null,
   }))
   const run = { ...idle(), mode: plan.run.mode, plan: '.pace/plan.json', phase: 'idle' as const, max: plan.run.maxTurns, total: plan.steps.length }
-  return toRunFile(run, { rev, plan: { sha256, revision: plan.revisions.length }, steps })
+  return toRunFile(run, { rev, plan: { sha256, revision: plan.revisions.length }, steps, ticks: steps.filter(x => x.state === 'done').length })
 }
 
 /** The banner of a rendered roadmap: it says the file is generated, from which files, and that the plan is what to edit */

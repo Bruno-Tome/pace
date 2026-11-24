@@ -107,6 +107,16 @@ describe('the run file, and the run that maps onto it', () => {
     expect('step' in finished).toBe(false)
   })
 
+
+  test('keeps a count of the plan\'s ticks when it has one, reads a file with none, and refuses a count that is not a whole number', () => {
+    const file = JSON.parse(JSON.stringify(toRunFile(RUN, { ...ctxOf(ALL_TODO), ticks: 4 })))
+    expect(file.ticks).toBe(4)
+    expect(validate(RunFile, file).ok).toBe(true)
+    expect(validate(RunFile, { ...file, ticks: -1 }).ok).toBe(false)
+    expect(validate(RunFile, { ...file, ticks: 1.5 }).ok).toBe(false)
+    expect('ticks' in toRunFile(RUN, ctxOf(ALL_TODO))).toBe(false)
+  })
+
   test('every part of a run that is kept: a wait, a block, a hold, the checks, the reviews owed, the flags and the gear', () => {
     const run: Run = {
       ...RUN, phase: 'waiting', waitSeq: 3, stalls: 2, ticked: true, parallel: ['Step code'], model: 'opus', effort: 'high', closing: true, verify: true, burst: true, ignore: ['fable'], neverAnswer: ['pricing'],

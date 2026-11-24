@@ -1062,6 +1062,23 @@ describe('ultra pace, ending on its own pass (run.finish: pace)', () => {
     expect(sent(out.effects)[0]!.prompt).toContain('closing report')
   })
 
+
+  test('the Check notes the plan\'s ticks, not the count of steps done: a pass after a step was reopened and ticked again is stale though as many are done', () => {
+    const waiting = play([U_START, PACE_TURN, { ...LAST(), ticks: 7 }, END])
+    // Seven ticks before this one, and this one
+    expect(waiting.state.checks!.goal!.running!.ticks).toBe(8)
+    expect(play([finished({ ticks: 8 })], room(), waiting.state).state.phase).toBe('done')
+    const moved = play([finished({ ticks: 10 })], room(), waiting.state)
+    expect(moved.state.phase).not.toBe('done')
+    expect(checks(moved.effects)).toEqual([{ kind: 'check', revision: 2 }])
+    expect(moved.state.checks!.goal!.running!.ticks).toBe(10)
+  })
+
+  test('a model that ticked the last step in the file itself: the Check notes the plan\'s ticks all the same', () => {
+    const out = play([U_START, PACE_TURN, { kind: 'turn.end', why: 'answer', running: false, steps: ALL, ticked: true, revision: 2, ticks: 9 }])
+    expect(out.state.checks!.goal!.running!.ticks).toBe(9)
+  })
+
   test('a failure goes to the next prompt with the output, the run goes on, and the next last tick starts the Check again', () => {
     const failed = play([U_START, PACE_TURN, LAST(), END, finished({ result: 'fail', output: 'FAIL 3 tests' })])
     expect(failed.state.phase).toBe('running')
@@ -1239,6 +1256,17 @@ describe('review after group A: what reading the checks again found', () => {
     expect(stale.state.phase).toBe('done')
     const moved = play([{ kind: 'turn.end', why: 'answer', running: false, steps: ST(2) }, ended({ allTicked: true })], room(), out.state)
     expect(checks(moved.effects)).toEqual([{ kind: 'check', revision: 2 }])
+  })
+
+
+  test('a repeat is answered with the pass only while the plan\'s ticks are the same: a step reopened and ticked again makes the Check run again', () => {
+    const asked = play([U_START, PACE_TURN, { ...CHECK(2), ticks: 5 }, ended({ ticks: 5 }), END]).state
+    expect(asked.checks!.goal!.last).toMatchObject({ result: 'pass', ticks: 5 })
+    const same = play([PACE_TURN, { ...CHECK(2), ticks: 5 }], room(), asked)
+    expect(checks(same.effects)).toEqual([])
+    expect(answered(same.effects)[0]!.text).toContain('already passed')
+    const again = play([PACE_TURN, { ...CHECK(2), ticks: 6 }], room(), asked)
+    expect(checks(again.effects)).toEqual([{ kind: 'check', revision: 2 }])
   })
 
   test('a repeat with no step ticked since still answers with the pass', () => {

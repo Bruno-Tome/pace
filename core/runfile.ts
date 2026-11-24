@@ -73,6 +73,8 @@ export const RunFile = strict(Type.Object({
   lease: nullable(Type.Object({ session: Name, host: Name, pid: Type.Integer(), at: Type.Number() })),
   mode: oneOf('auto', 'ultra'),
   phase: oneOf('idle', 'running', 'waiting', 'held', 'parked', 'paused', 'done'),
+  /** how many times a step of the plan was ticked, reopened or dropped: a pass of a check is stale once it moves (none: the steps done stand in) */
+  ticks: Type.Optional(Count),
   turns: Count,
   max: Count,
   /** one entry for each step of the plan, by its id */
@@ -115,6 +117,8 @@ export type RunContext = {
   rev?: number
   plan: { sha256: string; revision: number }
   steps: readonly ({ id: string } & RunFile['steps'][string])[]
+  /** the plan's ticks, when the file counts them */
+  ticks?: number
   lease?: RunFile['lease']
   sessions?: RunFile['sessions']
   log?: RunFile['log']
@@ -129,6 +133,7 @@ export function toRunFile(run: PaceRun, ctx: RunContext): RunFile {
     lease: ctx.lease ?? null,
     mode: run.mode,
     phase: run.phase,
+    ...(ctx.ticks !== undefined ? { ticks: ctx.ticks } : {}),
     turns: run.turns,
     max: run.max,
     steps: Object.fromEntries(ctx.steps.map(({ id, ...step }) => [id, step])),
