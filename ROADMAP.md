@@ -472,16 +472,35 @@ pace holds the run's state.
 - [ ] **The fleet's agents from tmux.** Pure: the pane listing and the feeds (and ql's) into `fleetModel`'s input
       (`core/fleet.ts`), as Herdr's `herdrAgents()` built it: pane, folder, branch, status, context. Red: the model's
       rows from a made-up listing.
+      Review (2026-11-23, after *A view found again*): a tmux with `remain-on-exit` keeps the pane of a program that
+      ended, listed with `#{pane_dead}` = 1: such a pane is no agent, and no view found again (`/pace` would focus a
+      dead pane and say it is open). `parsePanes` reads `#{pane_dead}` into `Pane` (the format and the `line` helper
+      in `tests/tmux.test.ts` gain a column), and `viewPaneOf` and the agents skip a dead pane. Red: a dead pane in
+      the made-up listing gives no row, and `viewPaneOf` does not find it.
 - [ ] **The fleet drawn.** `bin/fleet.ts` draws `fleetModel` full screen: the three tabs, ql's feeds, the
       recommendation, as lines from `core/view.ts`, redrawn only when its inputs change. Red: an end to end test in a
       scratch home with a fake `tmux`, reading the frame.
+      Review (2026-11-23, after *A view found again*): the end to end tests use `testing/fake-tmux.ts` (it records
+      every call, lists the panes it made and closes one; written for *A view found again*). Its `seed` takes an id
+      and a view only: give it a folder, a title and an `@brnt_agent` value, and a `new-window` for *Send work in
+      tmux*.
 - [ ] **The fleet's keys, mouse and focus.** Tabs and rows by keys and mouse as `bin/activity.ts` takes them; enter or
       a click focuses the agent's pane (`select-window`, `select-pane`, `switch-client`). Red: the fake `tmux` records
       the focus.
 - [ ] **`/pace fleet` opens the new fleet.** On every host, where `bin/band.ts --fleet` opens today (commit aab9af5);
       `bin/band.ts --fleet` goes or points at it. Red: each host's open test.
+      Review (2026-11-23, after *A view found again*): the plumbing is in place: every host's opener already marks the
+      fleet's split `panel` and finds it again, and `liveOf('fleet')` in `core/api.ts` is the one place that names the
+      program (`bin/band.ts --fleet`). So the step is that name, `bin/band.ts --fleet` going or pointing at
+      `bin/fleet.ts`, and each host's open test reading the new program; `bin/band.ts --terminal`'s Herdr wording
+      (left by *A terminal is a tmux pane*) is rewritten here.
 - [ ] **A harness's pane, every session pooled.** `/pace pane <provider>` in tmux draws every live session of that
       harness together, as Herdr's pace pane did; today `bin/band.ts --pane` draws one feed. Red first.
+      Review (2026-11-23, after *A view found again*): the pooled pane is one harness's for every session, so its key
+      is `viewKey({ view: 'pane', provider, account })` (`pane:codex`), not `splitKeyOf('pane', session)` (one
+      session's, which `/pace` opens today in every Node host and Claude Code's own viewer keeps). `/pace` and `/pace
+      pane` in a Node host then open the pooled pane, and `splitKeyOf` keeps `pane` for Claude Code's viewer alone;
+      the new key must not be found for the old one or the reverse (a test).
 - [ ] **Send work in tmux.** From the fleet, Send work opens a pane with the form (folder, agent, task), asks before it
       starts, starts the work with `new-window -n <name> -c <folder> <argv>` (the task handed as the agent's first
       prompt, never typed into a shell string) and clears for the next task, as Herdr's did. Red: the commands built
@@ -489,23 +508,77 @@ pace holds the run's state.
 - [ ] **The load check, on Node.** `testing/load.ts` and Herdr's budget check go with `scripts/herdr.ts`; keep them for
       what stays: each Node view's read and draw, and the band client's call, on a week of feeds, within a budget
       (a client call well under the engine's 1 s). Red: the budget test fails on a deliberately slow step.
+- [ ] **The Hermes bridge test waits for what it expects.**
+      `bin/pace-hermes.node-test.ts`'s `bridge()` writes its events and then settles for a fixed 300 ms before it
+      closes the bridge's stdin; an event with no id is not waited on, so on a loaded machine the bridge has not
+      handled the second `turn_end` yet and "a turn that made no pace call is nudged once" sees one prompt, not two.
+      Measured 2026-11-23: it failed in 2 of 3 full Node runs at a load of about 6.6 on 8 cores, and passed 16 of 16,
+      twice, alone. The Check runs this suite (`scripts/goal-check.sh`), so the flake would fail the closing turn's
+      `PASS`. The other bridge and MCP helpers already wait on a response or a predicate. Red: a bridge started behind
+      a deliberate delay makes today's helper return early; green: the helper waits until the output it expects is
+      there (or a limit), and the fixed settle goes.
+- [ ] **The Herdr opener, on tmux.**
+      `adapters/codex/open.ts` is Herdr's opener (`openInHerdr`): four hosts call it (`adapters/views.ts`, Codex's
+      hook, pi, Antigravity) and the Codex skill runs it as a command when the hook is not trusted (`node
+      adapters/codex/open.ts [band|fleet]`: one line printed, exit 1 when nothing opened). No other step replaces it,
+      and Antigravity has no tmux split at all (Herdr, a Terminal window, or text). The file becomes the tmux opener:
+      in tmux it finds the Codex session's feed by `terminal === $TMUX_PANE`, opens or focuses the view's split with
+      `showInSplit` (`adapters/tmux.ts`) under the key the hook uses (`splitKeyOf(view, feed.session)`), says which in
+      one line, and exits 1 outside tmux or where tmux cannot split; Antigravity's hook gains the `split` surface the
+      same way, through `adapters/views.ts`. `openInHerdr` stays, called by nobody that matters, until *No `herdr`
+      surface*. Red: `adapters/codex/open.node-test.ts` on `testing/fake-tmux.ts` (it fakes `herdr-app` today: the
+      cases that stay are rewritten, the Herdr ones go with the surface), and a case in
+      `adapters/antigravity/hook.node-test.ts` that `/pace fleet` under tmux opens a split and, asked again, focuses
+      it; `scripts/codex.node-test.ts` keeps its line that the skill runs `adapters/codex/open.ts`.
 - [ ] **No `herdr` surface.** `core/api.ts` loses the `herdr` surface and its routing; each host stops adding it
       (`HC_TERMINAL_ID` checks in register.tsx, Codex, pi, Antigravity, ACP, Hermes); `/pace band` opens a short
       split under the session. Tests that faked `herdr-app` fake `tmux` instead, red first where behavior changes.
+      Review (2026-11-23, after *A view found again*): `/pace band` opens a short split under the session, but
+      `showInSplit` splits to the right at 64 columns: it takes the direction and size from the view (`splitCommand`
+      has both). `ALREADY_OPEN`, Herdr's wording, was left as it was by *A view found again* because only the Herdr
+      route says it; it goes with the surface, and `core/viewspec.ts` loses what only Herdr read (`ViewSpec`'s `panel`
+      and the rest, if nothing else does).
 - [ ] **ACP's views.** `bin/pace-acp.ts` opens views in tmux like the other Node hosts, and its docs name the ACP
       clients it is used with (not Herdr). Red: `adapters/acp/proxy.test.ts` and `bin/pace-acp.node-test.ts`.
+      Review (2026-11-23, after *A view found again*): most of it is done: the bridge opens its split through
+      `adapters/views.ts`'s `showInSplit`, marked and found again (*A view found again*, tested on `views.ts` itself),
+      but `bin/pace-acp.node-test.ts` has no tmux case. Red: a `/pace` typed to a `pace-acp` session under tmux opens
+      a split on `testing/fake-tmux.ts` and, typed again, focuses it; the rest of the step is the docs naming ACP
+      clients.
 - [ ] **Herdr deleted.** Remove `adapters/herdr/`, `scripts/herdr.ts` and its test, `testing/herdr.ts`,
       `tests/claude/herdr.test.ts`, the tsconfig entries, the Herdr check in `.agents/README.md`'s definition of done and `core/account.ts`'s note on Herdr's missing TextEncoder
       (keep the code if it still serves; say so). The whole suite stays green with nothing skipped.
       Review (after *Every bin type-checked*): the tooling names Herdr too, and the Check's Herdr grep would find it: `tsconfig.json`'s `adapters/herdr/*` and `testing/herdr.ts` includes, and `.oxlintrc.json`'s ignore patterns
-      for `adapters/herdr/**`, `scripts/herdr*` and `testing/herdr.ts`, go with it. With them gone `tsconfig.json` can cover the rest by globs: `scripts/*.ts`, `testing/*.ts` and every `*.node-test.ts` are outside `tsc` today and, measured on
-      2026-11-23 with `@types/node`, are clean except `adapters/pi/extension.node-test.ts` (26 errors: its fake pi is not pi's type, a cast). Red: `tsc` over them.
-      Review (2026-11-23, 17 steps in): the Check's grep is wider than the files this step names. It also finds Herdr in comments and test names of files no step owns (`testing/expect.ts`'s header, `core/account.ts`, `core/api.ts`, `core/fleet.ts`, `core/host.ts`, `core/meter.ts`, `core/view.ts`, `adapters/{antigravity,codex,hermes,pi}/*`, `bin/*`, `hooks/register.tsx`, `tests/api.test.ts`, `tests/fleet-model.test.ts`, `tests/host.test.ts`, `tests/meter.test.ts`, `tests/claude/{activity,feed}.test.ts`, `tests/claude/world.ts`) and in `tests/readme.test.ts` (its anchor example is the heading *Codex, pi and Herdr*: use another). The earlier steps clear what they touch; this step ends by running that grep and clearing every hit left, a name changed to say tmux or the terminal, never a behavior.
+      for `adapters/herdr/**`, `scripts/herdr*` and `testing/herdr.ts`, go with it.
+      Split (review, 2026-11-23): this step was three concerns, a commit each. Putting the rest under `tsc` is the
+      step after it, *Everything under `tsc`*, and the Herdr word in comments and test names is *No Herdr word left*,
+      after the docs.
+- [ ] **Everything under `tsc`.**
+      With the Herdr files gone `tsconfig.json` covers the rest by globs, not a list: `scripts/*.ts`, `testing/*.ts`
+      and every `*.node-test.ts` are outside `tsc` today and, measured on 2026-11-23 with `@types/node`, are clean
+      except `adapters/pi/extension.node-test.ts` (26 errors: its fake pi is not pi's type, a cast). Red: `tsc` over
+      them. It pays at once: while writing *A view found again*, three Node tests used `toContainEqual` and
+      `toHaveLength`, which the engine's `expect` has and `testing/expect.ts` lacks, and failed only when run; under
+      `tsc` they are type errors.
 - [ ] **Docs without Herdr.** README (`README.json`: views, the fleet, install; then `scripts/readme.ts`), `.agents/README.md` (the architecture list, the
       guardrail and check that named `scripts/herdr.ts`), `.agents/hosts.md`, the playbook's host table,
       `.agents/live-test.md`, `.agents/antigravity.md`, `.claude/skills/changing-pace/SKILL.md`, and CHANGELOG
       *Unreleased*. Herdr feeds' old terminal ids are noted as ageing out. ADRs keep their
       history; 0026 is the current word. `scripts/goal-check.sh`'s grep comes back empty.
+      Review (2026-11-23, after *A view found again*): `.agents/README.md`'s architecture list lacks the modules this
+      run added: `core/tmux.ts`, `core/viewspec.ts`, `core/send.ts`, `core/readme.ts`, `adapters/mcp/`,
+      `bin/pace-mcp.ts` (and `bin/fleet.ts` once it exists); add them here, a line each. `adapters/tmux.ts` and
+      `testing/fake-tmux.ts` are in already.
+- [ ] **No Herdr word left.**
+      The Check's grep (`sh scripts/goal-check.sh`: tracked files and new ones, outside the history) finds Herdr in
+      comments and test names of files no step owns (`testing/expect.ts`'s header, `core/account.ts`, `core/api.ts`,
+      `core/fleet.ts`, `core/host.ts`, `core/meter.ts`, `core/view.ts`, `adapters/{antigravity,codex,hermes,pi}/*`,
+      `bin/*`, `hooks/register.tsx`, `tests/api.test.ts`, `tests/fleet-model.test.ts`, `tests/host.test.ts`,
+      `tests/meter.test.ts`, `tests/claude/{activity,feed}.test.ts`, `tests/claude/world.ts`) and in
+      `tests/readme.test.ts` (its anchor example is the heading *Codex, pi and Herdr*: use another). The earlier steps
+      clear what they touch; this one runs that grep and clears every hit left, a name changed to say tmux or the
+      terminal, never a behavior. Red: the grep itself, `git grep -il herdr` outside CHANGELOG.md, the decisions, the
+      reviews and the old roadmaps, lists the files; it comes back empty.
 
 ### D. Ready to share
 
@@ -514,6 +587,13 @@ pace holds the run's state.
       examples) and make them generic. Kept: `plugin.json`'s author and repository, `marketplace.json`'s owner,
       `LICENSE`, and the README's install line. Red: a Node test that fails on any of them outside those.
       Review (2026-11-23): three planning notes sit at the repo's root, `OPEN_SOURCE_PLAN.md`, `ULTRA.md` and `ULTRA-PUSH.md` (from 2026-11-16, referring to each other): read them for what they say of the author, and either archive them under `.agents/` (as `roadmap-0.x.md` was) with the names made generic, or remove what a stranger has no use for; say which in the commit. The test reads them as it reads every file, so they cannot stay as they are by being overlooked.
+      Review (2026-11-23, after *A view found again*): measured with `git grep -ic` for the home path, the user name,
+      the company name and the work-repo name: 14 lines in 7 files: `tests/dims.test.ts` (3),
+      `tests/claude/feed.test.ts` (3), `tests/activity.test.ts`, `adapters/antigravity/status.test.ts`,
+      `adapters/antigravity/hook.node-test.ts` and ADR 0027 (one each), and `ROADMAP.md` (4: its header's worktree
+      path, the goal's and the first Revisions entry's work-repo name, and this step's own list of what to find). The
+      test builds its patterns in pieces so its own source names none, and the plan is made generic like the rest,
+      this step's list included (describe the kinds, name none), so no file is exempt.
 - [ ] **A fresh install, from the README alone** *(review)*. The branch is not pushed, so install from this folder
       as a local marketplace (`claude plugin marketplace add <this folder>`) or with `CLAUDE_CODE_PLUGIN_DIRS`, with
       no login and no network: `claude plugin validate`, `claude plugin test`, and the bins on a scratch home. Fix
@@ -531,6 +611,13 @@ pace holds the run's state.
 - [ ] **Security pass** *(review)*. Review the hooks and bins for what someone else's machine would run: the Check runs through
       `sh -c` from the captured plan line, tmux commands built from feed values (quote every argument, never
       interpolate a feed's text into a shell string), files written under `~`. Fix with tests what is found.
+      Review (2026-11-23, after *A view found again*): known sites, found while writing the tmux steps: the live
+      command of a split is built with `'${p}'` and no escape of a quote in `adapters/views.ts`,
+      `adapters/codex/hook.ts` (`liveCommand`, and the plan feed's path) and `adapters/pi/extension.ts`, so a home
+      with an apostrophe in it breaks the command; and three files carry their own `shellQuote` (`hooks/register.tsx`,
+      `adapters/antigravity/hook.ts`, `scripts/antigravity.ts`) beside `core/tmux.ts`'s. The fix is one: `showInSplit`
+      takes the program's argv and quotes it with `commandLine`, so no host builds a command line, and the copies go.
+      Red: a split of a view whose path holds a quote, on the fake tmux, runs it as written.
 - [ ] **CHANGELOG and README final read** *(review)*. *Unreleased* lists every change of this run in the user's
       words. Run `sh scripts/goal-check.sh` and end with
       `PACE: GOAL` only when it prints `PASS` in the same turn.
@@ -538,6 +625,7 @@ pace holds the run's state.
 ## Later (outside this goal)
 
 - Release 1.0.0: bump `plugin.json`, move *Unreleased*, tag and push (needs the user).
+- Whether `ROADMAP.md` (the run's plan and log, 127 KB) ships with the repo: archive it under `.agents/` as `roadmap-0.x.md` was, or leave it out (the user's call, at the release).
 - Parallel steps across repos; one handoff per goal archived at its close; a closing-report template; a
   plan-time checklist (labels, waits, Check time, permissions the plan needs); an owner-approval task for a
   protected file.
@@ -747,3 +835,7 @@ pace holds the run's state.
 - 2026-11-23 · *tmux in one place* done: `core/tmux.ts` (pure) builds every command pace will run as an argument list: `splitCommand` (side by side or below, size, beside, detached, the new pane's id printed), `windowCommand` (a name, a folder, the program and its arguments as separate arguments, never a shell string), pane options set and read, `focusCommands` (`select-window`, `select-pane`, `switch-client`), `paneExistsCommand`, `killPaneCommand`; `PANE_FORMAT` and `parsePanes` (each pane once, broken lines skipped); `agentOptionOf` for `@brnt_agent` (`state`, `app` and `pid` read, unknown keys, unknown states and the host dropped) and `agentStatusOf` (the pane's word, else the pane's newest feed); and `shellQuote` and `commandLine` for the one command line tmux hands its own shell. 13 tests on made-up values, red first on the missing module, eight mutations (seven killed at once, the newest-feed one after the test took both orders; one equivalent: a pair with an empty key). *Decision on the feed fallback:* a feed has no turn flag, so "working while a turn runs" is read as a prompt or a reply (a spend line) under two minutes old, idle after; the pane's own word is the accurate one and wins. *Left for the steps that touch the call sites:* the hosts still build their own `split-window` arguments and three files carry their own `shellQuote` (`hooks/register.tsx`, `adapters/antigravity/hook.ts`, `scripts/antigravity.ts`): *A view found again* and *No `herdr` surface* move them onto this module, and *Security pass* checks none is left.
 - 2026-11-23 · *A terminal is a tmux pane* done: `paneOfEnv` in `core/tmux.ts` (`$TMUX_PANE` when it is `%` and a number, else none: a Herdr terminal id or junk is no pane) is the feed's `terminal` in Claude Code (asked once and cached, as the environment does not change under a session; the Herdr terminal id is asked apart, for the Herdr surface only, until *No `herdr` surface*), Codex, Antigravity, pi, ACP and Hermes; `core/host.ts` says old ids parse and age out. Red first: `paneOfEnv`'s test, Claude's two feed tests, and one in each Node host's suite (the Codex and ACP and Hermes ones also check that `HC_TERMINAL_ID` alone gives no terminal); the Node tests now also clear `TMUX_PANE`, which would otherwise leak a real pane into a feed. `tests/claude/idle.test.ts` says `env.get TMUX_PANE` is asked 0 times in an idle minute. Consequence noted: Herdr's fleet joins feeds to its terminals by this field, so it no longer finds them (it goes with Herdr). *Left:* `bin/band.ts --terminal` still documents Herdr's id; it is rewritten with *`/pace fleet` opens the new fleet*.
 - 2026-11-23 · *The model in every feed* done: `PaceFeed.model` (read back strictly, an older feed has none), `snapshotFor(feed)` (the feed's model rides on its snapshot) used by `viewLines` (band and pane, so Codex's, Antigravity's and the Node views' answers too), `bin/band.ts` and pi's widget, status and overlay; `fleetOf` draws a quota's row for the one model every session on it runs on (sessions on different models, or one that does not say, leave every week), its headroom still read from the full snapshot. Hosts write it through a new `Metered.sessionModel` (the model of the session, apart from `model`, the one that answered a reply, which a background call changes): Claude Code from its band's model, Codex from the rollout's `turn_context`, pi from `ctx.model`, ACP from the agent's model option, Hermes from its own (not its background) calls. Red first: the read-back and fleet tests in `tests/host.test.ts`, the band by model in `tests/view.test.ts`, and one test in each host's suite; four mutations killed. *Antigravity writes none:* its hook payload and its status server name no session model, only each model's quota, so its views keep every week; the plan said "what they know", and it knows nothing here.
+
+- 2026-11-23 · *A view found again* done (the entry the step's own commit left out): every split pace opens in tmux is marked `@pace_view` and the next `/pace` finds it with `list-panes -a` and focuses it, in Claude Code (the viewer, the plan's sidebar, the fleet, activity), `adapters/views.ts` (ACP, Hermes), Codex and pi, all on one sequence (list, focus or split, mark: `core/tmux.ts`'s `viewPaneOf` and `splitCommand`, `adapters/tmux.ts` for the Node hosts, `openMarked` in `register.tsx`). The key is `splitKeyOf(view, session)` in `core/viewspec.ts`: the charts, the band and the plan are one session's (their viewer is fed by that session's state, so another session's is never found for this one), the fleet and activity are `panel` and `activity` for every session; a session id is made safe for the tab-separated listing. A run's start opens the plan sidebar as before without taking focus when it is open; `/pace plan` focuses it. Red first: 4 failing unit assertions, 8 in `tests/claude/views.test.ts` (through a test world whose fake tmux now lists the panes it made), 5 of 6 in `adapters/views.node-test.ts` and one each in the Codex hook and pi, on a new `testing/fake-tmux.ts`; two of my own red runs were fixture errors (matchers the Node `expect` lacks) and were fixed before the real red. *One existing test changed, and why:* "t again closes the timeline pane, and quitting the split closes it too" now deletes the viewer's pane from the fake when the viewer quits (tmux closes it with its process), because the view is found by tmux's own list and no longer by what pace remembers; its assertion is as it was. *Decisions:* `PaceView` moved from `core/api.ts` to `core/viewspec.ts` (re-exported), because the Herdr build follows every relative import, type-only ones too, and `viewspec.ts` importing `api.ts` would have pulled the driver into the mod; `ALREADY_OPEN` (Herdr's wording) is left, as only the Herdr route says it. 978 core, 200 Node-only and 1234 engine tests pass; `herdr-app` is not installed, so its check is waived.
+
+- 2026-11-23 · Review after five more steps (the shared pure code, `core/tmux.ts`, the terminal as a pane, the model in the feed, the view found again): the goal is still the right one and every *Done when* line still has a step. Four changes, and notes. (1) **Added** *The Herdr opener, on tmux* before *No `herdr` surface*: `adapters/codex/open.ts` is Herdr's opener, called by four hosts and run by the Codex skill as a command, and no step replaced it; Antigravity has no tmux split at all, so both would have lost their live views when Herdr went. (2) **Split** *Herdr deleted*, which held three concerns over 65 files (measured), into *Herdr deleted* (the code and its tooling), *Everything under `tsc`* (the globs; it would have caught three of my Node tests that used engine-only matchers, confirmed with `tsc` on a probe) and *No Herdr word left* (the Check's grep sweep, after the docs). (3) **Added** *The Hermes bridge test waits for what it expects* (after *The load check, on Node*): `bridge()` in `bin/pace-hermes.node-test.ts` settles for a fixed 300 ms, and "a turn that made no pace call is nudged once" failed in 2 of 3 full Node runs at a load of about 6.6 on 8 cores (I ran two suites at once for one of them, against this plan's rule, and the next full run, alone, failed too), and passed 16 of 16, twice, alone; it uses its own plan folder, so the edit to this file is not the cause, and the commit before it passed the suite twice. The Check runs that suite, so the flake would block the closing `PASS`. (4) **Later**: whether `ROADMAP.md` ships. Notes on existing steps, first lines untouched: *The fleet's agents from tmux* (a dead pane under `remain-on-exit` is no agent and no open view, found while writing the last step), *The fleet drawn* (use `testing/fake-tmux.ts`, extend its `seed`), */pace fleet opens the new fleet* (the plumbing is in place; `liveOf` names the program), *A harness's pane* (its key is the harness's, not the session's), *No `herdr` surface* (`/pace band` needs a direction and size; `ALREADY_OPEN` goes), *ACP's views* (mostly done; the red is a tmux case in `bin/pace-acp.node-test.ts`), *Docs without Herdr* (six modules missing from the architecture list), *Nothing of the author's* (measured: 14 lines in 7 files, `ROADMAP.md` among them, so no file is exempt) and *Security pass* (the sites, found: hand-quoted `'${p}'` in three hosts and three copies of `shellQuote`; one fix, `showInSplit` quoting the argv). Order kept otherwise. 20 steps remain, 15 before the closing reviews.
