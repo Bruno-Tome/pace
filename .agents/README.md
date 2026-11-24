@@ -105,6 +105,7 @@ core/seal.ts        the seal on the files only pace writes: canonical JSON, a re
 core/sealedfile.ts  a sealed file loaded and saved through a port (a read, a write, a remove): what a refused file keeps as .prev, and the rev that goes up by one with each save; the Node store and every host's run file are this (ADR 0030)
 core/planread.ts    a plan read by its kind, for every host: the steps, the revision, the facts (goal, checks, what it lacks) and the ticks of a Markdown plan, or of a plan file with the run file beside it, and the tick that writes either (ADR 0030)
 core/runstore.ts   a run kept in its run file and read back from it: what a save keeps of the file (the steps and their ticks), nothing written when nothing changed, a file that is refused never written over (ADR 0030)
+core/checkrun.ts   a Check run as data: the argv or shell line, the folder inside the worktree, the environment it sees (the basics and the names it lists), the argv for a host that cannot clear its environment (ADR 0028)
 core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (start, stop, a stale pass, a fail's tail, parked, done), pure
 core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused
 core/board.ts       the board agents talk and hand work through: its shape, a strict read, and the pure transitions (say, delegate, claim, report, cancel)

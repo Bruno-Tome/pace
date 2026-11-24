@@ -4,6 +4,7 @@
 
 import type { Effect, Run, RunEvent, RunHost, Timer, ToolResult, WaitItem } from '../core/api.ts'
 import { describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
+import { lineCheck, type Check } from '../core/checks.ts'
 import { checkMinutes } from '../core/plan.ts'
 import { isJsonPlan } from '../core/paths.ts'
 import { planState, runFileOf, tickPlan, type PlanIO, type Ticker } from '../core/planread.ts'
@@ -13,14 +14,21 @@ import { keepRun } from '../core/runstore.ts'
 export const CHECK_TAIL = 40
 export const CHECK_TAIL_CHARS = 20_000
 
-/** How a Check ended, in the words a review or a wake carries: a pass or a failure with the end of its output, a timeout at the plan's limit, a Check that could not start */
-export function checkEnd(o: { code: number | null; timedOut?: true; error?: string }, out: string, minutes: number): { ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit: number | null } {
+/**
+ * How a Check ended, in the words a review or a wake carries: a pass or a failure with the end of its output, a timeout at the plan's limit, a Check that could not start. A pass is the exit the Check
+ * names and, when it names a word, an output that holds it (the whole of what the host kept, not the tail alone): otherwise it failed, and says so.
+ */
+export function checkEnd(o: { code: number | null; timedOut?: true; error?: string }, out: string, minutes: number, pass: { exit: number; contains: string | null } = { exit: 0, contains: null }): { ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit: number | null } {
   const tailOf = (s: string) => s.trimEnd().split('\n').slice(-CHECK_TAIL).join('\n')
   if (o.timedOut) {
     return { ok: false, ended: 'timeout', exit: null, tail: `The check took longer than ${minutes} minutes and was stopped (its limit is the plan's Check timeout: line, ten minutes when there is none).${out.trim() ? ` The end of its output so far:\n${tailOf(out)}` : ''}` }
   }
   if (o.error !== undefined) return { ok: false, ended: 'unstarted', exit: null, tail: `The check could not start: ${o.error}` }
-  return { ok: o.code === 0, ended: o.code === 0 ? 'pass' : 'fail', exit: o.code, tail: tailOf(out) }
+  if (o.code !== pass.exit) return { ok: false, ended: 'fail', exit: o.code, tail: tailOf(out) }
+  if (pass.contains !== null && !out.includes(pass.contains)) {
+    return { ok: false, ended: 'fail', exit: o.code, tail: `The check exited ${o.code} but its output did not contain "${pass.contains}". The end of its output:\n${tailOf(out)}` }
+  }
+  return { ok: true, ended: 'pass', exit: o.code, tail: tailOf(out) }
 }
 
 /** What the host uses of the engine */
@@ -49,8 +57,8 @@ export type RunPorts = {
   answer(result: ToolResult): void
   /** Who ticks and keeps the run: the session, the host and the model, for run.json to say who finished a step; absent: pace itself */
   who?(): Ticker['by']
-  /** Runs the goal's Check as captured at the start: how it ended, and the end of its output */
-  runCheck(command: string, plan: string, minutes: number): Promise<{ tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit?: number | null }>
+  /** Runs a Check as data, the goal's as captured at the start (core/checkrun.ts says what it runs, where and with what environment; `plan` says which kind of plan it came from): how it ended, and the end of its output */
+  runCheck(check: Check, plan: string): Promise<{ tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit?: number | null }>
   /** The prompt for a subagent out on a fan-out, for its step */
   fanoutPrompt(goal: string, step: string, n: number): string
 }
@@ -154,7 +162,7 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       if (!command) return
       const mine = ++st.checking
       // The promise of the whole Check, its end told to the run included, is kept for a hook that holds its turn until the Check is done
-      st.checkDone = p.runCheck(command, run.plan, checkMinutes(run.ultra?.checkTimeout)).then(async r => {
+      st.checkDone = p.runCheck(lineCheck(command, checkMinutes(run.ultra?.checkTimeout)), run.plan).then(async r => {
         if (mine !== st.checking) return
         const plan = await planState(io, run.plan)
         await emit(at => ({ at, kind: 'check.finished', result: r.ended, revision, current: plan.revision, ticks: plan.ticks, allTicked: plan.steps.length > 0 && plan.steps.every(s => s.state === 'done'), ...(r.exit !== undefined ? { exit: r.exit } : {}), ...(r.tail ? { output: r.tail } : {}) }))

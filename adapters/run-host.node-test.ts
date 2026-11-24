@@ -2,13 +2,16 @@
 // (the contract suite runs it in tests/run-host.test.ts); what is checked here is what Node supplies: timers, files, probes, the Check and what a host hands in.
 // Run by Node: `node --test adapters/run-host.node-test.ts`.
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { sha256Hex } from '../core/account.ts'
 import { idle, runner } from '../core/api.ts'
+import { lineCheck, type Check } from '../core/checks.ts'
+import { checkStart, confinedArgv } from '../core/checkrun.ts'
 import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
 import { readRunFile } from '../core/runfile.ts'
 import type { Room } from '../core/throttle.ts'
@@ -68,28 +71,93 @@ describe('the Node engine', () => {
 describe('the Check on Node', () => {
   const check = (dir = scratch()) => nodeRunCheck(dir)
   test('a pass, and a failure with the end of its output', async () => {
-    expect(await check()('echo fine', 'PLAN.md', 1)).toMatchObject({ ended: 'pass', tail: 'fine' })
-    const f = await check()('echo broke; exit 2', 'PLAN.md', 1)
+    expect(await check()(lineCheck('echo fine', 1), 'PLAN.md')).toMatchObject({ ended: 'pass', tail: 'fine' })
+    const f = await check()(lineCheck('echo broke; exit 2', 1), 'PLAN.md')
     expect(f).toMatchObject({ ended: 'fail' })
     expect(f.tail).toContain('broke')
   })
   test('one that outlasts its limit is stopped and said to have timed out, with what it printed', async () => {
     const t0 = Date.now()
-    const r = await check()('echo started; sleep 30', 'PLAN.md', 0.02)
+    const r = await check()(lineCheck('echo started; sleep 30', 0.02), 'PLAN.md')
     expect(r.ended).toBe('timeout')
     expect(r.tail).toContain('took longer than')
     expect(r.tail).toContain('started')
     expect(Date.now() - t0).toBeLessThan(10_000)
   })
   test('one that could not start is told apart from a failure', async () => {
-    const r = await check(join(scratch(), 'gone'))('echo hi', 'PLAN.md', 1)
+    const r = await check(join(scratch(), 'gone'))(lineCheck('echo hi', 1), 'PLAN.md')
     expect(r.ended).toBe('unstarted')
     expect(r.tail).toContain('could not start')
   })
   test('runs where the plan is, in the host\'s folder', async () => {
     const dir = scratch()
     writeFileSync(join(dir, 'marker.txt'), 'here')
-    expect((await check(dir)('cat marker.txt', 'PLAN.md', 1)).tail).toBe('here')
+    expect((await check(dir)(lineCheck('cat marker.txt', 1), 'PLAN.md')).tail).toBe('here')
+  })
+})
+
+describe('a Check as data on Node', () => {
+  const check = (dir = scratch()) => nodeRunCheck(dir)
+  const data = (over: Partial<Check>): Check => ({ ...lineCheck('true', 1), ...over })
+  const FILE = '.pace/plan.json'
+
+  test('an argv runs with no shell: a word with quotes, a space, a dollar sign and a semicolon arrives as one word', async () => {
+    const word = 'it\'s "x" $HOME; echo gone'
+    const r = await check()(data({ command: { argv: ['node', '-e', 'process.stdout.write(process.argv[1])', word] } }), FILE)
+    expect(r).toMatchObject({ ended: 'pass', tail: word, exit: 0 })
+  })
+
+  test('runs in the folder it names inside the worktree, and is not started when that folder leaves it', async () => {
+    const dir = scratch()
+    mkdirSync(join(dir, 'sub'))
+    writeFileSync(join(dir, 'sub', 'm.txt'), 'in sub')
+    expect((await check(dir)(data({ command: { shell: 'cat m.txt' }, cwd: 'sub' }), FILE)).tail).toBe('in sub')
+    const outside = join(scratch(), 'ran')
+    const refused = await check(dir)(data({ command: { shell: `touch ${outside}` }, cwd: '..' }), FILE)
+    expect(refused.ended).toBe('unstarted')
+    expect(refused.tail).toContain('leaves the worktree')
+    expect(existsSync(outside)).toBe(false)
+  })
+
+  test('judges by its own rule: the exit it names, and a word its output must hold', async () => {
+    expect(await check()(data({ command: { shell: 'echo 3 failed' }, pass: { exit: 0, contains: '0 failed' } }), FILE)).toMatchObject({ ended: 'fail', exit: 0 })
+    expect(await check()(data({ command: { shell: 'echo 0 failed' }, pass: { exit: 0, contains: '0 failed' } }), FILE)).toMatchObject({ ended: 'pass' })
+    expect(await check()(data({ command: { shell: 'exit 3' }, pass: { exit: 3, contains: null } }), FILE)).toMatchObject({ ended: 'pass', exit: 3 })
+    expect(await check()(data({ command: { shell: 'exit 0' }, pass: { exit: 3, contains: null } }), FILE)).toMatchObject({ ended: 'fail', exit: 0 })
+  })
+
+  test('sees only the environment it lists, with the basics: a variable of the host that it does not list is not there', async () => {
+    process.env.PACE_TEST_SECRET = 's3cret'
+    process.env.PACE_TEST_LISTED = 'seen'
+    try {
+      const line = { shell: 'echo "[$PACE_TEST_SECRET][$PACE_TEST_LISTED]"' }
+      expect((await check()(data({ command: line, env: ['PACE_TEST_LISTED'] }), FILE)).tail).toBe('[][seen]')
+      // The `Check:` line of a Markdown plan keeps the whole environment, as it always did
+      expect((await check()(data({ command: line, env: ['PACE_TEST_LISTED'] }), 'PLAN.md')).tail).toBe('[s3cret][seen]')
+      // A name that is not a variable's is not started: it would have been part of a script
+      expect((await check()(data({ env: ['A;rm -rf /'] }), FILE)).ended).toBe('unstarted')
+    } finally {
+      delete process.env.PACE_TEST_SECRET
+      delete process.env.PACE_TEST_LISTED
+    }
+  })
+
+  test('the argv for a host that cannot clear its environment, run by sh, gives the command the same: the listed names and the basics, and never the command as script text', () => {
+    process.env.PACE_TEST_SECRET = 's3cret'
+    process.env.PACE_TEST_LISTED = 'seen'
+    try {
+      const c = data({ command: { shell: 'echo "[$PACE_TEST_SECRET][$PACE_TEST_LISTED][$HOME]"' }, env: ['PACE_TEST_LISTED'] })
+      const start = checkStart(c, scratch())
+      if (!start.ok) throw new Error(start.why)
+      const argv = confinedArgv(start.env, start.argv)
+      const r = spawnSync(argv[0]!, argv.slice(1), { encoding: 'utf8' })
+      expect(r.stdout).toBe(`[][seen][${process.env.HOME}]\n`)
+      const odd = confinedArgv(start.env, ['node', '-e', 'process.stdout.write(process.argv[1])', '$(echo injected) "quoted" it\'s'])
+      expect(spawnSync(odd[0]!, odd.slice(1), { encoding: 'utf8' }).stdout).toBe('$(echo injected) "quoted" it\'s')
+    } finally {
+      delete process.env.PACE_TEST_SECRET
+      delete process.env.PACE_TEST_LISTED
+    }
   })
 })
 

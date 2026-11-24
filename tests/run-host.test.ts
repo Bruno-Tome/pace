@@ -347,11 +347,11 @@ describe('Claude Code\'s run host: the Check', () => {
   const at = (n: number) => 'plan\n## Revisions\n' + '- r\n'.repeat(n)
   test('it runs the captured command and comes back as the Check finished, on the plan as it stands', async () => {
     const ran: string[] = []
-    const s = setup({ runCheck: async (c, plan, minutes) => { ran.push(c + '|' + plan + '|' + minutes); return { ended: 'pass', tail: 'all passed' } } }, { 'PLAN.md': '- [x] a\n- [x] b\n' + at(2) })
+    const s = setup({ runCheck: async (c, plan) => { ran.push(('shell' in c.command ? c.command.shell : '') + '|' + plan + '|' + c.timeoutMinutes + '|' + c.id); return { ended: 'pass', tail: 'all passed' } } }, { 'PLAN.md': '- [x] a\n- [x] b\n' + at(2) })
     s.setRun(ultraRun())
     await s.host.check(1)
     await s.advance(0)
-    expect(ran).toEqual(['npm test|PLAN.md|10'])
+    expect(ran).toEqual(['npm test|PLAN.md|10|goal'])
     expect(s.events[0]).toMatchObject({ kind: 'check.finished', result: 'pass', revision: 1, current: 2, allTicked: true, output: 'all passed' })
   })
 

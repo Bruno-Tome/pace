@@ -150,3 +150,19 @@ test('/pace auto resume does not start from a run file that was edited by hand, 
   expect(runOf(w)).toBeUndefined()
   expect(w.toasts.at(-1)).toContain('.pace/run.json is refused')
 })
+
+test('the Check of a plan file runs as data: through env -i with only the environment it lists (and the basics), as a shell line in one piece', async ($, on) => {
+  const w = jsonWorld(on, 2, false)
+  w.shell.stdout = 'ok'
+  await start($)
+  await pace($, 'ultra .pace/plan.json')
+  await (await mountOnboarding($)).press({ key: 'pace-auto-start' })
+  await w.clock.advance(1)
+  await call($, 'pace_step_done', { step: 3, evidence: 'done it' })
+  await w.clock.advance(1)
+  const ran = w.runs.find(argv => argv[0] === 'sh' && (argv[2] ?? '').includes('env -i'))
+  expect(ran).toBeDefined()
+  expect(ran!.slice(-3)).toEqual(['sh', '-c', 'sh scripts/check.sh'])
+  expect(ran![2]).toContain('${PATH+"PATH=$PATH"}')
+  expect(ran![2]).not.toContain('scripts/check.sh')
+})

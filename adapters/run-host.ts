@@ -7,6 +7,8 @@ import { access, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 import { fanoutPrompt, type RunHost } from '../core/api.ts'
+import { checkArgv, checkStart } from '../core/checkrun.ts'
+import { isJsonPlan } from '../core/paths.ts'
 import { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type HostState, type RunEngine, type RunPorts } from '../core/run-host.ts'
 
 /** What a host hands in: its prompt (after a clear when asked), its voice, and, where it can, a subagent; `cwd` is where the plan and the commands are */
@@ -41,9 +43,20 @@ export function nodeEngine(o: NodeHostOptions): RunEngine {
   }
 }
 
-/** Runs the goal's Check through `sh -c` in `cwd`, spawned and killed (with what it started) at `minutes`; how it ended is told in words (`checkEnd`) */
-export const nodeRunCheck = (cwd: string): RunPorts['runCheck'] => (command, _plan, minutes) =>
+/**
+ * Runs a Check as data, spawned and killed (with what it started) at its limit; how it ended is told in words (`checkEnd`, with the Check's own rule). One from a plan file runs in its folder inside the worktree
+ * with only the environment it lists (and the basics), and is not started when its folder leaves the worktree; the `Check:` line of a Markdown plan keeps its shell line and the whole environment, as it always did.
+ */
+export const nodeRunCheck = (cwd: string): RunPorts['runCheck'] => (check, plan) =>
   new Promise(done => {
+    const minutes = check.timeoutMinutes
+    const confined = isJsonPlan(plan)
+    const start = confined ? checkStart(check, cwd) : { ok: true as const, argv: checkArgv(check), cwd, env: null }
+    if (!start.ok) {
+      const r = checkEnd({ code: null, error: start.why }, '', minutes, check.pass)
+      return done({ tail: r.tail, ended: r.ended, exit: r.exit })
+    }
+    const env = start.env ? Object.fromEntries(start.env.filter(n => process.env[n] !== undefined).map(n => [n, process.env[n]!])) : process.env
     let out = ''
     let over = false
     let settled = false
@@ -51,10 +64,10 @@ export const nodeRunCheck = (cwd: string): RunPorts['runCheck'] => (command, _pl
       if (settled) return
       settled = true
       clearTimeout(timer)
-      const r = checkEnd(o, out, minutes)
+      const r = checkEnd(o, out, minutes, check.pass)
       done({ tail: r.tail, ended: r.ended, exit: r.exit })
     }
-    const child = spawn('sh', ['-c', command], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    const child = spawn(start.argv[0]!, start.argv.slice(1), { cwd: start.cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
     const timer = setTimeout(() => {
       over = true
       // The group, so what the Check started goes with it

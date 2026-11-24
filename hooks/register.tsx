@@ -33,9 +33,10 @@ import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../
 import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
-import { namedChecks } from '../core/checks.ts'
+import { namedChecks, type Check } from '../core/checks.ts'
 import { resolvePlan } from '../core/plan.ts'
 import { isJsonPlan, PLAN_FILE } from '../core/paths.ts'
+import { checkArgv, checkStart, confinedArgv } from '../core/checkrun.ts'
 import { recallRun } from '../core/runstore.ts'
 import { lacksOf, planFacts, planMoved, planState, underway, type PlanState } from '../core/planread.ts'
 import { coldAt, roomOf, type Room } from '../core/throttle.ts'
@@ -1057,7 +1058,7 @@ function hostFor($: Engine): RunHost {
     })().catch(() => {}),
     answer: () => {},
     who: () => ({ session: spendId, host: 'claude', model: seenModel || null, agent: null }),
-    runCheck: (command, plan, minutes) => { $.ui.toast(`pace: running the goal's check: ${command}`); return runCheck($, command, plan, minutes) },
+    runCheck: (check, plan) => { $.ui.toast(`pace: running the goal's check: ${shownOf(check)}`); return runCheck($, check, plan) },
     fanoutPrompt,
   }, hostState)
 }
@@ -1367,12 +1368,17 @@ const AT_WORK = new Set(['pending', 'running', 'waiting'])
  * plan's limit instead (`minutes`), leaving the child's loop to kill it. A check that outlasts the limit and one that
  * could not start are told apart.
  */
-async function runCheck($: Engine, command: string, plan: string, minutes: number): Promise<{ ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit: number | null }> {
+async function runCheck($: Engine, check: Check, plan: string): Promise<{ ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit: number | null }> {
+  const minutes = check.timeoutMinutes
+  const command = shownOf(check)
   const facts = await planFacts(planIO($), plan)
   if (facts.ok && facts.facts.goal?.check !== command) {
     $.ui.toast(`pace: the plan's Check: line changed; ultra pace runs the one captured at the start: ${command}`)
   }
-  const child = $.process.spawn({ argv: ['sh', '-c', command] })
+  // A Check from a plan file runs in its folder inside the worktree with only the environment it lists; a Markdown plan's `Check:` line keeps the whole environment, as it always did
+  const start = isJsonPlan(plan) ? checkStart(check, cwd) : null
+  if (start && !start.ok) return checkEnd({ code: null, error: start.why }, '', minutes, check.pass)
+  const child = $.process.spawn(start?.ok ? { argv: confinedArgv(start.env, start.argv), cwd: start.cwd } : { argv: checkArgv(check) })
   const it = child[Symbol.asyncIterator]()
   let out = ''
   let timer: { cancel: () => void } | undefined
@@ -1395,8 +1401,11 @@ async function runCheck($: Engine, command: string, plan: string, minutes: numbe
     })()
   })
   timer?.cancel()
-  return checkEnd(outcome, out, minutes)
+  return checkEnd(outcome, out, minutes, check.pass)
 }
+
+/** A Check as the person reads it: its shell line, or its argv as one line */
+const shownOf = (c: Check): string => ('shell' in c.command ? c.command.shell : c.command.argv.join(' '))
 
 /** A subagent out on the fan-out reported: once the last has, the run decides again */
 async function fanoutReported($: Engine, agentId: string): Promise<void> {
