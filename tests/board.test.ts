@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
-  MAX_MESSAGES, Board as BoardSchema, cancel, claim, delegate, emptyBoard, expire, heartbeat, inbox, invariants, read, readBoard, report, requestSpawn, say,
+  MAX_MESSAGES, Board as BoardSchema, cancel, claim, delegate, emptyBoard, expire, heartbeat, inbox, invariants, read, readBoard, readBoardFile, report, requestSpawn, say,
   type AgentInfo, type Board,
 } from '../core/board.ts'
-import { validate, type Static } from '../core/schema.ts'
+import { problemsText, validate, type Static } from '../core/schema.ts'
+import { sealed } from '../core/seal.ts'
 
 const T0 = Date.UTC(2026, 10, 24, 12)
 const MIN = 60_000
@@ -313,4 +314,51 @@ describe('the board holds its invariants on random sequences of calls', () => {
   test('seeds 1 to 50, of 80 calls each', () => sequences(1, 50))
   test('seeds 51 to 100, of 80 calls each', () => sequences(51, 100))
   test('seeds 101 to 150, of 80 calls each', () => sequences(101, 150))
+})
+
+describe('the board file is pace\'s own write: the board and its seal', () => {
+  const file = (b: Board) => JSON.stringify(sealed(b), null, 2)
+
+  test('reads back what pace wrote, without its sum, in any layout and key order', () => {
+    const b = two()
+    expect(readBoardFile(file(b))).toEqual({ ok: true, value: b })
+    expect(readBoardFile(JSON.stringify(sealed(b)))).toEqual({ ok: true, value: b })
+    expect(readBoardFile(JSON.stringify(Object.fromEntries(Object.entries(sealed(b)).reverse())))).toEqual({ ok: true, value: b })
+    expect(readBoardFile(file(emptyBoard(REPO)))).toEqual({ ok: true, value: emptyBoard(REPO) })
+  })
+
+  test('a file with no sum is refused: pace did not write it', () => {
+    expect(readBoardFile(JSON.stringify(two()))).toEqual({ ok: false, problems: [{ path: '$.sum', message: 'missing' }] })
+    const wrong = { ...sealed(two()), sum: 5 }
+    expect(readBoardFile(JSON.stringify(wrong))).toEqual({ ok: false, problems: [{ path: '$.sum', message: 'missing' }] })
+  })
+
+  test('a hand edit that leaves the board valid is refused by its sum', () => {
+    const f = JSON.parse(file(two()))
+    f.agents['a-codex-2'].role = 'owner'
+    expect(readBoardFile(JSON.stringify(f))).toEqual({ ok: false, problems: [{ path: '$.sum', message: 'does not match the file: it was edited by hand' }] })
+  })
+
+  test('a file that breaks the shape or a reference is refused in the words of readBoard, its sum right or not', () => {
+    const f = JSON.parse(file(two()))
+    f.agents['a-codex-2'].seen = 'now'
+    const shape = readBoardFile(JSON.stringify(sealed(f)))
+    expect(shape.ok ? '' : problemsText(shape.problems)).toBe('$ agents.a-codex-2.seen: expected a number')
+    const g = JSON.parse(JSON.stringify(ok(delegate(two(), { at: T0, from: 'a-claude-1', title: 't', brief: 'b', to: 'a-codex-2' }))))
+    g.tasks.t3.needs = ['t99']
+    const ref = readBoardFile(JSON.stringify(sealed(g)))
+    expect(ref.ok ? '' : problemsText(ref.problems)).toBe('$ tasks.t3.needs.0: no task t99')
+    const extra = readBoardFile(JSON.stringify({ ...sealed(two()), extra: 1 }))
+    expect(extra.ok ? '' : problemsText(extra.problems)).toContain('extra: unknown key')
+  })
+
+  test('text that is no JSON, or no object, is one problem at the root', () => {
+    for (const text of ['', '{', 'null', '[]', '"board"']) {
+      const r = readBoardFile(text)
+      expect(r.ok).toBe(false)
+      expect(r.ok ? [] : r.problems.map(p => p.path)).toEqual(['$'])
+    }
+    const r = readBoardFile('{')
+    expect(r.ok ? '' : r.problems[0]!.message).toContain('is not JSON')
+  })
 })

@@ -12,6 +12,10 @@ export const HANDOFF_FILE = '.pace/handoff.md'
 export const ROADMAP_FILE = '.pace/roadmap.md'
 /** The board, relative to the git common directory */
 export const BOARD_FILE = 'pace/board.json'
+/** The messages the board let go of past its bound, one JSON line each, relative to the git common directory */
+export const BOARD_ARCHIVE_FILE = 'pace/board.archive.jsonl'
+/** Who is writing the board now, relative to the git common directory */
+export const BOARD_LOCK_FILE = 'pace/board.lock'
 /** The machine's fleet, relative to the home folder */
 export const MACHINE_FLEET_FILE = '.config/pace/fleet.json'
 /** The last good copy of a file only pace writes (`run.json`, `board.json`) */
@@ -31,6 +35,8 @@ export type PaceFiles = {
   boardDir: string
   board: string
   boardPrev: string
+  boardArchive: string
+  boardLock: string
   machineFleet: string
 }
 
@@ -74,6 +80,8 @@ export function paceFiles(where: { worktree: string; home: string; gitCommonDir:
     boardDir: at(common, 'pace'),
     board,
     boardPrev: board + PREV_SUFFIX,
+    boardArchive: at(common, BOARD_ARCHIVE_FILE),
+    boardLock: at(common, BOARD_LOCK_FILE),
     machineFleet: at(home, MACHINE_FLEET_FILE),
   }
 }

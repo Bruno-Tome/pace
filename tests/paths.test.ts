@@ -28,6 +28,8 @@ describe('paceFiles', () => {
       boardDir: '/work/pace/.git/pace',
       board: '/work/pace/.git/pace/board.json',
       boardPrev: '/work/pace/.git/pace/board.json.prev',
+      boardArchive: '/work/pace/.git/pace/board.archive.jsonl',
+      boardLock: '/work/pace/.git/pace/board.lock',
       machineFleet: '/home/u/.config/pace/fleet.json',
     })
   })
@@ -46,6 +48,8 @@ describe('paceFiles', () => {
     const other = paceFiles({ worktree: '/work/other', home: '/home/u', gitCommonDir: '.git' })
     expect(linked.board).toBe(main.board)
     expect(linked.boardPrev).toBe(main.boardPrev)
+    expect(linked.boardArchive).toBe(main.boardArchive)
+    expect(linked.boardLock).toBe(main.boardLock)
     expect(linked.run).not.toBe(main.run)
     expect(other.board).not.toBe(main.board)
     expect(other.machineFleet).toBe(main.machineFleet)

@@ -3,7 +3,8 @@
 // transitions, each taking the board and a call and returning the next board, or why the call is refused (the board
 // is then untouched). Time comes in as a call's "at"; ids come from the board's own rev, so they are unique and need no clock.
 
-import { Type, strict, validate, type Problem, type Schema, type Static } from './schema.ts'
+import { Type, strict, validate, type Checked, type Problem, type Schema, type Static } from './schema.ts'
+import { sealProblem } from './seal.ts'
 
 export const MAX_MESSAGES = 1000
 /** an agent with no pane that has not been heard from for this long is gone */
@@ -158,6 +159,26 @@ export function readBoard(raw: unknown): { ok: true; board: Board } | { ok: fals
   const board = shape.value
   const broken = invariants(board)
   return broken.length ? { ok: false, error: broken[0]! } : { ok: true, board }
+}
+
+/**
+ * The board as pace's file holds it: the board and its seal (ADR 0030). The seal is no key of the board, so it is set aside and the rest is read as `readBoard` reads it (the first fault, at the root);
+ * only a board that holds is held to its sum, so a board someone edited by hand, even into a valid one, is refused. Pace writes `sealed(board)`.
+ */
+export function readBoardFile(text: string): Checked<Board> {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch (e) {
+    return { ok: false, problems: [{ path: '$', message: 'is not JSON: ' + (e instanceof Error ? e.message : String(e)) }] }
+  }
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, problems: [{ path: '$', message: 'is not an object' }] }
+  const { sum, ...body } = raw as Record<string, unknown>
+  const read = readBoard(body)
+  if (!read.ok) return { ok: false, problems: [{ path: '$', message: read.error }] }
+  if (typeof sum !== 'string') return { ok: false, problems: [{ path: '$.sum', message: 'missing' }] }
+  const unsealed = sealProblem({ ...body, sum })
+  return unsealed ? { ok: false, problems: [unsealed] } : { ok: true, value: read.board }
 }
 
 // ---- transitions ----
