@@ -2,7 +2,8 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { idle, runner, type Run, type RunEvent, type ToolResult } from '../core/api.ts'
 import type { Room } from '../core/throttle.ts'
-import { checkEnd, engineRunHost, type RunEngine, type RunPorts } from '../core/run-host.ts'
+import { lineCheck, type Check } from '../core/checks.ts'
+import { checkEnd, engineRunHost, newHostState, type RunEngine, type RunPorts } from '../core/run-host.ts'
 import { runContract, tee } from '../testing/run-contract.ts'
 import { sha256Hex } from '../core/account.ts'
 import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
@@ -374,6 +375,112 @@ describe('Claude Code\'s run host: the Check', () => {
     finish({ ended: 'pass', tail: '' })
     await s.advance(0)
     expect(s.events).toEqual([])
+  })
+
+  describe('several at once', () => {
+    const planChecks = (): Check[] => [
+      { ...lineCheck('lint', 1), id: 'lint', gate: 'step', when: 'each-step' },
+      { ...lineCheck('types', 1), id: 'types', gate: 'none', when: 'review' },
+    ]
+    const withChecks = (run: Run = ultraRun()): Run => ({ ...run, planChecks: [lineCheck('npm test', 10), ...planChecks()] })
+    /** A runCheck whose end each test settles by hand, by the command it was given */
+    const held = () => {
+      const ends = new Map<string, (r: { ended: 'pass' | 'fail'; tail: string }) => void>()
+      const started: string[] = []
+      const runCheck: RunPorts['runCheck'] = (c) => new Promise(res => { const k = 'shell' in c.command ? c.command.shell : ''; started.push(k); ends.set(k, res) })
+      return { ends, started, runCheck }
+    }
+
+    test('two Checks with different ids run at once and each comes back as its own Check finished: the goal\'s with no id', async () => {
+      const h = held()
+      const s = setup({ runCheck: h.runCheck })
+      s.setRun(withChecks())
+      await s.host.check(1)
+      await s.host.check(1, 'lint')
+      expect(h.started).toEqual(['npm test', 'lint'])
+      h.ends.get('lint')!({ ended: 'fail', tail: 'lint broke' })
+      await s.advance(0)
+      expect(s.events.length).toBe(1)
+      expect(s.events[0]).toMatchObject({ kind: 'check.finished', check: 'lint', result: 'fail', output: 'lint broke' })
+      h.ends.get('npm test')!({ ended: 'pass', tail: 'ok' })
+      await s.advance(0)
+      expect(s.events.length).toBe(2)
+      expect(s.events[1]).toMatchObject({ kind: 'check.finished', result: 'pass', output: 'ok' })
+      expect('check' in s.events[1]!).toBe(false)
+    })
+
+    test('a second check() for the same id replaces the first, whose result says nothing; another id is left alone', async () => {
+      const ends: ((r: { ended: 'pass' | 'fail'; tail: string }) => void)[] = []
+      const s = setup({ runCheck: () => new Promise(res => { ends.push(res) }) })
+      s.setRun(withChecks())
+      await s.host.check(1, 'lint')
+      await s.host.check(1, 'types')
+      await s.host.check(2, 'lint')
+      ends[0]!({ ended: 'pass', tail: 'old lint' })
+      await s.advance(0)
+      expect(s.events).toEqual([])
+      ends[1]!({ ended: 'pass', tail: 'types' })
+      ends[2]!({ ended: 'fail', tail: 'new lint' })
+      await s.advance(0)
+      expect(s.events.map(e => [(e as { check?: string }).check, (e as { revision: number }).revision]).sort()).toEqual([['lint', 2], ['types', 1]])
+    })
+
+    test('killCheck() silences every Check in flight', async () => {
+      const ends: ((r: { ended: 'pass'; tail: string }) => void)[] = []
+      const s = setup({ runCheck: () => new Promise(res => { ends.push(res) }) })
+      s.setRun(withChecks())
+      await s.host.check(1)
+      await s.host.check(1, 'lint')
+      await s.host.check(1, 'types')
+      s.host.killCheck()
+      ends.forEach(f => f({ ended: 'pass', tail: '' }))
+      await s.advance(0)
+      expect(s.events).toEqual([])
+    })
+
+    test('a Check started after killCheck() is heard', async () => {
+      const ends: ((r: { ended: 'pass'; tail: string }) => void)[] = []
+      const s = setup({ runCheck: () => new Promise(res => { ends.push(res) }) })
+      s.setRun(withChecks())
+      await s.host.check(1, 'lint')
+      s.host.killCheck()
+      await s.host.check(2, 'lint')
+      ends.forEach(f => f({ ended: 'pass', tail: 'again' }))
+      await s.advance(0)
+      expect(s.events.length).toBe(1)
+      expect(s.events[0]).toMatchObject({ check: 'lint', revision: 2 })
+    })
+
+    test('checkDone covers every Check in flight: it settles when the last has ended and its end was told to the run', async () => {
+      const h = held()
+      const st = newHostState()
+      const f = fake()
+      const events: RunEvent[] = []
+      let current: Run = withChecks()
+      const host = engineRunHost(f.eng, { run: () => current, save: async r => { current = r }, dispatch: e => { events.push(e) }, answer: () => {}, runCheck: h.runCheck, fanoutPrompt: () => '' }, st)
+      await host.check(1)
+      await host.check(1, 'lint')
+      let settled = false
+      void st.checkDone!.then(() => { settled = true })
+      h.ends.get('lint')!({ ended: 'pass', tail: '' })
+      await f.advance(0)
+      expect(events.length).toBe(1)
+      expect(settled).toBe(false)
+      h.ends.get('npm test')!({ ended: 'pass', tail: '' })
+      await f.advance(0)
+      expect(events.length).toBe(2)
+      expect(settled).toBe(true)
+    })
+
+    test('a check for an id the run does not have starts nothing', async () => {
+      const h = held()
+      const s = setup({ runCheck: h.runCheck })
+      s.setRun(withChecks())
+      await s.host.check(1, 'nope')
+      await s.advance(0)
+      expect(h.started).toEqual([])
+      expect(s.events).toEqual([])
+    })
   })
 
   test('a run with no Check has nothing to run', async () => {

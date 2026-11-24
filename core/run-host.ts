@@ -3,9 +3,8 @@
 // and a recall takes it back); a timer, a probe or the Check that finishes comes back as an event through `dispatch`. No Node here: the engine's clock does the timing.
 
 import type { Effect, Run, RunEvent, RunHost, Timer, ToolResult, WaitItem } from '../core/api.ts'
-import { describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
-import { lineCheck, type Check } from '../core/checks.ts'
-import { checkMinutes } from '../core/plan.ts'
+import { checkOfRun, describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
+import type { Check } from '../core/checks.ts'
 import { isJsonPlan } from '../core/paths.ts'
 import { planState, runFileOf, tickPlan, type PlanIO, type Ticker } from '../core/planread.ts'
 import { keepRun } from '../core/runstore.ts'
@@ -64,11 +63,16 @@ export type RunPorts = {
 }
 
 /**
- * What a host keeps between calls: the prompt waiting to go out, the armed timers, each wait's probes, the Check under way. Hooks build a host (and its engine) on
+ * What a host keeps between calls: the prompt waiting to go out, the armed timers, each wait's probes, the Checks under way. Hooks build a host (and its engine) on
  * each call, as the engine's `$` may not be kept, so this lives apart, once.
  */
-export type HostState = { pending: { cancel(): void } | undefined; timers: Map<Timer, { cancel(): void }>; polls: Map<string, () => void>; checking: number; checkDone: Promise<void> | undefined; told: string | null }
-export const newHostState = (): HostState => ({ pending: undefined, timers: new Map(), polls: new Map(), checking: 0, checkDone: undefined, told: null })
+export type HostState = { pending: { cancel(): void } | undefined; timers: Map<Timer, { cancel(): void }>; polls: Map<string, () => void>; checking: Map<string, object>; running: Set<Promise<void>>; checkDone: Promise<void> | undefined; told: string | null }
+export const newHostState = (): HostState => ({ pending: undefined, timers: new Map(), polls: new Map(), checking: new Map(), running: new Set(), checkDone: undefined, told: null })
+
+/**
+ * `checking` holds, for each Check id, the token of the run of it that counts: a newer check() of the same id, or a killCheck() (which empties it), makes an older end be ignored, and another id is left alone.
+ * `running` holds the Checks in flight, and `checkDone` is the promise of all of them, for a hook that holds its turn until they are done.
+ */
 
 /** Who ticked a step when the host does not say */
 const PACE: Ticker['by'] = { session: 'run', host: 'pace', model: null, agent: null }
@@ -156,19 +160,23 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       polls.set(id, () => { off.v = true; handles.forEach(h => h.cancel()) })
     },
     unpoll(id) { polls.get(id)?.(); polls.delete(id) },
-    async check(revision) {
+    async check(revision, id) {
       const run = p.run()
-      const command = run.ultra?.check
-      if (!command) return
-      const mine = ++st.checking
-      // The promise of the whole Check, its end told to the run included, is kept for a hook that holds its turn until the Check is done
-      st.checkDone = p.runCheck(lineCheck(command, checkMinutes(run.ultra?.checkTimeout)), run.plan).then(async r => {
-        if (mine !== st.checking) return
+      const check = checkOfRun(run, id)
+      if (!check) return
+      const mine = {}
+      st.checking.set(check.id, mine)
+      // The promise of the whole Check, its end told to the run included, is kept for a hook that holds its turn until the Checks are done
+      const done: Promise<void> = p.runCheck(check, run.plan).then(async r => {
+        if (st.checking.get(check.id) !== mine) return
+        st.checking.delete(check.id)
         const plan = await planState(io, run.plan)
-        await emit(at => ({ at, kind: 'check.finished', result: r.ended, revision, current: plan.revision, ticks: plan.ticks, allTicked: plan.steps.length > 0 && plan.steps.every(s => s.state === 'done'), ...(r.exit !== undefined ? { exit: r.exit } : {}), ...(r.tail ? { output: r.tail } : {}) }))
-      }).catch(() => {})
+        await emit(at => ({ at, kind: 'check.finished', ...(id !== undefined ? { check: id } : {}), result: r.ended, revision, current: plan.revision, ticks: plan.ticks, allTicked: plan.steps.length > 0 && plan.steps.every(s => s.state === 'done'), ...(r.exit !== undefined ? { exit: r.exit } : {}), ...(r.tail ? { output: r.tail } : {}) }))
+      }).catch(() => {}).then(() => { st.running.delete(done) })
+      st.running.add(done)
+      st.checkDone = Promise.all(st.running).then(() => {})
     },
-    killCheck() { st.checking++ },
+    killCheck() { st.checking.clear() },
     async fanout(steps) {
       const run = p.run()
       const ids: string[] = []

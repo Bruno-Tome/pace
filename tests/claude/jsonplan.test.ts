@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../../core/account.ts'
+import { lineCheck } from '../../core/checks.ts'
 import { convertMarkdown, planText, seedRun } from '../../core/planconvert.ts'
 import { textOf, world } from './world.ts'
 
@@ -165,4 +166,27 @@ test('the Check of a plan file runs as data: through env -i with only the enviro
   expect(ran!.slice(-3)).toEqual(['sh', '-c', 'sh scripts/check.sh'])
   expect(ran![2]).toContain('${PATH+"PATH=$PATH"}')
   expect(ran![2]).not.toContain('scripts/check.sh')
+})
+
+const LINT = { ...lineCheck('sh scripts/lint.sh', 5), id: 'lint', gate: 'step' as const, when: 'each-step' as const }
+const PLAN2 = { ...plan, checks: [...plan.checks, LINT] }
+const PLAN2_TEXT = planText(PLAN2)
+
+test('a check that runs on each step starts with a tick, by its id, as data, and its end is kept in run.json; the goal\'s Check is not started by it', async ($, on) => {
+  const w = jsonWorld(on, 0, false)
+  w.files['/tmp/.pace/plan.json'] = PLAN2_TEXT
+  w.files['/tmp/.pace/run.json'] = JSON.stringify(seedRun(PLAN2, [], 1, 1, sha256Hex(PLAN2_TEXT)), null, 2) + '\n'
+  w.shell.stdout = 'ok'
+  await start($)
+  await pace($, 'ultra .pace/plan.json')
+  await (await mountOnboarding($)).press({ key: 'pace-auto-start' })
+  await w.clock.advance(1)
+  await call($, 'pace_step_done', { step: 1, evidence: 'wrote it' })
+  await w.clock.advance(1)
+  const lint = w.runs.filter(argv => argv[0] === 'sh' && (argv[2] ?? '').includes('env -i') && argv.at(-1) === 'sh scripts/lint.sh')
+  expect(lint.length).toBe(1)
+  expect(w.runs.some(argv => argv.at(-1) === 'sh scripts/check.sh')).toBe(false)
+  const file = JSON.parse(w.files['/tmp/.pace/run.json']!)
+  expect(file.planChecks.map((c: { id: string }) => c.id)).toEqual(['goal', 'lint'])
+  expect(file.checks.lint).toMatchObject({ running: null, runs: 1, last: { result: 'pass' } })
 })

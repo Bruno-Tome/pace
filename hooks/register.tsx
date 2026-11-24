@@ -1058,7 +1058,7 @@ function hostFor($: Engine): RunHost {
     })().catch(() => {}),
     answer: () => {},
     who: () => ({ session: spendId, host: 'claude', model: seenModel || null, agent: null }),
-    runCheck: (check, plan) => { $.ui.toast(`pace: running the goal's check: ${shownOf(check)}`); return runCheck($, check, plan) },
+    runCheck: (check, plan) => { $.ui.toast(`pace: running ${isGoalOf(check) ? "the goal's check" : `the check ${check.id}`}: ${shownOf(check)}`); return runCheck($, check, plan) },
     fanoutPrompt,
   }, hostState)
 }
@@ -1153,7 +1153,7 @@ async function startAuto($: Engine, plan: string, max: number, ultra?: PaceUltra
   inCommand = true
   // Last, with nothing awaited after it: a prompt sent while the command's hook still runs is refused and lost (the host sends it once the hook has returned)
   await r.dispatch({
-    at: await $.clock.now(), kind: 'start', plan, max, lacks: null, ...(working ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}),
+    at: await $.clock.now(), kind: 'start', plan, max, lacks: null, ...(working ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.ok && facts.facts.kind === 'json' ? { checks: facts.facts.checks } : {}),
     ...(ultra ? { ultra: { goal: ultra.goal, check: ultra.check, models: ultra.models, gear: ultra.gear, phase: 'plan' as const, ...(ultra.reviewers ? { reviewers: ultra.reviewers } : {}), ...(ultra.checkTimeout ? { checkTimeout: ultra.checkTimeout } : {}) } } : {}),
   })
   inCommand = false
@@ -1372,7 +1372,7 @@ async function runCheck($: Engine, check: Check, plan: string): Promise<{ ok: bo
   const minutes = check.timeoutMinutes
   const command = shownOf(check)
   const facts = await planFacts(planIO($), plan)
-  if (facts.ok && facts.facts.goal?.check !== command) {
+  if (isGoalOf(check) && facts.ok && facts.facts.goal?.check !== command) {
     $.ui.toast(`pace: the plan's Check: line changed; ultra pace runs the one captured at the start: ${command}`)
   }
   // A Check from a plan file runs in its folder inside the worktree with only the environment it lists; a Markdown plan's `Check:` line keeps the whole environment, as it always did
@@ -1403,6 +1403,9 @@ async function runCheck($: Engine, check: Check, plan: string): Promise<{ ok: bo
   timer?.cancel()
   return checkEnd(outcome, out, minutes, check.pass)
 }
+
+/** Whether a Check is the goal's, the one the `Check:` line says and the last step starts */
+const isGoalOf = (c: Check): boolean => c.gate === 'goal' && c.when === 'last-step'
 
 /** A Check as the person reads it: its shell line, or its argv as one line */
 const shownOf = (c: Check): string => ('shell' in c.command ? c.command.shell : c.command.argv.join(' '))

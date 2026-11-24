@@ -9,12 +9,13 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { sha256Hex } from '../core/account.ts'
-import { idle, runner } from '../core/api.ts'
+import { idle, runner, type Run, type RunEvent } from '../core/api.ts'
 import { lineCheck, type Check } from '../core/checks.ts'
 import { checkStart, confinedArgv } from '../core/checkrun.ts'
 import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
 import { readRunFile } from '../core/runfile.ts'
 import type { Room } from '../core/throttle.ts'
+import { newHostState } from '../core/run-host.ts'
 import { nodeEngine, nodeRunCheck, nodeRunHost } from './run-host.ts'
 
 const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }
@@ -93,6 +94,27 @@ describe('the Check on Node', () => {
     const dir = scratch()
     writeFileSync(join(dir, 'marker.txt'), 'here')
     expect((await check(dir)(lineCheck('cat marker.txt', 1), 'PLAN.md')).tail).toBe('here')
+  })
+})
+
+describe('several Checks at once on Node', () => {
+  test('the goal\'s Check and another of the plan both run for real and end independently, each as its own Check finished', async () => {
+    const dir = scratch()
+    writeFileSync(join(dir, 'PLAN.md'), '- [ ] a\n- [ ] b')
+    const lint: Check = { ...lineCheck('sleep 0.3; echo lint-ran; exit 1', 1), id: 'lint', gate: 'step', when: 'each-step' }
+    const run: Run = { ...idle(), mode: 'ultra', plan: 'PLAN.md', phase: 'running', max: 40, planChecks: [lineCheck('echo goal-ran', 1), lint], ultra: { goal: 'ship', check: 'echo goal-ran', phase: 'work', sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0, models: { floor: 'sonnet', ceiling: 'opus' }, gear: { model: 'opus', effort: 'high', subagents: 2, subagentModel: 'sonnet', fanout: true } } }
+    const events: RunEvent[] = []
+    const st = newHostState()
+    const host = nodeRunHost(options(dir), { run: () => run, save: async () => {}, dispatch: e => { events.push(e) }, answer: () => {} }, st)
+    await host.check(1)
+    await host.check(1, 'lint')
+    await st.checkDone
+    expect(events.map(e => e.kind)).toEqual(['check.finished', 'check.finished'])
+    // The goal's, quick, ends first and has no id; the other ends later, failed, with its id
+    expect(events[0]).toMatchObject({ result: 'pass', output: 'goal-ran' })
+    expect('check' in events[0]!).toBe(false)
+    expect(events[1]).toMatchObject({ check: 'lint', result: 'fail', exit: 1 })
+    expect((events[1] as { output?: string }).output).toContain('lint-ran')
   })
 })
 
@@ -201,10 +223,10 @@ describe('a run on the Node host, on a JSON plan', () => {
     await r.dispatch({ at: Date.now(), kind: 'tool', call: { tool: 'pace_step_done', step: 2, evidence: 'ran it' }, steps })
     expect(readFileSync(join(dir, '.pace/plan.json'), 'utf8')).toBe(text)
     const now = readRunFile(readFileSync(join(dir, '.pace/run.json'), 'utf8'), plan)
-    expect(now.ok && [now.value.rev, now.value.steps['draw-the-band']!.state, now.value.steps['draw-the-band']!.done?.evidence, now.value.steps['draw-the-band']!.done?.by.host]).toEqual([3, 'done', 'ran it', 'pi'])
-    // The start kept the run (rev 2), and the tick made rev 3: the .prev is the file the tick replaced
+    expect(now.ok && [now.value.rev, now.value.steps['draw-the-band']!.state, now.value.steps['draw-the-band']!.done?.evidence, now.value.steps['draw-the-band']!.done?.by.host]).toEqual([4, 'done', 'ran it', 'pi'])
+    // The start kept the run (rev 2), the step's call kept what the run saw of the plan (rev 3), and the tick made rev 4: the .prev is the file the tick replaced
     const before = readRunFile(readFileSync(join(dir, '.pace/run.json.prev'), 'utf8'), plan)
-    expect(before.ok && [before.value.rev, before.value.phase, before.value.mode, before.value.steps['draw-the-band']!.state]).toEqual([2, 'running', 'auto', 'todo'])
+    expect(before.ok && [before.value.rev, before.value.phase, before.value.mode, before.value.steps['draw-the-band']!.state]).toEqual([3, 'running', 'auto', 'todo'])
     expect(now.ok && [now.value.phase, now.value.mode, now.value.max]).toEqual(['running', 'auto', 5])
     expect(first).not.toBe(readFileSync(join(dir, '.pace/run.json.prev'), 'utf8'))
     // Nothing else was left in the folder: no temp file from the write

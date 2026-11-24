@@ -79,7 +79,7 @@ export async function drive(a: PaceAction, c: DriverCtx): Promise<Driven | null>
       const never = facts.neverAnswer
       const was = c.stored
       const stopped = was && !!was.ultra !== ultra ? (was.ultra ? 'Ultra pace stopped' : 'Auto mode stopped') : undefined
-      let start: Extract<RunEvent, { kind: 'start' }> = { at: c.now, kind: 'start', plan: found.plan, max: a.max, lacks: null, ...(c.turnUnderway ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}) }
+      let start: Extract<RunEvent, { kind: 'start' }> = { at: c.now, kind: 'start', plan: found.plan, max: a.max, lacks: null, ...(c.turnUnderway ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.kind === 'json' ? { checks: facts.checks } : {}) }
       if (a.kind === 'ultra') {
         const goal = facts.goal!
         const models = { floor: a.floor ?? FLOOR, ceiling: a.ceiling ?? c.model ?? FLOOR }

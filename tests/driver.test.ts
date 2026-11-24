@@ -112,6 +112,14 @@ describe('a run command on a plan file', () => {
     const r = (await drive({ kind: 'auto', plan: '.pace/plan.json', max: 40 }, nested(jsonFiles())))!
     expect(r.events).toMatchObject([{ kind: 'start', plan: '.pace/plan.json', max: 40, lacks: null, neverAnswer: ['pricing'] }])
     expect(r.say).toBe('Auto mode on: .pace/plan.json')
+    // The run carries the plan's checks as data, captured at the start; a Markdown plan carries none
+    expect(r.events[0]).toMatchObject({ checks: JSON_PLAN.checks })
+  })
+
+  test('a Markdown plan\'s start carries no checks: the Check: line is the goal\'s, as captured', async () => {
+    const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80, floor: 'sonnet' }, nested({ 'PLAN.md': GOAL + '\n- [ ] one\n' })))!
+    expect(r.events[0]).toMatchObject({ kind: 'start', plan: 'PLAN.md' })
+    expect('checks' in r.events[0]!).toBe(false)
   })
 
   test('the default plan is the plan file when there is no ROADMAP.md', async () => {

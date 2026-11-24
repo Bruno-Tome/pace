@@ -1,0 +1,218 @@
+// Every check runs, not only the goal's (ADR 0028): the run carries the plan's checks as data from its start and asks checkOf about all of them. An each-step check starts on a tick, a review check when a
+// review is sent, a manual one only when asked (pace_check); several run at once, each by its id in the run's checks; a failure goes to the next prompt with its tail and parks the run after the limit.
+// The goal's Check keeps its marker and its rules (tests/run.test.ts).
+
+import { describe, expect, test } from 'claude-code/testing'
+
+import { lineCheck, type Check } from '../core/checks.ts'
+import type { Step } from '../core/plan.ts'
+import { checkOfRun, idle, rearm, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
+import type { Room } from '../core/throttle.ts'
+
+const T = Date.UTC(2026, 10, 23, 12)
+const MIN = 60_000
+const room = (): Room => ({ headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' })
+type In = Record<string, unknown> & { kind: string }
+function play(events: In[], from: Run = idle()) {
+  let state = from
+  let effects: Effect[] = []
+  const all: Effect[] = []
+  for (const e of events) {
+    const out = step(state, { at: T + Number(e.min ?? 0) * MIN, ...e } as RunEvent, room())
+    state = out.state
+    effects = out.effects
+    all.push(...effects)
+  }
+  return { state, effects, all }
+}
+const sent = (fx: Effect[]) => fx.filter((e): e is Extract<Effect, { kind: 'send' }> => e.kind === 'send')
+const answered = (fx: Effect[]) => fx.filter((e): e is Extract<Effect, { kind: 'answer' }> => e.kind === 'answer').map(e => e.result)
+const checks = (fx: Effect[]) => fx.filter((e): e is Extract<Effect, { kind: 'check' }> => e.kind === 'check').map(e => (e.id === undefined ? { revision: e.revision } : { revision: e.revision, id: e.id }))
+
+const GOAL: Check = { ...lineCheck('npm test', 10), id: 'tests', cwd: 'scripts', env: ['TOKEN'], pass: { exit: 0, contains: '0 failed' } }
+const mk = (id: string, over: Partial<Check>): Check => ({ ...lineCheck('true', 5), id, gate: 'step', when: 'each-step', ...over })
+const LINT = mk('lint', { when: 'each-step' })
+const REVIEWED = mk('lint-all', { when: 'review' })
+const AUDIT = mk('audit', { when: 'manual' })
+const CHECKS = [GOAL, LINT, REVIEWED, AUDIT]
+
+const ST = (...states: ('done' | 'next')[]): Step[] => states.map((state, i) => ({ text: 'Step ' + (i + 1), state, section: 'A' }))
+const GEAR = { model: 'opus', effort: 'high', subagents: 2, subagentModel: 'sonnet', fanout: false } as const
+const ULTRA = { goal: 'pace ships.', check: 'npm test', models: { floor: 'sonnet', ceiling: 'opus' }, gear: GEAR, phase: 'work' as const }
+const AUTO = { kind: 'start', plan: '.pace/plan.json', max: 40, lacks: null, checks: CHECKS }
+const ULTRA_START = { ...AUTO, ultra: ULTRA }
+const PACE_TURN = { kind: 'turn.start', owner: 'pace' }
+const END = { kind: 'turn.end', why: 'answer', running: false }
+/** The tool call of a step done, on a plan at revision 3 whose ticks were `ticks` before it */
+const TICK = (n: number, steps: Step[], ticks: number) => ({ kind: 'tool', call: { tool: 'pace_step_done', step: n, evidence: 'x' }, steps, revision: 3, ticks })
+const finished = (check: string, over: Record<string, unknown> = {}) => ({ kind: 'check.finished', check, result: 'pass', revision: 3, current: 3, allTicked: false, exit: 0, ...over })
+
+describe('the run carries the plan\'s checks', () => {
+  test('as data, from its start: the goal\'s is the plan\'s own under its own name, the others are found by id', () => {
+    const { state } = play([ULTRA_START])
+    expect(state.planChecks).toEqual(CHECKS)
+    expect(checkOfRun(state)).toEqual(GOAL)
+    expect(checkOfRun(state, 'tests')).toEqual(GOAL)
+    expect(checkOfRun(state, 'lint')).toEqual(LINT)
+    expect(checkOfRun(state, 'nope')).toBeNull()
+    // A Markdown plan carries none: the goal's Check is its line, as captured
+    const line = play([{ kind: 'start', plan: 'PLAN.md', max: 40, lacks: null, ultra: ULTRA }]).state
+    expect(line.planChecks).toBeUndefined()
+    expect(checkOfRun(line)).toEqual(lineCheck('npm test', 10))
+    expect(checkOfRun(line, 'lint')).toBeNull()
+  })
+
+  test('the goal\'s Check is the plan\'s data when the last step is ticked: its marker, its state by its own name, and the effect with no id', () => {
+    const out = play([ULTRA_START, PACE_TURN, TICK(3, ST('done', 'done', 'next'), 2)])
+    expect(out.state.check).toEqual({ revision: 3 })
+    expect(out.state.checks!.tests!.running).toMatchObject({ revision: 3, ticks: 3 })
+    expect(checks(out.effects).filter(c => !('id' in c))).toEqual([{ revision: 3 }])
+  })
+})
+
+describe('an each-step check', () => {
+  test('starts on each tick, by its id, and is none of the goal\'s: the goal\'s marker stays unset, and a manual or review check does not start', () => {
+    const out = play([AUTO, PACE_TURN, TICK(1, ST('next', 'next', 'next'), 4)])
+    expect(checks(out.effects)).toEqual([{ revision: 3, id: 'lint' }])
+    expect(out.state.checks!.lint!.running).toEqual({ startedAt: T, revision: 3, ticks: 5 })
+    expect(out.state.check).toBeNull()
+    expect(out.state.checks!.audit).toBeUndefined()
+    expect(out.state.checks!['lint-all']).toBeUndefined()
+    expect(out.state.seen).toEqual({ revision: 3, ticks: 5 })
+  })
+
+  test('while it runs a second tick starts nothing more for it; once it passed on these ticks it is not run again, and a tick after the pass runs it again', () => {
+    const running = play([AUTO, PACE_TURN, TICK(1, ST('next', 'next', 'next'), 4)]).state
+    expect(checks(play([TICK(2, ST('done', 'next', 'next'), 5)], running).effects)).toEqual([])
+    const passed = play([finished('lint', { ticks: 5 })], running).state
+    expect(passed.checks!.lint).toMatchObject({ running: null, runs: 1, streak: 1, last: { result: 'pass', ticks: 5 } })
+    expect(sent(play([finished('lint', { ticks: 5 })], running).effects)).toEqual([])
+    expect(checks(play([TICK(2, ST('done', 'next', 'next'), 5)], passed).effects)).toEqual([{ revision: 3, id: 'lint' }])
+  })
+
+  test('runs with the goal\'s at once: the last tick starts both, each in its own state', () => {
+    const out = play([ULTRA_START, PACE_TURN, TICK(3, ST('done', 'done', 'next'), 2)])
+    const idOf = (c: { id?: string }) => c.id ?? ''
+    expect(checks(out.effects).sort((a, b) => idOf(a).localeCompare(idOf(b)))).toEqual([{ revision: 3 }, { revision: 3, id: 'lint' }])
+    expect(out.state.check).not.toBeNull()
+    expect(out.state.checks!.tests!.running).not.toBeNull()
+    expect(out.state.checks!.lint!.running).not.toBeNull()
+  })
+
+  test('a model that ticked in the file itself starts it as its turn ends', () => {
+    const out = play([AUTO, PACE_TURN, { ...END, ticked: true, steps: ST('done', 'next', 'next'), revision: 3, ticks: 6 }])
+    expect(checks(out.effects)).toEqual([{ revision: 3, id: 'lint' }])
+    expect(out.state.checks!.lint!.running).toMatchObject({ revision: 3, ticks: 6 })
+  })
+
+  test('a failure goes to the next prompt with its tail, like the goal\'s: a review is owed with the reason and the tail, and one failure does not park the run', () => {
+    const running = play([AUTO, PACE_TURN, TICK(1, ST('next', 'next', 'next'), 4), END]).state
+    const failed = play([finished('lint', { result: 'fail', exit: 1, output: 'FAIL: 3 tests', ticks: 5 })], running)
+    expect(failed.state.phase).not.toBe('paused')
+    expect(failed.state.reviews).toBe(1)
+    expect(failed.state.due).toEqual({ reason: 'the check lint failed', tail: 'FAIL: 3 tests' })
+    expect(failed.state.checks!.lint).toMatchObject({ running: null, streak: 1, last: { result: 'fail' } })
+    // The review goes out with the next prompt, once a turn ends having made progress
+    const next = play([PACE_TURN, { ...END, progressed: true }], failed.state)
+    expect(sent(next.effects)[0]!.prompt).toContain('the check lint failed')
+    expect(sent(next.effects)[0]!.prompt).toContain('FAIL: 3 tests')
+  })
+
+  test('a failure in a row as often as the limit parks the run, naming the check', () => {
+    let state = play([AUTO, PACE_TURN, TICK(1, ST('next', 'next', 'next'), 0), END]).state
+    for (let i = 1; i <= 3; i++) {
+      state = play([finished('lint', { result: 'fail', exit: 1, output: 'FAIL ' + i, ticks: i })], state).state
+      if (i < 3) state = play([PACE_TURN, TICK(1, ST('next', 'next', 'next'), i), END], state).state
+    }
+    expect(state.phase).toBe('paused')
+    expect(state.why).toContain('lint')
+  })
+
+  test('a verdict for a Check the run no longer waits on, or after the run is over, says nothing', () => {
+    const none = play([AUTO, PACE_TURN, END]).state
+    expect(play([finished('lint')], none).effects).toEqual([])
+    expect(play([finished('nope')], none).state).toEqual(none)
+  })
+})
+
+describe('a review check', () => {
+  const REPLAN = { kind: 'tool', call: { tool: 'pace_replan', why: 'the plan is wrong' }, steps: ST('done', 'next', 'next'), revision: 3, ticks: 5 }
+
+  test('starts when a review is sent, on the revision and ticks the run last saw, in auto mode and under ultra pace', () => {
+    for (const start of [AUTO, ULTRA_START]) {
+      // A tick, then a replan that owes a review; the turn ends and the review goes out
+      const owing = play([start, PACE_TURN, TICK(1, ST('next', 'next', 'next'), 4), REPLAN])
+      const out = play([END], owing.state)
+      expect(sent(out.effects)[0]!.prompt).toContain('Review the plan')
+      expect(checks(out.effects).filter(c => 'id' in c && c.id === 'lint-all')).toEqual([{ revision: 3, id: 'lint-all' }])
+      expect(out.state.checks!['lint-all']!.running).toMatchObject({ revision: 3, ticks: 5 })
+    }
+  })
+
+  test('is not started by a tick, nor when no review is sent', () => {
+    const out = play([AUTO, PACE_TURN, TICK(1, ST('next', 'next', 'next'), 4), END])
+    expect(out.state.checks!['lint-all']).toBeUndefined()
+  })
+})
+
+describe('a manual check', () => {
+  const ready = () => play([AUTO, PACE_TURN, END]).state
+  const ASK = (check: string) => ({ kind: 'tool', call: { tool: 'pace_check', check }, steps: ST('done', 'next', 'next'), revision: 3, ticks: 5 })
+
+  test('never starts alone, through ticks and reviews; pace_check runs it, answers with a run id, and a second call says it is running', () => {
+    const out = play([PACE_TURN, ASK('audit')], ready())
+    expect(checks(out.effects)).toEqual([{ revision: 3, id: 'audit' }])
+    expect(answered(out.effects)[0]!.text).toContain('audit-1')
+    expect(out.state.checks!.audit!.running).toMatchObject({ revision: 3, ticks: 5, probe: true })
+    const again = play([PACE_TURN, ASK('audit')], out.state)
+    expect(checks(again.effects)).toEqual([])
+    expect(answered(again.effects)[0]!.text).toContain('audit-1')
+  })
+
+  test('its end wakes the session with how it ended, and is no failure of the run\'s: no review is owed, nothing is parked', () => {
+    const asked = play([PACE_TURN, ASK('audit')], ready()).state
+    const out = play([finished('audit', { result: 'fail', exit: 1, output: 'FAIL audit', ticks: 5 }), END], asked)
+    expect(out.state.checks!.audit).toMatchObject({ running: null, last: { result: 'fail' }, streak: 0 })
+    expect(out.state.reviews).toBe(0)
+    expect(out.state.due).toBeUndefined()
+    expect(out.state.phase).not.toBe('paused')
+  })
+
+  test('a repeat with nothing changed since a pass answers with that pass', () => {
+    const asked = play([PACE_TURN, ASK('audit')], ready()).state
+    const passed = play([finished('audit', { ticks: 5 }), END], asked).state
+    const again = play([PACE_TURN, ASK('audit')], passed)
+    expect(checks(again.effects)).toEqual([])
+    expect(answered(again.effects)[0]!.text).toContain('already passed')
+  })
+})
+
+describe('pace_check and pace_wait name any check', () => {
+  const base = () => play([AUTO, PACE_TURN, END]).state
+  const call = (c: object) => ({ kind: 'tool', call: c, steps: ST('done', 'next', 'next'), revision: 3, ticks: 5 })
+
+  test('a check the plan lacks is refused, listing the plan\'s', () => {
+    const out = play([PACE_TURN, call({ tool: 'pace_check', check: 'nope' })], base())
+    expect(answered(out.effects)[0]!.text).toContain('The plan has no check "nope": its checks are tests, lint, lint-all, audit.')
+    expect(checks(out.effects)).toEqual([])
+  })
+
+  test('a wait on a check that is running is set and cleared by its end, saying how it ended; one that is not running is refused naming it', () => {
+    const asked = play([PACE_TURN, call({ tool: 'pace_check', check: 'audit' })], base()).state
+    const waiting = play([call({ tool: 'pace_wait', items: [{ kind: 'check', check: 'audit', max: 600 }], any: false }), END], asked)
+    expect(waiting.state.phase).toBe('waiting')
+    const out = play([finished('audit', { result: 'fail', exit: 1, output: 'FAIL', ticks: 5 })], waiting.state)
+    expect(out.state.wait).toBeNull()
+    expect(sent(out.effects)[0]!.prompt).toContain('the Check audit finished (failed)')
+    const refused = play([PACE_TURN, call({ tool: 'pace_wait', items: [{ kind: 'check', check: 'lint', max: 600 }], any: false })], base())
+    expect(answered(refused.effects)[0]!.text).toContain('No Check is running with the id lint')
+  })
+})
+
+describe('a run restarted or stopped with checks running', () => {
+  test('starts each again, by its id, as it does the goal\'s, and a stop takes them back', () => {
+    const running = play([AUTO, PACE_TURN, TICK(1, ST('next', 'next', 'next'), 4), END]).state
+    expect(checks(rearm(running, T).effects)).toEqual([{ revision: 3, id: 'lint' }])
+    expect(play([{ kind: 'stop' }], running).effects.some(e => e.kind === 'killCheck')).toBe(true)
+  })
+})

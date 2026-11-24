@@ -259,7 +259,8 @@ export type RunHost = {
   disarm(timer: 'hold' | 'stall' | 'retry' | 'all'): void | Promise<void>
   poll(id: string, items: WaitItem[], indexes?: number[]): void | Promise<void>
   unpoll(id: string): void | Promise<void>
-  check(revision: number): void | Promise<void>
+  /** Starts a Check: the goal's when `id` is absent; they may run at once */
+  check(revision: number, id?: string): void | Promise<void>
   killCheck(): void | Promise<void>
   fanout(steps: string[]): void | Promise<void>
   toast(text: string): void | Promise<void>
@@ -299,7 +300,7 @@ export async function runEffects(state: Run, effects: readonly Effect[], host: R
       case 'disarm': await host.disarm(e.timer); break
       case 'poll': await host.poll(e.id, e.items, e.indexes); break
       case 'unpoll': await host.unpoll(e.id); break
-      case 'check': await host.check(e.revision); break
+      case 'check': await host.check(e.revision, e.id); break
       case 'killCheck': await host.killCheck(); break
       case 'fanout': await host.fanout(e.steps); break
       case 'toast': await host.toast(e.text); break

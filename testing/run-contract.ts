@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { Step } from '../core/plan.ts'
-import { WAIT_KINDS, type RunHost, type Runner, type RunEvent, type WaitItem } from '../core/api.ts'
+import { runEffects, WAIT_KINDS, type RunHost, type Runner, type RunEvent, type WaitItem } from '../core/api.ts'
 
 const T = Date.UTC(2026, 10, 23, 12)
 const STEPS: Step[] = [
@@ -35,7 +35,7 @@ export function recorder(): { host: RunHost; calls: Calls } {
     disarm: t => note('disarm ' + t),
     poll: (id, items) => note('poll ' + id + ' ' + items.map(i => i.kind).join()),
     unpoll: id => note('unpoll ' + id),
-    check: r => note('check ' + r),
+    check: (r, id) => note('check ' + r + (id === undefined ? '' : ' ' + id)),
     killCheck: () => note('killCheck'),
     fanout: s => note('fanout ' + s.join()),
     toast: t => note('toast ' + t),
@@ -202,6 +202,15 @@ export function runContract(host: string, make: (port: RunHost) => Runner, plan?
       expect(calls.sends.length).toBe(before + 1)
       expect(calls.sends[calls.sends.length - 1]).toContain('The Check goal failed (exit 1)')
       expect(calls.sends[calls.sends.length - 1]).toContain('FAIL 3')
+    })
+
+    test('a check effect with an id reaches the host with that id, one with none reaches it with none, and killCheck reaches it', async () => {
+      const { host: port, calls } = recorder()
+      const run = make(port)
+      await run.dispatch({ ...START, ultra: ULTRA } as RunEvent)
+      const n = calls.all.length
+      await runEffects(run.state(), [{ kind: 'check', revision: 2, id: 'lint' }, { kind: 'check', revision: 2 }, { kind: 'killCheck' }], port)
+      expect(since(calls, n)).toEqual(['check 2 lint', 'check 2', 'killCheck'])
     })
 
     test('a compaction changes nothing: the run resumes from its state', async () => {
