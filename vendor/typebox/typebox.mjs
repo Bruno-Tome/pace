@@ -793,6 +793,43 @@ function IntersectOptions(type) {
   return memory_exports.Discard(type, ["~kind", "allOf"]);
 }
 
+// node_modules/typebox/build/system/system.mjs
+var system_exports = {};
+__export(system_exports, {
+  Arguments: () => arguments_exports,
+  Environment: () => environment_exports,
+  Hashing: () => hash_exports,
+  Locale: () => locale_exports,
+  Memory: () => memory_exports,
+  Settings: () => settings_exports
+});
+
+// node_modules/typebox/build/system/environment/environment.mjs
+var environment_exports = {};
+__export(environment_exports, {
+  CanEvaluate: () => CanEvaluate,
+  Evaluate: () => Evaluate
+});
+
+// node_modules/typebox/build/system/environment/evaluate.mjs
+var supported = void 0;
+function TryEvaluate() {
+  try {
+    Evaluate("null")();
+    return true;
+  } catch {
+    return false;
+  }
+}
+function CanEvaluate() {
+  if (guard_exports.IsUndefined(supported))
+    supported = TryEvaluate();
+  return supported && settings_exports.Get().useAcceleration;
+}
+function Evaluate(...args) {
+  return new globalThis.Function(...args);
+}
+
 // node_modules/typebox/build/system/hashing/hash.mjs
 var hash_exports = {};
 __export(hash_exports, {
@@ -953,6 +990,52 @@ function Hash(value) {
   return `${Hex(A3)}${Hex(A2)}${Hex(A1)}${Hex(A0)}`;
 }
 
+// node_modules/typebox/build/system/locale/_locale.mjs
+var locale_exports = {};
+__export(locale_exports, {
+  Get: () => Get2,
+  Reset: () => Reset2,
+  Set: () => Set3,
+  ar_001: () => ar_001,
+  bn_BD: () => bn_BD,
+  cs_CZ: () => cs_CZ,
+  de_DE: () => de_DE,
+  el_GR: () => el_GR,
+  en_US: () => en_US,
+  es_419: () => es_419,
+  es_AR: () => es_AR,
+  es_ES: () => es_ES,
+  es_MX: () => es_MX,
+  fa_IR: () => fa_IR,
+  fil_PH: () => fil_PH,
+  fr_CA: () => fr_CA,
+  fr_FR: () => fr_FR,
+  ha_NG: () => ha_NG,
+  hi_IN: () => hi_IN,
+  hu_HU: () => hu_HU,
+  id_ID: () => id_ID,
+  it_IT: () => it_IT,
+  ja_JP: () => ja_JP,
+  ko_KR: () => ko_KR,
+  ms_MY: () => ms_MY,
+  nl_NL: () => nl_NL,
+  pl_PL: () => pl_PL,
+  pt_BR: () => pt_BR,
+  pt_PT: () => pt_PT,
+  ro_RO: () => ro_RO,
+  ru_RU: () => ru_RU,
+  sv_SE: () => sv_SE,
+  sw_TZ: () => sw_TZ,
+  th_TH: () => th_TH,
+  tr_TR: () => tr_TR,
+  uk_UA: () => uk_UA,
+  ur_PK: () => ur_PK,
+  vi_VN: () => vi_VN,
+  yo_NG: () => yo_NG,
+  zh_Hans: () => zh_Hans,
+  zh_Hant: () => zh_Hant
+});
+
 // node_modules/typebox/build/system/locale/en_US.mjs
 function en_US(error) {
   switch (error.keyword) {
@@ -1026,9 +1109,2608 @@ function en_US(error) {
 
 // node_modules/typebox/build/system/locale/_config.mjs
 var locale = en_US;
+function Set3(callback) {
+  locale = callback;
+}
 function Get2() {
   return locale;
 }
+function Reset2() {
+  Set3(en_US);
+}
+
+// node_modules/typebox/build/system/locale/ar_001.mjs
+function ar_001(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\u064A\u062C\u0628 \u0623\u0644\u0627 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u062E\u0635\u0627\u0626\u0635 \u0625\u0636\u0627\u0641\u064A\u0629";
+    case "anyOf":
+      return "\u064A\u062C\u0628 \u0623\u0646 \u064A\u062A\u0637\u0627\u0628\u0642 \u0645\u0639 \u0645\u062E\u0637\u0637 \u0641\u064A \u0623\u064A\u064D \u0645\u0645\u0627 \u064A\u0644\u064A";
+    case "boolean":
+      return "\u0627\u0644\u0645\u062E\u0637\u0637 \u062E\u0627\u0637\u0626";
+    case "const":
+      return "\u064A\u062C\u0628 \u0623\u0646 \u064A\u0643\u0648\u0646 \u0645\u0633\u0627\u0648\u064A\u064B\u0627 \u0644\u0644\u062B\u0627\u0628\u062A";
+    case "contains":
+      return "\u064A\u062C\u0628 \u0623\u0646 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0639\u0646\u0635\u0631 \u0648\u0627\u062D\u062F \u0635\u062D\u064A\u062D \u0639\u0644\u0649 \u0627\u0644\u0623\u0642\u0644";
+    case "dependencies":
+      return `\u064A\u062C\u0628 \u0623\u0646 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0627\u0644\u062E\u0635\u0627\u0626\u0635 ${error.params.dependencies.join(", ")} \u0639\u0646\u062F\u0645\u0627 \u062A\u0643\u0648\u0646 \u0627\u0644\u062E\u0627\u0635\u064A\u0629 ${error.params.property} \u0645\u0648\u062C\u0648\u062F\u0629`;
+    case "dependentRequired":
+      return `\u064A\u062C\u0628 \u0623\u0646 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0627\u0644\u062E\u0635\u0627\u0626\u0635 ${error.params.dependencies.join(", ")} \u0639\u0646\u062F\u0645\u0627 \u062A\u0643\u0648\u0646 \u0627\u0644\u062E\u0627\u0635\u064A\u0629 ${error.params.property} \u0645\u0648\u062C\u0648\u062F\u0629`;
+    case "enum":
+      return "\u064A\u062C\u0628 \u0623\u0646 \u064A\u0643\u0648\u0646 \u0645\u0633\u0627\u0648\u064A\u064B\u0627 \u0644\u0625\u062D\u062F\u0649 \u0627\u0644\u0642\u064A\u0645 \u0627\u0644\u0645\u0633\u0645\u0648\u062D \u0628\u0647\u0627";
+    case "exclusiveMaximum":
+      return `\u064A\u062C\u0628 \u0623\u0646 \u064A\u0643\u0648\u0646 ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `\u064A\u062C\u0628 \u0623\u0646 \u064A\u0643\u0648\u0646 ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `\u064A\u062C\u0628 \u0623\u0646 \u064A\u062A\u0637\u0627\u0628\u0642 \u0645\u0639 \u0627\u0644\u062A\u0646\u0633\u064A\u0642 "${error.params.format}"`;
+    case "if":
+      return `\u064A\u062C\u0628 \u0623\u0646 \u064A\u062A\u0637\u0627\u0628\u0642 \u0645\u0639 \u0645\u062E\u0637\u0637 "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `\u064A\u062C\u0628 \u0623\u0644\u0627 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0623\u0643\u062B\u0631 \u0645\u0646 ${error.params.limit} \u0639\u0646\u0627\u0635\u0631`;
+    case "maxLength":
+      return `\u064A\u062C\u0628 \u0623\u0644\u0627 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0623\u0643\u062B\u0631 \u0645\u0646 ${error.params.limit} \u0623\u062D\u0631\u0641`;
+    case "maxProperties":
+      return `\u064A\u062C\u0628 \u0623\u0644\u0627 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0623\u0643\u062B\u0631 \u0645\u0646 ${error.params.limit} \u062E\u0635\u0627\u0626\u0635`;
+    case "maximum":
+      return `\u064A\u062C\u0628 \u0623\u0646 \u064A\u0643\u0648\u0646 ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `\u064A\u062C\u0628 \u0623\u0644\u0627 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0623\u0642\u0644 \u0645\u0646 ${error.params.limit} \u0639\u0646\u0627\u0635\u0631`;
+    case "minLength":
+      return `\u064A\u062C\u0628 \u0623\u0644\u0627 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0623\u0642\u0644 \u0645\u0646 ${error.params.limit} \u0623\u062D\u0631\u0641`;
+    case "minProperties":
+      return `\u064A\u062C\u0628 \u0623\u0644\u0627 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0623\u0642\u0644 \u0645\u0646 ${error.params.limit} \u062E\u0635\u0627\u0626\u0635`;
+    case "minimum":
+      return `\u064A\u062C\u0628 \u0623\u0646 \u064A\u0643\u0648\u0646 ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `\u064A\u062C\u0628 \u0623\u0646 \u064A\u0643\u0648\u0646 \u0645\u0636\u0627\u0639\u0641\u064B\u0627 \u0644\u0640 ${error.params.multipleOf}`;
+    case "not":
+      return "\u064A\u062C\u0628 \u0623\u0644\u0627 \u064A\u0643\u0648\u0646 \u0635\u0627\u0644\u062D\u064B\u0627";
+    case "oneOf":
+      return "\u064A\u062C\u0628 \u0623\u0646 \u064A\u062A\u0637\u0627\u0628\u0642 \u0645\u0639 \u0645\u062E\u0637\u0637 \u0648\u0627\u062D\u062F \u0628\u0627\u0644\u0636\u0628\u0637 \u0641\u064A \u0648\u0627\u062D\u062F \u0645\u0645\u0627 \u064A\u0644\u064A";
+    case "pattern":
+      return `\u064A\u062C\u0628 \u0623\u0646 \u064A\u062A\u0637\u0627\u0628\u0642 \u0645\u0639 \u0627\u0644\u0646\u0645\u0637 "${error.params.pattern}"`;
+    case "propertyNames":
+      return `\u0623\u0633\u0645\u0627\u0621 \u0627\u0644\u062E\u0635\u0627\u0626\u0635 ${error.params.propertyNames.join(", ")} \u063A\u064A\u0631 \u0635\u0627\u0644\u062D\u0629`;
+    case "required":
+      return `\u064A\u062C\u0628 \u0623\u0646 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0627\u0644\u062E\u0635\u0627\u0626\u0635 \u0627\u0644\u0645\u0637\u0644\u0648\u0628\u0629 ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `\u064A\u062C\u0628 \u0623\u0646 \u064A\u0643\u0648\u0646 ${error.params.type}` : `\u064A\u062C\u0628 \u0623\u0646 \u064A\u0643\u0648\u0646 \u0625\u0645\u0627 ${error.params.type.join(" \u0623\u0648 ")}`;
+    case "unevaluatedItems":
+      return "\u064A\u062C\u0628 \u0623\u0644\u0627 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0639\u0646\u0627\u0635\u0631 \u063A\u064A\u0631 \u0645\u0642\u064A\u0645\u0629";
+    case "unevaluatedProperties":
+      return "\u064A\u062C\u0628 \u0623\u0644\u0627 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u062E\u0635\u0627\u0626\u0635 \u063A\u064A\u0631 \u0645\u0642\u064A\u0645\u0629";
+    case "uniqueItems":
+      return `\u064A\u062C\u0628 \u0623\u0644\u0627 \u064A\u062D\u062A\u0648\u064A \u0639\u0644\u0649 \u0639\u0646\u0627\u0635\u0631 \u0645\u0643\u0631\u0631\u0629`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u062D\u062F\u062B \u062E\u0637\u0623 \u063A\u064A\u0631 \u0645\u0639\u0631\u0648\u0641 \u0641\u064A \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u0644\u0635\u062D\u0629";
+  }
+}
+
+// node_modules/typebox/build/system/locale/bn_BD.mjs
+function bn_BD(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\u0985\u09A4\u09BF\u09B0\u09BF\u0995\u09CD\u09A4 \u09AC\u09C8\u09B6\u09BF\u09B7\u09CD\u099F\u09CD\u09AF \u09A5\u09BE\u0995\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7 \u09A8\u09BE";
+    case "anyOf":
+      return "anyOf-\u098F\u09B0 \u098F\u0995\u099F\u09BF \u09B8\u09CD\u0995\u09BF\u09AE\u09BE\u09B0 \u09B8\u09BE\u09A5\u09C7 \u09AE\u09BF\u09B2\u09A4\u09C7 \u09B9\u09AC\u09C7";
+    case "boolean":
+      return "\u09B8\u09CD\u0995\u09BF\u09AE\u09BE \u09AE\u09BF\u09A5\u09CD\u09AF\u09BE";
+    case "const":
+      return "\u09A7\u09CD\u09B0\u09C1\u09AC\u0995\u09C7\u09B0 \u09B8\u09AE\u09BE\u09A8 \u09B9\u09A4\u09C7 \u09B9\u09AC\u09C7";
+    case "contains":
+      return "\u0985\u09A8\u09CD\u09A4\u09A4 1\u099F\u09BF \u09AC\u09C8\u09A7 \u0986\u0987\u099F\u09C7\u09AE \u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7";
+    case "dependencies":
+      return `\u09AF\u0996\u09A8 ${error.params.property} \u09AC\u09C8\u09B6\u09BF\u09B7\u09CD\u099F\u09CD\u09AF \u09AC\u09BF\u09A6\u09CD\u09AF\u09AE\u09BE\u09A8 \u09A5\u09BE\u0995\u09C7, \u09A4\u0996\u09A8 ${error.params.dependencies.join(", ")} \u09AC\u09C8\u09B6\u09BF\u09B7\u09CD\u099F\u09CD\u09AF \u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7`;
+    case "dependentRequired":
+      return `\u09AF\u0996\u09A8 ${error.params.property} \u09AC\u09C8\u09B6\u09BF\u09B7\u09CD\u099F\u09CD\u09AF \u09AC\u09BF\u09A6\u09CD\u09AF\u09AE\u09BE\u09A8 \u09A5\u09BE\u0995\u09C7, \u09A4\u0996\u09A8 ${error.params.dependencies.join(", ")} \u09AC\u09C8\u09B6\u09BF\u09B7\u09CD\u099F\u09CD\u09AF \u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7`;
+    case "enum":
+      return "\u0985\u09A8\u09C1\u09AE\u09CB\u09A6\u09BF\u09A4 \u09AE\u09BE\u09A8\u0997\u09C1\u09B2\u09BF\u09B0 \u098F\u0995\u099F\u09BF\u09B0 \u09B8\u09AE\u09BE\u09A8 \u09B9\u09A4\u09C7 \u09B9\u09AC\u09C7";
+    case "exclusiveMaximum":
+      return `\u0985\u09AC\u09B6\u09CD\u09AF\u0987 ${error.params.comparison} ${error.params.limit} \u09B9\u09A4\u09C7 \u09B9\u09AC\u09C7`;
+    case "exclusiveMinimum":
+      return `\u0985\u09AC\u09B6\u09CD\u09AF\u0987 ${error.params.comparison} ${error.params.limit} \u09B9\u09A4\u09C7 \u09B9\u09AC\u09C7`;
+    case "format":
+      return `\u0985\u09AC\u09B6\u09CD\u09AF\u0987 "${error.params.format}" \u09AB\u09B0\u09AE\u09CD\u09AF\u09BE\u099F\u09C7\u09B0 \u09B8\u09BE\u09A5\u09C7 \u09AE\u09BF\u09B2\u09A4\u09C7 \u09B9\u09AC\u09C7`;
+    case "if":
+      return `\u0985\u09AC\u09B6\u09CD\u09AF\u0987 "${error.params.failingKeyword}" \u09B8\u09CD\u0995\u09BF\u09AE\u09BE\u09B0 \u09B8\u09BE\u09A5\u09C7 \u09AE\u09BF\u09B2\u09A4\u09C7 \u09B9\u09AC\u09C7`;
+    case "maxItems":
+      return `${error.params.limit}\u099F\u09BF\u09B0 \u09AC\u09C7\u09B6\u09BF \u0986\u0987\u099F\u09C7\u09AE \u09A5\u09BE\u0995\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7 \u09A8\u09BE`;
+    case "maxLength":
+      return `${error.params.limit}\u099F\u09BF\u09B0 \u09AC\u09C7\u09B6\u09BF \u0985\u0995\u09CD\u09B7\u09B0 \u09A5\u09BE\u0995\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7 \u09A8\u09BE`;
+    case "maxProperties":
+      return `${error.params.limit}\u099F\u09BF\u09B0 \u09AC\u09C7\u09B6\u09BF \u09AC\u09C8\u09B6\u09BF\u09B7\u09CD\u099F\u09CD\u09AF \u09A5\u09BE\u0995\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7 \u09A8\u09BE`;
+    case "maximum":
+      return `\u0985\u09AC\u09B6\u09CD\u09AF\u0987 ${error.params.comparison} ${error.params.limit} \u09B9\u09A4\u09C7 \u09B9\u09AC\u09C7`;
+    case "minItems":
+      return `${error.params.limit}\u099F\u09BF\u09B0 \u0995\u09AE \u0986\u0987\u099F\u09C7\u09AE \u09A5\u09BE\u0995\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7 \u09A8\u09BE`;
+    case "minLength":
+      return `${error.params.limit}\u099F\u09BF\u09B0 \u0995\u09AE \u0985\u0995\u09CD\u09B7\u09B0 \u09A5\u09BE\u0995\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7 \u09A8\u09BE`;
+    case "minProperties":
+      return `${error.params.limit}\u099F\u09BF\u09B0 \u0995\u09AE \u09AC\u09C8\u09B6\u09BF\u09B7\u09CD\u099F\u09CD\u09AF \u09A5\u09BE\u0995\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7 \u09A8\u09BE`;
+    case "minimum":
+      return `\u0985\u09AC\u09B6\u09CD\u09AF\u0987 ${error.params.comparison} ${error.params.limit} \u09B9\u09A4\u09C7 \u09B9\u09AC\u09C7`;
+    case "multipleOf":
+      return `${error.params.multipleOf}-\u098F\u09B0 \u0997\u09C1\u09A3\u09BF\u09A4\u0995 \u09B9\u09A4\u09C7 \u09B9\u09AC\u09C7`;
+    case "not":
+      return "\u09AC\u09C8\u09A7 \u09B9\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7 \u09A8\u09BE";
+    case "oneOf":
+      return "oneOf-\u098F\u09B0 \u09B6\u09C1\u09A7\u09C1\u09AE\u09BE\u09A4\u09CD\u09B0 \u098F\u0995\u099F\u09BF \u09B8\u09CD\u0995\u09BF\u09AE\u09BE\u09B0 \u09B8\u09BE\u09A5\u09C7 \u09AE\u09BF\u09B2\u09A4\u09C7 \u09B9\u09AC\u09C7";
+    case "pattern":
+      return `\u0985\u09AC\u09B6\u09CD\u09AF\u0987 "${error.params.pattern}" \u09AA\u09CD\u09AF\u09BE\u099F\u09BE\u09B0\u09CD\u09A8\u09C7\u09B0 \u09B8\u09BE\u09A5\u09C7 \u09AE\u09BF\u09B2\u09A4\u09C7 \u09B9\u09AC\u09C7`;
+    case "propertyNames":
+      return `\u09AC\u09C8\u09B6\u09BF\u09B7\u09CD\u099F\u09CD\u09AF \u09A8\u09BE\u09AE ${error.params.propertyNames.join(", ")} \u0985\u09AC\u09C8\u09A7`;
+    case "required":
+      return `\u09AA\u09CD\u09B0\u09AF\u09BC\u09CB\u099C\u09A8\u09C0\u09AF\u09BC \u09AC\u09C8\u09B6\u09BF\u09B7\u09CD\u099F\u09CD\u09AF ${error.params.requiredProperties.join(", ")} \u09A5\u09BE\u0995\u09A4\u09C7 \u09B9\u09AC\u09C7`;
+    case "type":
+      return typeof error.params.type === "string" ? `\u0985\u09AC\u09B6\u09CD\u09AF\u0987 ${error.params.type} \u09B9\u09A4\u09C7 \u09B9\u09AC\u09C7` : `\u0985\u09AC\u09B6\u09CD\u09AF\u0987 ${error.params.type.join(" \u0985\u09A5\u09AC\u09BE ")} \u09B9\u09A4\u09C7 \u09B9\u09AC\u09C7`;
+    case "unevaluatedItems":
+      return "\u0985\u09AC\u09AE\u09C2\u09B2\u09CD\u09AF\u09BE\u09AF\u09BC\u09BF\u09A4 \u0986\u0987\u099F\u09C7\u09AE \u09A5\u09BE\u0995\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7 \u09A8\u09BE";
+    case "unevaluatedProperties":
+      return "\u0985\u09AC\u09AE\u09C2\u09B2\u09CD\u09AF\u09BE\u09AF\u09BC\u09BF\u09A4 \u09AC\u09C8\u09B6\u09BF\u09B7\u09CD\u099F\u09CD\u09AF \u09A5\u09BE\u0995\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7 \u09A8\u09BE";
+    case "uniqueItems":
+      return `\u0985\u09A8\u09C1\u09B2\u09BF\u09AA\u09BF \u0986\u0987\u099F\u09C7\u09AE \u09A5\u09BE\u0995\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7 \u09A8\u09BE`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u098F\u0995\u099F\u09BF \u0985\u099C\u09BE\u09A8\u09BE \u09AC\u09C8\u09A7\u0995\u09B0\u09A3 \u09A4\u09CD\u09B0\u09C1\u099F\u09BF \u0998\u099F\u09C7\u099B\u09C7";
+  }
+}
+
+// node_modules/typebox/build/system/locale/cs_CZ.mjs
+function cs_CZ(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "nesm\xED m\xEDt dal\u0161\xED vlastnosti";
+    case "anyOf":
+      return "mus\xED odpov\xEDdat sch\xE9matu v anyOf";
+    case "boolean":
+      return "sch\xE9ma je nepravdiv\xE9";
+    case "const":
+      return "mus\xED b\xFDt rovno konstant\u011B";
+    case "contains":
+      return "mus\xED obsahovat alespo\u0148 1 platnou polo\u017Eku";
+    case "dependencies":
+      return `mus\xED m\xEDt vlastnosti ${error.params.dependencies.join(", ")}, pokud je vlastnost ${error.params.property} p\u0159\xEDtomna`;
+    case "dependentRequired":
+      return `mus\xED m\xEDt vlastnosti ${error.params.dependencies.join(", ")}, pokud je vlastnost ${error.params.property} p\u0159\xEDtomna`;
+    case "enum":
+      return "mus\xED b\xFDt rovno jedn\xE9 z povolen\xFDch hodnot";
+    case "exclusiveMaximum":
+      return `mus\xED b\xFDt ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `mus\xED b\xFDt ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `mus\xED odpov\xEDdat form\xE1tu "${error.params.format}"`;
+    case "if":
+      return `mus\xED odpov\xEDdat sch\xE9matu "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `nesm\xED m\xEDt v\xEDce ne\u017E ${error.params.limit} polo\u017Eek`;
+    case "maxLength":
+      return `nesm\xED m\xEDt v\xEDce ne\u017E ${error.params.limit} znak\u016F`;
+    case "maxProperties":
+      return `nesm\xED m\xEDt v\xEDce ne\u017E ${error.params.limit} vlastnost\xED`;
+    case "maximum":
+      return `mus\xED b\xFDt ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `nesm\xED m\xEDt m\xE9n\u011B ne\u017E ${error.params.limit} polo\u017Eek`;
+    case "minLength":
+      return `nesm\xED m\xEDt m\xE9n\u011B ne\u017E ${error.params.limit} znak\u016F`;
+    case "minProperties":
+      return `nesm\xED m\xEDt m\xE9n\u011B ne\u017E ${error.params.limit} vlastnost\xED`;
+    case "minimum":
+      return `mus\xED b\xFDt ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `mus\xED b\xFDt n\xE1sobkem ${error.params.multipleOf}`;
+    case "not":
+      return "nesm\xED b\xFDt platn\xE9";
+    case "oneOf":
+      return "mus\xED odpov\xEDdat p\u0159esn\u011B jednomu sch\xE9matu v oneOf";
+    case "pattern":
+      return `mus\xED odpov\xEDdat vzoru "${error.params.pattern}"`;
+    case "propertyNames":
+      return `n\xE1zvy vlastnost\xED ${error.params.propertyNames.join(", ")} jsou neplatn\xE9`;
+    case "required":
+      return `mus\xED m\xEDt povinn\xE9 vlastnosti ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `mus\xED b\xFDt ${error.params.type}` : `mus\xED b\xFDt ${error.params.type.join(" nebo ")}`;
+    case "unevaluatedItems":
+      return "nesm\xED m\xEDt nevyhodnocen\xE9 polo\u017Eky";
+    case "unevaluatedProperties":
+      return "nesm\xED m\xEDt nevyhodnocen\xE9 vlastnosti";
+    case "uniqueItems":
+      return `nesm\xED m\xEDt duplicitn\xED polo\u017Eky`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "do\u0161lo k nezn\xE1m\xE9 chyb\u011B ov\u011B\u0159en\xED";
+  }
+}
+
+// node_modules/typebox/build/system/locale/de_DE.mjs
+function de_DE(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "darf keine zus\xE4tzlichen Eigenschaften haben";
+    case "anyOf":
+      return "muss einem Schema in \u201EanyOf\u201C entsprechen";
+    case "boolean":
+      return "Schema ist falsch";
+    case "const":
+      return "muss gleich der Konstante sein";
+    case "contains":
+      return "muss mindestens 1 g\xFCltiges Element enthalten";
+    case "dependencies":
+      return `muss die Eigenschaften ${error.params.dependencies.join(", ")} haben, wenn Eigenschaft ${error.params.property} vorhanden ist`;
+    case "dependentRequired":
+      return `muss die Eigenschaften ${error.params.dependencies.join(", ")} haben, wenn Eigenschaft ${error.params.property} vorhanden ist`;
+    case "enum":
+      return "muss einem der erlaubten Werte entsprechen";
+    case "exclusiveMaximum":
+      return `muss ${error.params.comparison} ${error.params.limit} sein`;
+    case "exclusiveMinimum":
+      return `muss ${error.params.comparison} ${error.params.limit} sein`;
+    case "format":
+      return `muss dem Format "${error.params.format}" entsprechen`;
+    case "if":
+      return `muss dem Schema "${error.params.failingKeyword}" entsprechen`;
+    case "maxItems":
+      return `darf nicht mehr als ${error.params.limit} Elemente haben`;
+    case "maxLength":
+      return `darf nicht mehr als ${error.params.limit} Zeichen haben`;
+    case "maxProperties":
+      return `darf nicht mehr als ${error.params.limit} Eigenschaften haben`;
+    case "maximum":
+      return `muss ${error.params.comparison} ${error.params.limit} sein`;
+    case "minItems":
+      return `darf nicht weniger als ${error.params.limit} Elemente haben`;
+    case "minLength":
+      return `darf nicht weniger als ${error.params.limit} Zeichen haben`;
+    case "minProperties":
+      return `darf nicht weniger als ${error.params.limit} Eigenschaften haben`;
+    case "minimum":
+      return `muss ${error.params.comparison} ${error.params.limit} sein`;
+    case "multipleOf":
+      return `muss ein Vielfaches von ${error.params.multipleOf} sein`;
+    case "not":
+      return "darf nicht g\xFCltig sein";
+    case "oneOf":
+      return "muss genau einem Schema in \u201EoneOf\u201C entsprechen";
+    case "pattern":
+      return `muss dem Muster "${error.params.pattern}" entsprechen`;
+    case "propertyNames":
+      return `Eigenschaftsnamen ${error.params.propertyNames.join(", ")} sind ung\xFCltig`;
+    case "required":
+      return `muss die erforderlichen Eigenschaften ${error.params.requiredProperties.join(", ")} haben`;
+    case "type":
+      return typeof error.params.type === "string" ? `muss ${error.params.type} sein` : `muss entweder ${error.params.type.join(" oder ")} sein`;
+    case "unevaluatedItems":
+      return "darf keine unbewerteten Elemente haben";
+    case "unevaluatedProperties":
+      return "darf keine unbewerteten Eigenschaften haben";
+    case "uniqueItems":
+      return `darf keine doppelten Elemente haben`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "ein unbekannter Validierungsfehler ist aufgetreten";
+  }
+}
+
+// node_modules/typebox/build/system/locale/el_GR.mjs
+function el_GR(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\u03B4\u03B5\u03BD \u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03B5\u03C0\u03B9\u03C0\u03BB\u03AD\u03BF\u03BD \u03B9\u03B4\u03B9\u03CC\u03C4\u03B7\u03C4\u03B5\u03C2";
+    case "anyOf":
+      return "\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03C4\u03B1\u03B9\u03C1\u03B9\u03AC\u03B6\u03B5\u03B9 \u03BC\u03B5 \u03AD\u03BD\u03B1 \u03C3\u03C7\u03AE\u03BC\u03B1 \u03C3\u03C4\u03BF anyOf";
+    case "boolean":
+      return "\u03C4\u03BF \u03C3\u03C7\u03AE\u03BC\u03B1 \u03B5\u03AF\u03BD\u03B1\u03B9 \u03C8\u03B5\u03C5\u03B4\u03AD\u03C2";
+    case "const":
+      return "\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03B5\u03AF\u03BD\u03B1\u03B9 \u03AF\u03C3\u03BF \u03BC\u03B5 \u03C4\u03B7 \u03C3\u03C4\u03B1\u03B8\u03B5\u03C1\u03AC";
+    case "contains":
+      return "\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03C0\u03B5\u03C1\u03B9\u03AD\u03C7\u03B5\u03B9 \u03C4\u03BF\u03C5\u03BB\u03AC\u03C7\u03B9\u03C3\u03C4\u03BF\u03BD 1 \u03AD\u03B3\u03BA\u03C5\u03C1\u03BF \u03C3\u03C4\u03BF\u03B9\u03C7\u03B5\u03AF\u03BF";
+    case "dependencies":
+      return `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03B9\u03B4\u03B9\u03CC\u03C4\u03B7\u03C4\u03B5\u03C2 ${error.params.dependencies.join(", ")} \u03CC\u03C4\u03B1\u03BD \u03C5\u03C0\u03AC\u03C1\u03C7\u03B5\u03B9 \u03B7 \u03B9\u03B4\u03B9\u03CC\u03C4\u03B7\u03C4\u03B1 ${error.params.property}`;
+    case "dependentRequired":
+      return `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03B9\u03B4\u03B9\u03CC\u03C4\u03B7\u03C4\u03B5\u03C2 ${error.params.dependencies.join(", ")} \u03CC\u03C4\u03B1\u03BD \u03C5\u03C0\u03AC\u03C1\u03C7\u03B5\u03B9 \u03B7 \u03B9\u03B4\u03B9\u03CC\u03C4\u03B7\u03C4\u03B1 ${error.params.property}`;
+    case "enum":
+      return "\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03B5\u03AF\u03BD\u03B1\u03B9 \u03AF\u03C3\u03BF \u03BC\u03B5 \u03BC\u03AF\u03B1 \u03B1\u03C0\u03CC \u03C4\u03B9\u03C2 \u03B5\u03C0\u03B9\u03C4\u03C1\u03B5\u03C0\u03CC\u03BC\u03B5\u03BD\u03B5\u03C2 \u03C4\u03B9\u03BC\u03AD\u03C2";
+    case "exclusiveMaximum":
+      return `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03B5\u03AF\u03BD\u03B1\u03B9 ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03B5\u03AF\u03BD\u03B1\u03B9 ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03C4\u03B1\u03B9\u03C1\u03B9\u03AC\u03B6\u03B5\u03B9 \u03BC\u03B5 \u03C4\u03B7 \u03BC\u03BF\u03C1\u03C6\u03AE "${error.params.format}"`;
+    case "if":
+      return `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03C4\u03B1\u03B9\u03C1\u03B9\u03AC\u03B6\u03B5\u03B9 \u03BC\u03B5 \u03C4\u03BF \u03C3\u03C7\u03AE\u03BC\u03B1 "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `\u03B4\u03B5\u03BD \u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03C0\u03B5\u03C1\u03B9\u03C3\u03C3\u03CC\u03C4\u03B5\u03C1\u03B1 \u03B1\u03C0\u03CC ${error.params.limit} \u03C3\u03C4\u03BF\u03B9\u03C7\u03B5\u03AF\u03B1`;
+    case "maxLength":
+      return `\u03B4\u03B5\u03BD \u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03C0\u03B5\u03C1\u03B9\u03C3\u03C3\u03CC\u03C4\u03B5\u03C1\u03BF\u03C5\u03C2 \u03B1\u03C0\u03CC ${error.params.limit} \u03C7\u03B1\u03C1\u03B1\u03BA\u03C4\u03AE\u03C1\u03B5\u03C2`;
+    case "maxProperties":
+      return `\u03B4\u03B5\u03BD \u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03C0\u03B5\u03C1\u03B9\u03C3\u03C3\u03CC\u03C4\u03B5\u03C1\u03B5\u03C2 \u03B1\u03C0\u03CC ${error.params.limit} \u03B9\u03B4\u03B9\u03CC\u03C4\u03B7\u03C4\u03B5\u03C2`;
+    case "maximum":
+      return `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03B5\u03AF\u03BD\u03B1\u03B9 ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `\u03B4\u03B5\u03BD \u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03BB\u03B9\u03B3\u03CC\u03C4\u03B5\u03C1\u03B1 \u03B1\u03C0\u03CC ${error.params.limit} \u03C3\u03C4\u03BF\u03B9\u03C7\u03B5\u03AF\u03B1`;
+    case "minLength":
+      return `\u03B4\u03B5\u03BD \u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03BB\u03B9\u03B3\u03CC\u03C4\u03B5\u03C1\u03BF\u03C5\u03C2 \u03B1\u03C0\u03CC ${error.params.limit} \u03C7\u03B1\u03C1\u03B1\u03BA\u03C4\u03AE\u03C1\u03B5\u03C2`;
+    case "minProperties":
+      return `\u03B4\u03B5\u03BD \u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03BB\u03B9\u03B3\u03CC\u03C4\u03B5\u03C1\u03B5\u03C2 \u03B1\u03C0\u03CC ${error.params.limit} \u03B9\u03B4\u03B9\u03CC\u03C4\u03B7\u03C4\u03B5\u03C2`;
+    case "minimum":
+      return `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03B5\u03AF\u03BD\u03B1\u03B9 ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03B5\u03AF\u03BD\u03B1\u03B9 \u03C0\u03BF\u03BB\u03BB\u03B1\u03C0\u03BB\u03AC\u03C3\u03B9\u03BF \u03C4\u03BF\u03C5 ${error.params.multipleOf}`;
+    case "not":
+      return "\u03B4\u03B5\u03BD \u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03B5\u03AF\u03BD\u03B1\u03B9 \u03AD\u03B3\u03BA\u03C5\u03C1\u03BF";
+    case "oneOf":
+      return "\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03C4\u03B1\u03B9\u03C1\u03B9\u03AC\u03B6\u03B5\u03B9 \u03BC\u03B5 \u03AD\u03BD\u03B1 \u03BC\u03CC\u03BD\u03BF \u03C3\u03C7\u03AE\u03BC\u03B1 \u03C3\u03C4\u03BF oneOf";
+    case "pattern":
+      return `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03C4\u03B1\u03B9\u03C1\u03B9\u03AC\u03B6\u03B5\u03B9 \u03BC\u03B5 \u03C4\u03BF \u03BC\u03BF\u03C4\u03AF\u03B2\u03BF "${error.params.pattern}"`;
+    case "propertyNames":
+      return `\u03C4\u03B1 \u03BF\u03BD\u03CC\u03BC\u03B1\u03C4\u03B1 \u03B9\u03B4\u03B9\u03BF\u03C4\u03AE\u03C4\u03C9\u03BD ${error.params.propertyNames.join(", ")} \u03B5\u03AF\u03BD\u03B1\u03B9 \u03BC\u03B7 \u03AD\u03B3\u03BA\u03C5\u03C1\u03B1`;
+    case "required":
+      return `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03C4\u03B9\u03C2 \u03B1\u03C0\u03B1\u03B9\u03C4\u03BF\u03CD\u03BC\u03B5\u03BD\u03B5\u03C2 \u03B9\u03B4\u03B9\u03CC\u03C4\u03B7\u03C4\u03B5\u03C2 ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03B5\u03AF\u03BD\u03B1\u03B9 ${error.params.type}` : `\u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03B5\u03AF\u03BD\u03B1\u03B9 \u03B5\u03AF\u03C4\u03B5 ${error.params.type.join(" \u03AE ")}`;
+    case "unevaluatedItems":
+      return "\u03B4\u03B5\u03BD \u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03BC\u03B7 \u03B1\u03BE\u03B9\u03BF\u03BB\u03BF\u03B3\u03B7\u03BC\u03AD\u03BD\u03B1 \u03C3\u03C4\u03BF\u03B9\u03C7\u03B5\u03AF\u03B1";
+    case "unevaluatedProperties":
+      return "\u03B4\u03B5\u03BD \u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03BC\u03B7 \u03B1\u03BE\u03B9\u03BF\u03BB\u03BF\u03B3\u03B7\u03BC\u03AD\u03BD\u03B5\u03C2 \u03B9\u03B4\u03B9\u03CC\u03C4\u03B7\u03C4\u03B5\u03C2";
+    case "uniqueItems":
+      return `\u03B4\u03B5\u03BD \u03C0\u03C1\u03AD\u03C0\u03B5\u03B9 \u03BD\u03B1 \u03AD\u03C7\u03B5\u03B9 \u03B4\u03B9\u03C0\u03BB\u03AC \u03C3\u03C4\u03BF\u03B9\u03C7\u03B5\u03AF\u03B1`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u03C0\u03C1\u03BF\u03AD\u03BA\u03C5\u03C8\u03B5 \u03AD\u03BD\u03B1 \u03AC\u03B3\u03BD\u03C9\u03C3\u03C4\u03BF \u03C3\u03C6\u03AC\u03BB\u03BC\u03B1 \u03B5\u03C0\u03B9\u03BA\u03CD\u03C1\u03C9\u03C3\u03B7\u03C2";
+  }
+}
+
+// node_modules/typebox/build/system/locale/es_419.mjs
+function es_419(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "no debe tener propiedades adicionales";
+    case "anyOf":
+      return "debe coincidir con un esquema en cualquiera de";
+    case "boolean":
+      return "el esquema es falso";
+    case "const":
+      return "debe ser igual a la constante";
+    case "contains":
+      return "debe contener al menos 1 elemento v\xE1lido";
+    case "dependencies":
+      return `debe tener las propiedades ${error.params.dependencies.join(", ")} cuando la propiedad ${error.params.property} est\xE1 presente`;
+    case "dependentRequired":
+      return `debe tener las propiedades ${error.params.dependencies.join(", ")} cuando la propiedad ${error.params.property} est\xE1 presente`;
+    case "enum":
+      return "debe ser igual a uno de los valores permitidos";
+    case "exclusiveMaximum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `debe coincidir con el formato "${error.params.format}"`;
+    case "if":
+      return `debe coincidir con el esquema "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `no debe tener m\xE1s de ${error.params.limit} elementos`;
+    case "maxLength":
+      return `no debe tener m\xE1s de ${error.params.limit} caracteres`;
+    case "maxProperties":
+      return `no debe tener m\xE1s de ${error.params.limit} propiedades`;
+    case "maximum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `no debe tener menos de ${error.params.limit} elementos`;
+    case "minLength":
+      return `no debe tener menos de ${error.params.limit} caracteres`;
+    case "minProperties":
+      return `no debe tener menos de ${error.params.limit} propiedades`;
+    case "minimum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `debe ser m\xFAltiplo de ${error.params.multipleOf}`;
+    case "not":
+      return "no debe ser v\xE1lido";
+    case "oneOf":
+      return "debe coincidir exactamente con un esquema en uno de";
+    case "pattern":
+      return `debe coincidir con el patr\xF3n "${error.params.pattern}"`;
+    case "propertyNames":
+      return `los nombres de las propiedades ${error.params.propertyNames.join(", ")} no son v\xE1lidos`;
+    case "required":
+      return `debe tener las propiedades requeridas ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `debe ser ${error.params.type}` : `debe ser ${error.params.type.join(" o ")}`;
+    case "unevaluatedItems":
+      return "no debe tener elementos no evaluados";
+    case "unevaluatedProperties":
+      return "no debe tener propiedades no evaluadas";
+    case "uniqueItems":
+      return `no debe tener elementos duplicados`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "ocurri\xF3 un error de validaci\xF3n desconocido";
+  }
+}
+
+// node_modules/typebox/build/system/locale/es_AR.mjs
+function es_AR(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "no debe tener propiedades adicionales";
+    case "anyOf":
+      return "debe coincidir con un esquema en cualquiera de";
+    case "boolean":
+      return "el esquema es falso";
+    case "const":
+      return "debe ser igual a la constante";
+    case "contains":
+      return "debe contener al menos 1 elemento v\xE1lido";
+    case "dependencies":
+      return `debe tener las propiedades ${error.params.dependencies.join(", ")} cuando la propiedad ${error.params.property} est\xE1 presente`;
+    case "dependentRequired":
+      return `debe tener las propiedades ${error.params.dependencies.join(", ")} cuando la propiedad ${error.params.property} est\xE1 presente`;
+    case "enum":
+      return "debe ser igual a uno de los valores permitidos";
+    case "exclusiveMaximum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `debe coincidir con el formato "${error.params.format}"`;
+    case "if":
+      return `debe coincidir con el esquema "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `no debe tener m\xE1s de ${error.params.limit} elementos`;
+    case "maxLength":
+      return `no debe tener m\xE1s de ${error.params.limit} caracteres`;
+    case "maxProperties":
+      return `no debe tener m\xE1s de ${error.params.limit} propiedades`;
+    case "maximum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `no debe tener menos de ${error.params.limit} elementos`;
+    case "minLength":
+      return `no debe tener menos de ${error.params.limit} caracteres`;
+    case "minProperties":
+      return `no debe tener menos de ${error.params.limit} propiedades`;
+    case "minimum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `debe ser m\xFAltiplo de ${error.params.multipleOf}`;
+    case "not":
+      return "no debe ser v\xE1lido";
+    case "oneOf":
+      return "debe coincidir exactamente con un esquema en uno de";
+    case "pattern":
+      return `debe coincidir con el patr\xF3n "${error.params.pattern}"`;
+    case "propertyNames":
+      return `los nombres de las propiedades ${error.params.propertyNames.join(", ")} son inv\xE1lidos`;
+    case "required":
+      return `debe tener las propiedades requeridas ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `debe ser ${error.params.type}` : `debe ser ${error.params.type.join(" o ")}`;
+    case "unevaluatedItems":
+      return "no debe tener elementos no evaluados";
+    case "unevaluatedProperties":
+      return "no debe tener propiedades no evaluadas";
+    case "uniqueItems":
+      return `no debe tener elementos duplicados`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "ocurri\xF3 un error de validaci\xF3n desconocido";
+  }
+}
+
+// node_modules/typebox/build/system/locale/es_ES.mjs
+function es_ES(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "no debe tener propiedades adicionales";
+    case "anyOf":
+      return "debe coincidir con un esquema en cualquiera de";
+    case "boolean":
+      return "el esquema es falso";
+    case "const":
+      return "debe ser igual a la constante";
+    case "contains":
+      return "debe contener al menos 1 elemento v\xE1lido";
+    case "dependencies":
+      return `debe tener las propiedades ${error.params.dependencies.join(", ")} cuando la propiedad ${error.params.property} est\xE1 presente`;
+    case "dependentRequired":
+      return `debe tener las propiedades ${error.params.dependencies.join(", ")} cuando la propiedad ${error.params.property} est\xE1 presente`;
+    case "enum":
+      return "debe ser igual a uno de los valores permitidos";
+    case "exclusiveMaximum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `debe coincidir con el formato "${error.params.format}"`;
+    case "if":
+      return `debe coincidir con el esquema "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `no debe tener m\xE1s de ${error.params.limit} elementos`;
+    case "maxLength":
+      return `no debe tener m\xE1s de ${error.params.limit} caracteres`;
+    case "maxProperties":
+      return `no debe tener m\xE1s de ${error.params.limit} propiedades`;
+    case "maximum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `no debe tener menos de ${error.params.limit} elementos`;
+    case "minLength":
+      return `no debe tener menos de ${error.params.limit} caracteres`;
+    case "minProperties":
+      return `no debe tener menos de ${error.params.limit} propiedades`;
+    case "minimum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `debe ser m\xFAltiplo de ${error.params.multipleOf}`;
+    case "not":
+      return "no debe ser v\xE1lido";
+    case "oneOf":
+      return "debe coincidir exactamente con un esquema en uno de";
+    case "pattern":
+      return `debe coincidir con el patr\xF3n "${error.params.pattern}"`;
+    case "propertyNames":
+      return `los nombres de las propiedades ${error.params.propertyNames.join(", ")} no son v\xE1lidos`;
+    case "required":
+      return `debe tener las propiedades requeridas ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `debe ser ${error.params.type}` : `debe ser ${error.params.type.join(" o ")}`;
+    case "unevaluatedItems":
+      return "no debe tener elementos no evaluados";
+    case "unevaluatedProperties":
+      return "no debe tener propiedades no evaluadas";
+    case "uniqueItems":
+      return `no debe tener elementos duplicados`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "ha ocurrido un error de validaci\xF3n desconocido";
+  }
+}
+
+// node_modules/typebox/build/system/locale/es_MX.mjs
+function es_MX(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "no debe tener propiedades adicionales";
+    case "anyOf":
+      return "debe coincidir con un esquema en cualquiera de";
+    case "boolean":
+      return "el esquema es falso";
+    case "const":
+      return "debe ser igual a la constante";
+    case "contains":
+      return "debe contener al menos 1 elemento v\xE1lido";
+    case "dependencies":
+      return `debe tener las propiedades ${error.params.dependencies.join(", ")} cuando la propiedad ${error.params.property} est\xE1 presente`;
+    case "dependentRequired":
+      return `debe tener las propiedades ${error.params.dependencies.join(", ")} cuando la propiedad ${error.params.property} est\xE1 presente`;
+    case "enum":
+      return "debe ser igual a uno de los valores permitidos";
+    case "exclusiveMaximum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `debe coincidir con el formato "${error.params.format}"`;
+    case "if":
+      return `debe coincidir con el esquema "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `no debe tener m\xE1s de ${error.params.limit} elementos`;
+    case "maxLength":
+      return `no debe tener m\xE1s de ${error.params.limit} caracteres`;
+    case "maxProperties":
+      return `no debe tener m\xE1s de ${error.params.limit} propiedades`;
+    case "maximum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `no debe tener menos de ${error.params.limit} elementos`;
+    case "minLength":
+      return `no debe tener menos de ${error.params.limit} caracteres`;
+    case "minProperties":
+      return `no debe tener menos de ${error.params.limit} propiedades`;
+    case "minimum":
+      return `debe ser ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `debe ser m\xFAltiplo de ${error.params.multipleOf}`;
+    case "not":
+      return "no debe ser v\xE1lido";
+    case "oneOf":
+      return "debe coincidir exactamente con un esquema en uno de";
+    case "pattern":
+      return `debe coincidir con el patr\xF3n "${error.params.pattern}"`;
+    case "propertyNames":
+      return `los nombres de las propiedades ${error.params.propertyNames.join(", ")} no son v\xE1lidos`;
+    case "required":
+      return `debe tener las propiedades requeridas ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `debe ser ${error.params.type}` : `debe ser ${error.params.type.join(" o ")}`;
+    case "unevaluatedItems":
+      return "no debe tener elementos no evaluados";
+    case "unevaluatedProperties":
+      return "no debe tener propiedades no evaluadas";
+    case "uniqueItems":
+      return `no debe tener elementos duplicados`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "ocurri\xF3 un error de validaci\xF3n desconocido";
+  }
+}
+
+// node_modules/typebox/build/system/locale/fa_IR.mjs
+function fa_IR(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\u0646\u0628\u0627\u06CC\u062F \u0648\u06CC\u0698\u06AF\u06CC\u200C\u0647\u0627\u06CC \u0627\u0636\u0627\u0641\u06CC \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F";
+    case "anyOf":
+      return "\u0628\u0627\u06CC\u062F \u0628\u0627 \u06CC\u06A9\u06CC \u0627\u0632 \u0637\u0631\u062D\u200C\u0648\u0627\u0631\u0647\u200C\u0647\u0627\u06CC anyOf \u0645\u0637\u0627\u0628\u0642\u062A \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F";
+    case "boolean":
+      return "\u0637\u0631\u062D\u200C\u0648\u0627\u0631\u0647 \u0646\u0627\u062F\u0631\u0633\u062A \u0627\u0633\u062A";
+    case "const":
+      return "\u0628\u0627\u06CC\u062F \u0628\u0631\u0627\u0628\u0631 \u0628\u0627 \u062B\u0627\u0628\u062A \u0628\u0627\u0634\u062F";
+    case "contains":
+      return "\u0628\u0627\u06CC\u062F \u062D\u062F\u0627\u0642\u0644 1 \u0645\u0648\u0631\u062F \u0645\u0639\u062A\u0628\u0631 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F";
+    case "dependencies":
+      return `\u0628\u0627\u06CC\u062F \u062F\u0627\u0631\u0627\u06CC \u0648\u06CC\u0698\u06AF\u06CC\u200C\u0647\u0627\u06CC ${error.params.dependencies.join(", ")} \u0628\u0627\u0634\u062F \u0632\u0645\u0627\u0646\u06CC \u06A9\u0647 \u0648\u06CC\u0698\u06AF\u06CC ${error.params.property} \u0648\u062C\u0648\u062F \u062F\u0627\u0631\u062F`;
+    case "dependentRequired":
+      return `\u0628\u0627\u06CC\u062F \u062F\u0627\u0631\u0627\u06CC \u0648\u06CC\u0698\u06AF\u06CC\u200C\u0647\u0627\u06CC ${error.params.dependencies.join(", ")} \u0628\u0627\u0634\u062F \u0632\u0645\u0627\u0646\u06CC \u06A9\u0647 \u0648\u06CC\u0698\u06AF\u06CC ${error.params.property} \u0648\u062C\u0648\u062F \u062F\u0627\u0631\u062F`;
+    case "enum":
+      return "\u0628\u0627\u06CC\u062F \u0628\u0631\u0627\u0628\u0631 \u0628\u0627 \u06CC\u06A9\u06CC \u0627\u0632 \u0645\u0642\u0627\u062F\u06CC\u0631 \u0645\u062C\u0627\u0632 \u0628\u0627\u0634\u062F";
+    case "exclusiveMaximum":
+      return `\u0628\u0627\u06CC\u062F ${error.params.comparison} ${error.params.limit} \u0628\u0627\u0634\u062F`;
+    case "exclusiveMinimum":
+      return `\u0628\u0627\u06CC\u062F ${error.params.comparison} ${error.params.limit} \u0628\u0627\u0634\u062F`;
+    case "format":
+      return `\u0628\u0627\u06CC\u062F \u0628\u0627 \u0641\u0631\u0645\u062A "${error.params.format}" \u0645\u0637\u0627\u0628\u0642\u062A \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F`;
+    case "if":
+      return `\u0628\u0627\u06CC\u062F \u0628\u0627 \u0637\u0631\u062D\u200C\u0648\u0627\u0631\u0647 "${error.params.failingKeyword}" \u0645\u0637\u0627\u0628\u0642\u062A \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F`;
+    case "maxItems":
+      return `\u0646\u0628\u0627\u06CC\u062F \u0628\u06CC\u0634\u062A\u0631 \u0627\u0632 ${error.params.limit} \u0622\u06CC\u062A\u0645 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F`;
+    case "maxLength":
+      return `\u0646\u0628\u0627\u06CC\u062F \u0628\u06CC\u0634\u062A\u0631 \u0627\u0632 ${error.params.limit} \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F`;
+    case "maxProperties":
+      return `\u0646\u0628\u0627\u06CC\u062F \u0628\u06CC\u0634\u062A\u0631 \u0627\u0632 ${error.params.limit} \u0648\u06CC\u0698\u06AF\u06CC \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F`;
+    case "maximum":
+      return `\u0628\u0627\u06CC\u062F ${error.params.comparison} ${error.params.limit} \u0628\u0627\u0634\u062F`;
+    case "minItems":
+      return `\u0646\u0628\u0627\u06CC\u062F \u06A9\u0645\u062A\u0631 \u0627\u0632 ${error.params.limit} \u0622\u06CC\u062A\u0645 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F`;
+    case "minLength":
+      return `\u0646\u0628\u0627\u06CC\u062F \u06A9\u0645\u062A\u0631 \u0627\u0632 ${error.params.limit} \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F`;
+    case "minProperties":
+      return `\u0646\u0628\u0627\u06CC\u062F \u06A9\u0645\u062A\u0631 \u0627\u0632 ${error.params.limit} \u0648\u06CC\u0698\u06AF\u06CC \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F`;
+    case "minimum":
+      return `\u0628\u0627\u06CC\u062F ${error.params.comparison} ${error.params.limit} \u0628\u0627\u0634\u062F`;
+    case "multipleOf":
+      return `\u0628\u0627\u06CC\u062F \u0645\u0636\u0631\u0628\u06CC \u0627\u0632 ${error.params.multipleOf} \u0628\u0627\u0634\u062F`;
+    case "not":
+      return "\u0646\u0628\u0627\u06CC\u062F \u0645\u0639\u062A\u0628\u0631 \u0628\u0627\u0634\u062F";
+    case "oneOf":
+      return "\u0628\u0627\u06CC\u062F \u062F\u0642\u06CC\u0642\u0627\u064B \u0628\u0627 \u06CC\u06A9 \u0637\u0631\u062D\u200C\u0648\u0627\u0631\u0647 \u062F\u0631 oneOf \u0645\u0637\u0627\u0628\u0642\u062A \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F";
+    case "pattern":
+      return `\u0628\u0627\u06CC\u062F \u0628\u0627 \u0627\u0644\u06AF\u0648\u06CC "${error.params.pattern}" \u0645\u0637\u0627\u0628\u0642\u062A \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F`;
+    case "propertyNames":
+      return `\u0646\u0627\u0645 \u0648\u06CC\u0698\u06AF\u06CC\u200C\u0647\u0627 ${error.params.propertyNames.join(", ")} \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A`;
+    case "required":
+      return `\u0628\u0627\u06CC\u062F \u0648\u06CC\u0698\u06AF\u06CC\u200C\u0647\u0627\u06CC \u0627\u0644\u0632\u0627\u0645\u06CC ${error.params.requiredProperties.join(", ")} \u0631\u0627 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F`;
+    case "type":
+      return typeof error.params.type === "string" ? `\u0628\u0627\u06CC\u062F ${error.params.type} \u0628\u0627\u0634\u062F` : `\u0628\u0627\u06CC\u062F \u06CC\u06A9\u06CC \u0627\u0632 \u0627\u06CC\u0646 \u062F\u0648 \u0628\u0627\u0634\u062F: ${error.params.type.join(" \u06CC\u0627 ")}`;
+    case "unevaluatedItems":
+      return "\u0646\u0628\u0627\u06CC\u062F \u0622\u06CC\u062A\u0645\u200C\u0647\u0627\u06CC \u0627\u0631\u0632\u06CC\u0627\u0628\u06CC \u0646\u0634\u062F\u0647 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F";
+    case "unevaluatedProperties":
+      return "\u0646\u0628\u0627\u06CC\u062F \u0648\u06CC\u0698\u06AF\u06CC\u200C\u0647\u0627\u06CC \u0627\u0631\u0632\u06CC\u0627\u0628\u06CC \u0646\u0634\u062F\u0647 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F";
+    case "uniqueItems":
+      return `\u0646\u0628\u0627\u06CC\u062F \u0622\u06CC\u062A\u0645\u200C\u0647\u0627\u06CC \u062A\u06A9\u0631\u0627\u0631\u06CC \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u06CC\u06A9 \u062E\u0637\u0627\u06CC \u0627\u0639\u062A\u0628\u0627\u0631\u0633\u0646\u062C\u06CC \u0646\u0627\u0634\u0646\u0627\u062E\u062A\u0647 \u0631\u062E \u062F\u0627\u062F\u0647 \u0627\u0633\u062A";
+  }
+}
+
+// node_modules/typebox/build/system/locale/fil_PH.mjs
+function fil_PH(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "hindi dapat magkaroon ng karagdagang mga katangian";
+    case "anyOf":
+      return "dapat tumugma sa isang schema sa anyOf";
+    case "boolean":
+      return "mali ang schema";
+    case "const":
+      return "dapat katumbas ng konstante";
+    case "contains":
+      return "dapat maglaman ng hindi bababa sa 1 wastong item";
+    case "dependencies":
+      return `dapat magkaroon ng mga katangian ${error.params.dependencies.join(", ")} kapag naroroon ang katangian ${error.params.property}`;
+    case "dependentRequired":
+      return `dapat magkaroon ng mga katangian ${error.params.dependencies.join(", ")} kapag naroroon ang katangian ${error.params.property}`;
+    case "enum":
+      return "dapat katumbas ng isa sa mga pinapayagang halaga";
+    case "exclusiveMaximum":
+      return `dapat ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `dapat ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `dapat tumugma sa format na "${error.params.format}"`;
+    case "if":
+      return `dapat tumugma sa "${error.params.failingKeyword}" schema`;
+    case "maxItems":
+      return `hindi dapat magkaroon ng higit sa ${error.params.limit} item`;
+    case "maxLength":
+      return `hindi dapat magkaroon ng higit sa ${error.params.limit} karakter`;
+    case "maxProperties":
+      return `hindi dapat magkaroon ng higit sa ${error.params.limit} katangian`;
+    case "maximum":
+      return `dapat ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `hindi dapat magkaroon ng mas kaunti sa ${error.params.limit} item`;
+    case "minLength":
+      return `hindi dapat magkaroon ng mas kaunti sa ${error.params.limit} karakter`;
+    case "minProperties":
+      return `hindi dapat magkaroon ng mas kaunti sa ${error.params.limit} katangian`;
+    case "minimum":
+      return `dapat ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `dapat maramihan ng ${error.params.multipleOf}`;
+    case "not":
+      return "hindi dapat wasto";
+    case "oneOf":
+      return "dapat tumugma nang eksakto sa isang schema sa oneOf";
+    case "pattern":
+      return `dapat tumugma sa pattern na "${error.params.pattern}"`;
+    case "propertyNames":
+      return `ang mga pangalan ng katangian na ${error.params.propertyNames.join(", ")} ay hindi wasto`;
+    case "required":
+      return `dapat magkaroon ng mga kinakailangang katangian ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `dapat ${error.params.type}` : `dapat ay ${error.params.type.join(" o ")}`;
+    case "unevaluatedItems":
+      return "hindi dapat magkaroon ng mga hindi pa nasusuring item";
+    case "unevaluatedProperties":
+      return "hindi dapat magkaroon ng mga hindi pa nasusuring katangian";
+    case "uniqueItems":
+      return `hindi dapat magkaroon ng mga duplicate na item`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "nagkaroon ng hindi kilalang error sa pagpapatunay";
+  }
+}
+
+// node_modules/typebox/build/system/locale/fr_CA.mjs
+function fr_CA(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "ne doit pas avoir de propri\xE9t\xE9s additionnelles";
+    case "anyOf":
+      return "doit correspondre \xE0 un sch\xE9ma dans anyOf";
+    case "boolean":
+      return "le sch\xE9ma est faux";
+    case "const":
+      return "doit \xEAtre \xE9gal \xE0 la constante";
+    case "contains":
+      return "doit contenir au moins 1 \xE9l\xE9ment valide";
+    case "dependencies":
+      return `doit avoir les propri\xE9t\xE9s ${error.params.dependencies.join(", ")} lorsque la propri\xE9t\xE9 ${error.params.property} est pr\xE9sente`;
+    case "dependentRequired":
+      return `doit avoir les propri\xE9t\xE9s ${error.params.dependencies.join(", ")} lorsque la propri\xE9t\xE9 ${error.params.property} est pr\xE9sente`;
+    case "enum":
+      return "doit \xEAtre \xE9gal \xE0 l'une des valeurs autoris\xE9es";
+    case "exclusiveMaximum":
+      return `doit \xEAtre ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `doit \xEAtre ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `doit correspondre au format "${error.params.format}"`;
+    case "if":
+      return `doit correspondre au sch\xE9ma "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `ne doit pas avoir plus de ${error.params.limit} \xE9l\xE9ments`;
+    case "maxLength":
+      return `ne doit pas avoir plus de ${error.params.limit} caract\xE8res`;
+    case "maxProperties":
+      return `ne doit pas avoir plus de ${error.params.limit} propri\xE9t\xE9s`;
+    case "maximum":
+      return `doit \xEAtre ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `ne doit pas avoir moins de ${error.params.limit} \xE9l\xE9ments`;
+    case "minLength":
+      return `ne doit pas avoir moins de ${error.params.limit} caract\xE8res`;
+    case "minProperties":
+      return `ne doit pas avoir moins de ${error.params.limit} propri\xE9t\xE9s`;
+    case "minimum":
+      return `doit \xEAtre ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `doit \xEAtre un multiple de ${error.params.multipleOf}`;
+    case "not":
+      return "ne doit pas \xEAtre valide";
+    case "oneOf":
+      return "doit correspondre exactement \xE0 un sch\xE9ma dans oneOf";
+    case "pattern":
+      return `doit correspondre au motif "${error.params.pattern}"`;
+    case "propertyNames":
+      return `les noms de propri\xE9t\xE9 ${error.params.propertyNames.join(", ")} sont invalides`;
+    case "required":
+      return `doit avoir les propri\xE9t\xE9s requises ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `doit \xEAtre ${error.params.type}` : `doit \xEAtre l'un des types suivants : ${error.params.type.join(" ou ")}`;
+    case "unevaluatedItems":
+      return "ne doit pas avoir d'\xE9l\xE9ments non \xE9valu\xE9s";
+    case "unevaluatedProperties":
+      return "ne doit pas avoir de propri\xE9t\xE9s non \xE9valu\xE9es";
+    case "uniqueItems":
+      return `ne doit pas avoir d'\xE9l\xE9ments en double`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "une erreur de validation inconnue est survenue";
+  }
+}
+
+// node_modules/typebox/build/system/locale/fr_FR.mjs
+function fr_FR(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "ne doit pas avoir de propri\xE9t\xE9s additionnelles";
+    case "anyOf":
+      return "doit correspondre \xE0 un sch\xE9ma dans anyOf";
+    case "boolean":
+      return "le sch\xE9ma est faux";
+    case "const":
+      return "doit \xEAtre \xE9gal \xE0 la constante";
+    case "contains":
+      return "doit contenir au moins 1 \xE9l\xE9ment valide";
+    case "dependencies":
+      return `doit avoir les propri\xE9t\xE9s ${error.params.dependencies.join(", ")} lorsque la propri\xE9t\xE9 ${error.params.property} est pr\xE9sente`;
+    case "dependentRequired":
+      return `doit avoir les propri\xE9t\xE9s ${error.params.dependencies.join(", ")} lorsque la propri\xE9t\xE9 ${error.params.property} est pr\xE9sente`;
+    case "enum":
+      return "doit \xEAtre \xE9gal \xE0 l'une des valeurs autoris\xE9es";
+    case "exclusiveMaximum":
+      return `doit \xEAtre ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `doit \xEAtre ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `doit correspondre au format "${error.params.format}"`;
+    case "if":
+      return `doit correspondre au sch\xE9ma "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `ne doit pas avoir plus de ${error.params.limit} \xE9l\xE9ments`;
+    case "maxLength":
+      return `ne doit pas avoir plus de ${error.params.limit} caract\xE8res`;
+    case "maxProperties":
+      return `ne doit pas avoir plus de ${error.params.limit} propri\xE9t\xE9s`;
+    case "maximum":
+      return `doit \xEAtre ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `ne doit pas avoir moins de ${error.params.limit} \xE9l\xE9ments`;
+    case "minLength":
+      return `ne doit pas avoir moins de ${error.params.limit} caract\xE8res`;
+    case "minProperties":
+      return `ne doit pas avoir moins de ${error.params.limit} propri\xE9t\xE9s`;
+    case "minimum":
+      return `doit \xEAtre ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `doit \xEAtre un multiple de ${error.params.multipleOf}`;
+    case "not":
+      return "ne doit pas \xEAtre valide";
+    case "oneOf":
+      return "doit correspondre exactement \xE0 un sch\xE9ma dans oneOf";
+    case "pattern":
+      return `doit correspondre au motif "${error.params.pattern}"`;
+    case "propertyNames":
+      return `les noms de propri\xE9t\xE9 ${error.params.propertyNames.join(", ")} sont invalides`;
+    case "required":
+      return `doit avoir les propri\xE9t\xE9s requises ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `doit \xEAtre ${error.params.type}` : `doit \xEAtre l'un des types suivants : ${error.params.type.join(" ou ")}`;
+    case "unevaluatedItems":
+      return "ne doit pas avoir d'\xE9l\xE9ments non \xE9valu\xE9s";
+    case "unevaluatedProperties":
+      return "ne doit pas avoir de propri\xE9t\xE9s non \xE9valu\xE9es";
+    case "uniqueItems":
+      return `ne doit pas avoir d'\xE9l\xE9ments en double`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "une erreur de validation inconnue est survenue";
+  }
+}
+
+// node_modules/typebox/build/system/locale/ha_NG.mjs
+function ha_NG(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "kada ya kasance yana da \u0199arin kaddarori";
+    case "anyOf":
+      return "dole ne ya dace da wani tsari a cikin anyOf";
+    case "boolean":
+      return "tsarin yana da karya";
+    case "const":
+      return "dole ne ya zama daidai da madaidaicin";
+    case "contains":
+      return "dole ne ya \u0199unshi a\u0199alla abu 1 mai inganci";
+    case "dependencies":
+      return `dole ne ya kasance yana da kaddarori ${error.params.dependencies.join(", ")} idan kadara ${error.params.property} tana nan`;
+    case "dependentRequired":
+      return `dole ne ya kasance yana da kaddarori ${error.params.dependencies.join(", ")} idan kadara ${error.params.property} tana nan`;
+    case "enum":
+      return "dole ne ya zama daidai da \u0257ayan \u0199imar da aka yarda";
+    case "exclusiveMaximum":
+      return `dole ne ya zama ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `dole ne ya zama ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `dole ne ya dace da tsarin "${error.params.format}"`;
+    case "if":
+      return `dole ne ya dace da tsarin "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `kada ya kasance yana da fiye da abubuwa ${error.params.limit}`;
+    case "maxLength":
+      return `kada ya kasance yana da fiye da haruffa ${error.params.limit}`;
+    case "maxProperties":
+      return `kada ya kasance yana da fiye da kaddarori ${error.params.limit}`;
+    case "maximum":
+      return `dole ne ya zama ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `kada ya kasance yana da \u0199asa da abubuwa ${error.params.limit}`;
+    case "minLength":
+      return `kada ya kasance yana da \u0199asa da haruffa ${error.params.limit}`;
+    case "minProperties":
+      return `kada ya kasance yana da \u0199asa da kaddarori ${error.params.limit}`;
+    case "minimum":
+      return `dole ne ya zama ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `dole ne ya zama ninki na ${error.params.multipleOf}`;
+    case "not":
+      return "kada ya zama mai inganci";
+    case "oneOf":
+      return "dole ne ya dace da tsari \u0257aya kawai a cikin oneOf";
+    case "pattern":
+      return `dole ne ya dace da tsari "${error.params.pattern}"`;
+    case "propertyNames":
+      return `sunayen kaddarori ${error.params.propertyNames.join(", ")} ba su da inganci`;
+    case "required":
+      return `dole ne ya kasance yana da kaddarori masu mahimmanci ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `dole ne ya zama ${error.params.type}` : `dole ne ya zama \u0257aya daga cikin ${error.params.type.join(" ko ")}`;
+    case "unevaluatedItems":
+      return "kada ya kasance yana da abubuwan da ba a kimanta su ba";
+    case "unevaluatedProperties":
+      return "kada ya kasance yana da kaddarorin da ba a kimanta su ba";
+    case "uniqueItems":
+      return `kada ya kasance yana da abubuwan da suka yi kama`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "an sami kuskuren tabbatarwa da ba a sani ba";
+  }
+}
+
+// node_modules/typebox/build/system/locale/hi_IN.mjs
+function hi_IN(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\u092E\u0947\u0902 \u0905\u0924\u093F\u0930\u093F\u0915\u094D\u0924 \u0917\u0941\u0923 \u0928\u0939\u0940\u0902 \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F";
+    case "anyOf":
+      return "anyOf \u092E\u0947\u0902 \u090F\u0915 \u0938\u094D\u0915\u0940\u092E\u093E \u0938\u0947 \u092E\u0947\u0932 \u0916\u093E\u0928\u093E \u091A\u093E\u0939\u093F\u090F";
+    case "boolean":
+      return "\u0938\u094D\u0915\u0940\u092E\u093E \u0917\u0932\u0924 \u0939\u0948";
+    case "const":
+      return "\u0938\u094D\u0925\u093F\u0930\u093E\u0902\u0915 \u0915\u0947 \u092C\u0930\u093E\u092C\u0930 \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F";
+    case "contains":
+      return "\u092E\u0947\u0902 \u0915\u092E \u0938\u0947 \u0915\u092E 1 \u0935\u0948\u0927 \u0906\u0907\u091F\u092E \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F";
+    case "dependencies":
+      return `\u091C\u092C \u0917\u0941\u0923 ${error.params.property} \u092E\u094C\u091C\u0942\u0926 \u0939\u094B \u0924\u094B \u0909\u0938\u092E\u0947\u0902 ${error.params.dependencies.join(", ")} \u0917\u0941\u0923 \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F`;
+    case "dependentRequired":
+      return `\u091C\u092C \u0917\u0941\u0923 ${error.params.property} \u092E\u094C\u091C\u0942\u0926 \u0939\u094B \u0924\u094B \u0909\u0938\u092E\u0947\u0902 ${error.params.dependencies.join(", ")} \u0917\u0941\u0923 \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F`;
+    case "enum":
+      return "\u0905\u0928\u0941\u092E\u0924 \u092E\u093E\u0928\u094B\u0902 \u092E\u0947\u0902 \u0938\u0947 \u090F\u0915 \u0915\u0947 \u092C\u0930\u093E\u092C\u0930 \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F";
+    case "exclusiveMaximum":
+      return `${error.params.comparison} ${error.params.limit} \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F`;
+    case "exclusiveMinimum":
+      return `${error.params.comparison} ${error.params.limit} \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F`;
+    case "format":
+      return `"${error.params.format}" \u092A\u094D\u0930\u093E\u0930\u0942\u092A \u0938\u0947 \u092E\u0947\u0932 \u0916\u093E\u0928\u093E \u091A\u093E\u0939\u093F\u090F`;
+    case "if":
+      return `"${error.params.failingKeyword}" \u0938\u094D\u0915\u0940\u092E\u093E \u0938\u0947 \u092E\u0947\u0932 \u0916\u093E\u0928\u093E \u091A\u093E\u0939\u093F\u090F`;
+    case "maxItems":
+      return `\u092E\u0947\u0902 ${error.params.limit} \u0938\u0947 \u0905\u0927\u093F\u0915 \u0906\u0907\u091F\u092E \u0928\u0939\u0940\u0902 \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F`;
+    case "maxLength":
+      return `\u092E\u0947\u0902 ${error.params.limit} \u0938\u0947 \u0905\u0927\u093F\u0915 \u0935\u0930\u094D\u0923 \u0928\u0939\u0940\u0902 \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F`;
+    case "maxProperties":
+      return `\u092E\u0947\u0902 ${error.params.limit} \u0938\u0947 \u0905\u0927\u093F\u0915 \u0917\u0941\u0923 \u0928\u0939\u0940\u0902 \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F`;
+    case "maximum":
+      return `${error.params.comparison} ${error.params.limit} \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F`;
+    case "minItems":
+      return `\u092E\u0947\u0902 ${error.params.limit} \u0938\u0947 \u0915\u092E \u0906\u0907\u091F\u092E \u0928\u0939\u0940\u0902 \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F`;
+    case "minLength":
+      return `\u092E\u0947\u0902 ${error.params.limit} \u0938\u0947 \u0915\u092E \u0935\u0930\u094D\u0923 \u0928\u0939\u0940\u0902 \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F`;
+    case "minProperties":
+      return `\u092E\u0947\u0902 ${error.params.limit} \u0938\u0947 \u0915\u092E \u0917\u0941\u0923 \u0928\u0939\u0940\u0902 \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F`;
+    case "minimum":
+      return `${error.params.comparison} ${error.params.limit} \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F`;
+    case "multipleOf":
+      return `${error.params.multipleOf} \u0915\u093E \u0917\u0941\u0923\u091C \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F`;
+    case "not":
+      return "\u0935\u0948\u0927 \u0928\u0939\u0940\u0902 \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F";
+    case "oneOf":
+      return "oneOf \u092E\u0947\u0902 \u0920\u0940\u0915 \u090F\u0915 \u0938\u094D\u0915\u0940\u092E\u093E \u0938\u0947 \u092E\u0947\u0932 \u0916\u093E\u0928\u093E \u091A\u093E\u0939\u093F\u090F";
+    case "pattern":
+      return `\u092A\u0948\u091F\u0930\u094D\u0928 "${error.params.pattern}" \u0938\u0947 \u092E\u0947\u0932 \u0916\u093E\u0928\u093E \u091A\u093E\u0939\u093F\u090F`;
+    case "propertyNames":
+      return `\u0917\u0941\u0923 \u0928\u093E\u092E ${error.params.propertyNames.join(", ")} \u0905\u092E\u093E\u0928\u094D\u092F \u0939\u0948\u0902`;
+    case "required":
+      return `\u092E\u0947\u0902 \u0906\u0935\u0936\u094D\u092F\u0915 \u0917\u0941\u0923 ${error.params.requiredProperties.join(", ")} \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F`;
+    case "type":
+      return typeof error.params.type === "string" ? `${error.params.type} \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F` : `\u092F\u093E \u0924\u094B ${error.params.type.join(" \u092F\u093E ")} \u0939\u094B\u0928\u093E \u091A\u093E\u0939\u093F\u090F`;
+    case "unevaluatedItems":
+      return "\u092E\u0947\u0902 \u0905\u092A\u094D\u0930\u092F\u0941\u0915\u094D\u0924 \u0906\u0907\u091F\u092E \u0928\u0939\u0940\u0902 \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F";
+    case "unevaluatedProperties":
+      return "\u092E\u0947\u0902 \u0905\u092A\u094D\u0930\u092F\u0941\u0915\u094D\u0924 \u0917\u0941\u0923 \u0928\u0939\u0940\u0902 \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F";
+    case "uniqueItems":
+      return `\u092E\u0947\u0902 \u0921\u0941\u092A\u094D\u0932\u093F\u0915\u0947\u091F \u0906\u0907\u091F\u092E \u0928\u0939\u0940\u0902 \u0939\u094B\u0928\u0947 \u091A\u093E\u0939\u093F\u090F`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u090F\u0915 \u0905\u091C\u094D\u091E\u093E\u0924 \u0938\u0924\u094D\u092F\u093E\u092A\u0928 \u0924\u094D\u0930\u0941\u091F\u093F \u0939\u0941\u0908";
+  }
+}
+
+// node_modules/typebox/build/system/locale/hu_HU.mjs
+function hu_HU(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "nem lehetnek tov\xE1bbi tulajdons\xE1gai";
+    case "anyOf":
+      return "meg kell egyeznie az anyOf-ban tal\xE1lhat\xF3 s\xE9m\xE1k egyik\xE9vel";
+    case "boolean":
+      return "a s\xE9ma hamis";
+    case "const":
+      return "egyenl\u0151nek kell lennie az \xE1lland\xF3val";
+    case "contains":
+      return "legal\xE1bb 1 \xE9rv\xE9nyes elemet kell tartalmaznia";
+    case "dependencies":
+      return `rendelkeznie kell a(z) ${error.params.dependencies.join(", ")} tulajdons\xE1gokkal, ha a(z) ${error.params.property} tulajdons\xE1g jelen van`;
+    case "dependentRequired":
+      return `rendelkeznie kell a(z) ${error.params.dependencies.join(", ")} tulajdons\xE1gokkal, ha a(z) ${error.params.property} tulajdons\xE1g jelen van`;
+    case "enum":
+      return "egyenl\u0151nek kell lennie az enged\xE9lyezett \xE9rt\xE9kek egyik\xE9vel";
+    case "exclusiveMaximum":
+      return `${error.params.comparison} ${error.params.limit} kell lennie`;
+    case "exclusiveMinimum":
+      return `${error.params.comparison} ${error.params.limit} kell lennie`;
+    case "format":
+      return `meg kell egyeznie a(z) "${error.params.format}" form\xE1tummal`;
+    case "if":
+      return `meg kell egyeznie a(z) "${error.params.failingKeyword}" s\xE9m\xE1val`;
+    case "maxItems":
+      return `nem lehet t\xF6bb, mint ${error.params.limit} eleme`;
+    case "maxLength":
+      return `nem lehet t\xF6bb, mint ${error.params.limit} karaktere`;
+    case "maxProperties":
+      return `nem lehet t\xF6bb, mint ${error.params.limit} tulajdons\xE1ga`;
+    case "maximum":
+      return `${error.params.comparison} ${error.params.limit} kell lennie`;
+    case "minItems":
+      return `nem lehet kevesebb, mint ${error.params.limit} eleme`;
+    case "minLength":
+      return `nem lehet kevesebb, mint ${error.params.limit} karaktere`;
+    case "minProperties":
+      return `nem lehet kevesebb, mint ${error.params.limit} tulajdons\xE1ga`;
+    case "minimum":
+      return `${error.params.comparison} ${error.params.limit} kell lennie`;
+    case "multipleOf":
+      return `a(z) ${error.params.multipleOf} t\xF6bbsz\xF6r\xF6s\xE9nek kell lennie`;
+    case "not":
+      return "nem lehet \xE9rv\xE9nyes";
+    case "oneOf":
+      return "pontosan egy s\xE9m\xE1nak kell megfelelnie a oneOf-ban";
+    case "pattern":
+      return `meg kell egyeznie a(z) "${error.params.pattern}" mint\xE1val`;
+    case "propertyNames":
+      return `a tulajdons\xE1gnevek (${error.params.propertyNames.join(", ")}) \xE9rv\xE9nytelenek`;
+    case "required":
+      return `rendelkeznie kell a(z) ${error.params.requiredProperties.join(", ")} k\xF6telez\u0151 tulajdons\xE1gokkal`;
+    case "type":
+      return typeof error.params.type === "string" ? `t\xEDpus\xE1nak ${error.params.type} kell lennie` : `t\xEDpus\xE1nak ${error.params.type.join(" vagy ")} kell lennie`;
+    case "unevaluatedItems":
+      return "nem lehetnek nem \xE9rt\xE9kelt elemei";
+    case "unevaluatedProperties":
+      return "nem lehetnek nem \xE9rt\xE9kelt tulajdons\xE1gai";
+    case "uniqueItems":
+      return `nem lehetnek ism\xE9tl\u0151d\u0151 elemei`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "ismeretlen valid\xE1ci\xF3s hiba t\xF6rt\xE9nt";
+  }
+}
+
+// node_modules/typebox/build/system/locale/id_ID.mjs
+function id_ID(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "tidak boleh memiliki properti tambahan";
+    case "anyOf":
+      return "harus cocok dengan skema di anyOf";
+    case "boolean":
+      return "skema salah";
+    case "const":
+      return "harus sama dengan konstanta";
+    case "contains":
+      return "harus mengandung setidaknya 1 item yang valid";
+    case "dependencies":
+      return `harus memiliki properti ${error.params.dependencies.join(", ")} ketika properti ${error.params.property} ada`;
+    case "dependentRequired":
+      return `harus memiliki properti ${error.params.dependencies.join(", ")} ketika properti ${error.params.property} ada`;
+    case "enum":
+      return "harus sama dengan salah satu nilai yang diizinkan";
+    case "exclusiveMaximum":
+      return `harus ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `harus ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `harus cocok dengan format "${error.params.format}"`;
+    case "if":
+      return `harus cocok dengan skema "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `tidak boleh memiliki lebih dari ${error.params.limit} item`;
+    case "maxLength":
+      return `tidak boleh memiliki lebih dari ${error.params.limit} karakter`;
+    case "maxProperties":
+      return `tidak boleh memiliki lebih dari ${error.params.limit} properti`;
+    case "maximum":
+      return `harus ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `tidak boleh memiliki kurang dari ${error.params.limit} item`;
+    case "minLength":
+      return `tidak boleh memiliki kurang dari ${error.params.limit} karakter`;
+    case "minProperties":
+      return `tidak boleh memiliki kurang dari ${error.params.limit} properti`;
+    case "minimum":
+      return `harus ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `harus kelipatan dari ${error.params.multipleOf}`;
+    case "not":
+      return "tidak boleh valid";
+    case "oneOf":
+      return "harus cocok persis dengan satu skema di oneOf";
+    case "pattern":
+      return `harus cocok dengan pola "${error.params.pattern}"`;
+    case "propertyNames":
+      return `nama properti ${error.params.propertyNames.join(", ")} tidak valid`;
+    case "required":
+      return `harus memiliki properti yang wajib diisi ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `harus berupa ${error.params.type}` : `harus berupa ${error.params.type.join(" atau ")}`;
+    case "unevaluatedItems":
+      return "tidak boleh memiliki item yang belum dievaluasi";
+    case "unevaluatedProperties":
+      return "tidak boleh memiliki properti yang belum dievaluasi";
+    case "uniqueItems":
+      return `tidak boleh memiliki item duplikat`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "terjadi kesalahan validasi yang tidak diketahui";
+  }
+}
+
+// node_modules/typebox/build/system/locale/it_IT.mjs
+function it_IT(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "non deve avere propriet\xE0 aggiuntive";
+    case "anyOf":
+      return "deve corrispondere a uno schema in anyOf";
+    case "boolean":
+      return "lo schema \xE8 falso";
+    case "const":
+      return "deve essere uguale alla costante";
+    case "contains":
+      return "deve contenere almeno 1 elemento valido";
+    case "dependencies":
+      return `deve avere le propriet\xE0 ${error.params.dependencies.join(", ")} quando la propriet\xE0 ${error.params.property} \xE8 presente`;
+    case "dependentRequired":
+      return `deve avere le propriet\xE0 ${error.params.dependencies.join(", ")} quando la propriet\xE0 ${error.params.property} \xE8 presente`;
+    case "enum":
+      return "deve essere uguale a uno dei valori consentiti";
+    case "exclusiveMaximum":
+      return `deve essere ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `deve essere ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `deve corrispondere al formato "${error.params.format}"`;
+    case "if":
+      return `deve corrispondere allo schema "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `non deve avere pi\xF9 di ${error.params.limit} elementi`;
+    case "maxLength":
+      return `non deve avere pi\xF9 di ${error.params.limit} caratteri`;
+    case "maxProperties":
+      return `non deve avere pi\xF9 di ${error.params.limit} propriet\xE0`;
+    case "maximum":
+      return `deve essere ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `non deve avere meno di ${error.params.limit} elementi`;
+    case "minLength":
+      return `non deve avere meno di ${error.params.limit} caratteri`;
+    case "minProperties":
+      return `non deve avere meno di ${error.params.limit} propriet\xE0`;
+    case "minimum":
+      return `deve essere ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `deve essere un multiplo di ${error.params.multipleOf}`;
+    case "not":
+      return "non deve essere valido";
+    case "oneOf":
+      return "deve corrispondere esattamente a uno schema in oneOf";
+    case "pattern":
+      return `deve corrispondere al pattern "${error.params.pattern}"`;
+    case "propertyNames":
+      return `i nomi delle propriet\xE0 ${error.params.propertyNames.join(", ")} non sono validi`;
+    case "required":
+      return `deve avere le propriet\xE0 richieste ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `deve essere ${error.params.type}` : `deve essere ${error.params.type.join(" o ")}`;
+    case "unevaluatedItems":
+      return "non deve avere elementi non valutati";
+    case "unevaluatedProperties":
+      return "non deve avere propriet\xE0 non valutate";
+    case "uniqueItems":
+      return `non deve avere elementi duplicati`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "si \xE8 verificato un errore di validazione sconosciuto";
+  }
+}
+
+// node_modules/typebox/build/system/locale/ja_JP.mjs
+function ja_JP(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\u8FFD\u52A0\u306E\u30D7\u30ED\u30D1\u30C6\u30A3\u3092\u6301\u3064\u3053\u3068\u306F\u3067\u304D\u307E\u305B\u3093";
+    case "anyOf":
+      return "anyOf \u306E\u30B9\u30AD\u30FC\u30DE\u3068\u4E00\u81F4\u3059\u308B\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059";
+    case "boolean":
+      return "\u30B9\u30AD\u30FC\u30DE\u304C false \u3067\u3059";
+    case "const":
+      return "\u5B9A\u6570\u3068\u7B49\u3057\u3044\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059";
+    case "contains":
+      return "\u5C11\u306A\u304F\u3068\u30821\u3064\u306E\u6709\u52B9\u306A\u30A2\u30A4\u30C6\u30E0\u3092\u542B\u3080\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059";
+    case "dependencies":
+      return `\u30D7\u30ED\u30D1\u30C6\u30A3 ${error.params.property} \u304C\u5B58\u5728\u3059\u308B\u5834\u5408\u3001\u30D7\u30ED\u30D1\u30C6\u30A3 ${error.params.dependencies.join(", ")} \u3092\u6301\u3064\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059`;
+    case "dependentRequired":
+      return `\u30D7\u30ED\u30D1\u30C6\u30A3 ${error.params.property} \u304C\u5B58\u5728\u3059\u308B\u5834\u5408\u3001\u30D7\u30ED\u30D1\u30C6\u30A3 ${error.params.dependencies.join(", ")} \u3092\u6301\u3064\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059`;
+    case "enum":
+      return "\u8A31\u53EF\u3055\u308C\u305F\u5024\u306E\u3044\u305A\u308C\u304B\u3068\u7B49\u3057\u3044\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059";
+    case "exclusiveMaximum":
+      return `${error.params.comparison} ${error.params.limit} \u3067\u3042\u308B\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059`;
+    case "exclusiveMinimum":
+      return `${error.params.comparison} ${error.params.limit} \u3067\u3042\u308B\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059`;
+    case "format":
+      return `\u30D5\u30A9\u30FC\u30DE\u30C3\u30C8 "${error.params.format}" \u3068\u4E00\u81F4\u3059\u308B\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059`;
+    case "if":
+      return `"${error.params.failingKeyword}" \u30B9\u30AD\u30FC\u30DE\u3068\u4E00\u81F4\u3059\u308B\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059`;
+    case "maxItems":
+      return `${error.params.limit} \u500B\u3092\u8D85\u3048\u308B\u30A2\u30A4\u30C6\u30E0\u3092\u6301\u3064\u3053\u3068\u306F\u3067\u304D\u307E\u305B\u3093`;
+    case "maxLength":
+      return `${error.params.limit} \u6587\u5B57\u3092\u8D85\u3048\u308B\u3053\u3068\u306F\u3067\u304D\u307E\u305B\u3093`;
+    case "maxProperties":
+      return `${error.params.limit} \u500B\u3092\u8D85\u3048\u308B\u30D7\u30ED\u30D1\u30C6\u30A3\u3092\u6301\u3064\u3053\u3068\u306F\u3067\u304D\u307E\u305B\u3093`;
+    case "maximum":
+      return `${error.params.comparison} ${error.params.limit} \u3067\u3042\u308B\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059`;
+    case "minItems":
+      return `${error.params.limit} \u500B\u672A\u6E80\u306E\u30A2\u30A4\u30C6\u30E0\u3092\u6301\u3064\u3053\u3068\u306F\u3067\u304D\u307E\u305B\u3093`;
+    case "minLength":
+      return `${error.params.limit} \u6587\u5B57\u672A\u6E80\u3067\u3042\u308B\u3053\u3068\u306F\u3067\u304D\u307E\u305B\u3093`;
+    case "minProperties":
+      return `${error.params.limit} \u500B\u672A\u6E80\u306E\u30D7\u30ED\u30D1\u30C6\u30A3\u3092\u6301\u3064\u3053\u3068\u306F\u3067\u304D\u307E\u305B\u3093`;
+    case "minimum":
+      return `${error.params.comparison} ${error.params.limit} \u3067\u3042\u308B\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059`;
+    case "multipleOf":
+      return `${error.params.multipleOf} \u306E\u500D\u6570\u3067\u3042\u308B\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059`;
+    case "not":
+      return "\u6709\u52B9\u3067\u3042\u3063\u3066\u306F\u306A\u308A\u307E\u305B\u3093";
+    case "oneOf":
+      return "oneOf \u306E\u3044\u305A\u308C\u304B1\u3064\u306E\u30B9\u30AD\u30FC\u30DE\u3068\u6B63\u78BA\u306B\u4E00\u81F4\u3059\u308B\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059";
+    case "pattern":
+      return `\u30D1\u30BF\u30FC\u30F3 "${error.params.pattern}" \u3068\u4E00\u81F4\u3059\u308B\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059`;
+    case "propertyNames":
+      return `\u30D7\u30ED\u30D1\u30C6\u30A3\u540D ${error.params.propertyNames.join(", ")} \u306F\u7121\u52B9\u3067\u3059`;
+    case "required":
+      return `\u5FC5\u9808\u30D7\u30ED\u30D1\u30C6\u30A3 ${error.params.requiredProperties.join(", ")} \u3092\u6301\u3064\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059`;
+    case "type":
+      return typeof error.params.type === "string" ? `${error.params.type} \u3067\u3042\u308B\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059` : `${error.params.type.join(" \u307E\u305F\u306F ")} \u306E\u3044\u305A\u308C\u304B\u3067\u3042\u308B\u5FC5\u8981\u304C\u3042\u308A\u307E\u3059`;
+    case "unevaluatedItems":
+      return "\u672A\u8A55\u4FA1\u306E\u30A2\u30A4\u30C6\u30E0\u3092\u6301\u3064\u3053\u3068\u306F\u3067\u304D\u307E\u305B\u3093";
+    case "unevaluatedProperties":
+      return "\u672A\u8A55\u4FA1\u306E\u30D7\u30ED\u30D1\u30C6\u30A3\u3092\u6301\u3064\u3053\u3068\u306F\u3067\u304D\u307E\u305B\u3093";
+    case "uniqueItems":
+      return `\u91CD\u8907\u3059\u308B\u30A2\u30A4\u30C6\u30E0\u3092\u6301\u3064\u3053\u3068\u306F\u3067\u304D\u307E\u305B\u3093`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u4E0D\u660E\u306A\u30D0\u30EA\u30C7\u30FC\u30B7\u30E7\u30F3\u30A8\u30E9\u30FC\u304C\u767A\u751F\u3057\u307E\u3057\u305F";
+  }
+}
+
+// node_modules/typebox/build/system/locale/ko_KR.mjs
+function ko_KR(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\uCD94\uAC00 \uC18D\uC131\uC744 \uAC00\uC9C8 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4";
+    case "anyOf":
+      return "anyOf\uC758 \uC2A4\uD0A4\uB9C8\uC640 \uC77C\uCE58\uD574\uC57C \uD569\uB2C8\uB2E4";
+    case "boolean":
+      return "\uC2A4\uD0A4\uB9C8\uAC00 \uC798\uBABB\uB418\uC5C8\uC2B5\uB2C8\uB2E4";
+    case "const":
+      return "\uC0C1\uC218\uC640 \uAC19\uC544\uC57C \uD569\uB2C8\uB2E4";
+    case "contains":
+      return "\uCD5C\uC18C 1\uAC1C\uC758 \uC720\uD6A8\uD55C \uD56D\uBAA9\uC744 \uD3EC\uD568\uD574\uC57C \uD569\uB2C8\uB2E4";
+    case "dependencies":
+      return `\uC18D\uC131 ${error.params.property}\uC774(\uAC00) \uC874\uC7AC\uD560 \uB54C \uC18D\uC131 ${error.params.dependencies.join(", ")}\uC744(\uB97C) \uAC00\uC9C0\uACE0 \uC788\uC5B4\uC57C \uD569\uB2C8\uB2E4`;
+    case "dependentRequired":
+      return `\uC18D\uC131 ${error.params.property}\uC774(\uAC00) \uC874\uC7AC\uD560 \uB54C \uC18D\uC131 ${error.params.dependencies.join(", ")}\uC744(\uB97C) \uAC00\uC9C0\uACE0 \uC788\uC5B4\uC57C \uD569\uB2C8\uB2E4`;
+    case "enum":
+      return "\uD5C8\uC6A9\uB41C \uAC12 \uC911 \uD558\uB098\uC640 \uAC19\uC544\uC57C \uD569\uB2C8\uB2E4";
+    case "exclusiveMaximum":
+      return `${error.params.comparison} ${error.params.limit}\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4`;
+    case "exclusiveMinimum":
+      return `${error.params.comparison} ${error.params.limit}\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4`;
+    case "format":
+      return `"${error.params.format}" \uD615\uC2DD\uACFC \uC77C\uCE58\uD574\uC57C \uD569\uB2C8\uB2E4`;
+    case "if":
+      return `"${error.params.failingKeyword}" \uC2A4\uD0A4\uB9C8\uC640 \uC77C\uCE58\uD574\uC57C \uD569\uB2C8\uB2E4`;
+    case "maxItems":
+      return `\uD56D\uBAA9\uC774 ${error.params.limit}\uAC1C\uBCF4\uB2E4 \uB9CE\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4`;
+    case "maxLength":
+      return `\uAE00\uC790 \uC218\uAC00 ${error.params.limit}\uAC1C\uBCF4\uB2E4 \uB9CE\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4`;
+    case "maxProperties":
+      return `\uC18D\uC131\uC774 ${error.params.limit}\uAC1C\uBCF4\uB2E4 \uB9CE\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4`;
+    case "maximum":
+      return `${error.params.comparison} ${error.params.limit}\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4`;
+    case "minItems":
+      return `\uD56D\uBAA9\uC774 ${error.params.limit}\uAC1C\uBCF4\uB2E4 \uC801\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4`;
+    case "minLength":
+      return `\uAE00\uC790 \uC218\uAC00 ${error.params.limit}\uAC1C\uBCF4\uB2E4 \uC801\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4`;
+    case "minProperties":
+      return `\uC18D\uC131\uC774 ${error.params.limit}\uAC1C\uBCF4\uB2E4 \uC801\uC744 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4`;
+    case "minimum":
+      return `${error.params.comparison} ${error.params.limit}\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4`;
+    case "multipleOf":
+      return `${error.params.multipleOf}\uC758 \uBC30\uC218\uC5EC\uC57C \uD569\uB2C8\uB2E4`;
+    case "not":
+      return "\uC720\uD6A8\uD558\uC9C0 \uC54A\uC544\uC57C \uD569\uB2C8\uB2E4";
+    case "oneOf":
+      return "oneOf\uC758 \uC2A4\uD0A4\uB9C8 \uC911 \uC815\uD655\uD788 \uD558\uB098\uC640 \uC77C\uCE58\uD574\uC57C \uD569\uB2C8\uB2E4";
+    case "pattern":
+      return `\uD328\uD134 "${error.params.pattern}"\uACFC \uC77C\uCE58\uD574\uC57C \uD569\uB2C8\uB2E4`;
+    case "propertyNames":
+      return `\uC18D\uC131 \uC774\uB984 ${error.params.propertyNames.join(", ")}\uC774(\uAC00) \uC720\uD6A8\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4`;
+    case "required":
+      return `\uD544\uC218 \uC18D\uC131 ${error.params.requiredProperties.join(", ")}\uC744(\uB97C) \uAC00\uC9C0\uACE0 \uC788\uC5B4\uC57C \uD569\uB2C8\uB2E4`;
+    case "type":
+      return typeof error.params.type === "string" ? `${error.params.type}\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4` : `${error.params.type.join(" \uB610\uB294 ")} \uC911 \uD558\uB098\uC5EC\uC57C \uD569\uB2C8\uB2E4`;
+    case "unevaluatedItems":
+      return "\uD3C9\uAC00\uB418\uC9C0 \uC54A\uC740 \uD56D\uBAA9\uC744 \uAC00\uC9C8 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4";
+    case "unevaluatedProperties":
+      return "\uD3C9\uAC00\uB418\uC9C0 \uC54A\uC740 \uC18D\uC131\uC744 \uAC00\uC9C8 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4";
+    case "uniqueItems":
+      return `\uC911\uBCF5 \uD56D\uBAA9\uC744 \uAC00\uC9C8 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\uC54C \uC218 \uC5C6\uB294 \uC720\uD6A8\uC131 \uAC80\uC0AC \uC624\uB958\uAC00 \uBC1C\uC0DD\uD588\uC2B5\uB2C8\uB2E4";
+  }
+}
+
+// node_modules/typebox/build/system/locale/ms_MY.mjs
+function ms_MY(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "tidak boleh mempunyai sifat tambahan";
+    case "anyOf":
+      return "mesti sepadan dengan skema dalam anyOf";
+    case "boolean":
+      return "skema adalah palsu";
+    case "const":
+      return "mesti sama dengan pemalar";
+    case "contains":
+      return "mesti mengandungi sekurang-kurangnya 1 item yang sah";
+    case "dependencies":
+      return `mesti mempunyai sifat ${error.params.dependencies.join(", ")} apabila sifat ${error.params.property} hadir`;
+    case "dependentRequired":
+      return `mesti mempunyai sifat ${error.params.dependencies.join(", ")} apabila sifat ${error.params.property} hadir`;
+    case "enum":
+      return "mesti sama dengan salah satu nilai yang dibenarkan";
+    case "exclusiveMaximum":
+      return `mesti ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `mesti ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `mesti sepadan dengan format "${error.params.format}"`;
+    case "if":
+      return `mesti sepadan dengan skema "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `tidak boleh mempunyai lebih daripada ${error.params.limit} item`;
+    case "maxLength":
+      return `tidak boleh mempunyai lebih daripada ${error.params.limit} aksara`;
+    case "maxProperties":
+      return `tidak boleh mempunyai lebih daripada ${error.params.limit} sifat`;
+    case "maximum":
+      return `mesti ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `tidak boleh mempunyai kurang daripada ${error.params.limit} item`;
+    case "minLength":
+      return `tidak boleh mempunyai kurang daripada ${error.params.limit} aksara`;
+    case "minProperties":
+      return `tidak boleh mempunyai kurang daripada ${error.params.limit} sifat`;
+    case "minimum":
+      return `mesti ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `mesti gandaan ${error.params.multipleOf}`;
+    case "not":
+      return "tidak boleh sah";
+    case "oneOf":
+      return "mesti sepadan dengan tepat satu skema dalam oneOf";
+    case "pattern":
+      return `mesti sepadan dengan corak "${error.params.pattern}"`;
+    case "propertyNames":
+      return `nama sifat ${error.params.propertyNames.join(", ")} tidak sah`;
+    case "required":
+      return `mesti mempunyai sifat yang diperlukan ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `mesti ${error.params.type}` : `mesti sama ada ${error.params.type.join(" atau ")}`;
+    case "unevaluatedItems":
+      return "tidak boleh mempunyai item yang tidak dinilai";
+    case "unevaluatedProperties":
+      return "tidak boleh mempunyai sifat yang tidak dinilai";
+    case "uniqueItems":
+      return `tidak boleh mempunyai item pendua`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "ralat pengesahan yang tidak diketahui berlaku";
+  }
+}
+
+// node_modules/typebox/build/system/locale/nl_NL.mjs
+function nl_NL(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "mag geen aanvullende eigenschappen hebben";
+    case "anyOf":
+      return "moet overeenkomen met een schema in anyOf";
+    case "boolean":
+      return "schema is onwaar";
+    case "const":
+      return "moet gelijk zijn aan constante";
+    case "contains":
+      return "moet ten minste 1 geldig item bevatten";
+    case "dependencies":
+      return `moet eigenschappen ${error.params.dependencies.join(", ")} hebben wanneer eigenschap ${error.params.property} aanwezig is`;
+    case "dependentRequired":
+      return `moet eigenschappen ${error.params.dependencies.join(", ")} hebben wanneer eigenschap ${error.params.property} aanwezig is`;
+    case "enum":
+      return "moet gelijk zijn aan een van de toegestane waarden";
+    case "exclusiveMaximum":
+      return `moet ${error.params.comparison} ${error.params.limit} zijn`;
+    case "exclusiveMinimum":
+      return `moet ${error.params.comparison} ${error.params.limit} zijn`;
+    case "format":
+      return `moet overeenkomen met formaat "${error.params.format}"`;
+    case "if":
+      return `moet overeenkomen met "${error.params.failingKeyword}" schema`;
+    case "maxItems":
+      return `mag niet meer dan ${error.params.limit} items hebben`;
+    case "maxLength":
+      return `mag niet meer dan ${error.params.limit} tekens hebben`;
+    case "maxProperties":
+      return `mag niet meer dan ${error.params.limit} eigenschappen hebben`;
+    case "maximum":
+      return `moet ${error.params.comparison} ${error.params.limit} zijn`;
+    case "minItems":
+      return `mag niet minder dan ${error.params.limit} items hebben`;
+    case "minLength":
+      return `mag niet minder dan ${error.params.limit} tekens hebben`;
+    case "minProperties":
+      return `mag niet minder dan ${error.params.limit} eigenschappen hebben`;
+    case "minimum":
+      return `moet ${error.params.comparison} ${error.params.limit} zijn`;
+    case "multipleOf":
+      return `moet een veelvoud zijn van ${error.params.multipleOf}`;
+    case "not":
+      return "mag niet geldig zijn";
+    case "oneOf":
+      return "moet precies \xE9\xE9n schema in oneOf overeenkomen";
+    case "pattern":
+      return `moet overeenkomen met patroon "${error.params.pattern}"`;
+    case "propertyNames":
+      return `eigenschapsnamen ${error.params.propertyNames.join(", ")} zijn ongeldig`;
+    case "required":
+      return `moet de vereiste eigenschappen ${error.params.requiredProperties.join(", ")} hebben`;
+    case "type":
+      return typeof error.params.type === "string" ? `moet ${error.params.type} zijn` : `moet ${error.params.type.join(" of ")} zijn`;
+    case "unevaluatedItems":
+      return "mag geen onbeoordeelde items hebben";
+    case "unevaluatedProperties":
+      return "mag geen onbeoordeelde eigenschappen hebben";
+    case "uniqueItems":
+      return `mag geen dubbele items hebben`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "er is een onbekende validatiefout opgetreden";
+  }
+}
+
+// node_modules/typebox/build/system/locale/pl_PL.mjs
+function pl_PL(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "nie mo\u017Ce mie\u0107 dodatkowych w\u0142a\u015Bciwo\u015Bci";
+    case "anyOf":
+      return "musi pasowa\u0107 do schematu w anyOf";
+    case "boolean":
+      return "schemat jest fa\u0142szywy";
+    case "const":
+      return "musi by\u0107 r\xF3wny sta\u0142ej";
+    case "contains":
+      return "musi zawiera\u0107 co najmniej 1 prawid\u0142owy element";
+    case "dependencies":
+      return `musi mie\u0107 w\u0142a\u015Bciwo\u015Bci ${error.params.dependencies.join(", ")}, gdy w\u0142a\u015Bciwo\u015B\u0107 ${error.params.property} jest obecna`;
+    case "dependentRequired":
+      return `musi mie\u0107 w\u0142a\u015Bciwo\u015Bci ${error.params.dependencies.join(", ")}, gdy w\u0142a\u015Bciwo\u015B\u0107 ${error.params.property} jest obecna`;
+    case "enum":
+      return "musi by\u0107 r\xF3wny jednej z dozwolonych warto\u015Bci";
+    case "exclusiveMaximum":
+      return `musi by\u0107 ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `musi by\u0107 ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `musi pasowa\u0107 do formatu "${error.params.format}"`;
+    case "if":
+      return `musi pasowa\u0107 do schematu "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `nie mo\u017Ce mie\u0107 wi\u0119cej ni\u017C ${error.params.limit} element\xF3w`;
+    case "maxLength":
+      return `nie mo\u017Ce mie\u0107 wi\u0119cej ni\u017C ${error.params.limit} znak\xF3w`;
+    case "maxProperties":
+      return `nie mo\u017Ce mie\u0107 wi\u0119cej ni\u017C ${error.params.limit} w\u0142a\u015Bciwo\u015Bci`;
+    case "maximum":
+      return `musi by\u0107 ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `nie mo\u017Ce mie\u0107 mniej ni\u017C ${error.params.limit} element\xF3w`;
+    case "minLength":
+      return `nie mo\u017Ce mie\u0107 mniej ni\u017C ${error.params.limit} znak\xF3w`;
+    case "minProperties":
+      return `nie mo\u017Ce mie\u0107 mniej ni\u017C ${error.params.limit} w\u0142a\u015Bciwo\u015Bci`;
+    case "minimum":
+      return `musi by\u0107 ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `musi by\u0107 wielokrotno\u015Bci\u0105 ${error.params.multipleOf}`;
+    case "not":
+      return "nie mo\u017Ce by\u0107 wa\u017Cne";
+    case "oneOf":
+      return "musi pasowa\u0107 dok\u0142adnie do jednego schematu w oneOf";
+    case "pattern":
+      return `musi pasowa\u0107 do wzorca "${error.params.pattern}"`;
+    case "propertyNames":
+      return `nazwy w\u0142a\u015Bciwo\u015Bci ${error.params.propertyNames.join(", ")} s\u0105 nieprawid\u0142owe`;
+    case "required":
+      return `musi mie\u0107 wymagane w\u0142a\u015Bciwo\u015Bci ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `musi by\u0107 typu ${error.params.type}` : `musi by\u0107 typu ${error.params.type.join(" lub ")}`;
+    case "unevaluatedItems":
+      return "nie mo\u017Ce mie\u0107 nieewaluowanych element\xF3w";
+    case "unevaluatedProperties":
+      return "nie mo\u017Ce mie\u0107 nieewaluowanych w\u0142a\u015Bciwo\u015Bci";
+    case "uniqueItems":
+      return `nie mo\u017Ce zawiera\u0107 zduplikowanych element\xF3w`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "wyst\u0105pi\u0142 nieznany b\u0142\u0105d walidacji";
+  }
+}
+
+// node_modules/typebox/build/system/locale/pt_BR.mjs
+function pt_BR(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "n\xE3o deve ter propriedades adicionais";
+    case "anyOf":
+      return "deve corresponder a um esquema em anyOf";
+    case "boolean":
+      return "o esquema \xE9 falso";
+    case "const":
+      return "deve ser igual \xE0 constante";
+    case "contains":
+      return "deve conter pelo menos 1 item v\xE1lido";
+    case "dependencies":
+      return `deve ter as propriedades ${error.params.dependencies.join(", ")} quando a propriedade ${error.params.property} estiver presente`;
+    case "dependentRequired":
+      return `deve ter as propriedades ${error.params.dependencies.join(", ")} quando a propriedade ${error.params.property} estiver presente`;
+    case "enum":
+      return "deve ser igual a um dos valores permitidos";
+    case "exclusiveMaximum":
+      return `deve ser ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `deve ser ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `deve corresponder ao formato "${error.params.format}"`;
+    case "if":
+      return `deve corresponder ao esquema "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `n\xE3o deve ter mais de ${error.params.limit} itens`;
+    case "maxLength":
+      return `n\xE3o deve ter mais de ${error.params.limit} caracteres`;
+    case "maxProperties":
+      return `n\xE3o deve ter mais de ${error.params.limit} propriedades`;
+    case "maximum":
+      return `deve ser ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `n\xE3o deve ter menos de ${error.params.limit} itens`;
+    case "minLength":
+      return `n\xE3o deve ter menos de ${error.params.limit} caracteres`;
+    case "minProperties":
+      return `n\xE3o deve ter menos de ${error.params.limit} propriedades`;
+    case "minimum":
+      return `deve ser ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `deve ser m\xFAltiplo de ${error.params.multipleOf}`;
+    case "not":
+      return "n\xE3o deve ser v\xE1lido";
+    case "oneOf":
+      return "deve corresponder exatamente a um esquema em oneOf";
+    case "pattern":
+      return `deve corresponder ao padr\xE3o "${error.params.pattern}"`;
+    case "propertyNames":
+      return `os nomes das propriedades ${error.params.propertyNames.join(", ")} s\xE3o inv\xE1lidos`;
+    case "required":
+      return `deve ter as propriedades obrigat\xF3rias ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `deve ser ${error.params.type}` : `deve ser ${error.params.type.join(" ou ")}`;
+    case "unevaluatedItems":
+      return "n\xE3o deve ter itens n\xE3o avaliados";
+    case "unevaluatedProperties":
+      return "n\xE3o deve ter propriedades n\xE3o avaliadas";
+    case "uniqueItems":
+      return `n\xE3o deve ter itens duplicados`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "ocorreu um erro de valida\xE7\xE3o desconhecido";
+  }
+}
+
+// node_modules/typebox/build/system/locale/pt_PT.mjs
+function pt_PT(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "n\xE3o deve ter propriedades adicionais";
+    case "anyOf":
+      return "deve corresponder a um esquema em anyOf";
+    case "boolean":
+      return "o esquema \xE9 falso";
+    case "const":
+      return "deve ser igual \xE0 constante";
+    case "contains":
+      return "deve conter pelo menos 1 item v\xE1lido";
+    case "dependencies":
+      return `deve ter as propriedades ${error.params.dependencies.join(", ")} quando a propriedade ${error.params.property} estiver presente`;
+    case "dependentRequired":
+      return `deve ter as propriedades ${error.params.dependencies.join(", ")} quando a propriedade ${error.params.property} estiver presente`;
+    case "enum":
+      return "deve ser igual a um dos valores permitidos";
+    case "exclusiveMaximum":
+      return `deve ser ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `deve ser ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `deve corresponder ao formato "${error.params.format}"`;
+    case "if":
+      return `deve corresponder ao esquema "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `n\xE3o deve ter mais de ${error.params.limit} itens`;
+    case "maxLength":
+      return `n\xE3o deve ter mais de ${error.params.limit} carateres`;
+    case "maxProperties":
+      return `n\xE3o deve ter mais de ${error.params.limit} propriedades`;
+    case "maximum":
+      return `deve ser ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `n\xE3o deve ter menos de ${error.params.limit} itens`;
+    case "minLength":
+      return `n\xE3o deve ter menos de ${error.params.limit} carateres`;
+    case "minProperties":
+      return `n\xE3o deve ter menos de ${error.params.limit} propriedades`;
+    case "minimum":
+      return `deve ser ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `deve ser m\xFAltiplo de ${error.params.multipleOf}`;
+    case "not":
+      return "n\xE3o deve ser v\xE1lido";
+    case "oneOf":
+      return "deve corresponder exatamente a um esquema em oneOf";
+    case "pattern":
+      return `deve corresponder ao padr\xE3o "${error.params.pattern}"`;
+    case "propertyNames":
+      return `os nomes das propriedades ${error.params.propertyNames.join(", ")} s\xE3o inv\xE1lidos`;
+    case "required":
+      return `deve ter as propriedades obrigat\xF3rias ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `deve ser ${error.params.type}` : `deve ser ${error.params.type.join(" ou ")}`;
+    case "unevaluatedItems":
+      return "n\xE3o deve ter itens n\xE3o avaliados";
+    case "unevaluatedProperties":
+      return "n\xE3o deve ter propriedades n\xE3o avaliadas";
+    case "uniqueItems":
+      return `n\xE3o deve ter itens duplicados`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "ocorreu um erro de valida\xE7\xE3o desconhecido";
+  }
+}
+
+// node_modules/typebox/build/system/locale/ro_RO.mjs
+function ro_RO(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "nu trebuie s\u0103 aib\u0103 propriet\u0103\u021Bi suplimentare";
+    case "anyOf":
+      return "trebuie s\u0103 se potriveasc\u0103 cu o schem\u0103 din anyOf";
+    case "boolean":
+      return "schema este fals\u0103";
+    case "const":
+      return "trebuie s\u0103 fie egal cu constanta";
+    case "contains":
+      return "trebuie s\u0103 con\u021Bin\u0103 cel pu\u021Bin 1 element valid";
+    case "dependencies":
+      return `trebuie s\u0103 aib\u0103 propriet\u0103\u021Bile ${error.params.dependencies.join(", ")} c\xE2nd proprietatea ${error.params.property} este prezent\u0103`;
+    case "dependentRequired":
+      return `trebuie s\u0103 aib\u0103 propriet\u0103\u021Bile ${error.params.dependencies.join(", ")} c\xE2nd proprietatea ${error.params.property} este prezent\u0103`;
+    case "enum":
+      return "trebuie s\u0103 fie egal cu una dintre valorile permise";
+    case "exclusiveMaximum":
+      return `trebuie s\u0103 fie ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `trebuie s\u0103 fie ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `trebuie s\u0103 se potriveasc\u0103 formatului "${error.params.format}"`;
+    case "if":
+      return `trebuie s\u0103 se potriveasc\u0103 cu schema "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `nu trebuie s\u0103 aib\u0103 mai mult de ${error.params.limit} elemente`;
+    case "maxLength":
+      return `nu trebuie s\u0103 aib\u0103 mai mult de ${error.params.limit} caractere`;
+    case "maxProperties":
+      return `nu trebuie s\u0103 aib\u0103 mai mult de ${error.params.limit} propriet\u0103\u021Bi`;
+    case "maximum":
+      return `trebuie s\u0103 fie ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `nu trebuie s\u0103 aib\u0103 mai pu\u021Bin de ${error.params.limit} elemente`;
+    case "minLength":
+      return `nu trebuie s\u0103 aib\u0103 mai pu\u021Bin de ${error.params.limit} caractere`;
+    case "minProperties":
+      return `nu trebuie s\u0103 aib\u0103 mai pu\u021Bin de ${error.params.limit} propriet\u0103\u021Bi`;
+    case "minimum":
+      return `trebuie s\u0103 fie ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `trebuie s\u0103 fie multiplu de ${error.params.multipleOf}`;
+    case "not":
+      return "nu trebuie s\u0103 fie valid";
+    case "oneOf":
+      return "trebuie s\u0103 se potriveasc\u0103 exact unei scheme din oneOf";
+    case "pattern":
+      return `trebuie s\u0103 se potriveasc\u0103 cu modelul "${error.params.pattern}"`;
+    case "propertyNames":
+      return `numele propriet\u0103\u021Bilor ${error.params.propertyNames.join(", ")} sunt invalide`;
+    case "required":
+      return `trebuie s\u0103 aib\u0103 propriet\u0103\u021Bile obligatorii ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `trebuie s\u0103 fie ${error.params.type}` : `trebuie s\u0103 fie ${error.params.type.join(" sau ")}`;
+    case "unevaluatedItems":
+      return "nu trebuie s\u0103 aib\u0103 elemente neevaluate";
+    case "unevaluatedProperties":
+      return "nu trebuie s\u0103 aib\u0103 propriet\u0103\u021Bi neevaluate";
+    case "uniqueItems":
+      return `nu trebuie s\u0103 aib\u0103 elemente duplicate`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "a ap\u0103rut o eroare de validare necunoscut\u0103";
+  }
+}
+
+// node_modules/typebox/build/system/locale/ru_RU.mjs
+function ru_RU(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u0434\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0445 \u0441\u0432\u043E\u0439\u0441\u0442\u0432";
+    case "anyOf":
+      return "\u0434\u043E\u043B\u0436\u0435\u043D \u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u043E\u0432\u0430\u0442\u044C \u043E\u0434\u043D\u043E\u0439 \u0438\u0437 \u0441\u0445\u0435\u043C \u0432 anyOf";
+    case "boolean":
+      return "\u0441\u0445\u0435\u043C\u0430 \u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0436\u043D\u043E\u0439";
+    case "const":
+      return "\u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u0440\u0430\u0432\u043D\u043E \u043A\u043E\u043D\u0441\u0442\u0430\u043D\u0442\u0435";
+    case "contains":
+      return "\u0434\u043E\u043B\u0436\u0435\u043D \u0441\u043E\u0434\u0435\u0440\u0436\u0430\u0442\u044C \u0445\u043E\u0442\u044F \u0431\u044B 1 \u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B\u0439 \u044D\u043B\u0435\u043C\u0435\u043D\u0442";
+    case "dependencies":
+      return `\u0434\u043E\u043B\u0436\u0435\u043D \u0438\u043C\u0435\u0442\u044C \u0441\u0432\u043E\u0439\u0441\u0442\u0432\u0430 ${error.params.dependencies.join(", ")}, \u043A\u043E\u0433\u0434\u0430 \u0441\u0432\u043E\u0439\u0441\u0442\u0432\u043E ${error.params.property} \u043F\u0440\u0438\u0441\u0443\u0442\u0441\u0442\u0432\u0443\u0435\u0442`;
+    case "dependentRequired":
+      return `\u0434\u043E\u043B\u0436\u0435\u043D \u0438\u043C\u0435\u0442\u044C \u0441\u0432\u043E\u0439\u0441\u0442\u0432\u0430 ${error.params.dependencies.join(", ")}, \u043A\u043E\u0433\u0434\u0430 \u0441\u0432\u043E\u0439\u0441\u0442\u0432\u043E ${error.params.property} \u043F\u0440\u0438\u0441\u0443\u0442\u0441\u0442\u0432\u0443\u0435\u0442`;
+    case "enum":
+      return "\u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u0440\u0430\u0432\u043D\u043E \u043E\u0434\u043D\u043E\u043C\u0443 \u0438\u0437 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u043D\u044B\u0445 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0439";
+    case "exclusiveMaximum":
+      return `\u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `\u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `\u0434\u043E\u043B\u0436\u0435\u043D \u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u043E\u0432\u0430\u0442\u044C \u0444\u043E\u0440\u043C\u0430\u0442\u0443 "${error.params.format}"`;
+    case "if":
+      return `\u0434\u043E\u043B\u0436\u0435\u043D \u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u043E\u0432\u0430\u0442\u044C \u0441\u0445\u0435\u043C\u0435 "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `\u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u0431\u043E\u043B\u0435\u0435 ${error.params.limit} \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u0432`;
+    case "maxLength":
+      return `\u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u0431\u043E\u043B\u0435\u0435 ${error.params.limit} \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432`;
+    case "maxProperties":
+      return `\u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u0431\u043E\u043B\u0435\u0435 ${error.params.limit} \u0441\u0432\u043E\u0439\u0441\u0442\u0432`;
+    case "maximum":
+      return `\u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `\u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043C\u0435\u043D\u0435\u0435 ${error.params.limit} \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u0432`;
+    case "minLength":
+      return `\u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043C\u0435\u043D\u0435\u0435 ${error.params.limit} \u0441\u0438\u043C\u0432\u043E\u043B\u043E\u0432`;
+    case "minProperties":
+      return `\u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043C\u0435\u043D\u0435\u0435 ${error.params.limit} \u0441\u0432\u043E\u0439\u0441\u0442\u0432`;
+    case "minimum":
+      return `\u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `\u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043A\u0440\u0430\u0442\u043D\u043E ${error.params.multipleOf}`;
+    case "not":
+      return "\u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u043C";
+    case "oneOf":
+      return "\u0434\u043E\u043B\u0436\u0435\u043D \u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u043E\u0432\u0430\u0442\u044C \u0440\u043E\u0432\u043D\u043E \u043E\u0434\u043D\u043E\u0439 \u0441\u0445\u0435\u043C\u0435 \u0432 oneOf";
+    case "pattern":
+      return `\u0434\u043E\u043B\u0436\u0435\u043D \u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u043E\u0432\u0430\u0442\u044C \u0448\u0430\u0431\u043B\u043E\u043D\u0443 "${error.params.pattern}"`;
+    case "propertyNames":
+      return `\u0438\u043C\u0435\u043D\u0430 \u0441\u0432\u043E\u0439\u0441\u0442\u0432 ${error.params.propertyNames.join(", ")} \u043D\u0435\u0434\u043E\u043F\u0443\u0441\u0442\u0438\u043C\u044B`;
+    case "required":
+      return `\u0434\u043E\u043B\u0436\u0435\u043D \u0438\u043C\u0435\u0442\u044C \u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u0441\u0432\u043E\u0439\u0441\u0442\u0432\u0430 ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `\u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C ${error.params.type}` : `\u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043B\u0438\u0431\u043E ${error.params.type.join(" \u0438\u043B\u0438 ")}`;
+    case "unevaluatedItems":
+      return "\u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043D\u0435\u0440\u0430\u0441\u0441\u043C\u043E\u0442\u0440\u0435\u043D\u043D\u044B\u0445 \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u0432";
+    case "unevaluatedProperties":
+      return "\u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043D\u0435\u0440\u0430\u0441\u0441\u043C\u043E\u0442\u0440\u0435\u043D\u043D\u044B\u0445 \u0441\u0432\u043E\u0439\u0441\u0442\u0432";
+    case "uniqueItems":
+      return `\u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043F\u043E\u0432\u0442\u043E\u0440\u044F\u044E\u0449\u0438\u0445\u0441\u044F \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u0432`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u043F\u0440\u043E\u0438\u0437\u043E\u0448\u043B\u0430 \u043D\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u043D\u0430\u044F \u043E\u0448\u0438\u0431\u043A\u0430 \u0432\u0430\u043B\u0438\u0434\u0430\u0446\u0438\u0438";
+  }
+}
+
+// node_modules/typebox/build/system/locale/sv_SE.mjs
+function sv_SE(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "f\xE5r inte ha ytterligare egenskaper";
+    case "anyOf":
+      return "m\xE5ste matcha ett schema i anyOf";
+    case "boolean":
+      return "schemat \xE4r falskt";
+    case "const":
+      return "m\xE5ste vara lika med konstanten";
+    case "contains":
+      return "m\xE5ste inneh\xE5lla minst 1 giltigt objekt";
+    case "dependencies":
+      return `m\xE5ste ha egenskaperna ${error.params.dependencies.join(", ")} n\xE4r egenskapen ${error.params.property} finns`;
+    case "dependentRequired":
+      return `m\xE5ste ha egenskaperna ${error.params.dependencies.join(", ")} n\xE4r egenskapen ${error.params.property} finns`;
+    case "enum":
+      return "m\xE5ste vara lika med ett av de till\xE5tna v\xE4rdena";
+    case "exclusiveMaximum":
+      return `m\xE5ste vara ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `m\xE5ste vara ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `m\xE5ste matcha formatet "${error.params.format}"`;
+    case "if":
+      return `m\xE5ste matcha "${error.params.failingKeyword}" schema`;
+    case "maxItems":
+      return `f\xE5r inte ha fler \xE4n ${error.params.limit} objekt`;
+    case "maxLength":
+      return `f\xE5r inte ha fler \xE4n ${error.params.limit} tecken`;
+    case "maxProperties":
+      return `f\xE5r inte ha fler \xE4n ${error.params.limit} egenskaper`;
+    case "maximum":
+      return `m\xE5ste vara ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `f\xE5r inte ha f\xE4rre \xE4n ${error.params.limit} objekt`;
+    case "minLength":
+      return `f\xE5r inte ha f\xE4rre \xE4n ${error.params.limit} tecken`;
+    case "minProperties":
+      return `f\xE5r inte ha f\xE4rre \xE4n ${error.params.limit} egenskaper`;
+    case "minimum":
+      return `m\xE5ste vara ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `m\xE5ste vara en multipel av ${error.params.multipleOf}`;
+    case "not":
+      return "f\xE5r inte vara giltigt";
+    case "oneOf":
+      return "m\xE5ste matcha exakt ett schema i oneOf";
+    case "pattern":
+      return `m\xE5ste matcha m\xF6nstret "${error.params.pattern}"`;
+    case "propertyNames":
+      return `egenskapernas namn ${error.params.propertyNames.join(", ")} \xE4r ogiltiga`;
+    case "required":
+      return `m\xE5ste ha obligatoriska egenskaper ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `m\xE5ste vara ${error.params.type}` : `m\xE5ste vara antingen ${error.params.type.join(" eller ")}`;
+    case "unevaluatedItems":
+      return "f\xE5r inte ha oidentifierade objekt";
+    case "unevaluatedProperties":
+      return "f\xE5r inte ha oidentifierade egenskaper";
+    case "uniqueItems":
+      return `f\xE5r inte ha dubbletter`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "ett ok\xE4nt valideringsfel uppstod";
+  }
+}
+
+// node_modules/typebox/build/system/locale/sw_TZ.mjs
+function sw_TZ(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "haipaswi kuwa na sifa za ziada";
+    case "anyOf":
+      return "lazima ilingane na schema katika anyOf";
+    case "boolean":
+      return "schema si sahihi";
+    case "const":
+      return "lazima iwe sawa na nambari isiyobadilika";
+    case "contains":
+      return "lazima iwe na angalau kipengee 1 halali";
+    case "dependencies":
+      return `lazima iwe na sifa ${error.params.dependencies.join(", ")} wakati sifa ${error.params.property} ipo`;
+    case "dependentRequired":
+      return `lazima iwe na sifa ${error.params.dependencies.join(", ")} wakati sifa ${error.params.property} ipo`;
+    case "enum":
+      return "lazima iwe sawa na mojawapo ya thamani zinazoruhusiwa";
+    case "exclusiveMaximum":
+      return `lazima iwe ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `lazima iwe ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `lazima ilingane na muundo "${error.params.format}"`;
+    case "if":
+      return `lazima ilingane na schema ya "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `haipaswi kuwa na vitu zaidi ya ${error.params.limit}`;
+    case "maxLength":
+      return `haipaswi kuwa na herufi zaidi ya ${error.params.limit}`;
+    case "maxProperties":
+      return `haipaswi kuwa na sifa zaidi ya ${error.params.limit}`;
+    case "maximum":
+      return `lazima iwe ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `haipaswi kuwa na vitu pungufu ya ${error.params.limit}`;
+    case "minLength":
+      return `haipaswi kuwa na herufi pungufu ya ${error.params.limit}`;
+    case "minProperties":
+      return `haipaswi kuwa na sifa pungufu ya ${error.params.limit}`;
+    case "minimum":
+      return `lazima iwe ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `lazima iwe zao la ${error.params.multipleOf}`;
+    case "not":
+      return "haipaswi kuwa halali";
+    case "oneOf":
+      return "lazima ilingane na schema moja tu katika oneOf";
+    case "pattern":
+      return `lazima ilingane na muundo "${error.params.pattern}"`;
+    case "propertyNames":
+      return `majina ya sifa ${error.params.propertyNames.join(", ")} si halali`;
+    case "required":
+      return `lazima iwe na sifa zinazohitajika ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `lazima iwe ${error.params.type}` : `lazima iwe ${error.params.type.join(" au ")}`;
+    case "unevaluatedItems":
+      return "haipaswi kuwa na vitu visivyotathminiwa";
+    case "unevaluatedProperties":
+      return "haipaswi kuwa na sifa zisizotathminiwa";
+    case "uniqueItems":
+      return `haipaswi kuwa na vitu vilivyofanana`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "hitilafu isiyojulikana ya uthibitishaji imetokea";
+  }
+}
+
+// node_modules/typebox/build/system/locale/th_TH.mjs
+function th_TH(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E04\u0E38\u0E13\u0E2A\u0E21\u0E1A\u0E31\u0E15\u0E34\u0E40\u0E1E\u0E34\u0E48\u0E21\u0E40\u0E15\u0E34\u0E21";
+    case "anyOf":
+      return "\u0E15\u0E49\u0E2D\u0E07\u0E15\u0E23\u0E07\u0E01\u0E31\u0E1A Schema \u0E43\u0E19 anyOf";
+    case "boolean":
+      return "Schema \u0E40\u0E1B\u0E47\u0E19\u0E40\u0E17\u0E47\u0E08";
+    case "const":
+      return "\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E17\u0E48\u0E32\u0E01\u0E31\u0E1A\u0E04\u0E48\u0E32\u0E04\u0E07\u0E17\u0E35\u0E48";
+    case "contains":
+      return "\u0E15\u0E49\u0E2D\u0E07\u0E21\u0E35\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E19\u0E49\u0E2D\u0E22 1 \u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07";
+    case "dependencies":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E21\u0E35\u0E04\u0E38\u0E13\u0E2A\u0E21\u0E1A\u0E31\u0E15\u0E34 ${error.params.dependencies.join(", ")} \u0E40\u0E21\u0E37\u0E48\u0E2D\u0E21\u0E35\u0E04\u0E38\u0E13\u0E2A\u0E21\u0E1A\u0E31\u0E15\u0E34 ${error.params.property} \u0E2D\u0E22\u0E39\u0E48`;
+    case "dependentRequired":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E21\u0E35\u0E04\u0E38\u0E13\u0E2A\u0E21\u0E1A\u0E31\u0E15\u0E34 ${error.params.dependencies.join(", ")} \u0E40\u0E21\u0E37\u0E48\u0E2D\u0E21\u0E35\u0E04\u0E38\u0E13\u0E2A\u0E21\u0E1A\u0E31\u0E15\u0E34 ${error.params.property} \u0E2D\u0E22\u0E39\u0E48`;
+    case "enum":
+      return "\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E17\u0E48\u0E32\u0E01\u0E31\u0E1A\u0E2B\u0E19\u0E36\u0E48\u0E07\u0E43\u0E19\u0E04\u0E48\u0E32\u0E17\u0E35\u0E48\u0E2D\u0E19\u0E38\u0E0D\u0E32\u0E15";
+    case "exclusiveMaximum":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19 ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19 ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E15\u0E23\u0E07\u0E01\u0E31\u0E1A\u0E23\u0E39\u0E1B\u0E41\u0E1A\u0E1A "${error.params.format}"`;
+    case "if":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E15\u0E23\u0E07\u0E01\u0E31\u0E1A Schema "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E21\u0E32\u0E01\u0E01\u0E27\u0E48\u0E32 ${error.params.limit} \u0E23\u0E32\u0E22\u0E01\u0E32\u0E23`;
+    case "maxLength":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E21\u0E32\u0E01\u0E01\u0E27\u0E48\u0E32 ${error.params.limit} \u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23`;
+    case "maxProperties":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E21\u0E32\u0E01\u0E01\u0E27\u0E48\u0E32 ${error.params.limit} \u0E04\u0E38\u0E13\u0E2A\u0E21\u0E1A\u0E31\u0E15\u0E34`;
+    case "maximum":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19 ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E19\u0E49\u0E2D\u0E22\u0E01\u0E27\u0E48\u0E32 ${error.params.limit} \u0E23\u0E32\u0E22\u0E01\u0E32\u0E23`;
+    case "minLength":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E19\u0E49\u0E2D\u0E22\u0E01\u0E27\u0E48\u0E32 ${error.params.limit} \u0E15\u0E31\u0E27\u0E2D\u0E31\u0E01\u0E29\u0E23`;
+    case "minProperties":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E19\u0E49\u0E2D\u0E22\u0E01\u0E27\u0E48\u0E32 ${error.params.limit} \u0E04\u0E38\u0E13\u0E2A\u0E21\u0E1A\u0E31\u0E15\u0E34`;
+    case "minimum":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19 ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19\u0E1E\u0E2B\u0E38\u0E04\u0E39\u0E13\u0E02\u0E2D\u0E07 ${error.params.multipleOf}`;
+    case "not":
+      return "\u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07";
+    case "oneOf":
+      return "\u0E15\u0E49\u0E2D\u0E07\u0E15\u0E23\u0E07\u0E01\u0E31\u0E1A Schema \u0E40\u0E1E\u0E35\u0E22\u0E07\u0E2B\u0E19\u0E36\u0E48\u0E07\u0E40\u0E14\u0E35\u0E22\u0E27\u0E43\u0E19 oneOf";
+    case "pattern":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E15\u0E23\u0E07\u0E01\u0E31\u0E1A\u0E23\u0E39\u0E1B\u0E41\u0E1A\u0E1A "${error.params.pattern}"`;
+    case "propertyNames":
+      return `\u0E0A\u0E37\u0E48\u0E2D\u0E04\u0E38\u0E13\u0E2A\u0E21\u0E1A\u0E31\u0E15\u0E34 ${error.params.propertyNames.join(", ")} \u0E44\u0E21\u0E48\u0E16\u0E39\u0E01\u0E15\u0E49\u0E2D\u0E07`;
+    case "required":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E21\u0E35\u0E04\u0E38\u0E13\u0E2A\u0E21\u0E1A\u0E31\u0E15\u0E34\u0E17\u0E35\u0E48\u0E08\u0E33\u0E40\u0E1B\u0E47\u0E19 ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19 ${error.params.type}` : `\u0E15\u0E49\u0E2D\u0E07\u0E40\u0E1B\u0E47\u0E19\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E43\u0E14\u0E2D\u0E22\u0E48\u0E32\u0E07\u0E2B\u0E19\u0E36\u0E48\u0E07 ${error.params.type.join(" \u0E2B\u0E23\u0E37\u0E2D ")}`;
+    case "unevaluatedItems":
+      return "\u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E1B\u0E23\u0E30\u0E40\u0E21\u0E34\u0E19";
+    case "unevaluatedProperties":
+      return "\u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E04\u0E38\u0E13\u0E2A\u0E21\u0E1A\u0E31\u0E15\u0E34\u0E17\u0E35\u0E48\u0E22\u0E31\u0E07\u0E44\u0E21\u0E48\u0E44\u0E14\u0E49\u0E1B\u0E23\u0E30\u0E40\u0E21\u0E34\u0E19";
+    case "uniqueItems":
+      return `\u0E15\u0E49\u0E2D\u0E07\u0E44\u0E21\u0E48\u0E21\u0E35\u0E23\u0E32\u0E22\u0E01\u0E32\u0E23\u0E17\u0E35\u0E48\u0E0B\u0E49\u0E33\u0E01\u0E31\u0E19`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u0E40\u0E01\u0E34\u0E14\u0E02\u0E49\u0E2D\u0E1C\u0E34\u0E14\u0E1E\u0E25\u0E32\u0E14\u0E43\u0E19\u0E01\u0E32\u0E23\u0E15\u0E23\u0E27\u0E08\u0E2A\u0E2D\u0E1A\u0E17\u0E35\u0E48\u0E44\u0E21\u0E48\u0E23\u0E39\u0E49\u0E08\u0E31\u0E01";
+  }
+}
+
+// node_modules/typebox/build/system/locale/tr_TR.mjs
+function tr_TR(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "ek \xF6zelliklere sahip olmamal\u0131d\u0131r";
+    case "anyOf":
+      return "anyOf i\xE7indeki bir \u015Femayla e\u015Fle\u015Fmelidir";
+    case "boolean":
+      return "\u015Fema yanl\u0131\u015F";
+    case "const":
+      return "sabit de\u011Fere e\u015Fit olmal\u0131d\u0131r";
+    case "contains":
+      return "en az 1 ge\xE7erli \xF6\u011Fe i\xE7ermelidir";
+    case "dependencies":
+      return `${error.params.property} \xF6zelli\u011Fi mevcutken ${error.params.dependencies.join(", ")} \xF6zelliklerine sahip olmal\u0131d\u0131r`;
+    case "dependentRequired":
+      return `${error.params.property} \xF6zelli\u011Fi mevcutken ${error.params.dependencies.join(", ")} \xF6zelliklerine sahip olmal\u0131d\u0131r`;
+    case "enum":
+      return "izin verilen de\u011Ferlerden birine e\u015Fit olmal\u0131d\u0131r";
+    case "exclusiveMaximum":
+      return `${error.params.comparison} ${error.params.limit} olmal\u0131d\u0131r`;
+    case "exclusiveMinimum":
+      return `${error.params.comparison} ${error.params.limit} olmal\u0131d\u0131r`;
+    case "format":
+      return `"${error.params.format}" format\u0131yla e\u015Fle\u015Fmelidir`;
+    case "if":
+      return `"${error.params.failingKeyword}" \u015Femas\u0131yla e\u015Fle\u015Fmelidir`;
+    case "maxItems":
+      return `${error.params.limit} \xF6\u011Feden fazla olmamal\u0131d\u0131r`;
+    case "maxLength":
+      return `${error.params.limit} karakterden fazla olmamal\u0131d\u0131r`;
+    case "maxProperties":
+      return `${error.params.limit} \xF6zellikten fazla olmamal\u0131d\u0131r`;
+    case "maximum":
+      return `${error.params.comparison} ${error.params.limit} olmal\u0131d\u0131r`;
+    case "minItems":
+      return `${error.params.limit} \xF6\u011Feden az olmamal\u0131d\u0131r`;
+    case "minLength":
+      return `${error.params.limit} karakterden az olmamal\u0131d\u0131r`;
+    case "minProperties":
+      return `${error.params.limit} \xF6zellikten az olmamal\u0131d\u0131r`;
+    case "minimum":
+      return `${error.params.comparison} ${error.params.limit} olmal\u0131d\u0131r`;
+    case "multipleOf":
+      return `${error.params.multipleOf} say\u0131s\u0131n\u0131n kat\u0131 olmal\u0131d\u0131r`;
+    case "not":
+      return "ge\xE7erli olmamal\u0131d\u0131r";
+    case "oneOf":
+      return "oneOf i\xE7indeki tam olarak bir \u015Femayla e\u015Fle\u015Fmelidir";
+    case "pattern":
+      return `"${error.params.pattern}" deseniyle e\u015Fle\u015Fmelidir`;
+    case "propertyNames":
+      return `\xF6zellik adlar\u0131 ${error.params.propertyNames.join(", ")} ge\xE7ersiz`;
+    case "required":
+      return `gerekli \xF6zelliklere sahip olmal\u0131d\u0131r: ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `${error.params.type} t\xFCr\xFCnde olmal\u0131d\u0131r` : `${error.params.type.join(" veya ")} t\xFCrlerinden biri olmal\u0131d\u0131r`;
+    case "unevaluatedItems":
+      return "de\u011Ferlendirilmemi\u015F \xF6\u011Felere sahip olmamal\u0131d\u0131r";
+    case "unevaluatedProperties":
+      return "de\u011Ferlendirilmemi\u015F \xF6zelliklere sahip olmamal\u0131d\u0131r";
+    case "uniqueItems":
+      return `yinelenen \xF6\u011Felere sahip olmamal\u0131d\u0131r`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "bilinmeyen bir do\u011Frulama hatas\u0131 olu\u015Ftu";
+  }
+}
+
+// node_modules/typebox/build/system/locale/uk_UA.mjs
+function uk_UA(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\u043D\u0435 \u043F\u043E\u0432\u0438\u043D\u043D\u043E \u043C\u0430\u0442\u0438 \u0434\u043E\u0434\u0430\u0442\u043A\u043E\u0432\u0438\u0445 \u0432\u043B\u0430\u0441\u0442\u0438\u0432\u043E\u0441\u0442\u0435\u0439";
+    case "anyOf":
+      return "\u043C\u0430\u0454 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0442\u0438 \u043E\u0434\u043D\u0456\u0439 \u0437\u0456 \u0441\u0445\u0435\u043C \u0443 anyOf";
+    case "boolean":
+      return "\u0441\u0445\u0435\u043C\u0430 \u0445\u0438\u0431\u043D\u0430";
+    case "const":
+      return "\u043C\u0430\u0454 \u0434\u043E\u0440\u0456\u0432\u043D\u044E\u0432\u0430\u0442\u0438 \u043A\u043E\u043D\u0441\u0442\u0430\u043D\u0442\u0456";
+    case "contains":
+      return "\u043C\u0430\u0454 \u043C\u0456\u0441\u0442\u0438\u0442\u0438 \u0449\u043E\u043D\u0430\u0439\u043C\u0435\u043D\u0448\u0435 1 \u0434\u0456\u0439\u0441\u043D\u0438\u0439 \u0435\u043B\u0435\u043C\u0435\u043D\u0442";
+    case "dependencies":
+      return `\u043F\u043E\u0432\u0438\u043D\u043D\u043E \u043C\u0430\u0442\u0438 \u0432\u043B\u0430\u0441\u0442\u0438\u0432\u043E\u0441\u0442\u0456 ${error.params.dependencies.join(", ")}, \u044F\u043A\u0449\u043E \u0432\u043B\u0430\u0441\u0442\u0438\u0432\u0456\u0441\u0442\u044C ${error.params.property} \u043F\u0440\u0438\u0441\u0443\u0442\u043D\u044F`;
+    case "dependentRequired":
+      return `\u043F\u043E\u0432\u0438\u043D\u043D\u043E \u043C\u0430\u0442\u0438 \u0432\u043B\u0430\u0441\u0442\u0438\u0432\u043E\u0441\u0442\u0456 ${error.params.dependencies.join(", ")}, \u044F\u043A\u0449\u043E \u0432\u043B\u0430\u0441\u0442\u0438\u0432\u0456\u0441\u0442\u044C ${error.params.property} \u043F\u0440\u0438\u0441\u0443\u0442\u043D\u044F`;
+    case "enum":
+      return "\u043C\u0430\u0454 \u0434\u043E\u0440\u0456\u0432\u043D\u044E\u0432\u0430\u0442\u0438 \u043E\u0434\u043D\u043E\u043C\u0443 \u0437 \u0434\u043E\u0437\u0432\u043E\u043B\u0435\u043D\u0438\u0445 \u0437\u043D\u0430\u0447\u0435\u043D\u044C";
+    case "exclusiveMaximum":
+      return `\u043C\u0430\u0454 \u0431\u0443\u0442\u0438 ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `\u043C\u0430\u0454 \u0431\u0443\u0442\u0438 ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `\u043C\u0430\u0454 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0442\u0438 \u0444\u043E\u0440\u043C\u0430\u0442\u0443 "${error.params.format}"`;
+    case "if":
+      return `\u043C\u0430\u0454 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0442\u0438 \u0441\u0445\u0435\u043C\u0456 "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `\u043D\u0435 \u043F\u043E\u0432\u0438\u043D\u043D\u043E \u043C\u0430\u0442\u0438 \u0431\u0456\u043B\u044C\u0448\u0435 \u043D\u0456\u0436 ${error.params.limit} \u0435\u043B\u0435\u043C\u0435\u043D\u0442\u0456\u0432`;
+    case "maxLength":
+      return `\u043D\u0435 \u043F\u043E\u0432\u0438\u043D\u043D\u043E \u043C\u0430\u0442\u0438 \u0431\u0456\u043B\u044C\u0448\u0435 \u043D\u0456\u0436 ${error.params.limit} \u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432`;
+    case "maxProperties":
+      return `\u043D\u0435 \u043F\u043E\u0432\u0438\u043D\u043D\u043E \u043C\u0430\u0442\u0438 \u0431\u0456\u043B\u044C\u0448\u0435 \u043D\u0456\u0436 ${error.params.limit} \u0432\u043B\u0430\u0441\u0442\u0438\u0432\u043E\u0441\u0442\u0435\u0439`;
+    case "maximum":
+      return `\u043C\u0430\u0454 \u0431\u0443\u0442\u0438 ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `\u043D\u0435 \u043F\u043E\u0432\u0438\u043D\u043D\u043E \u043C\u0430\u0442\u0438 \u043C\u0435\u043D\u0448\u0435 \u043D\u0456\u0436 ${error.params.limit} \u0435\u043B\u0435\u043C\u0435\u043D\u0442\u0456\u0432`;
+    case "minLength":
+      return `\u043D\u0435 \u043F\u043E\u0432\u0438\u043D\u043D\u043E \u043C\u0430\u0442\u0438 \u043C\u0435\u043D\u0448\u0435 \u043D\u0456\u0436 ${error.params.limit} \u0441\u0438\u043C\u0432\u043E\u043B\u0456\u0432`;
+    case "minProperties":
+      return `\u043D\u0435 \u043F\u043E\u0432\u0438\u043D\u043D\u043E \u043C\u0430\u0442\u0438 \u043C\u0435\u043D\u0448\u0435 \u043D\u0456\u0436 ${error.params.limit} \u0432\u043B\u0430\u0441\u0442\u0438\u0432\u043E\u0441\u0442\u0435\u0439`;
+    case "minimum":
+      return `\u043C\u0430\u0454 \u0431\u0443\u0442\u0438 ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `\u043C\u0430\u0454 \u0431\u0443\u0442\u0438 \u043A\u0440\u0430\u0442\u043D\u0438\u043C ${error.params.multipleOf}`;
+    case "not":
+      return "\u043D\u0435 \u043F\u043E\u0432\u0438\u043D\u043D\u043E \u0431\u0443\u0442\u0438 \u0434\u0456\u0439\u0441\u043D\u0438\u043C";
+    case "oneOf":
+      return "\u043C\u0430\u0454 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0442\u0438 \u0440\u0456\u0432\u043D\u043E \u043E\u0434\u043D\u0456\u0439 \u0441\u0445\u0435\u043C\u0456 \u0432 oneOf";
+    case "pattern":
+      return `\u043C\u0430\u0454 \u0432\u0456\u0434\u043F\u043E\u0432\u0456\u0434\u0430\u0442\u0438 \u0448\u0430\u0431\u043B\u043E\u043D\u0443 "${error.params.pattern}"`;
+    case "propertyNames":
+      return `\u0456\u043C\u0435\u043D\u0430 \u0432\u043B\u0430\u0441\u0442\u0438\u0432\u043E\u0441\u0442\u0435\u0439 ${error.params.propertyNames.join(", ")} \u0454 \u043D\u0435\u0434\u0456\u0439\u0441\u043D\u0438\u043C\u0438`;
+    case "required":
+      return `\u043C\u0430\u0454 \u043C\u0456\u0441\u0442\u0438\u0442\u0438 \u043E\u0431\u043E\u0432'\u044F\u0437\u043A\u043E\u0432\u0456 \u0432\u043B\u0430\u0441\u0442\u0438\u0432\u043E\u0441\u0442\u0456 ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `\u043C\u0430\u0454 \u0431\u0443\u0442\u0438 ${error.params.type}` : `\u043C\u0430\u0454 \u0431\u0443\u0442\u0438 ${error.params.type.join(" \u0430\u0431\u043E ")}`;
+    case "unevaluatedItems":
+      return "\u043D\u0435 \u043F\u043E\u0432\u0438\u043D\u043D\u043E \u043C\u0430\u0442\u0438 \u043D\u0435\u043F\u0435\u0440\u0435\u0432\u0456\u0440\u0435\u043D\u0438\u0445 \u0435\u043B\u0435\u043C\u0435\u043D\u0442\u0456\u0432";
+    case "unevaluatedProperties":
+      return "\u043D\u0435 \u043F\u043E\u0432\u0438\u043D\u043D\u043E \u043C\u0430\u0442\u0438 \u043D\u0435\u043F\u0435\u0440\u0435\u0432\u0456\u0440\u0435\u043D\u0438\u0445 \u0432\u043B\u0430\u0441\u0442\u0438\u0432\u043E\u0441\u0442\u0435\u0439";
+    case "uniqueItems":
+      return `\u043D\u0435 \u043F\u043E\u0432\u0438\u043D\u043D\u043E \u043C\u0430\u0442\u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u044E\u0432\u0430\u043D\u0438\u0445 \u0435\u043B\u0435\u043C\u0435\u043D\u0442\u0456\u0432`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u0432\u0438\u043D\u0438\u043A\u043B\u0430 \u043D\u0435\u0432\u0456\u0434\u043E\u043C\u0430 \u043F\u043E\u043C\u0438\u043B\u043A\u0430 \u0432\u0430\u043B\u0456\u0434\u0430\u0446\u0456\u0457";
+  }
+}
+
+// node_modules/typebox/build/system/locale/ur_PK.mjs
+function ur_PK(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\u0627\u0636\u0627\u0641\u06CC \u062E\u0635\u0648\u0635\u06CC\u0627\u062A \u0646\u06C1\u06CC\u06BA \u06C1\u0648\u0646\u06CC \u0686\u0627\u06C1\u06CC\u06D2";
+    case "anyOf":
+      return "anyOf \u0645\u06CC\u06BA \u06A9\u0633\u06CC \u0627\u0633\u06A9\u06CC\u0645 \u0633\u06D2 \u0645\u0645\u0627\u062B\u0644 \u06C1\u0648\u0646\u0627 \u0686\u0627\u06C1\u06CC\u06D2";
+    case "boolean":
+      return "\u0627\u0633\u06A9\u06CC\u0645\u0627 \u063A\u0644\u0637 \u06C1\u06D2";
+    case "const":
+      return "\u0645\u0633\u062A\u0642\u0644 \u06A9\u06D2 \u0628\u0631\u0627\u0628\u0631 \u06C1\u0648\u0646\u0627 \u0686\u0627\u06C1\u06CC\u06D2";
+    case "contains":
+      return "\u06A9\u0645 \u0627\u0632 \u06A9\u0645 1 \u062F\u0631\u0633\u062A \u0622\u0626\u0679\u0645 \u06C1\u0648\u0646\u0627 \u0686\u0627\u06C1\u06CC\u06D2";
+    case "dependencies":
+      return `\u0627\u06AF\u0631 \u062E\u0635\u0648\u0635\u06CC\u062A ${error.params.property} \u0645\u0648\u062C\u0648\u062F \u06C1\u0648 \u062A\u0648 \u062E\u0635\u0648\u0635\u06CC\u0627\u062A ${error.params.dependencies.join(", ")} \u06C1\u0648\u0646\u06CC \u0686\u0627\u06C1\u06CC\u06D2`;
+    case "dependentRequired":
+      return `\u0627\u06AF\u0631 \u062E\u0635\u0648\u0635\u06CC\u062A ${error.params.property} \u0645\u0648\u062C\u0648\u062F \u06C1\u0648 \u062A\u0648 \u062E\u0635\u0648\u0635\u06CC\u0627\u062A ${error.params.dependencies.join(", ")} \u06C1\u0648\u0646\u06CC \u0686\u0627\u06C1\u06CC\u06D2`;
+    case "enum":
+      return "\u0627\u062C\u0627\u0632\u062A \u06CC\u0627\u0641\u062A\u06C1 \u0627\u0642\u062F\u0627\u0631 \u0645\u06CC\u06BA \u0633\u06D2 \u06A9\u0633\u06CC \u0627\u06CC\u06A9 \u06A9\u06D2 \u0628\u0631\u0627\u0628\u0631 \u06C1\u0648\u0646\u0627 \u0686\u0627\u06C1\u06CC\u06D2";
+    case "exclusiveMaximum":
+      return `\u0636\u0631\u0648\u0631\u06CC \u06C1\u06D2 \u06A9\u06C1 ${error.params.comparison} ${error.params.limit} \u06C1\u0648`;
+    case "exclusiveMinimum":
+      return `\u0636\u0631\u0648\u0631\u06CC \u06C1\u06D2 \u06A9\u06C1 ${error.params.comparison} ${error.params.limit} \u06C1\u0648`;
+    case "format":
+      return `\u0641\u0627\u0631\u0645\u06CC\u0679 "${error.params.format}" \u0633\u06D2 \u0645\u0645\u0627\u062B\u0644 \u06C1\u0648\u0646\u0627 \u0686\u0627\u06C1\u06CC\u06D2`;
+    case "if":
+      return `"${error.params.failingKeyword}" \u0627\u0633\u06A9\u06CC\u0645\u0627 \u0633\u06D2 \u0645\u0645\u0627\u062B\u0644 \u06C1\u0648\u0646\u0627 \u0686\u0627\u06C1\u06CC\u06D2`;
+    case "maxItems":
+      return `${error.params.limit} \u0633\u06D2 \u0632\u06CC\u0627\u062F\u06C1 \u0622\u0626\u0679\u0645\u0632 \u0646\u06C1\u06CC\u06BA \u06C1\u0648\u0646\u06D2 \u0686\u0627\u06C1\u0626\u06CC\u06BA`;
+    case "maxLength":
+      return `${error.params.limit} \u0633\u06D2 \u0632\u06CC\u0627\u062F\u06C1 \u062D\u0631\u0648\u0641 \u0646\u06C1\u06CC\u06BA \u06C1\u0648\u0646\u06D2 \u0686\u0627\u06C1\u0626\u06CC\u06BA`;
+    case "maxProperties":
+      return `${error.params.limit} \u0633\u06D2 \u0632\u06CC\u0627\u062F\u06C1 \u062E\u0635\u0648\u0635\u06CC\u0627\u062A \u0646\u06C1\u06CC\u06BA \u06C1\u0648\u0646\u06CC \u0686\u0627\u06C1\u0626\u06CC\u06BA`;
+    case "maximum":
+      return `\u0636\u0631\u0648\u0631\u06CC \u06C1\u06D2 \u06A9\u06C1 ${error.params.comparison} ${error.params.limit} \u06C1\u0648`;
+    case "minItems":
+      return `${error.params.limit} \u0633\u06D2 \u06A9\u0645 \u0622\u0626\u0679\u0645\u0632 \u0646\u06C1\u06CC\u06BA \u06C1\u0648\u0646\u06D2 \u0686\u0627\u06C1\u0626\u06CC\u06BA`;
+    case "minLength":
+      return `${error.params.limit} \u0633\u06D2 \u06A9\u0645 \u062D\u0631\u0648\u0641 \u0646\u06C1\u06CC\u06BA \u06C1\u0648\u0646\u06D2 \u0686\u0627\u06C1\u0626\u06CC\u06BA`;
+    case "minProperties":
+      return `${error.params.limit} \u0633\u06D2 \u06A9\u0645 \u062E\u0635\u0648\u0635\u06CC\u0627\u062A \u0646\u06C1\u06CC\u06BA \u06C1\u0648\u0646\u06CC \u0686\u0627\u06C1\u0626\u06CC\u06BA`;
+    case "minimum":
+      return `\u0636\u0631\u0648\u0631\u06CC \u06C1\u06D2 \u06A9\u06C1 ${error.params.comparison} ${error.params.limit} \u06C1\u0648`;
+    case "multipleOf":
+      return `${error.params.multipleOf} \u06A9\u0627 \u06AF\u0646\u0627 \u06C1\u0648\u0646\u0627 \u0686\u0627\u06C1\u06CC\u06D2`;
+    case "not":
+      return "\u062F\u0631\u0633\u062A \u0646\u06C1\u06CC\u06BA \u06C1\u0648\u0646\u0627 \u0686\u0627\u06C1\u06CC\u06D2";
+    case "oneOf":
+      return "oneOf \u0645\u06CC\u06BA \u0628\u0627\u0644\u06A9\u0644 \u0627\u06CC\u06A9 \u0627\u0633\u06A9\u06CC\u0645 \u0633\u06D2 \u0645\u0645\u0627\u062B\u0644 \u06C1\u0648\u0646\u0627 \u0686\u0627\u06C1\u06CC\u06D2";
+    case "pattern":
+      return `\u067E\u06CC\u0679\u0631\u0646 "${error.params.pattern}" \u0633\u06D2 \u0645\u0645\u0627\u062B\u0644 \u06C1\u0648\u0646\u0627 \u0686\u0627\u06C1\u06CC\u06D2`;
+    case "propertyNames":
+      return `\u062E\u0635\u0648\u0635\u06CC\u0627\u062A \u06A9\u06D2 \u0646\u0627\u0645 ${error.params.propertyNames.join(", ")} \u063A\u0644\u0637 \u06C1\u06CC\u06BA`;
+    case "required":
+      return `\u0645\u0637\u0644\u0648\u0628\u06C1 \u062E\u0635\u0648\u0635\u06CC\u0627\u062A ${error.params.requiredProperties.join(", ")} \u06C1\u0648\u0646\u06CC \u0686\u0627\u06C1\u0626\u06CC\u06BA`;
+    case "type":
+      return typeof error.params.type === "string" ? `\u0636\u0631\u0648\u0631\u06CC \u06C1\u06D2 \u06A9\u06C1 ${error.params.type} \u06C1\u0648` : `\u0636\u0631\u0648\u0631\u06CC \u06C1\u06D2 \u06A9\u06C1 ${error.params.type.join(" \u06CC\u0627 ")} \u06C1\u0648`;
+    case "unevaluatedItems":
+      return "\u063A\u06CC\u0631 \u062A\u0634\u062E\u06CC\u0635 \u0634\u062F\u06C1 \u0622\u0626\u0679\u0645\u0632 \u0646\u06C1\u06CC\u06BA \u06C1\u0648\u0646\u06D2 \u0686\u0627\u06C1\u0626\u06CC\u06BA";
+    case "unevaluatedProperties":
+      return "\u063A\u06CC\u0631 \u062A\u0634\u062E\u06CC\u0635 \u0634\u062F\u06C1 \u062E\u0635\u0648\u0635\u06CC\u0627\u062A \u0646\u06C1\u06CC\u06BA \u06C1\u0648\u0646\u06CC \u0686\u0627\u06C1\u0626\u06CC\u06BA";
+    case "uniqueItems":
+      return `\u0688\u067E\u0644\u06CC\u06A9\u06CC\u0679 \u0622\u0626\u0679\u0645\u0632 \u0646\u06C1\u06CC\u06BA \u06C1\u0648\u0646\u06D2 \u0686\u0627\u06C1\u0626\u06CC\u06BA`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u062A\u0635\u062F\u06CC\u0642 \u0645\u06CC\u06BA \u0627\u06CC\u06A9 \u0646\u0627\u0645\u0639\u0644\u0648\u0645 \u062E\u0631\u0627\u0628\u06CC \u067E\u06CC\u0634 \u0622\u0626\u06CC";
+  }
+}
+
+// node_modules/typebox/build/system/locale/vi_VN.mjs
+function vi_VN(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "kh\xF4ng \u0111\u01B0\u1EE3c c\xF3 c\xE1c thu\u1ED9c t\xEDnh b\u1ED5 sung";
+    case "anyOf":
+      return "ph\u1EA3i kh\u1EDBp v\u1EDBi m\u1ED9t schema trong b\u1EA5t k\u1EF3 tr\u01B0\u1EDDng h\u1EE3p n\xE0o";
+    case "boolean":
+      return "schema l\xE0 sai";
+    case "const":
+      return "ph\u1EA3i b\u1EB1ng h\u1EB1ng s\u1ED1";
+    case "contains":
+      return "ph\u1EA3i ch\u1EE9a \xEDt nh\u1EA5t 1 m\u1EE5c h\u1EE3p l\u1EC7";
+    case "dependencies":
+      return `ph\u1EA3i c\xF3 c\xE1c thu\u1ED9c t\xEDnh ${error.params.dependencies.join(", ")} khi thu\u1ED9c t\xEDnh ${error.params.property} hi\u1EC7n di\u1EC7n`;
+    case "dependentRequired":
+      return `ph\u1EA3i c\xF3 c\xE1c thu\u1ED9c t\xEDnh ${error.params.dependencies.join(", ")} khi thu\u1ED9c t\xEDnh ${error.params.property} hi\u1EC7n di\u1EC7n`;
+    case "enum":
+      return "ph\u1EA3i b\u1EB1ng m\u1ED9t trong c\xE1c gi\xE1 tr\u1ECB \u0111\u01B0\u1EE3c ph\xE9p";
+    case "exclusiveMaximum":
+      return `ph\u1EA3i l\xE0 ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `ph\u1EA3i l\xE0 ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `ph\u1EA3i kh\u1EDBp v\u1EDBi \u0111\u1ECBnh d\u1EA1ng "${error.params.format}"`;
+    case "if":
+      return `ph\u1EA3i kh\u1EDBp v\u1EDBi schema "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `kh\xF4ng \u0111\u01B0\u1EE3c c\xF3 nhi\u1EC1u h\u01A1n ${error.params.limit} m\u1EE5c`;
+    case "maxLength":
+      return `kh\xF4ng \u0111\u01B0\u1EE3c c\xF3 nhi\u1EC1u h\u01A1n ${error.params.limit} k\xFD t\u1EF1`;
+    case "maxProperties":
+      return `kh\xF4ng \u0111\u01B0\u1EE3c c\xF3 nhi\u1EC1u h\u01A1n ${error.params.limit} thu\u1ED9c t\xEDnh`;
+    case "maximum":
+      return `ph\u1EA3i l\xE0 ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `kh\xF4ng \u0111\u01B0\u1EE3c c\xF3 \xEDt h\u01A1n ${error.params.limit} m\u1EE5c`;
+    case "minLength":
+      return `kh\xF4ng \u0111\u01B0\u1EE3c c\xF3 \xEDt h\u01A1n ${error.params.limit} k\xFD t\u1EF1`;
+    case "minProperties":
+      return `kh\xF4ng \u0111\u01B0\u1EE3c c\xF3 \xEDt h\u01A1n ${error.params.limit} thu\u1ED9c t\xEDnh`;
+    case "minimum":
+      return `ph\u1EA3i l\xE0 ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `ph\u1EA3i l\xE0 b\u1ED9i s\u1ED1 c\u1EE7a ${error.params.multipleOf}`;
+    case "not":
+      return "kh\xF4ng \u0111\u01B0\u1EE3c h\u1EE3p l\u1EC7";
+    case "oneOf":
+      return "ph\u1EA3i kh\u1EDBp ch\xEDnh x\xE1c m\u1ED9t schema trong oneOf";
+    case "pattern":
+      return `ph\u1EA3i kh\u1EDBp v\u1EDBi m\u1EABu "${error.params.pattern}"`;
+    case "propertyNames":
+      return `t\xEAn thu\u1ED9c t\xEDnh ${error.params.propertyNames.join(", ")} kh\xF4ng h\u1EE3p l\u1EC7`;
+    case "required":
+      return `ph\u1EA3i c\xF3 c\xE1c thu\u1ED9c t\xEDnh b\u1EAFt bu\u1ED9c ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `ph\u1EA3i l\xE0 ${error.params.type}` : `ph\u1EA3i l\xE0 m\u1ED9t trong ${error.params.type.join(" ho\u1EB7c ")}`;
+    case "unevaluatedItems":
+      return "kh\xF4ng \u0111\u01B0\u1EE3c c\xF3 c\xE1c m\u1EE5c ch\u01B0a \u0111\u01B0\u1EE3c \u0111\xE1nh gi\xE1";
+    case "unevaluatedProperties":
+      return "kh\xF4ng \u0111\u01B0\u1EE3c c\xF3 c\xE1c thu\u1ED9c t\xEDnh ch\u01B0a \u0111\u01B0\u1EE3c \u0111\xE1nh gi\xE1";
+    case "uniqueItems":
+      return `kh\xF4ng \u0111\u01B0\u1EE3c c\xF3 c\xE1c m\u1EE5c tr\xF9ng l\u1EB7p`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u0111\xE3 x\u1EA3y ra l\u1ED7i x\xE1c th\u1EF1c kh\xF4ng x\xE1c \u0111\u1ECBnh";
+  }
+}
+
+// node_modules/typebox/build/system/locale/yo_NG.mjs
+function yo_NG(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "ko gb\u1ECDd\u1ECD ni aw\u1ECDn ohun-ini afikun";
+    case "anyOf":
+      return "gb\u1ECDd\u1ECD baramu \xE0l\xE0y\xE9 kan ninu anyOf";
+    case "boolean":
+      return "\xE0l\xE0y\xE9 j\u1EB9 eke";
+    case "const":
+      return "gb\u1ECDd\u1ECD d\u1ECDgba p\u1EB9lu ifura";
+    case "contains":
+      return "gb\u1ECDd\u1ECD ni o kere ju nkan 1 ti o wulo";
+    case "dependencies":
+      return `gb\u1ECDd\u1ECD ni aw\u1ECDn ohun-ini ${error.params.dependencies.join(", ")} nigbati ohun-ini ${error.params.property} ba wa`;
+    case "dependentRequired":
+      return `gb\u1ECDd\u1ECD ni aw\u1ECDn ohun-ini ${error.params.dependencies.join(", ")} nigbati ohun-ini ${error.params.property} ba wa`;
+    case "enum":
+      return "gb\u1ECDd\u1ECD d\u1ECDgba p\u1EB9lu \u1ECDkan ninu aw\u1ECDn iye ti a gba laaye";
+    case "exclusiveMaximum":
+      return `gb\u1ECDd\u1ECD j\u1EB9 ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `gb\u1ECDd\u1ECD j\u1EB9 ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `gb\u1ECDd\u1ECD baramu kika "${error.params.format}"`;
+    case "if":
+      return `gb\u1ECDd\u1ECD baramu \xE0l\xE0y\xE9 "${error.params.failingKeyword}"`;
+    case "maxItems":
+      return `ko gb\u1ECDd\u1ECD ni ju ${error.params.limit} nkan l\u1ECD`;
+    case "maxLength":
+      return `ko gb\u1ECDd\u1ECD ni ju ${error.params.limit} ohun kik\u1ECD l\u1ECD`;
+    case "maxProperties":
+      return `ko gb\u1ECDd\u1ECD ni ju ${error.params.limit} ohun-ini l\u1ECD`;
+    case "maximum":
+      return `gb\u1ECDd\u1ECD j\u1EB9 ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `ko gb\u1ECDd\u1ECD ni o kere ju ${error.params.limit} nkan l\u1ECD`;
+    case "minLength":
+      return `ko gb\u1ECDd\u1ECD ni o kere ju ${error.params.limit} ohun kik\u1ECD l\u1ECD`;
+    case "minProperties":
+      return `ko gb\u1ECDd\u1ECD ni o kere ju ${error.params.limit} ohun-ini l\u1ECD`;
+    case "minimum":
+      return `gb\u1ECDd\u1ECD j\u1EB9 ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `gb\u1ECDd\u1ECD j\u1EB9 isodipupo ti ${error.params.multipleOf}`;
+    case "not":
+      return "ko gb\u1ECDd\u1ECD wulo";
+    case "oneOf":
+      return "gb\u1ECDd\u1ECD baramu \xE0l\xE0y\xE9 kan \u1E63o\u1E63o ninu oneOf";
+    case "pattern":
+      return `gb\u1ECDd\u1ECD baramu ap\u1EB9r\u1EB9 "${error.params.pattern}"`;
+    case "propertyNames":
+      return `aw\u1ECDn oruk\u1ECD ohun-ini ${error.params.propertyNames.join(", ")} ko wulo`;
+    case "required":
+      return `gb\u1ECDd\u1ECD ni aw\u1ECDn ohun-ini ti a beere ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `gb\u1ECDd\u1ECD j\u1EB9 ${error.params.type}` : `gb\u1ECDd\u1ECD j\u1EB9 boya ${error.params.type.join(" tabi ")}`;
+    case "unevaluatedItems":
+      return "ko gb\u1ECDd\u1ECD ni aw\u1ECDn ohun ti ko \u1E63e i\u1E63iro";
+    case "unevaluatedProperties":
+      return "ko gb\u1ECDd\u1ECD ni aw\u1ECDn ohun-ini ti ko \u1E63e i\u1E63iro";
+    case "uniqueItems":
+      return `ko gb\u1ECDd\u1ECD ni aw\u1ECDn ohun elo \u1EB9da`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "a\u1E63i\u1E63e ij\u1EB9risi aim\u1ECD waye";
+  }
+}
+
+// node_modules/typebox/build/system/locale/zh_Hans.mjs
+function zh_Hans(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\u4E0D\u5F97\u6709\u989D\u5916\u5C5E\u6027";
+    case "anyOf":
+      return "\u5FC5\u987B\u5339\u914D anyOf \u4E2D\u7684\u4E00\u4E2A\u6A21\u5F0F";
+    case "boolean":
+      return "\u6A21\u5F0F\u4E3A\u5047";
+    case "const":
+      return "\u5FC5\u987B\u7B49\u4E8E\u5E38\u91CF";
+    case "contains":
+      return "\u5FC5\u987B\u81F3\u5C11\u5305\u542B\u4E00\u4E2A\u6709\u6548\u9879";
+    case "dependencies":
+      return `\u5F53\u5C5E\u6027 ${error.params.property} \u5B58\u5728\u65F6\uFF0C\u5FC5\u987B\u5177\u6709\u5C5E\u6027 ${error.params.dependencies.join(", ")}`;
+    case "dependentRequired":
+      return `\u5F53\u5C5E\u6027 ${error.params.property} \u5B58\u5728\u65F6\uFF0C\u5FC5\u987B\u5177\u6709\u5C5E\u6027 ${error.params.dependencies.join(", ")}`;
+    case "enum":
+      return "\u5FC5\u987B\u7B49\u4E8E\u5141\u8BB8\u503C\u4E2D\u7684\u4E00\u4E2A";
+    case "exclusiveMaximum":
+      return `\u5FC5\u987B ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `\u5FC5\u987B ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `\u5FC5\u987B\u5339\u914D\u683C\u5F0F "${error.params.format}"`;
+    case "if":
+      return `\u5FC5\u987B\u5339\u914D "${error.params.failingKeyword}" \u6A21\u5F0F`;
+    case "maxItems":
+      return `\u4E0D\u5F97\u591A\u4E8E ${error.params.limit} \u9879`;
+    case "maxLength":
+      return `\u4E0D\u5F97\u591A\u4E8E ${error.params.limit} \u4E2A\u5B57\u7B26`;
+    case "maxProperties":
+      return `\u4E0D\u5F97\u591A\u4E8E ${error.params.limit} \u4E2A\u5C5E\u6027`;
+    case "maximum":
+      return `\u5FC5\u987B ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `\u4E0D\u5F97\u5C11\u4E8E ${error.params.limit} \u9879`;
+    case "minLength":
+      return `\u4E0D\u5F97\u5C11\u4E8E ${error.params.limit} \u4E2A\u5B57\u7B26`;
+    case "minProperties":
+      return `\u4E0D\u5F97\u5C11\u4E8E ${error.params.limit} \u4E2A\u5C5E\u6027`;
+    case "minimum":
+      return `\u5FC5\u987B ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `\u5FC5\u987B\u662F ${error.params.multipleOf} \u7684\u500D\u6570`;
+    case "not":
+      return "\u4E0D\u5F97\u6709\u6548";
+    case "oneOf":
+      return "\u5FC5\u987B\u7CBE\u786E\u5339\u914D oneOf \u4E2D\u7684\u4E00\u4E2A\u6A21\u5F0F";
+    case "pattern":
+      return `\u5FC5\u987B\u5339\u914D\u6A21\u5F0F "${error.params.pattern}"`;
+    case "propertyNames":
+      return `\u5C5E\u6027\u540D ${error.params.propertyNames.join(", ")} \u65E0\u6548`;
+    case "required":
+      return `\u5FC5\u987B\u5177\u6709\u5FC5\u9700\u5C5E\u6027 ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `\u5FC5\u987B\u662F ${error.params.type}` : `\u5FC5\u987B\u662F ${error.params.type.join(" \u6216 ")} \u4E4B\u4E00`;
+    case "unevaluatedItems":
+      return "\u4E0D\u5F97\u6709\u672A\u8BC4\u4F30\u7684\u9879";
+    case "unevaluatedProperties":
+      return "\u4E0D\u5F97\u6709\u672A\u8BC4\u4F30\u7684\u5C5E\u6027";
+    case "uniqueItems":
+      return `\u4E0D\u5F97\u6709\u91CD\u590D\u9879`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u53D1\u751F\u672A\u77E5\u9A8C\u8BC1\u9519\u8BEF";
+  }
+}
+
+// node_modules/typebox/build/system/locale/zh_Hant.mjs
+function zh_Hant(error) {
+  switch (error.keyword) {
+    case "additionalProperties":
+      return "\u4E0D\u5F97\u6709\u984D\u5916\u5C6C\u6027";
+    case "anyOf":
+      return "\u5FC5\u9808\u5339\u914D anyOf \u4E2D\u7684\u4E00\u500B\u6A21\u5F0F";
+    case "boolean":
+      return "\u6A21\u5F0F\u70BA\u5047";
+    case "const":
+      return "\u5FC5\u9808\u7B49\u65BC\u5E38\u6578";
+    case "contains":
+      return "\u5FC5\u9808\u81F3\u5C11\u5305\u542B 1 \u500B\u6709\u6548\u9805\u76EE";
+    case "dependencies":
+      return `\u7576\u5C6C\u6027 ${error.params.property} \u5B58\u5728\u6642\uFF0C\u5FC5\u9808\u5177\u6709\u5C6C\u6027 ${error.params.dependencies.join(", ")}`;
+    case "dependentRequired":
+      return `\u7576\u5C6C\u6027 ${error.params.property} \u5B58\u5728\u6642\uFF0C\u5FC5\u9808\u5177\u6709\u5C6C\u6027 ${error.params.dependencies.join(", ")}`;
+    case "enum":
+      return "\u5FC5\u9808\u7B49\u65BC\u5141\u8A31\u503C\u4E2D\u7684\u4E00\u500B";
+    case "exclusiveMaximum":
+      return `\u5FC5\u9808 ${error.params.comparison} ${error.params.limit}`;
+    case "exclusiveMinimum":
+      return `\u5FC5\u9808 ${error.params.comparison} ${error.params.limit}`;
+    case "format":
+      return `\u5FC5\u9808\u5339\u914D\u683C\u5F0F "${error.params.format}"`;
+    case "if":
+      return `\u5FC5\u9808\u5339\u914D "${error.params.failingKeyword}" \u6A21\u5F0F`;
+    case "maxItems":
+      return `\u4E0D\u5F97\u591A\u65BC ${error.params.limit} \u500B\u9805\u76EE`;
+    case "maxLength":
+      return `\u4E0D\u5F97\u591A\u65BC ${error.params.limit} \u500B\u5B57\u5143`;
+    case "maxProperties":
+      return `\u4E0D\u5F97\u591A\u65BC ${error.params.limit} \u500B\u5C6C\u6027`;
+    case "maximum":
+      return `\u5FC5\u9808 ${error.params.comparison} ${error.params.limit}`;
+    case "minItems":
+      return `\u4E0D\u5F97\u5C11\u65BC ${error.params.limit} \u500B\u9805\u76EE`;
+    case "minLength":
+      return `\u4E0D\u5F97\u5C11\u65BC ${error.params.limit} \u500B\u5B57\u5143`;
+    case "minProperties":
+      return `\u4E0D\u5F97\u5C11\u65BC ${error.params.limit} \u500B\u5C6C\u6027`;
+    case "minimum":
+      return `\u5FC5\u9808 ${error.params.comparison} ${error.params.limit}`;
+    case "multipleOf":
+      return `\u5FC5\u9808\u662F ${error.params.multipleOf} \u7684\u500D\u6578`;
+    case "not":
+      return "\u4E0D\u5F97\u6709\u6548";
+    case "oneOf":
+      return "\u5FC5\u9808\u7CBE\u78BA\u5339\u914D oneOf \u4E2D\u7684\u4E00\u500B\u6A21\u5F0F";
+    case "pattern":
+      return `\u5FC5\u9808\u5339\u914D\u6A21\u5F0F "${error.params.pattern}"`;
+    case "propertyNames":
+      return `\u5C6C\u6027\u540D\u7A31 ${error.params.propertyNames.join(", ")} \u7121\u6548`;
+    case "required":
+      return `\u5FC5\u9808\u5177\u6709\u5FC5\u9700\u5C6C\u6027 ${error.params.requiredProperties.join(", ")}`;
+    case "type":
+      return typeof error.params.type === "string" ? `\u5FC5\u9808\u662F ${error.params.type}` : `\u5FC5\u9808\u662F ${error.params.type.join(" \u6216 ")} \u4E4B\u4E00`;
+    case "unevaluatedItems":
+      return "\u4E0D\u5F97\u6709\u672A\u8A55\u4F30\u7684\u9805\u76EE";
+    case "unevaluatedProperties":
+      return "\u4E0D\u5F97\u6709\u672A\u8A55\u4F30\u7684\u5C6C\u6027";
+    case "uniqueItems":
+      return `\u4E0D\u5F97\u6709\u91CD\u8907\u9805\u76EE`;
+    case "~refine":
+      return error.params.message;
+    default:
+      return "\u767C\u751F\u672A\u77E5\u9A57\u8B49\u932F\u8AA4";
+  }
+}
+
+// node_modules/typebox/build/system/index.mjs
+var system_default = system_exports;
 
 // node_modules/typebox/build/type/types/_codec.mjs
 var EncodeBuilder = class {
@@ -4458,7 +7140,7 @@ function RemoveReadonlyDeferred(type, options = {}) {
 function EvaluateDeferred(type, options = {}) {
   return Deferred("Evaluate", [type], options);
 }
-function Evaluate(type, options = {}) {
+function Evaluate2(type, options = {}) {
   return EvaluateAction(type, options);
 }
 
@@ -4518,7 +7200,7 @@ __export(typebox_exports, {
   Encode: () => Encode,
   EncodeBuilder: () => EncodeBuilder,
   Enum: () => Enum,
-  Evaluate: () => Evaluate,
+  Evaluate: () => Evaluate2,
   Exclude: () => Exclude,
   Extends: () => Extends,
   ExtendsResult: () => result_exports,
@@ -4632,7 +7314,7 @@ __export(pointer_exports, {
   Fragments: () => Fragments,
   Get: () => Get3,
   Has: () => Has,
-  Set: () => Set3
+  Set: () => Set4
 });
 
 // node_modules/typebox/build/schema/pointer/pointer.mjs
@@ -4686,7 +7368,7 @@ function Parent(value, fragments, last) {
     ThrowCannotSetRoot();
   return current;
 }
-function Set3(value, pointer, next) {
+function Set4(value, pointer, next) {
   const fragments = Fragments(pointer);
   const last = fragments.pop();
   if (guard_exports.IsUndefined(last))
@@ -5645,8 +8327,8 @@ __export(format_exports, {
   IsUriTemplate: () => IsUriTemplate,
   IsUrl: () => IsUrl,
   IsUuid: () => IsUuid,
-  Reset: () => Reset2,
-  Set: () => Set4,
+  Reset: () => Reset3,
+  Set: () => Set5,
   Test: () => Test
 });
 
@@ -6158,7 +8840,7 @@ function Clear() {
 function Entries2() {
   return [...formats.entries()];
 }
-function Set4(format, check) {
+function Set5(format, check) {
   formats.set(format, check);
 }
 function Has2(format) {
@@ -6170,7 +8852,7 @@ function Get4(format) {
 function Test(format, value) {
   return formats.get(format)?.(value) ?? true;
 }
-function Reset2() {
+function Reset3() {
   Clear();
   formats.set("date-time", IsDateTime);
   formats.set("date", IsDate2);
@@ -6194,7 +8876,7 @@ function Reset2() {
   formats.set("url", IsUrl);
   formats.set("uuid", IsUuid);
 }
-Reset2();
+Reset3();
 
 // node_modules/typebox/build/schema/engine/format.mjs
 function CheckFormat(_stack, _context, schema, value) {
@@ -6733,7 +9415,7 @@ function FromCyclic6(context, type, value) {
 function EvaluateIntersection(context, type) {
   const additionalProperties = guard_exports.HasPropertyKey(type, "unevaluatedProperties") ? { additionalProperties: type.unevaluatedProperties } : {};
   const instantiated = Instantiate(context, type);
-  const evaluated = Evaluate(instantiated);
+  const evaluated = Evaluate2(instantiated);
   return IsObject2(evaluated) ? With2(evaluated, additionalProperties) : evaluated;
 }
 function FromIntersect6(context, type, value) {
@@ -7091,7 +9773,7 @@ function FromCyclic7(context, type, value) {
 
 // node_modules/typebox/build/value/convert/from_enum.mjs
 function FromEnum3(context, type, value) {
-  return FromType21(context, Evaluate(type), value);
+  return FromType21(context, Evaluate2(type), value);
 }
 
 // node_modules/typebox/build/value/convert/from_integer.mjs
@@ -7103,7 +9785,7 @@ function FromInteger(_context, _type, value) {
 // node_modules/typebox/build/value/convert/from_intersect.mjs
 function FromIntersect7(context, type, value) {
   const instantiated = Instantiate(context, type);
-  const evaluated = Evaluate(instantiated);
+  const evaluated = Evaluate2(instantiated);
   return FromType21(context, evaluated, value);
 }
 
@@ -7207,7 +9889,7 @@ function FromString7(_context, _type, value) {
 
 // node_modules/typebox/build/value/convert/from_template_literal.mjs
 function FromTemplateLiteral4(context, type, value) {
-  return FromType21(context, Evaluate(type), value);
+  return FromType21(context, Evaluate2(type), value);
 }
 
 // node_modules/typebox/build/value/convert/from_tuple.mjs
@@ -7281,7 +9963,7 @@ function FromDefault(type, value) {
 // node_modules/typebox/build/value/default/from_intersect.mjs
 function FromIntersect8(context, type, value) {
   const instantiated = Instantiate(context, type);
-  const evaluated = Evaluate(instantiated);
+  const evaluated = Evaluate2(instantiated);
   return FromType22(context, evaluated, value);
 }
 
@@ -7720,7 +10402,7 @@ function FromCyclic11(context, type) {
 
 // node_modules/typebox/build/value/create/from_enum.mjs
 function FromEnum4(context, type) {
-  return FromType25(context, Evaluate(type));
+  return FromType25(context, Evaluate2(type));
 }
 
 // node_modules/typebox/build/value/create/from_function.mjs
@@ -7737,7 +10419,7 @@ function FromInteger2(_context, type) {
 // node_modules/typebox/build/value/create/from_intersect.mjs
 function FromIntersect11(context, type) {
   const instantiated = Instantiate(context, type);
-  const evaluated = Evaluate(instantiated);
+  const evaluated = Evaluate2(instantiated);
   return FromType25(context, evaluated);
 }
 
@@ -8018,11 +10700,11 @@ function Patch(current, edits) {
   for (const edit of edits) {
     switch (edit.type) {
       case "insert": {
-        Set3(clone, edit.path, edit.value);
+        Set4(clone, edit.path, edit.value);
         break;
       }
       case "update": {
-        Set3(clone, edit.path, edit.value);
+        Set4(clone, edit.path, edit.value);
         break;
       }
       case "delete": {
@@ -8073,13 +10755,13 @@ function FromArray13(context, type, value) {
 
 // node_modules/typebox/build/value/repair/from_enum.mjs
 function FromEnum5(context, type, value) {
-  return FromType26(context, Evaluate(type), value);
+  return FromType26(context, Evaluate2(type), value);
 }
 
 // node_modules/typebox/build/value/repair/from_intersect.mjs
 function FromIntersect12(context, type, value) {
   const instantiated = Instantiate(context, type);
-  const evaluated = Evaluate(instantiated);
+  const evaluated = Evaluate2(instantiated);
   return FromType26(context, evaluated, value);
 }
 
@@ -8274,6 +10956,7 @@ __export(value_exports, {
 // node_modules/typebox/build/value/index.mjs
 var value_default = value_exports;
 export {
+  system_default as System,
   build_default as Type,
   value_default as Value
 };

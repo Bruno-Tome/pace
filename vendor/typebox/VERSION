@@ -4,9 +4,9 @@ version: 1.4.7
 licence: MIT
 source: https://registry.npmjs.org/typebox/-/typebox-1.4.7.tgz
 source sha256: 07e343959916bab62c2540ba728e5604940a84ffd093d139b9839b469afff00d
-typebox.mjs sha256: 25f2d10e3245ef2ee8cb97972f8f21806a10af667669b1c59cbb2e28a07ef44a
-typebox.d.mts sha256: 07a09b791369251ec15cf3d0de592ece8b8d72596c553e17cd709adbe50e58a1
+typebox.mjs sha256: 4b86657852c73e546227af0dbfe9a3cef4a4a9bf0e3923b187e98706ad98d1c7
+typebox.d.mts sha256: 746c93994dcc1a7b2f3410c73113d79c09ceaf1a2e586131c113e9078c6b4694
 
-typebox.mjs: the package's Type (typebox) and Value (typebox/value) bundled to one ES module with esbuild 0.28.2 (--bundle --format=esm --platform=neutral --target=es2022, not minified), so it holds no Node API and builds no code from text.
+typebox.mjs: the package's Type (typebox), Value (typebox/value) and System (typebox/system) bundled to one ES module with esbuild 0.28.2 (--bundle --format=esm --platform=neutral --target=es2022, not minified), so it holds no Node API and builds no code from text. System is there for its settings: TypeBox buffers at most 8 errors unless told otherwise, and pace reports every one.
 typebox.d.mts: their declarations bundled to one file with rollup-plugin-dts 6.5.1 on typescript 5.9.3.
-Both are built from an entry that re-exports { default as Type } from 'typebox' and { default as Value } from 'typebox/value', in a scratch folder outside this repository. A new version is a new vendoring in its own commit, with these lines and the two hashes changed.
+Both are built from an entry that re-exports { default as Type } from 'typebox', { default as Value } from 'typebox/value' and { default as System } from 'typebox/system', in a scratch folder outside this repository. A new version is a new vendoring in its own commit, with these lines and the two hashes changed.

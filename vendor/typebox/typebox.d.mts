@@ -554,11 +554,54 @@ declare function IsString(value: unknown): value is TString$1;
 
 type TUnreachable = never;
 
-type ObjectLike = Record<PropertyKey, any>;
+type ObjectLike$4 = Record<PropertyKey, any>;
 /** Performs an Object assign using the Left and Right object types. */
-type TAssign<Left extends ObjectLike, Right extends ObjectLike, Assigned extends ObjectLike = Omit<Left, keyof Right> & Right> = {
+type TAssign<Left extends ObjectLike$4, Right extends ObjectLike$4, Assigned extends ObjectLike$4 = Omit<Left, keyof Right> & Right> = {
     [Key in keyof Assigned]: Assigned[Key];
 } & {};
+/** Performs an Object assign using the Left and Right object types. */
+declare function Assign<Left extends ObjectLike$4, Right extends ObjectLike$4>(left: Left, right: Right): TAssign<Left, Right>;
+
+type ObjectLike$3 = Record<PropertyKey, any>;
+/** Returns a shallow clone of the given object. */
+declare function Clone$1<Value extends ObjectLike$3 = ObjectLike$3>(value: Value): Value;
+
+type ObjectLike$2 = Record<PropertyKey, any>;
+/** Creates an object with hidden, enumerable, and optional property sets. */
+declare function Create$1(hidden: ObjectLike$2, enumerable: ObjectLike$2, options?: ObjectLike$2): ObjectLike$2;
+
+type ObjectLike$1 = Record<PropertyKey, any>;
+/** Discards property keys from the given object. */
+declare function Discard(value: ObjectLike$1, propertyKeys: PropertyKey[]): ObjectLike$1;
+
+interface TMetrics {
+    /** The number of times Assign() was called */
+    assign: number;
+    /** The number of times Create() was called */
+    create: number;
+    /** The number of times Clone() was called */
+    clone: number;
+    /** The number of times Discard() was called */
+    discard: number;
+    /** The number of times Update() was called */
+    update: number;
+}
+/** TypeBox instantiation metrics */
+declare const Metrics: TMetrics;
+
+type ObjectLike = Record<PropertyKey, any>;
+/** Updates an existing type with additional hidden and enumerable properties while preserving property configuration. */
+declare function Update$1(current: ObjectLike, hidden: ObjectLike, enumerable: ObjectLike): ObjectLike;
+
+declare const memory_d_Assign: typeof Assign;
+declare const memory_d_Discard: typeof Discard;
+declare const memory_d_Metrics: typeof Metrics;
+type memory_d_TAssign<Left extends ObjectLike$4, Right extends ObjectLike$4, Assigned extends ObjectLike$4 = Omit<Left, keyof Right> & Right> = TAssign<Left, Right, Assigned>;
+type memory_d_TMetrics = TMetrics;
+declare namespace memory_d {
+  export { memory_d_Assign as Assign, Clone$1 as Clone, Create$1 as Create, memory_d_Discard as Discard, memory_d_Metrics as Metrics, Update$1 as Update };
+  export type { memory_d_TAssign as TAssign, memory_d_TMetrics as TMetrics };
+}
 
 type TIntrinsicOrCall<Target extends string, Parameters extends TSchema[]> = ([
     Target,
@@ -1207,7 +1250,7 @@ type TExtendsTrueLike<Inferred extends TProperties = TProperties> = TExtendsUnio
 declare function IsExtendsTrueLike(value: unknown): value is TExtendsTrueLike;
 type MatchTrueLike = (inferred: TProperties) => unknown;
 type MatchFalse = () => unknown;
-declare function Match(result: TResult, true_: MatchTrueLike, false_: MatchFalse): unknown;
+declare function Match$1(result: TResult, true_: MatchTrueLike, false_: MatchFalse): unknown;
 
 declare const result_d_ExtendsFalse: typeof ExtendsFalse;
 declare const result_d_ExtendsTrue: typeof ExtendsTrue;
@@ -1216,7 +1259,6 @@ declare const result_d_IsExtendsFalse: typeof IsExtendsFalse;
 declare const result_d_IsExtendsTrue: typeof IsExtendsTrue;
 declare const result_d_IsExtendsTrueLike: typeof IsExtendsTrueLike;
 declare const result_d_IsExtendsUnion: typeof IsExtendsUnion;
-declare const result_d_Match: typeof Match;
 type result_d_MatchFalse = MatchFalse;
 type result_d_MatchTrueLike = MatchTrueLike;
 type result_d_TExtendsFalse = TExtendsFalse;
@@ -1224,7 +1266,7 @@ type result_d_TExtendsTrue<Inferred extends TProperties = TProperties> = TExtend
 type result_d_TExtendsTrueLike<Inferred extends TProperties = TProperties> = TExtendsTrueLike<Inferred>;
 type result_d_TResult = TResult;
 declare namespace result_d {
-  export { result_d_ExtendsFalse as ExtendsFalse, result_d_ExtendsTrue as ExtendsTrue, result_d_ExtendsUnion as ExtendsUnion, result_d_IsExtendsFalse as IsExtendsFalse, result_d_IsExtendsTrue as IsExtendsTrue, result_d_IsExtendsTrueLike as IsExtendsTrueLike, result_d_IsExtendsUnion as IsExtendsUnion, result_d_Match as Match };
+  export { result_d_ExtendsFalse as ExtendsFalse, result_d_ExtendsTrue as ExtendsTrue, result_d_ExtendsUnion as ExtendsUnion, result_d_IsExtendsFalse as IsExtendsFalse, result_d_IsExtendsTrue as IsExtendsTrue, result_d_IsExtendsTrueLike as IsExtendsTrueLike, result_d_IsExtendsUnion as IsExtendsUnion, Match$1 as Match };
   export type { result_d_MatchFalse as MatchFalse, result_d_MatchTrueLike as MatchTrueLike, result_d_TExtendsFalse as TExtendsFalse, result_d_TExtendsTrue as TExtendsTrue, result_d_TExtendsTrueLike as TExtendsTrueLike, TExtendsUnion$1 as TExtendsUnion, result_d_TResult as TResult };
 }
 
@@ -2633,7 +2675,7 @@ type TEvaluateDeferred<Type extends TSchema> = (TDeferred<'Evaluate', [Type]>);
 /** Applies an Evaluate action to a type. */
 type TEvaluate<Type extends TSchema> = (TEvaluateAction<Type>);
 /** Applies an Evaluate action to a type. */
-declare function Evaluate<Type extends TSchema>(type: Type, options?: TSchemaOptions): TEvaluate<Type>;
+declare function Evaluate$1<Type extends TSchema>(type: Type, options?: TSchemaOptions): TEvaluate<Type>;
 
 /** Creates a deferred Module action. */
 type TModuleDeferred<Declarations extends TProperties> = (TDeferred<'Module', [Declarations]>);
@@ -2669,7 +2711,6 @@ declare const Type_Dependent: typeof Dependent;
 type Type_EncodeBuilder<Type extends TSchema, Encoded extends unknown, Decoded extends unknown> = EncodeBuilder<Type, Encoded, Decoded>;
 declare const Type_EncodeBuilder: typeof EncodeBuilder;
 declare const Type_Enum: typeof Enum;
-declare const Type_Evaluate: typeof Evaluate;
 declare const Type_Extends: typeof Extends;
 declare const Type_Generic: typeof Generic;
 declare const Type_Identifier: typeof Identifier;
@@ -2862,7 +2903,7 @@ declare const Type_Unsafe: typeof Unsafe;
 declare const Type_Void: typeof Void;
 declare const Type_With: typeof With;
 declare namespace Type {
-  export { Type_Any as Any, _Array_ as Array, Type_BigInt as BigInt, Type_Boolean as Boolean, Type_Call as Call, Capitalize$1 as Capitalize, Type_Codec as Codec, Type_Conditional as Conditional, Type_Constructor as Constructor, Type_ConstructorParameters as ConstructorParameters, Type_Cyclic as Cyclic, Decode$1 as Decode, Type_DecodeBuilder as DecodeBuilder, Type_Dependent as Dependent, Encode$1 as Encode, Type_EncodeBuilder as EncodeBuilder, Type_Enum as Enum, Type_Evaluate as Evaluate, Exclude$1 as Exclude, Type_Extends as Extends, result_d as ExtendsResult, Extract$1 as Extract, _Function_ as Function, Type_Generic as Generic, Type_Identifier as Identifier, Type_Immutable as Immutable, Type_Index as Index, Type_Infer as Infer, Type_InstanceType as InstanceType, Type_Instantiate as Instantiate, Type_Integer as Integer, Type_Interface as Interface, Type_Intersect as Intersect, Type_IsAny as IsAny, Type_IsArray as IsArray, Type_IsBigInt as IsBigInt, Type_IsBoolean as IsBoolean, Type_IsCall as IsCall, Type_IsCodec as IsCodec, Type_IsConstructor as IsConstructor, Type_IsCyclic as IsCyclic, Type_IsDependent as IsDependent, Type_IsEnum as IsEnum, Type_IsEnumValue as IsEnumValue, Type_IsFunction as IsFunction, Type_IsGeneric as IsGeneric, Type_IsIdentifier as IsIdentifier, Type_IsImmutable as IsImmutable, Type_IsInfer as IsInfer, Type_IsInteger as IsInteger, Type_IsIntersect as IsIntersect, Type_IsKind as IsKind, Type_IsLiteral as IsLiteral, Type_IsNever as IsNever, Type_IsNull as IsNull, Type_IsNumber as IsNumber, Type_IsObject as IsObject, Type_IsOptional as IsOptional, Type_IsParameter as IsParameter, Type_IsReadonly as IsReadonly, Type_IsRecord as IsRecord, Type_IsRef as IsRef, Type_IsRefine as IsRefine, Type_IsRest as IsRest, Type_IsSchema as IsSchema, Type_IsString as IsString, Type_IsSymbol as IsSymbol, Type_IsTemplateLiteral as IsTemplateLiteral, Type_IsThis as IsThis, Type_IsTuple as IsTuple, Type_IsUndefined as IsUndefined, Type_IsUnion as IsUnion, Type_IsUnknown as IsUnknown, Type_IsUnsafe as IsUnsafe, Type_IsVoid as IsVoid, Type_KeyOf as KeyOf, Type_Literal as Literal, Lowercase$1 as Lowercase, Type_Mapped as Mapped, Type_Module as Module, Type_Never as Never, Type_NonNullable as NonNullable, Type_Null as Null, Type_Number as Number, _Object_ as Object, Omit$1 as Omit, Type_Optional as Optional, Type_Parameter as Parameter, Type_Parameters as Parameters, Partial$1 as Partial, Pick$1 as Pick, Readonly$1 as Readonly, Type_ReadonlyObject as ReadonlyObject, Type_ReadonlyType as ReadonlyType, Record$1 as Record, Type_RecordKey as RecordKey, Type_RecordPattern as RecordPattern, Type_RecordValue as RecordValue, Type_Ref as Ref, Type_Refine as Refine, Required$1 as Required, Type_Rest as Rest, ReturnType$1 as ReturnType, Type_Script as Script, Type_String as String, Type_Symbol as Symbol, Type_TemplateLiteral as TemplateLiteral, Type_This as This, Type_Tuple as Tuple, Uncapitalize$1 as Uncapitalize, Type_Undefined as Undefined, Type_Union as Union, Type_Unknown as Unknown, Type_Unsafe as Unsafe, Uppercase$1 as Uppercase, Type_Void as Void, Type_With as With };
+  export { Type_Any as Any, _Array_ as Array, Type_BigInt as BigInt, Type_Boolean as Boolean, Type_Call as Call, Capitalize$1 as Capitalize, Type_Codec as Codec, Type_Conditional as Conditional, Type_Constructor as Constructor, Type_ConstructorParameters as ConstructorParameters, Type_Cyclic as Cyclic, Decode$1 as Decode, Type_DecodeBuilder as DecodeBuilder, Type_Dependent as Dependent, Encode$1 as Encode, Type_EncodeBuilder as EncodeBuilder, Type_Enum as Enum, Evaluate$1 as Evaluate, Exclude$1 as Exclude, Type_Extends as Extends, result_d as ExtendsResult, Extract$1 as Extract, _Function_ as Function, Type_Generic as Generic, Type_Identifier as Identifier, Type_Immutable as Immutable, Type_Index as Index, Type_Infer as Infer, Type_InstanceType as InstanceType, Type_Instantiate as Instantiate, Type_Integer as Integer, Type_Interface as Interface, Type_Intersect as Intersect, Type_IsAny as IsAny, Type_IsArray as IsArray, Type_IsBigInt as IsBigInt, Type_IsBoolean as IsBoolean, Type_IsCall as IsCall, Type_IsCodec as IsCodec, Type_IsConstructor as IsConstructor, Type_IsCyclic as IsCyclic, Type_IsDependent as IsDependent, Type_IsEnum as IsEnum, Type_IsEnumValue as IsEnumValue, Type_IsFunction as IsFunction, Type_IsGeneric as IsGeneric, Type_IsIdentifier as IsIdentifier, Type_IsImmutable as IsImmutable, Type_IsInfer as IsInfer, Type_IsInteger as IsInteger, Type_IsIntersect as IsIntersect, Type_IsKind as IsKind, Type_IsLiteral as IsLiteral, Type_IsNever as IsNever, Type_IsNull as IsNull, Type_IsNumber as IsNumber, Type_IsObject as IsObject, Type_IsOptional as IsOptional, Type_IsParameter as IsParameter, Type_IsReadonly as IsReadonly, Type_IsRecord as IsRecord, Type_IsRef as IsRef, Type_IsRefine as IsRefine, Type_IsRest as IsRest, Type_IsSchema as IsSchema, Type_IsString as IsString, Type_IsSymbol as IsSymbol, Type_IsTemplateLiteral as IsTemplateLiteral, Type_IsThis as IsThis, Type_IsTuple as IsTuple, Type_IsUndefined as IsUndefined, Type_IsUnion as IsUnion, Type_IsUnknown as IsUnknown, Type_IsUnsafe as IsUnsafe, Type_IsVoid as IsVoid, Type_KeyOf as KeyOf, Type_Literal as Literal, Lowercase$1 as Lowercase, Type_Mapped as Mapped, Type_Module as Module, Type_Never as Never, Type_NonNullable as NonNullable, Type_Null as Null, Type_Number as Number, _Object_ as Object, Omit$1 as Omit, Type_Optional as Optional, Type_Parameter as Parameter, Type_Parameters as Parameters, Partial$1 as Partial, Pick$1 as Pick, Readonly$1 as Readonly, Type_ReadonlyObject as ReadonlyObject, Type_ReadonlyType as ReadonlyType, Record$1 as Record, Type_RecordKey as RecordKey, Type_RecordPattern as RecordPattern, Type_RecordValue as RecordValue, Type_Ref as Ref, Type_Refine as Refine, Required$1 as Required, Type_Rest as Rest, ReturnType$1 as ReturnType, Type_Script as Script, Type_String as String, Type_Symbol as Symbol, Type_TemplateLiteral as TemplateLiteral, Type_This as This, Type_Tuple as Tuple, Uncapitalize$1 as Uncapitalize, Type_Undefined as Undefined, Type_Union as Union, Type_Unknown as Unknown, Type_Unsafe as Unsafe, Uppercase$1 as Uppercase, Type_Void as Void, Type_With as With };
   export type { Type_Static as Static, Type_StaticDecode as StaticDecode, Type_StaticEncode as StaticEncode, Type_StaticParse as StaticParse, Type_TAny as TAny, Type_TArray as TArray, Type_TArrayOptions as TArrayOptions, TBigInt$1 as TBigInt, Type_TBoolean as TBoolean, Type_TCall as TCall, Type_TCapitalize as TCapitalize, Type_TCapitalizeDeferred as TCapitalizeDeferred, Type_TCodec as TCodec, Type_TConditional as TConditional, Type_TConditionalDeferred as TConditionalDeferred, Type_TConstructor as TConstructor, Type_TConstructorParameters as TConstructorParameters, Type_TConstructorParametersDeferred as TConstructorParametersDeferred, Type_TCyclic as TCyclic, TDependent$1 as TDependent, Type_TEnum as TEnum, Type_TEnumValue as TEnumValue, Type_TEvaluate as TEvaluate, Type_TEvaluateDeferred as TEvaluateDeferred, Type_TExclude as TExclude, Type_TExcludeDeferred as TExcludeDeferred, Type_TExtends as TExtends, Type_TExtract as TExtract, Type_TExtractDeferred as TExtractDeferred, Type_TFormat as TFormat, Type_TFunction as TFunction, Type_TGeneric as TGeneric, Type_TIdentifier as TIdentifier, Type_TImmutable as TImmutable, Type_TIndex as TIndex, Type_TIndexDeferred as TIndexDeferred, Type_TInfer as TInfer, Type_TInstanceType as TInstanceType, Type_TInstanceTypeDeferred as TInstanceTypeDeferred, Type_TInstantiate as TInstantiate, TInteger$1 as TInteger, Type_TInterface as TInterface, Type_TInterfaceDeferred as TInterfaceDeferred, Type_TIntersect as TIntersect, Type_TIntersectOptions as TIntersectOptions, Type_TKeyOf as TKeyOf, Type_TKeyOfDeferred as TKeyOfDeferred, Type_TLiteral as TLiteral, Type_TLiteralValue as TLiteralValue, Type_TLowercase as TLowercase, Type_TLowercaseDeferred as TLowercaseDeferred, Type_TMapped as TMapped, Type_TMappedDeferred as TMappedDeferred, Type_TModule as TModule, Type_TModuleDeferred as TModuleDeferred, Type_TNever as TNever, Type_TNonNullable as TNonNullable, Type_TNonNullableDeferred as TNonNullableDeferred, Type_TNull as TNull, TNumber$1 as TNumber, Type_TNumberOptions as TNumberOptions, Type_TObject as TObject, Type_TObjectOptions as TObjectOptions, Type_TOmit as TOmit, Type_TOmitDeferred as TOmitDeferred, Type_TOptional as TOptional, TParameter$1 as TParameter, Type_TParameters as TParameters, Type_TParametersDeferred as TParametersDeferred, Type_TPartial as TPartial, Type_TPartialDeferred as TPartialDeferred, Type_TPick as TPick, Type_TPickDeferred as TPickDeferred, Type_TProperties as TProperties, TReadonly$1 as TReadonly, Type_TReadonlyObject as TReadonlyObject, Type_TReadonlyObjectDeferred as TReadonlyObjectDeferred, Type_TRecord as TRecord, Type_TRecordKey as TRecordKey, Type_TRecordPattern as TRecordPattern, Type_TRecordValue as TRecordValue, Type_TRef as TRef, Type_TRefine as TRefine, Type_TRefineCheckCallback as TRefineCheckCallback, Type_TRefineErrorCallback as TRefineErrorCallback, Type_TRefinement as TRefinement, Type_TRequired as TRequired, Type_TRequiredArray as TRequiredArray, Type_TRequiredDeferred as TRequiredDeferred, Type_TRest as TRest, Type_TReturnType as TReturnType, Type_TReturnTypeDeferred as TReturnTypeDeferred, Type_TSchema as TSchema, Type_TSchemaOptions as TSchemaOptions, Type_TScript as TScript, TString$1 as TString, Type_TStringOptions as TStringOptions, Type_TSymbol as TSymbol, Type_TTemplateLiteral as TTemplateLiteral, Type_TThis as TThis, Type_TTuple as TTuple, Type_TTupleOptions as TTupleOptions, Type_TUncapitalize as TUncapitalize, Type_TUncapitalizeDeferred as TUncapitalizeDeferred, Type_TUndefined as TUndefined, Type_TUnion as TUnion, Type_TUnknown as TUnknown, Type_TUnsafe as TUnsafe, Type_TUppercase as TUppercase, Type_TUppercaseDeferred as TUppercaseDeferred, Type_TVoid as TVoid, Type_TWith as TWith };
 }
 
@@ -2870,6 +2911,7 @@ type TValidationError = TAdditionalPropertiesError | TAnyOfError | TBooleanError
 type TLocalizedValidationError = TValidationError & {
     message: string;
 };
+type TLocalizedValidationMessageCallback = (error: TValidationError) => string;
 interface TValidationErrorBase {
     keyword: string;
     schemaPath: string;
@@ -3163,7 +3205,7 @@ declare function Equal(left: unknown, right: unknown): boolean;
  * function internally uses a non-cryptographic FNV1A64 algorithm for hashing. Hashing is implemented
  * via structural traversal of the value.
  */
-declare function Hash(value: unknown): string;
+declare function Hash$1(value: unknown): string;
 
 /**  Parses a value with the given type. */
 declare function Parse<const Type extends TSchema>(type: Type, value: unknown): StaticParse<Type>;
@@ -3216,20 +3258,18 @@ declare function DecodeFragment(fragment: string): string;
 /** Returns the decoded fragments of a JSON Pointer */
 declare function Fragments(pointer: string): string[];
 declare function Has(value: unknown, pointer: string): boolean;
-declare function Get(value: unknown, pointer: string): unknown;
-declare function Set(value: unknown, pointer: string, next: unknown): unknown;
+declare function Get$2(value: unknown, pointer: string): unknown;
+declare function Set$2(value: unknown, pointer: string, next: unknown): unknown;
 declare function Delete(value: unknown, pointer: string): unknown;
 
 declare const index_d_DecodeFragment: typeof DecodeFragment;
 declare const index_d_Delete: typeof Delete;
 declare const index_d_EncodeFragment: typeof EncodeFragment;
 declare const index_d_Fragments: typeof Fragments;
-declare const index_d_Get: typeof Get;
 declare const index_d_Has: typeof Has;
-declare const index_d_Set: typeof Set;
 type index_d_XPointerGet<Value extends unknown, Pointer extends string, Indices extends string[] = TIndices<Pointer>, Result extends unknown = TResolve<Value, Indices>> = XPointerGet<Value, Pointer, Indices, Result>;
 declare namespace index_d {
-  export { index_d_DecodeFragment as DecodeFragment, index_d_Delete as Delete, index_d_EncodeFragment as EncodeFragment, index_d_Fragments as Fragments, index_d_Get as Get, index_d_Has as Has, index_d_Set as Set };
+  export { index_d_DecodeFragment as DecodeFragment, index_d_Delete as Delete, index_d_EncodeFragment as EncodeFragment, index_d_Fragments as Fragments, Get$2 as Get, index_d_Has as Has, Set$2 as Set };
   export type { index_d_XPointerGet as XPointerGet };
 }
 
@@ -3263,7 +3303,6 @@ declare const Value_Encode: typeof Encode;
 declare const Value_Equal: typeof Equal;
 declare const Value_Errors: typeof Errors;
 declare const Value_HasCodec: typeof HasCodec;
-declare const Value_Hash: typeof Hash;
 declare const Value_Parse: typeof Parse;
 declare const Value_Patch: typeof Patch;
 declare const Value_Repair: typeof Repair;
@@ -3282,7 +3321,7 @@ declare namespace Value {
     Value_Equal as Equal,
     Value_Errors as Errors,
     Value_HasCodec as HasCodec,
-    Value_Hash as Hash,
+    Hash$1 as Hash,
     Value_Parse as Parse,
     Value_Patch as Patch,
     index_d as Pointer,
@@ -3290,4 +3329,367 @@ declare namespace Value {
   };
 }
 
-export { Type, Value };
+/**
+ * Match arguments for overloaded functions that use the `...args: unknown[]` pattern. Arguments
+ * are parsed using argument length only.
+ */
+declare function Match<Result>(args: unknown[], match: Record<number, (...args: unknown[]) => unknown>): Result;
+
+declare const arguments_d_Match: typeof Match;
+declare namespace arguments_d {
+  export {
+    arguments_d_Match as Match,
+  };
+}
+
+/** Returns true if the environment supports dynamic JavaScript evaluation */
+declare function CanEvaluate(): boolean;
+/**
+ * Evaluates code in the current environment. This function will throw if the
+ * environment Content-Security-Policy does not support `unsafe-eval`. Use the
+ * Environment.CanEvaluate() to determine if the environment supports Evaluate
+ * before calling this function.
+ */
+declare function Evaluate(...args: string[]): globalThis.Function;
+
+declare const environment_d_CanEvaluate: typeof CanEvaluate;
+declare const environment_d_Evaluate: typeof Evaluate;
+declare namespace environment_d {
+  export {
+    environment_d_CanEvaluate as CanEvaluate,
+    environment_d_Evaluate as Evaluate,
+  };
+}
+
+/** Generates a FNV1A-64 non cryptographic hash of the given value */
+declare function HashCode(value: unknown): bigint;
+/** Generates a FNV1A-64 non cryptographic hash of the given value */
+declare function Hash(value: unknown): string;
+
+declare const hash_d_Hash: typeof Hash;
+declare const hash_d_HashCode: typeof HashCode;
+declare namespace hash_d {
+  export {
+    hash_d_Hash as Hash,
+    hash_d_HashCode as HashCode,
+  };
+}
+
+/** Sets the locale */
+declare function Set$1(callback: TLocalizedValidationMessageCallback): void;
+/** Gets the locale */
+declare function Get$1(): TLocalizedValidationMessageCallback;
+/** Resets the locale to `en_US` */
+declare function Reset$1(): void;
+
+/** Arabic (World) - ISO 639-1 language code 'ar' with UN M.49 region code '001' for World. */
+declare function ar_001(error: TValidationError): string;
+
+/** Bengali (Bangladesh) - ISO 639-1 language code 'bn' with ISO 3166-1 alpha-2 country code 'BD' for Bangladesh. */
+declare function bn_BD(error: TValidationError): string;
+
+/** Czech (Czech Republic) - ISO 639-1 language code 'cs' with ISO 3166-1 alpha-2 country code 'CZ' for Czech Republic. */
+declare function cs_CZ(error: TValidationError): string;
+
+/**  German (Germany) - ISO 639-1 language code 'de' with ISO 3166-1 alpha-2 country code 'DE' for Germany. */
+declare function de_DE(error: TValidationError): string;
+
+/** Greek (Greece) - ISO 639-1 language code 'el' with ISO 3166-1 alpha-2 country code 'GR' for Greece. */
+declare function el_GR(error: TValidationError): string;
+
+/** en_US: English (United States) - ISO 639-1 language code 'en' with ISO 3166-1 alpha-2 country code 'US' for United States. */
+declare function en_US(error: TValidationError): string;
+
+/** Spanish (Latin America) - ISO 639-1 language code 'es' with UN M.49 region code '419' for Latin America and the Caribbean. */
+declare function es_419(error: TValidationError): string;
+
+/** Spanish (Argentina) - ISO 639-1 language code 'es' with ISO 3166-1 alpha-2 country code 'AR' for Argentina. */
+declare function es_AR(error: TValidationError): string;
+
+/** Spanish (Spain) - ISO 639-1 language code 'es' with ISO 3166-1 alpha-2 country code 'ES' for Spain. */
+declare function es_ES(error: TValidationError): string;
+
+/**  Spanish (Mexico) - ISO 639-1 language code 'es' with ISO 3166-1 alpha-2 country code 'MX' for Mexico. */
+declare function es_MX(error: TValidationError): string;
+
+/** Persian (Iran) - ISO 639-1 language code 'fa' with ISO 3166-1 alpha-2 country code 'IR' for Iran. */
+declare function fa_IR(error: TValidationError): string;
+
+/** Filipino (Philippines) - ISO 639-1 language code 'fil' with ISO 3166-1  */
+declare function fil_PH(error: TValidationError): string;
+
+/** French (Canada) - ISO 639-1 language code 'fr' with ISO 3166-1 alpha-2 country code 'CA' for Canada. */
+declare function fr_CA(error: TValidationError): string;
+
+/** French (France) - ISO 639-1 language code 'fr' with ISO 3166-1 alpha-2 country code 'FR' for France. */
+declare function fr_FR(error: TValidationError): string;
+
+/** Hausa (Nigeria) - ISO 639-1 language code 'ha' with ISO 3166-1 alpha-2 country code 'NG' for Nigeria. */
+declare function ha_NG(error: TValidationError): string;
+
+/** Hindi (India) - ISO 639-1 language code 'hi' with ISO 3166-1 alpha-2 country code 'IN' for India. */
+declare function hi_IN(error: TValidationError): string;
+
+/** Hungarian (Hungary) - ISO 639-1 language code 'hu' with ISO 3166-1 alpha-2 country code 'HU' for Hungary. */
+declare function hu_HU(error: TValidationError): string;
+
+/** Indonesian (Indonesia) - ISO 639-1 language code 'id' with ISO 3166-1 alpha-2 country code 'ID' for Indonesia. */
+declare function id_ID(error: TValidationError): string;
+
+/** Italian (Italy) - ISO 639-1 language code 'it' with ISO 3166-1 alpha-2 country code 'IT' for Italy. */
+declare function it_IT(error: TValidationError): string;
+
+/** Japanese (Japan) - ISO 639-1 language code 'ja' with ISO 3166-1 alpha-2 country code 'JP' for Japan. */
+declare function ja_JP(error: TValidationError): string;
+
+/** Korean (South Korea) - ISO 639-1 language code 'ko' with ISO 3166-1 alpha-2 country code 'KR' for South Korea. */
+declare function ko_KR(error: TValidationError): string;
+
+/** Malay (Malaysia) - ISO 639-1 language code 'ms' with ISO 3166-1 alpha-2 country code 'MY' for Malaysia. */
+declare function ms_MY(error: TValidationError): string;
+
+/** Dutch (Netherlands) - ISO 639-1 language code 'nl' with ISO 3166-1 alpha-2 country code 'NL' for Netherlands. */
+declare function nl_NL(error: TValidationError): string;
+
+/** Polish (Poland) - ISO 639-1 language code 'pl' with ISO 3166-1 alpha-2 country code 'PL' for Poland. */
+declare function pl_PL(error: TValidationError): string;
+
+/** Portuguese (Brazil) - ISO 639-1 language code 'pt' with ISO 3166-1 alpha-2 country code 'BR' for Brazil. */
+declare function pt_BR(error: TValidationError): string;
+
+/** Portuguese (Portugal) - ISO 639-1 language code 'pt' with ISO 3166-1 alpha-2 country code 'PT' for Portugal. */
+declare function pt_PT(error: TValidationError): string;
+
+/** Romanian (Romania) - ISO 639-1 language code 'ro' with ISO 3166-1 alpha-2 country code 'RO' for Romania. */
+declare function ro_RO(error: TValidationError): string;
+
+/** Russian (Russia) - ISO 639-1 language code 'ru' with ISO 3166-1 alpha-2 country code 'RU' for Russia. */
+declare function ru_RU(error: TValidationError): string;
+
+/** Swedish (Sweden) - ISO 639-1 language code 'sv' with ISO 3166-1 alpha-2 country code 'SE' for Sweden. */
+declare function sv_SE(error: TValidationError): string;
+
+/** Swahili (Tanzania) - ISO 639-1 language code 'sw' with ISO 3166-1 alpha-2 country code 'TZ' for Tanzania (as a common representative). */
+declare function sw_TZ(error: TValidationError): string;
+
+/** Thai (Thailand) - ISO 639-1 language code 'th' with ISO 3166-1 alpha-2 country code 'TH' for Thailand. */
+declare function th_TH(error: TValidationError): string;
+
+/** Turkish (Turkey) - ISO 639-1 language code 'tr' with ISO 3166-1 alpha-2 country code 'TR' for Turkey. */
+declare function tr_TR(error: TValidationError): string;
+
+/** Ukrainian (Ukraine) - ISO 639-1 language code 'uk' with ISO 3166-1 alpha-2 country code 'UA' for Ukraine. */
+declare function uk_UA(error: TValidationError): string;
+
+/** Urdu (Pakistan) - ISO 639-1 language code 'ur' with ISO 3166-1 alpha-2 country code 'PK' for Pakistan. */
+declare function ur_PK(error: TValidationError): string;
+
+/** Vietnamese (Vietnam) - ISO 639-1 language code 'vi' with ISO 3166-1 alpha-2 country code 'VN' for Vietnam. */
+declare function vi_VN(error: TValidationError): string;
+
+/** Yoruba (Nigeria) - ISO 639-1 language code 'yo' with ISO 3166-1 alpha-2 country code 'NG' for Nigeria. */
+declare function yo_NG(error: TValidationError): string;
+
+/** Chinese (Simplified) - ISO 639-1 language code 'zh' with script code 'Hans' for Simplified Chinese. */
+declare function zh_Hans(error: TValidationError): string;
+
+/** Chinese (Traditional) - ISO 639-1 language code 'zh' with script code 'Hant' for Traditional Chinese. */
+declare function zh_Hant(error: TValidationError): string;
+
+declare const _locale_d_ar_001: typeof ar_001;
+declare const _locale_d_bn_BD: typeof bn_BD;
+declare const _locale_d_cs_CZ: typeof cs_CZ;
+declare const _locale_d_de_DE: typeof de_DE;
+declare const _locale_d_el_GR: typeof el_GR;
+declare const _locale_d_en_US: typeof en_US;
+declare const _locale_d_es_419: typeof es_419;
+declare const _locale_d_es_AR: typeof es_AR;
+declare const _locale_d_es_ES: typeof es_ES;
+declare const _locale_d_es_MX: typeof es_MX;
+declare const _locale_d_fa_IR: typeof fa_IR;
+declare const _locale_d_fil_PH: typeof fil_PH;
+declare const _locale_d_fr_CA: typeof fr_CA;
+declare const _locale_d_fr_FR: typeof fr_FR;
+declare const _locale_d_ha_NG: typeof ha_NG;
+declare const _locale_d_hi_IN: typeof hi_IN;
+declare const _locale_d_hu_HU: typeof hu_HU;
+declare const _locale_d_id_ID: typeof id_ID;
+declare const _locale_d_it_IT: typeof it_IT;
+declare const _locale_d_ja_JP: typeof ja_JP;
+declare const _locale_d_ko_KR: typeof ko_KR;
+declare const _locale_d_ms_MY: typeof ms_MY;
+declare const _locale_d_nl_NL: typeof nl_NL;
+declare const _locale_d_pl_PL: typeof pl_PL;
+declare const _locale_d_pt_BR: typeof pt_BR;
+declare const _locale_d_pt_PT: typeof pt_PT;
+declare const _locale_d_ro_RO: typeof ro_RO;
+declare const _locale_d_ru_RU: typeof ru_RU;
+declare const _locale_d_sv_SE: typeof sv_SE;
+declare const _locale_d_sw_TZ: typeof sw_TZ;
+declare const _locale_d_th_TH: typeof th_TH;
+declare const _locale_d_tr_TR: typeof tr_TR;
+declare const _locale_d_uk_UA: typeof uk_UA;
+declare const _locale_d_ur_PK: typeof ur_PK;
+declare const _locale_d_vi_VN: typeof vi_VN;
+declare const _locale_d_yo_NG: typeof yo_NG;
+declare const _locale_d_zh_Hans: typeof zh_Hans;
+declare const _locale_d_zh_Hant: typeof zh_Hant;
+declare namespace _locale_d {
+  export {
+    Get$1 as Get,
+    Reset$1 as Reset,
+    Set$1 as Set,
+    _locale_d_ar_001 as ar_001,
+    _locale_d_bn_BD as bn_BD,
+    _locale_d_cs_CZ as cs_CZ,
+    _locale_d_de_DE as de_DE,
+    _locale_d_el_GR as el_GR,
+    _locale_d_en_US as en_US,
+    _locale_d_es_419 as es_419,
+    _locale_d_es_AR as es_AR,
+    _locale_d_es_ES as es_ES,
+    _locale_d_es_MX as es_MX,
+    _locale_d_fa_IR as fa_IR,
+    _locale_d_fil_PH as fil_PH,
+    _locale_d_fr_CA as fr_CA,
+    _locale_d_fr_FR as fr_FR,
+    _locale_d_ha_NG as ha_NG,
+    _locale_d_hi_IN as hi_IN,
+    _locale_d_hu_HU as hu_HU,
+    _locale_d_id_ID as id_ID,
+    _locale_d_it_IT as it_IT,
+    _locale_d_ja_JP as ja_JP,
+    _locale_d_ko_KR as ko_KR,
+    _locale_d_ms_MY as ms_MY,
+    _locale_d_nl_NL as nl_NL,
+    _locale_d_pl_PL as pl_PL,
+    _locale_d_pt_BR as pt_BR,
+    _locale_d_pt_PT as pt_PT,
+    _locale_d_ro_RO as ro_RO,
+    _locale_d_ru_RU as ru_RU,
+    _locale_d_sv_SE as sv_SE,
+    _locale_d_sw_TZ as sw_TZ,
+    _locale_d_th_TH as th_TH,
+    _locale_d_tr_TR as tr_TR,
+    _locale_d_uk_UA as uk_UA,
+    _locale_d_ur_PK as ur_PK,
+    _locale_d_vi_VN as vi_VN,
+    _locale_d_yo_NG as yo_NG,
+    _locale_d_zh_Hans as zh_Hans,
+    _locale_d_zh_Hant as zh_Hant,
+  };
+}
+
+interface TSettings {
+    /**
+     * Determines whether types should be instantiated as immutable using `Object.freeze(...)`.
+     * This helps prevent unintended schema mutation. Enabling this option introduces a slight
+     * performance overhead during instantiation.
+     *
+     * @default false
+     */
+    immutableTypes: boolean;
+    /**
+     * Specifies the maximum number of errors to buffer during diagnostics collection. TypeBox
+     * performs exhaustive checks to gather diagnostics for invalid values, which can result in
+     * excessive buffering for large or complex types. This setting limits the number of buffered
+     * errors and acts as a safeguard against potential denial-of-service (DoS) attacks.
+     *
+     * @default 8
+     */
+    maxErrors: number;
+    /**
+     * Specifies the maximum number of errors to gather for failed Parse operations. TypeBox will
+     * automatically run an error-gathering pass on failed Parses to attach diagnostics to the
+     * thrown exception. This setting controls the number of errors gathered in that pass. Higher
+     * values will reduce throughput on failure cases, so a maximum of 4 is recommended if more
+     * errors are needed. The default setting of 1 will terminate on the first error, while a
+     * setting of 0 will skip error gathering entirely.
+     *
+     * @default 1
+     */
+    maxParseErrors: number;
+    /**
+     * Specifies the maximum number of instantiations allowed within a top-level generic instantiation
+     * context. This setting can be used to bound generic calls to a fixed count, which can be useful if
+     * evaluating string-encoded types originating from untrusted sources. Setting this value to 0 will
+     * disallow generics entirely, ensuring type instantiation runs linear.
+     *
+     * @default 128
+     */
+    maxInstantiationCount: number;
+    /**
+     * Enables or disables the use of runtime code evaluation to accelerate validation. By default,
+     * TypeBox checks for `unsafe-eval` support in the environment before attempting to evaluate
+     * generated code. If evaluation is not permitted, it falls back to dynamic checking. Setting
+     * this to `false` disables evaluation entirely, which may be desirable in applications that
+     * restrict runtime code evaluation, regardless of Content Security Policy (CSP).
+     *
+     * @default true
+     */
+    useAcceleration: boolean;
+    /**
+     * Enables or disables 'exactOptionalPropertyTypes' check semantics. By default, TypeScript
+     * allows optional properties to be assigned 'undefined'. While this behavior differs from the
+     * common interpretation of 'optional' as meaning 'key may be absent', TypeBox adopts the default
+     * TypeScript semantics to remain consistent with the language. This option is provided to align
+     * runtime check semantics with projects that configure 'exactOptionalPropertyTypes: true' in
+     * tsconfig.json.
+     *
+     * @default false
+     */
+    exactOptionalPropertyTypes: boolean;
+    /**
+     * Controls whether internal compositor properties (`~kind`, `~readonly`, `~optional`) are enumerable.
+     *
+     * @default false
+     */
+    enumerableKind: boolean;
+    /**
+     * Controls whether TypeBox uses corrective Parse. When enabled, TypeBox will attempt to recover invalid
+     * values during Parse by running a sequence of `Value.*` operations to `Convert`, `Default`, and `Clean`
+     * the value, followed by a subsequent `Assert`. Enabling this option may incur significant performance
+     * overhead for invalid values. It is recommended to keep this disabled in performance-sensitive
+     * applications.
+     *
+     * @default false
+     */
+    correctiveParse: boolean;
+    /**
+     * Controls whether TypeBox sorts Union variants by specificity (narrowest first) for operations
+     * that require deterministic value matching, such as Clean, Decode, and Encode. When enabled,
+     * more specific types (e.g. Literal) always take precedence over broader types (e.g. String),
+     * regardless of the order variants are declared.
+     *
+     * @default true
+     */
+    unionPrioritySort: boolean;
+}
+/** Resets system settings to defaults */
+declare function Reset(): void;
+/** Sets system settings */
+declare function Set(options: Partial<TSettings>): void;
+/** Gets current system settings */
+declare function Get(): Readonly<TSettings>;
+
+declare const settings_d_Get: typeof Get;
+declare const settings_d_Reset: typeof Reset;
+declare const settings_d_Set: typeof Set;
+type settings_d_TSettings = TSettings;
+declare namespace settings_d {
+  export { settings_d_Get as Get, settings_d_Reset as Reset, settings_d_Set as Set };
+  export type { settings_d_TSettings as TSettings };
+}
+
+declare namespace System {
+  export {
+    arguments_d as Arguments,
+    environment_d as Environment,
+    hash_d as Hashing,
+    _locale_d as Locale,
+    memory_d as Memory,
+    settings_d as Settings,
+  };
+}
+
+export { System, Type, Value };
