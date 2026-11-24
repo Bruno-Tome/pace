@@ -18,7 +18,7 @@ export function canonicalJson(value: unknown): string {
 
 /** The sum a file should carry: the sha256 of its canonical JSON without its own `sum` */
 export function sumOf(file: object): string {
-  return sha256Hex(canonicalJson(Object.fromEntries(Object.entries(file).filter(([key]) => key !== 'sum'))))
+  return sha256Hex(canonicalJson('sum' in file ? Object.fromEntries(Object.entries(file).filter(([key]) => key !== 'sum')) : file))
 }
 
 /** The file with its sum worked out again from the rest */
