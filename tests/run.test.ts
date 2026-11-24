@@ -113,7 +113,8 @@ describe('the run, resume', () => {
 describe('the tools, as events', () => {
   test('pace_step_done ticks the step in the plan file, counts progress and answers', () => {
     const { state, effects } = play([START, PACE_TURN, DONE_STEP])
-    expect(effects.find(e => e.kind === 'tick')).toEqual({ kind: 'tick', index: 1 })
+    // The effect carries the evidence the model gave, for a host that keeps it (run.json says how a step is known to be done)
+    expect(effects.find(e => e.kind === 'tick')).toEqual({ kind: 'tick', index: 1, evidence: 'ran it' })
     expect(answered(effects)[0]!.text).toContain('Ticked step 2')
     expect(state.turn).toEqual({ owner: 'pace', calls: 1, progressed: true, ticked: true })
     expect(state.done).toBe(2)

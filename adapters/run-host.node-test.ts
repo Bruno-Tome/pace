@@ -2,12 +2,15 @@
 // (the contract suite runs it in tests/run-host.test.ts); what is checked here is what Node supplies: timers, files, probes, the Check and what a host hands in.
 // Run by Node: `node --test adapters/run-host.node-test.ts`.
 
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
+import { sha256Hex } from '../core/account.ts'
 import { idle, runner } from '../core/api.ts'
+import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
+import { readRunFile } from '../core/runfile.ts'
 import type { Room } from '../core/throttle.ts'
 import { nodeEngine, nodeRunCheck, nodeRunHost } from './run-host.ts'
 
@@ -108,5 +111,31 @@ describe('a run on the Node host', () => {
     await r.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' })
     await r.dispatch({ at: Date.now(), kind: 'tool', call: { tool: 'pace_step_done', step: 1, evidence: 'x' }, steps: [{ text: 'a', state: 'now', section: '' }, { text: 'b', state: 'next', section: '' }] })
     expect(readFileSync(join(dir, 'PLAN.md'), 'utf8')).toContain('- [x] a')
+  })
+})
+
+describe('a run on the Node host, on a JSON plan', () => {
+  test('a step done is said to be done in run.json on disk, with its evidence, and plan.json is left byte for byte; the .prev holds the file before', async () => {
+    sent.length = 0; said.length = 0
+    const dir = scratch()
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [x] **Read the feed.**\n- [ ] **Draw the band.**\n- [ ] **Ship it.**\n')
+    const text = planText(plan)
+    const first = JSON.stringify(seedRun(plan, done, 1, 1, sha256Hex(text)), null, 2) + '\n'
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), first)
+    let run = idle()
+    const host = nodeRunHost(options(dir), { run: () => run, save: async r => { run = r }, dispatch: e => { void r.dispatch(e) }, answer: () => {}, who: () => ({ session: 's1', host: 'pi', model: null, agent: null }) })
+    const r = runner(host, () => ROOM, idle())
+    await r.dispatch({ at: Date.now(), kind: 'start', plan: '.pace/plan.json', max: 5, lacks: null })
+    await r.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' })
+    const steps = [{ text: 'Read the feed.', state: 'done' as const, section: null }, { text: 'Draw the band.', state: 'next' as const, section: null }, { text: 'Ship it.', state: 'next' as const, section: null }]
+    await r.dispatch({ at: Date.now(), kind: 'tool', call: { tool: 'pace_step_done', step: 2, evidence: 'ran it' }, steps })
+    expect(readFileSync(join(dir, '.pace/plan.json'), 'utf8')).toBe(text)
+    const now = readRunFile(readFileSync(join(dir, '.pace/run.json'), 'utf8'), plan)
+    expect(now.ok && [now.value.rev, now.value.steps['draw-the-band']!.state, now.value.steps['draw-the-band']!.done?.evidence, now.value.steps['draw-the-band']!.done?.by.host]).toEqual([2, 'done', 'ran it', 'pi'])
+    expect(readFileSync(join(dir, '.pace/run.json.prev'), 'utf8')).toBe(first)
+    // Nothing else was left in the folder: no temp file from the write
+    expect(readdirSync(join(dir, '.pace')).sort()).toEqual(['plan.json', 'run.json', 'run.json.prev'])
   })
 })

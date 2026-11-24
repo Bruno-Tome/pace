@@ -1,0 +1,106 @@
+import { expect, test } from 'claude-code/testing'
+
+import { sha256Hex } from '../../core/account.ts'
+import { convertMarkdown, planText, seedRun } from '../../core/planconvert.ts'
+import { textOf, world } from './world.ts'
+
+// A plan file, JSON, works where a Markdown plan does (ADR 0030): .pace/plan.json says what the steps are and .pace/run.json beside it which are done
+
+const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
+const pace = ($: any, args: string) => $.command.run({ command: 'pace', args } as any)
+const turnEnds = ($: any, answer: string) => $.turn.complete({ answer, durationMs: 1000, isAborted: false, turnId: `t${Math.random()}`, reason: 'answer' } as any)
+const call = ($: any, name: string, input: object = {}) => $.tool.call({ tool: `mcp__pace__${name}`, tool_use_id: 'u1', ...input } as any)
+const mountOnboarding = ($: any) => $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'Pane', requestId: 'pace-auto', props: { bodyColumns: 80 } as any } as any)
+const runOf = (w: ReturnType<typeof world>) => (w.stored['session:session-a'] as any)?.auto
+
+const MD = [
+  '## Goal', 'pace ships 1.0 with CI green.', 'Done when:', '- CI runs on every push', 'Check: sh scripts/check.sh', 'Check timeout: 20m', 'Reviewers: code-reviewer',
+  '## Steps', '- [ ] **Write the ADR.** No code.', '- [ ] **Add the test.**', '- [ ] **Bump the version.**',
+].join('\n')
+const { plan } = convertMarkdown(MD)
+const PLAN_TEXT = planText(plan)
+const ids = plan.steps.map(s => s.id)
+const runText = (done: string[], text = PLAN_TEXT) => JSON.stringify(seedRun(plan, done, 1, 1, sha256Hex(text)), null, 2) + '\n'
+/** A world whose folder holds the JSON plan and its run file, the first `done` steps done */
+function jsonWorld(on: any, done = 0, onboarded = true) {
+  const w = world(on)
+  w.stored.prefs = { band: true, line: true, onboarded }
+  w.files['/tmp/.pace/plan.json'] = PLAN_TEXT
+  w.files['/tmp/.pace/run.json'] = runText(ids.slice(0, done))
+  return w
+}
+
+test('/pace auto on a plan file starts a run on it: the first prompt names it', async ($, on) => {
+  const w = jsonWorld(on)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  expect(w.submitted[0]).toContain('.pace/plan.json')
+  expect(runOf(w)).toMatchObject({ plan: '.pace/plan.json', turns: 1 })
+})
+
+test('/pace ultra on a plan file carries its goal, Check, the Check\'s limit and reviewers, and the pane names the Check', async ($, on) => {
+  const w = jsonWorld(on, 0, false)
+  await start($)
+  await pace($, 'ultra .pace/plan.json')
+  const pane = await mountOnboarding($)
+  const text = textOf(await pane.drawn())
+  expect(text).toContain('pace ships 1.0 with CI green.')
+  expect(text).toContain('sh scripts/check.sh')
+  await pane.press({ key: 'pace-auto-start' })
+  await w.clock.advance(1)
+  expect(runOf(w)).toMatchObject({
+    plan: '.pace/plan.json',
+    ultra: { goal: 'pace ships 1.0 with CI green.', check: 'sh scripts/check.sh', checkTimeout: 20, reviewers: ['code-reviewer'] },
+  })
+})
+
+test('pace_step_done ticks run.json, who and with what evidence, and leaves plan.json as it was', async ($, on) => {
+  const w = jsonWorld(on)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  const r: any = await call($, 'pace_step_done', { step: 1, evidence: 'wrote it' })
+  expect(r.deny).toBeUndefined()
+  expect(w.files['/tmp/.pace/plan.json']).toBe(PLAN_TEXT)
+  const run = JSON.parse(w.files['/tmp/.pace/run.json']!)
+  expect(run.steps[ids[0]!]).toMatchObject({ state: 'done', done: { evidence: 'wrote it', by: { host: 'claude', session: 'session-a' } } })
+  expect(run.steps[ids[1]!].state).not.toBe('done')
+})
+
+test('the steps of the run come from both files: /pace status counts what run.json says is done', async ($, on) => {
+  const w = jsonWorld(on, 1)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  await pace($, 'status')
+  expect(w.toasts.at(-1)).toContain(`step: ${plan.steps[1]!.title.replace(/\.$/, '')} (1 of 3 done)`)
+})
+
+test('a valid edit of plan.json between turns breaks no lock: no review is owed for it', async ($, on) => {
+  const w = jsonWorld(on, 1, false)
+  await start($)
+  await pace($, 'ultra .pace/plan.json')
+  await (await mountOnboarding($)).press({ key: 'pace-auto-start' })
+  await w.clock.advance(1)
+  await turnEnds($, 'Started.')
+  const edited = planText({ ...plan, steps: plan.steps.map((s, i) => (i === 0 ? { ...s, title: `${s.title} (reworded)` } : s)) })
+  w.files['/tmp/.pace/plan.json'] = edited
+  w.files['/tmp/.pace/run.json'] = runText(ids.slice(0, 1), edited)
+  await turnEnds($, 'Went on.')
+  await w.clock.advance(1)
+  expect(w.submitted.join('\n')).not.toContain('changed with no revision logged')
+  expect(runOf(w).due).toBeUndefined()
+})
+
+test('a start is refused when run.json was edited by hand, and says which file', async ($, on) => {
+  const w = jsonWorld(on)
+  const run = JSON.parse(runText([]))
+  w.files['/tmp/.pace/run.json'] = JSON.stringify({ ...run, rev: run.rev + 1 }, null, 2) + '\n'
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  expect(runOf(w)).toBeUndefined()
+  expect(w.submitted).toEqual([])
+  expect(w.toasts.some(t => t.includes('.pace/run.json') && t.includes('edited by hand'))).toBe(true)
+})

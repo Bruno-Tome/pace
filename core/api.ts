@@ -252,7 +252,8 @@ export type RunHost = {
   store(state: Run): void | Promise<void>
   send(prompt: string, clear?: boolean): void | Promise<void>
   recall(): void | Promise<void>
-  tick(index: number): void | Promise<void>
+  /** Tick the step at `index`; `evidence` is how the model knows it is done */
+  tick(index: number, evidence?: string): void | Promise<void>
   answer(result: { ok: boolean; text: string }): void | Promise<void>
   arm(timer: 'hold' | 'stall' | 'retry', at: number): void | Promise<void>
   disarm(timer: 'hold' | 'stall' | 'retry' | 'all'): void | Promise<void>
@@ -292,7 +293,7 @@ export async function runEffects(state: Run, effects: readonly Effect[], host: R
       case 'store': await host.store(state); break
       case 'send': await host.send(e.prompt, e.clear); break
       case 'recall': await host.recall(); break
-      case 'tick': await host.tick(e.index); break
+      case 'tick': await host.tick(e.index, e.evidence); break
       case 'answer': await host.answer(e.result); break
       case 'arm': await host.arm(e.timer, e.at); break
       case 'disarm': await host.disarm(e.timer); break

@@ -4,7 +4,8 @@
 
 import type { Effect, Run, RunEvent, RunHost, Timer, ToolResult, WaitItem } from '../core/api.ts'
 import { describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
-import { checkMinutes, revisionsOf, stepsOf, tickStep } from '../core/plan.ts'
+import { checkMinutes } from '../core/plan.ts'
+import { planState, tickPlan, type PlanIO, type Ticker } from '../core/planread.ts'
 
 /** How many lines of a Check's output a review is handed, and how many characters of it are kept while it runs */
 export const CHECK_TAIL = 40
@@ -44,6 +45,8 @@ export type RunPorts = {
   /** An event the host heard: a timer, a probe, the Check, a subagent started */
   dispatch(e: RunEvent): void | Promise<void>
   answer(result: ToolResult): void
+  /** Who ticks and keeps the run: the session, the host and the model, for run.json to say who finished a step; absent: pace itself */
+  who?(): Ticker['by']
   /** Runs the goal's Check as captured at the start: how it ended, and the end of its output */
   runCheck(command: string, plan: string, minutes: number): Promise<{ tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit?: number | null }>
   /** The prompt for a subagent out on a fan-out, for its step */
@@ -57,8 +60,13 @@ export type RunPorts = {
 export type HostState = { pending: { cancel(): void } | undefined; timers: Map<Timer, { cancel(): void }>; polls: Map<string, () => void>; checking: number; checkDone: Promise<void> | undefined }
 export const newHostState = (): HostState => ({ pending: undefined, timers: new Map(), polls: new Map(), checking: 0, checkDone: undefined })
 
+/** Who ticked a step when the host does not say */
+const PACE: Ticker['by'] = { session: 'run', host: 'pace', model: null, agent: null }
+
 export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHostState()): RunHost {
   const { timers, polls } = st
+  /** The plan's files through the engine: a file that is not there reads as empty, and a whole-file write is all there is (a `.prev` that must go is emptied) */
+  const io: PlanIO = { read: path => eng.readFile(path).catch(() => ''), write: (path, text) => eng.writeFile(path, text) }
   const emit = async (make: (at: number) => RunEvent) => { await p.dispatch(make(await eng.now())) }
 
   /** One item's probe, polled until it clears (or the item's maximum, which the other timer holds) */
@@ -95,10 +103,9 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       return eng.clear().then(go)
     },
     recall() { st.pending?.cancel(); st.pending = undefined },
-    async tick(index) {
-      const plan = p.run().plan
-      const out = tickStep(await eng.readFile(plan), index)
-      if (out !== null) await eng.writeFile(plan, out)
+    async tick(index, evidence) {
+      const r = await tickPlan(io, p.run().plan, index, { at: await eng.now(), evidence: evidence ?? 'ticked by pace', by: p.who?.() ?? PACE })
+      if (!r.ok) eng.toast(`pace: step ${index + 1} was not ticked: ${r.why}`)
     },
     answer: r => p.answer(r),
     async arm(timer, at) {
@@ -129,9 +136,8 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       // The promise of the whole Check, its end told to the run included, is kept for a hook that holds its turn until the Check is done
       st.checkDone = p.runCheck(command, run.plan, checkMinutes(run.ultra?.checkTimeout)).then(async r => {
         if (mine !== st.checking) return
-        const text = await eng.readFile(run.plan).catch(() => '')
-        const steps = stepsOf(text, false)
-        await emit(at => ({ at, kind: 'check.finished', result: r.ended, revision, current: revisionsOf(text), allTicked: steps.length > 0 && steps.every(s => s.state === 'done'), ...(r.exit !== undefined ? { exit: r.exit } : {}), ...(r.tail ? { output: r.tail } : {}) }))
+        const plan = await planState(io, run.plan)
+        await emit(at => ({ at, kind: 'check.finished', result: r.ended, revision, current: plan.revision, allTicked: plan.steps.length > 0 && plan.steps.every(s => s.state === 'done'), ...(r.exit !== undefined ? { exit: r.exit } : {}), ...(r.tail ? { output: r.tail } : {}) }))
       }).catch(() => {})
     },
     killCheck() { st.checking++ },

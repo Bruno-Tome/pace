@@ -52,7 +52,7 @@ export function tee(a: RunHost, b: RunHost): RunHost {
   return { store: both('store'), send: both('send'), recall: both('recall'), tick: both('tick'), answer: both('answer'), arm: both('arm'), disarm: both('disarm'), poll: both('poll'), unpoll: both('unpoll'), check: both('check'), killCheck: both('killCheck'), fanout: both('fanout'), toast: both('toast') }
 }
 
-const START: RunEvent = { at: T, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null }
+const BASE_START: RunEvent = { at: T, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null }
 const PACE_TURN: RunEvent = { at: T, kind: 'turn.start', owner: 'pace' }
 const USER_TURN: RunEvent = { at: T, kind: 'turn.start', owner: 'user' }
 const END: RunEvent = { at: T, kind: 'turn.end', why: 'answer', running: false }
@@ -64,8 +64,15 @@ const ITEMS: Record<string, WaitItem> = {
   time: { kind: 'time', max: 60 }, task: { kind: 'task', task: 't1', max: 600 }, subagent: { kind: 'subagent', agent: 'a1', max: 600 }, shell: { kind: 'shell', shell: 'b1', max: 600 },
 }
 
-/** Runs the scenarios on a host: `make` builds its runner around the port it is given, the room being what `room` says */
-export function runContract(host: string, make: (port: RunHost) => Runner): void {
+/**
+ * The plan a host's files hold for the scenarios, when it has files behind its port: the path the run follows, its kind, which of its three steps are done, and whether the plan file itself was
+ * edited (a Markdown plan has its line ticked, a JSON plan is left as it is and its run file says it)
+ */
+export type PlanFixture = { kind: 'markdown' | 'json'; path: string; ticked(): Promise<number[]>; edited(): Promise<boolean> }
+
+/** Runs the scenarios on a host: `make` builds its runner around the port it is given, the room being what `room` says; `plan`, when the host has files behind the port, lets the scenarios read them */
+export function runContract(host: string, make: (port: RunHost) => Runner, plan?: PlanFixture): void {
+  const START: RunEvent = plan ? { ...BASE_START, plan: plan.path } as RunEvent : BASE_START
   const scene = async (...events: RunEvent[]) => {
     const { host: port, calls } = recorder()
     const run = make(port)
@@ -79,7 +86,7 @@ export function runContract(host: string, make: (port: RunHost) => Runner): void
     test('a start stores the run first, says so, and sends the first prompt', async () => {
       const { calls } = await scene(START)
       expect(calls.all.slice(0, 3).map(c => c.split(' ')[0])).toEqual(['store', 'toast', 'send'])
-      expect(calls.sends[0]).toContain('PLAN.md')
+      expect(calls.sends[0]).toContain(plan?.path ?? 'PLAN.md')
     })
 
     test('a step done is ticked in the plan, answered, and counted', async () => {
@@ -88,6 +95,15 @@ export function runContract(host: string, make: (port: RunHost) => Runner): void
       expect(calls.all.some(c => c.startsWith('answer ok: Ticked step 2'))).toBe(true)
       expect(run.state().done).toBe(2)
     })
+
+    if (plan) {
+      test('a step done is ticked in the plan the run follows: a ' + plan.kind + ' plan ' + (plan.kind === 'markdown' ? 'has its line ticked' : 'is left as it is, and its run file says the step is done'), async () => {
+        await scene(START, PACE_TURN, call({ tool: 'pace_step_done', step: 2, evidence: 'ran it' }))
+        // The first of the three steps was done already
+        expect(await plan.ticked()).toEqual([0, 1])
+        expect(await plan.edited()).toBe(plan.kind === 'markdown')
+      })
+    }
 
     test('a replan owes a review, which the next prompt carries', async () => {
       const { calls } = await scene(START, PACE_TURN, call({ tool: 'pace_replan', why: 'a step is missing' }), END)

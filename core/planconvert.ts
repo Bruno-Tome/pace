@@ -283,7 +283,7 @@ export function renderMarkdown(plan: Plan, done: readonly string[] = []): string
 }
 
 /** The run file a plan starts with when some of its steps are already ticked: those are done with the evidence "ticked in the Markdown plan", the rest todo, nothing under way */
-export function seedRun(plan: Plan, done: readonly string[], at: number, rev = 1): RunFile {
+export function seedRun(plan: Plan, done: readonly string[], at: number, rev = 1, sha256 = sha256Hex(planText(plan))): RunFile {
   const finished = new Set(done)
   const by = { session: 'markdown-plan', host: 'pace', model: null, agent: null }
   const steps = plan.steps.map(s => ({
@@ -295,7 +295,7 @@ export function seedRun(plan: Plan, done: readonly string[], at: number, rev = 1
     assignee: null,
   }))
   const run = { ...idle(), mode: plan.run.mode, plan: '.pace/plan.json', phase: 'idle' as const, max: plan.run.maxTurns, total: plan.steps.length }
-  return toRunFile(run, { rev, plan: { sha256: sha256Hex(planText(plan)), revision: plan.revisions.length }, steps })
+  return toRunFile(run, { rev, plan: { sha256, revision: plan.revisions.length }, steps })
 }
 
 /** The banner of a rendered roadmap: it says the file is generated, from which files, and that the plan is what to edit */

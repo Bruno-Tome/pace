@@ -103,6 +103,7 @@ core/paths.ts       where pace's files are, by name: the plan, the run, the flee
 core/planconvert.ts a Markdown plan as a plan file and back: the steps with their marks, groups and ticks, every line with no place listed, the seed run file, and the roadmap rendered from the plan and the run (ADR 0030)
 core/seal.ts        the seal on the files only pace writes: canonical JSON, a rev that only grows and a sum, and what a sum that does not match says (ADR 0030)
 core/sealedfile.ts  a sealed file loaded and saved through a port (a read, a write, a remove): what a refused file keeps as .prev, and the rev that goes up by one with each save; the Node store and every host's run file are this (ADR 0030)
+core/planread.ts    a plan read by its kind, for every host: the steps, the revision, the facts (goal, checks, what it lacks) and the ticks of a Markdown plan, or of a plan file with the run file beside it, and the tick that writes either (ADR 0030)
 core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (start, stop, a stale pass, a fail's tail, parked, done), pure
 core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused
 core/board.ts       the board agents talk and hand work through: its shape, a strict read, and the pure transitions (say, delegate, claim, report, cancel)

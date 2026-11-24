@@ -3,6 +3,8 @@ import { describe, expect, test } from 'claude-code/testing'
 import type { PaceAuto } from '../types'
 import { drive, type DriverCtx } from '../core/driver.ts'
 import { idle } from '../core/run.ts'
+import { sha256Hex } from '../core/account.ts'
+import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
 
 const GOAL = ['## Goal', 'pace ships.', 'Done when:', '- CI runs', 'Check: `npm test`', 'Check timeout: 20m', 'Reviewers: code-reviewer', 'Never auto-answer: pricing', '## Steps', '- [ ] one'].join('\n')
 const PLAIN = '- [ ] one\n- [ ] two'
@@ -85,5 +87,70 @@ describe('a run command for a host with no commands of its own', () => {
   })
   test('any other command is not a run command', async () => {
     expect(await drive({ kind: 'say', text: 'x' }, ctx({}))).toBeNull()
+  })
+})
+
+// A plan file, JSON, is read by its kind: the goal, the checks, what it lacks and the steps come from plan.json and the run file beside it
+
+const { plan: JSON_PLAN } = convertMarkdown(GOAL + '\n- [ ] two\n')
+const JSON_TEXT = planText(JSON_PLAN)
+const runWith = (ids: string[]) => JSON.stringify(seedRun(JSON_PLAN, ids, 1, 1, sha256Hex(JSON_TEXT)), null, 2) + '\n'
+const jsonFiles = (ids: string[] = []): Record<string, string> => ({ '.pace/plan.json': JSON_TEXT, '.pace/run.json': runWith(ids) })
+/** A host's listing of folders and files by name, nested as a disk is */
+function nested(files: Record<string, string>, more: Partial<DriverCtx> = {}): DriverCtx {
+  return {
+    cwd: '/w', now: 1000, stored: null, model: 'opus', read: async p => files[p.replace('/w/', '')] ?? '', ...more,
+    list: async dir => {
+      const base = dir === '/w' ? '' : dir.replace('/w/', '') + '/'
+      return [...new Set(Object.keys(files).filter(f => f.startsWith(base)).map(f => f.slice(base.length).split('/')[0]!))]
+    },
+  }
+}
+
+describe('a run command on a plan file', () => {
+  test('starts by the plan file\'s name, capturing what the plan never answers, and says so', async () => {
+    const r = (await drive({ kind: 'auto', plan: '.pace/plan.json', max: 40 }, nested(jsonFiles())))!
+    expect(r.events).toMatchObject([{ kind: 'start', plan: '.pace/plan.json', max: 40, lacks: null, neverAnswer: ['pricing'] }])
+    expect(r.say).toBe('Auto mode on: .pace/plan.json')
+  })
+
+  test('the default plan is the plan file when there is no ROADMAP.md', async () => {
+    const r = (await drive({ kind: 'auto', plan: 'ROADMAP.md', max: 40 }, nested(jsonFiles())))!
+    expect(r.events).toMatchObject([{ kind: 'start', plan: '.pace/plan.json' }])
+  })
+
+  test('an ultra run carries the goal, the Check and its timeout, and the reviewers from the plan file, and the answer names the Check', async () => {
+    const r = (await drive({ kind: 'ultra', plan: '.pace/plan.json', max: 80, floor: 'sonnet' }, nested(jsonFiles())))!
+    const u = (r.events[0] as any).ultra
+    expect(u).toMatchObject({ check: 'npm test', checkTimeout: 20, reviewers: ['code-reviewer'], phase: 'plan', models: { floor: 'sonnet', ceiling: 'opus' } })
+    expect(u.goal).toContain('pace ships.')
+    expect(r.say).toBe('Ultra pace on: .pace/plan.json (Check: npm test)')
+  })
+
+  test('is refused, starting nothing, for a plan with no step left, a plan that is not valid, and a run file edited by hand: each says what is wrong', async () => {
+    const all = (await drive({ kind: 'auto', plan: '.pace/plan.json', max: 40 }, nested(jsonFiles(JSON_PLAN.steps.map(s => s.id)))))!
+    expect([all.events, all.say.includes('has no step left to do')]).toEqual([[], true])
+    const bad = (await drive({ kind: 'auto', plan: '.pace/plan.json', max: 40 }, nested({ '.pace/plan.json': JSON_TEXT.replace('"v": 1', '"v": 2') })))!
+    expect([bad.events, bad.say.includes('$.v')]).toEqual([[], true])
+    const hand = jsonFiles()
+    hand['.pace/run.json'] = JSON.stringify({ ...JSON.parse(hand['.pace/run.json']!), turns: 99 }, null, 2)
+    const edited = (await drive({ kind: 'ultra', plan: '.pace/plan.json', max: 80 }, nested(hand)))!
+    expect(edited.events).toEqual([])
+    expect(edited.say).toContain('.pace/run.json')
+    expect(edited.say).toContain('edited by hand')
+  })
+
+  test('status counts the steps from the plan file and the run file', async () => {
+    const s = (await drive({ kind: 'status' }, nested(jsonFiles(['one']), { stored: AUTO({ plan: '.pace/plan.json' }) })))!
+    expect(s.say).toContain('step: two (1 of 2 done)')
+  })
+
+  test('resume reads the plan file again: it resumes when a step is left, and says what the plan lacks when not', async () => {
+    const ok = (await drive({ kind: 'resume' }, nested(jsonFiles(['one']), { stored: AUTO({ plan: '.pace/plan.json' }) })))!
+    expect(ok.events).toMatchObject([{ kind: 'resume', lacks: null }])
+    expect(ok.plan).toBe('.pace/plan.json')
+    const none = (await drive({ kind: 'resume' }, nested(jsonFiles(['one', 'two']), { stored: AUTO({ plan: '.pace/plan.json' }) })))!
+    expect(none.events).toEqual([])
+    expect(none.say).toContain('has no step left to do')
   })
 })

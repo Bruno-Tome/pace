@@ -1,0 +1,271 @@
+// How a run reads the plan it follows, whichever its kind (ADR 0030): a Markdown plan by its text and a JSON plan by plan.json and the run file beside it. The steps a run is given, the facts a start
+// reads (goal, checks, what is never answered, what the plan lacks), whether a turn moved the plan, and the tick: a Markdown plan has its line ticked, a JSON plan is left as it is and run.json says the step is done.
+
+import { describe, expect, test } from 'claude-code/testing'
+
+import { sha256Hex } from '../core/account.ts'
+import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
+import { isJsonPlan, planFacts, lacksOf, planMoved, planState, runFileOf, tickPlan, goalOfPlan, stepsOfPlan, underway, type PlanIO } from '../core/planread.ts'
+import { readRunFile } from '../core/runfile.ts'
+import { stepsOf } from '../core/plan.ts'
+import { readPlan } from '../core/planfile.ts'
+
+const TOY = `# Toy roadmap
+
+## Goal
+Ship it.
+
+Done when:
+- it builds
+- it is documented
+
+Check: sh scripts/check.sh
+Check timeout: 20m
+Reviewers: code-reviewer
+Never auto-answer: pricing and licence
+
+## Steps
+
+### A. First group
+- [x] **Write the ADR.** No code.
+- [ ] **Add the test.** *(review)*
+- [ ] **Bump plugin.json** (parallel)
+- [ ] **Move Unreleased** (parallel)
+
+## Revisions
+- 2026-11-24 · the plan written
+- 2026-11-25 · a step added: why
+`;
+const { plan, done } = convertMarkdown(TOY)
+const JSON_TEXT = planText(plan)
+const BY = { session: 's1', host: 'claude', model: 'opus', agent: null }
+
+/** A port over a map of files; '' is a file that is not there */
+const memory = (files: Record<string, string>): { io: PlanIO; files: Record<string, string>; writes: string[] } => {
+  const writes: string[] = []
+  return { files, writes, io: { read: async p => files[p] ?? '', write: async (p, t) => { writes.push(p); files[p] = t }, remove: async p => { delete files[p] } } }
+}
+const withRun = (ids: string[], at = 1, rev = 1) => JSON.stringify(seedRun(plan, ids, at, rev, sha256Hex(JSON_TEXT)), null, 2) + '\n'
+
+describe('which file is the plan', () => {
+  test('a path that ends in .json is a JSON plan; the run file is in the same folder', () => {
+    expect([isJsonPlan('.pace/plan.json'), isJsonPlan('PLAN.JSON'), isJsonPlan('ROADMAP.md'), isJsonPlan('docs/plan.json.md')]).toEqual([true, true, false, false])
+    expect([runFileOf('.pace/plan.json'), runFileOf('plan.json'), runFileOf('/a/b/plan.json'), runFileOf('x/my-plan.json')]).toEqual(['.pace/run.json', 'run.json', '/a/b/run.json', 'x/run.json'])
+  })
+})
+
+describe('the steps of a plan file', () => {
+  test('are its titles, in order, done when the run says so (and skipped too), with the group a step is in and whether it is parallel', () => {
+    const run = seedRun(plan, ['write-the-adr'], 1)
+    expect(stepsOfPlan(plan, run)).toEqual([
+      { text: 'Write the ADR.', state: 'done', section: 'A. First group' },
+      { text: 'Add the test.', state: 'next', section: 'A. First group' },
+      { text: 'Bump plugin.json', state: 'next', section: 'A. First group', parallel: true },
+      { text: 'Move Unreleased', state: 'next', section: 'A. First group', parallel: true },
+    ])
+    const skipped = { ...run, steps: { ...run.steps, 'add-the-test': { ...run.steps['add-the-test']!, state: 'skipped' as const } } }
+    expect(stepsOfPlan(plan, skipped)[1]!.state).toBe('done')
+    expect(stepsOfPlan(plan, null).every(s => s.state === 'next')).toBe(true)
+  })
+})
+
+describe('the state of the plan a run follows', () => {
+  test('of a Markdown plan: its steps as stepsOf reads them, the lines under its revisions, and its text as the mark', async () => {
+    const m = memory({ 'PLAN.md': TOY })
+    const s = await planState(m.io, 'PLAN.md')
+    expect(s.kind).toBe('markdown')
+    expect(s.steps).toEqual(stepsOf(TOY, false))
+    expect([s.revision, s.mark, s.text]).toEqual([2, TOY, TOY])
+  })
+
+  test('of a JSON plan with no run file yet: every step to do, the plan\'s revisions, and the two files as the mark', async () => {
+    const m = memory({ '.pace/plan.json': JSON_TEXT })
+    const s = await planState(m.io, '.pace/plan.json')
+    expect(s.kind).toBe('json')
+    expect(s.steps.map(x => x.state)).toEqual(['next', 'next', 'next', 'next'])
+    expect([s.revision, s.text]).toEqual([2, ''])
+    expect(s.mark).toBe(JSON_TEXT + '\0')
+  })
+
+  test('of a JSON plan with a run file: the steps it says are done, and a mark that moves with either file', async () => {
+    const m = memory({ '.pace/plan.json': JSON_TEXT, '.pace/run.json': withRun(['write-the-adr']) })
+    const a = await planState(m.io, '.pace/plan.json')
+    expect(a.steps.map(x => x.state)).toEqual(['done', 'next', 'next', 'next'])
+    m.files['.pace/run.json'] = withRun(['write-the-adr', 'add-the-test'], 1, 2)
+    const b = await planState(m.io, '.pace/plan.json')
+    expect(b.steps.filter(x => x.state === 'done').length).toBe(2)
+    expect(b.mark).not.toBe(a.mark)
+    m.files['.pace/plan.json'] = JSON_TEXT.replace('Toy roadmap', 'Another')
+    expect((await planState(m.io, '.pace/plan.json')).mark).not.toBe(b.mark)
+  })
+
+  test('of a plan that is not there, or a JSON plan that is not valid: no steps and no revision, as a Markdown plan that is not there has none', async () => {
+    const none = await planState(memory({}).io, '.pace/plan.json')
+    expect([none.steps, none.revision]).toEqual([[], 0])
+    const bad = await planState(memory({ '.pace/plan.json': JSON_TEXT.replace('"v": 1', '"v": 2') }).io, '.pace/plan.json')
+    expect([bad.steps, bad.revision]).toEqual([[], 0])
+    expect((await planState(memory({}).io, 'PLAN.md')).steps).toEqual([])
+  })
+})
+
+describe('whether a turn moved the plan', () => {
+  test('a Markdown plan: a step ticked is a tick, and a ticked step reopened with no revision logged breaks the lock', async () => {
+    const before = await planState(memory({ 'PLAN.md': TOY }).io, 'PLAN.md')
+    const ticked = await planState(memory({ 'PLAN.md': TOY.replace('- [ ] **Add the test.**', '- [x] **Add the test.**') }).io, 'PLAN.md')
+    expect(planMoved(before, ticked)).toEqual({ ticked: true, lock: [] })
+    const reopened = await planState(memory({ 'PLAN.md': TOY.replace('- [x] **Write the ADR.**', '- [ ] **Write the ADR.**') }).io, 'PLAN.md')
+    expect(planMoved(before, reopened).lock).toEqual(['Write the ADR. No code.'])
+    expect(planMoved(null, ticked)).toEqual({ ticked: false, lock: [] })
+  })
+
+  test('a JSON plan: a step the run now says is done is a tick, and there is no lock to break: only a tool changes the plan', async () => {
+    const m = memory({ '.pace/plan.json': JSON_TEXT, '.pace/run.json': withRun(['write-the-adr']) })
+    const before = await planState(m.io, '.pace/plan.json')
+    m.files['.pace/run.json'] = withRun(['write-the-adr', 'add-the-test'], 1, 2)
+    const after = await planState(m.io, '.pace/plan.json')
+    expect(planMoved(before, after)).toEqual({ ticked: true, lock: [] })
+    expect(planMoved(after, after)).toEqual({ ticked: false, lock: [] })
+  })
+})
+
+describe('the goal of a plan file', () => {
+  test('is its text and Done when lines, the goal check as the shell line the run keeps with its limit, and its reviewers', () => {
+    expect(goalOfPlan(plan)).toEqual({ text: 'Ship it.', criteria: ['it builds', 'it is documented'], check: 'sh scripts/check.sh', checkTimeout: 20, reviewers: ['code-reviewer'] })
+  })
+
+  test('with a check given as an argv, is that argv as a shell line, each word quoted that needs it; with no goal check, has none', () => {
+    const argv = { ...plan, checks: [{ ...plan.checks[0]!, command: { argv: ['node', 'a b.js', "it's", '--x=1'] } }] }
+    expect(goalOfPlan(argv).check).toBe("node 'a b.js' 'it'\\''s' --x=1")
+    const none = goalOfPlan({ ...plan, checks: [], goal: { ...plan.goal, reviewers: [] } })
+    expect(none.check).toBeNull()
+    expect('checkTimeout' in none).toBe(false)
+    expect('reviewers' in none).toBe(false)
+  })
+})
+
+describe('the facts a start reads', () => {
+  test('of a Markdown plan: what goalOf, checksOf and neverAutoAnswerOf read', async () => {
+    const r = await planFacts(memory({ 'PLAN.md': TOY }).io, 'PLAN.md')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.facts.kind).toBe('markdown')
+    expect(r.facts.goal?.check).toBe('sh scripts/check.sh')
+    expect(r.facts.checks.map(c => c.id)).toEqual(['goal'])
+    expect(r.facts.neverAnswer).toEqual(['pricing', 'licence'])
+    expect(r.facts.steps.length).toBe(4)
+  })
+
+  test('of a JSON plan: its goal, its checks as the plan states them, what it never answers, and its steps with the run\'s ticks', async () => {
+    const m = memory({ '.pace/plan.json': JSON_TEXT, '.pace/run.json': withRun(done) })
+    const r = await planFacts(m.io, '.pace/plan.json')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.facts.kind).toBe('json')
+    expect(r.facts.goal?.text).toBe('Ship it.')
+    expect(r.facts.checks).toEqual(plan.checks)
+    expect(r.facts.neverAnswer).toEqual(['pricing', 'licence'])
+    expect(r.facts.steps.map(s => s.state)).toEqual(['done', 'next', 'next', 'next'])
+  })
+
+  test('of a JSON plan that is not there, is not valid, or has a run file that is refused: why, with the paths', async () => {
+    const missing = await planFacts(memory({}).io, '.pace/plan.json')
+    expect(missing.ok ? '' : missing.error).toContain('.pace/plan.json')
+    const bad = await planFacts(memory({ '.pace/plan.json': JSON_TEXT.replace('"v": 1', '"v": 2') }).io, '.pace/plan.json')
+    expect(bad.ok ? '' : bad.error).toContain('$.v')
+    const handEdited = JSON.stringify({ ...JSON.parse(withRun(['write-the-adr'])), turns: 99 }, null, 2)
+    const refused = await planFacts(memory({ '.pace/plan.json': JSON_TEXT, '.pace/run.json': handEdited }).io, '.pace/plan.json')
+    expect(refused.ok ? '' : refused.error).toContain('.pace/run.json')
+    expect(refused.ok ? '' : refused.error).toContain('edited by hand')
+  })
+})
+
+describe('what a plan lacks', () => {
+  test('a Markdown plan lacks what planLacks says; a JSON plan has a goal always, and an auto run needs a step not done', async () => {
+    const md = await planFacts(memory({ 'PLAN.md': '# T\n\n## Steps\n- [x] **A.**\n' }).io, 'PLAN.md')
+    expect(md.ok && lacksOf('auto', md.facts, 'PLAN.md')).toContain('has no unticked step')
+    expect(md.ok && lacksOf('ultra', md.facts, 'PLAN.md')).toContain('has no ## Goal')
+    const all = memory({ '.pace/plan.json': JSON_TEXT, '.pace/run.json': withRun(plan.steps.map(s => s.id)) })
+    const json = await planFacts(all.io, '.pace/plan.json')
+    expect(json.ok && lacksOf('auto', json.facts, '.pace/plan.json')).toContain('has no step left to do')
+    expect(json.ok && lacksOf('ultra', json.facts, '.pace/plan.json')).toBeNull()
+    const some = await planFacts(memory({ '.pace/plan.json': JSON_TEXT }).io, '.pace/plan.json')
+    expect(some.ok && lacksOf('auto', some.facts, '.pace/plan.json')).toBeNull()
+  })
+})
+
+describe('ticking a step', () => {
+  const TICK = { at: 5_000, evidence: 'ran the test', by: BY }
+
+  test('in a Markdown plan ticks its line and nothing else', async () => {
+    const m = memory({ 'PLAN.md': TOY })
+    expect(await tickPlan(m.io, 'PLAN.md', 1, TICK)).toEqual({ ok: true })
+    expect(m.files['PLAN.md']).toBe(TOY.replace('- [ ] **Add the test.**', '- [x] **Add the test.**'))
+    const again = await tickPlan(m.io, 'PLAN.md', 1, TICK)
+    expect(again.ok).toBe(false)
+    expect((await tickPlan(m.io, 'PLAN.md', 9, TICK)).ok).toBe(false)
+  })
+
+  test('in a JSON plan leaves plan.json as it is and says in run.json that the step is done, with when, how it is known and by whom', async () => {
+    const m = memory({ '.pace/plan.json': JSON_TEXT, '.pace/run.json': withRun(done) })
+    expect(await tickPlan(m.io, '.pace/plan.json', 1, TICK)).toEqual({ ok: true })
+    expect(m.files['.pace/plan.json']).toBe(JSON_TEXT)
+    expect(m.writes).toEqual(['.pace/run.json.prev', '.pace/run.json'])
+    const run = readRunFile(m.files['.pace/run.json']!, plan)
+    expect(run.ok).toBe(true)
+    if (!run.ok) return
+    expect(run.value.rev).toBe(2)
+    expect(run.value.steps['add-the-test']).toEqual({ state: 'done', substeps: {}, attempts: 0, done: { at: 5_000, evidence: 'ran the test', commit: null, by: BY }, assignee: null })
+    expect(run.value.steps['write-the-adr']!.state).toBe('done')
+    expect(run.value.steps['move-unreleased']!.state).toBe('todo')
+    expect((await planState(m.io, '.pace/plan.json')).steps.map(s => s.state)).toEqual(['done', 'done', 'next', 'next'])
+  })
+
+  test('with no run file starts one, at rev 1, for the plan file as it is on disk', async () => {
+    const m = memory({ '.pace/plan.json': JSON_TEXT })
+    expect(await tickPlan(m.io, '.pace/plan.json', 0, TICK)).toEqual({ ok: true })
+    expect(m.writes).toEqual(['.pace/run.json'])
+    const run = readRunFile(m.files['.pace/run.json']!, plan)
+    expect(run.ok && [run.value.rev, run.value.plan.sha256, run.value.steps['write-the-adr']!.state]).toEqual([1, sha256Hex(JSON_TEXT), 'done'])
+  })
+
+  test('says why and writes nothing for a step already done, a step the plan has not, a plan that is not valid and a run file edited by hand', async () => {
+    const m = memory({ '.pace/plan.json': JSON_TEXT, '.pace/run.json': withRun(done) })
+    expect((await tickPlan(m.io, '.pace/plan.json', 0, TICK))).toEqual({ ok: false, why: 'Write the ADR. is already done' })
+    expect((await tickPlan(m.io, '.pace/plan.json', 7, TICK)).ok).toBe(false)
+    const bad = memory({ '.pace/plan.json': JSON_TEXT.replace('"v": 1', '"v": 2') })
+    const refusedPlan = await tickPlan(bad.io, '.pace/plan.json', 0, TICK)
+    expect(refusedPlan.ok ? '' : refusedPlan.why).toContain('$.v')
+    const hand = memory({ '.pace/plan.json': JSON_TEXT, '.pace/run.json': JSON.stringify({ ...JSON.parse(withRun(done)), turns: 99 }, null, 2) })
+    const refusedRun = await tickPlan(hand.io, '.pace/plan.json', 1, TICK)
+    expect(refusedRun.ok ? '' : refusedRun.why).toContain('edited by hand')
+    expect([m.writes, bad.writes, hand.writes]).toEqual([[], [], []])
+  })
+
+  test('a step with sub-steps is done with every sub-step done', async () => {
+    const withSubs = { ...plan, steps: plan.steps.map((s, i) => (i === 1 ? { ...s, substeps: [{ id: 'red', title: 'red' }, { id: 'green', title: 'green' }] } : s)) }
+    const text = planText(withSubs)
+    const m = memory({ '.pace/plan.json': text, '.pace/run.json': JSON.stringify(seedRun(withSubs, done, 1, 1, sha256Hex(text)), null, 2) + '\n' })
+    expect(await tickPlan(m.io, '.pace/plan.json', 1, TICK)).toEqual({ ok: true })
+    const run = readPlan(text)
+    expect(run.ok).toBe(true)
+    const file = readRunFile(m.files['.pace/run.json']!, withSubs)
+    expect(file.ok && file.value.steps['add-the-test']!.substeps).toEqual({ red: 'done', green: 'done' })
+  })
+})
+
+describe('the step under way', () => {
+  const steps = stepsOfPlan(plan, seedRun(plan, ['write-the-adr'], 1))
+
+  test('is the first step not done, while the plan is being worked on, as stepsOf marks it, and none when it is not', () => {
+    expect(underway(steps, true).map(s => s.state)).toEqual(['done', 'now', 'next', 'next'])
+    expect(underway(steps, false).map(s => s.state)).toEqual(['done', 'next', 'next', 'next'])
+    // The same marks as a Markdown plan with the same ticks gets (the text of a step differs: a Markdown step is its whole first line)
+    expect(underway(steps, true).map(s => s.state)).toEqual(stepsOf(TOY, true).map(s => s.state))
+  })
+
+  test('is none when every step is done, and the steps given are not changed', () => {
+    const all = stepsOfPlan(plan, seedRun(plan, plan.steps.map(s => s.id), 1))
+    expect(underway(all, true).map(s => s.state)).toEqual(['done', 'done', 'done', 'done'])
+    expect(steps.map(s => s.state)).toEqual(['done', 'next', 'next', 'next'])
+  })
+})

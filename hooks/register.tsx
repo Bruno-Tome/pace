@@ -34,7 +34,8 @@ import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
 import { namedChecks } from '../core/checks.ts'
-import { checksOf, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
+import { resolvePlan } from '../core/plan.ts'
+import { lacksOf, planFacts, planMoved, planState, underway, type PlanState } from '../core/planread.ts'
 import { coldAt, roomOf, type Room } from '../core/throttle.ts'
 import { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type RunEngine } from '../core/run-host.ts'
 import { statusText } from '../core/status.ts'
@@ -454,7 +455,7 @@ async function refreshRow($: Engine, s: Snapshot, prefs: PacePrefs, now: number)
 async function feedOf($: Engine, s: Snapshot, now: number): Promise<Feed> {
   const shown = await shownPlans($)
   const timelines = await Promise.all(shown.map(async ({ plan, auto }) => {
-    const steps = stepsOf(await fileText($, plan).catch(() => ''), auto != null && !auto.paused)
+    const steps = underway((await planState(planIO($), plan)).steps, auto != null && !auto.paused)
     return steps.length ? { name: plan, steps } : undefined
   }))
   const [plan, also] = timelines
@@ -910,7 +911,7 @@ let pendingPlan: { plan: string; max: number; ultra?: PaceUltra } | null = null
 /** The effort the main loop last asked for: the user's, which ultra pace's cruise gear keeps */
 let lastEffort: PaceGear['effort'] = 'high'
 /** The plan as the last turn left it, for ultra pace's ticks and lock; null before one was read */
-let planMark: string | null = null
+let planMark: PlanState | null = null
 /** The branch checked out when the last turn began or ended, which tells a checkout from a model's edit of the plan; null outside git or before one was read */
 let branchMark: string | null = null
 /** Subagents at work that the Agent tool started, by id: ultra pace's gear caps how many */
@@ -955,9 +956,12 @@ async function fileText($: Engine, path: string): Promise<string> {
   return (await $.fs.exists(at)) ? String(await $.fs.read(at)) : ''
 }
 
-/** The plan and the handoff file's text: a turn that changed neither made no progress */
+/** The plan files through the engine, as core/planread.ts reads them: a file that is not there reads as empty */
+const planIO = ($: Engine) => ({ read: (path: string) => fileText($, path).catch(() => '') })
+
+/** What the plan is made of and the handoff file's text: a turn that changed neither made no progress */
 async function progressText($: Engine, plan: string): Promise<string> {
-  return `${await fileText($, plan)}\u0000${await fileText($, HANDOFF_FILE)}`
+  return `${(await planState(planIO($), plan)).mark}\u0000${await fileText($, HANDOFF_FILE)}`
 }
 
 /** Whether the turn just ended moved the plan or the handoff file; undefined when there is nothing to compare with */
@@ -1049,6 +1053,7 @@ function hostFor($: Engine): RunHost {
       await r.dispatch(e)
     })().catch(() => {}),
     answer: () => {},
+    who: () => ({ session: spendId, host: 'claude', model: seenModel || null, agent: null }),
     runCheck: (command, plan, minutes) => { $.ui.toast(`pace: running the goal's check: ${command}`); return runCheck($, command, plan, minutes) },
     fanoutPrompt,
   }, hostState)
@@ -1099,9 +1104,9 @@ async function paceTool($: Engine, name: string, e: Record<string, unknown>): Pr
   if ('result' in read) return { deny: read.result.text }
   const auto = await storedAutoOf($)
   if (!auto) return { deny: NO_RUN.text }
-  const text = await fileText($, auto.plan).catch(() => '')
+  const now = await planState(planIO($), auto.plan)
   const r = await runnerOf($)
-  const effects = await r.dispatch({ at: await $.clock.now(), kind: 'tool', call: read.call, steps: stepsOf(text, false), revision: revisionsOf(text) })
+  const effects = await r.dispatch({ at: await $.clock.now(), kind: 'tool', call: read.call, steps: now.steps, revision: now.revision })
   // A subagent that reported before the wait was set has nothing more to say
   const set = r.state().wait
   if (read.call.tool === 'pace_wait' && set) {
@@ -1130,9 +1135,10 @@ async function startAuto($: Engine, plan: string, max: number, ultra?: PaceUltra
   const was = await autoOf($)
   const stopped = was && !!was.ultra !== !!ultra ? (was.ultra ? 'Ultra pace stopped' : 'Auto mode stopped') : undefined
   dropPending()
-  planMark = await fileText($, plan).catch(() => null)
+  planMark = await planState(planIO($), plan).catch(() => null)
   // What the plan says pace never answers is captured with the run, like the Check: an edited line changes nothing
-  const never = neverAutoAnswerOf(planMark ?? '')
+  const facts = await planFacts(planIO($), plan)
+  const never = facts.ok ? facts.facts.neverAnswer : []
   await setPrefs($, p => ({ ...p, onPace: true }))
   progressMark = await progressText($, plan).catch(() => null)
   mainModel = null
@@ -1225,7 +1231,7 @@ async function openPlan($: Engine, focus = false): Promise<'split' | 'pane'> {
   // Open on the step under way, not the top of a long plan
   try {
     const { plan, auto } = await shownPlan($)
-    const steps = stepsOf(await fileText($, plan).catch(() => ''), auto != null && !auto.paused)
+    const steps = underway((await planState(planIO($), plan)).steps, auto != null && !auto.paused)
     const row = nowRow(planLines(steps, { plan, auto, cols: 70, now: await $.clock.now(), rows: Infinity }))
     await $.ui.scroll({ in: PLAN_PANE, to: { key: `pace-plan-${row}` }, block: 'center' })
   } catch {}
@@ -1244,7 +1250,7 @@ async function drawPlan($: Engine, e: RenderInput<'Pane'>): Promise<RenderElemen
   let done = 0
   // Every step: the engine scrolls a pane taller than its room, which beats folding steps away
   const drawn = await Promise.all(plans.map(async ({ plan, auto }) => {
-    const steps = stepsOf(await fileText($, plan).catch(() => ''), auto != null && !auto.paused)
+    const steps = underway((await planState(planIO($), plan)).steps, auto != null && !auto.paused)
     done += steps.filter(s => s.state === 'done').length
     return planLines(steps, { plan, auto, cols: width, now, rows: Infinity })
   }))
@@ -1304,7 +1310,7 @@ async function turnStarted($: Engine): Promise<void> {
   // A branch checked out since the last turn replaced the plan with another's: what it holds is the new baseline, no one's edit
   if (auto.ultra) {
     const branch = await branchOf($)
-    if (branchMark != null && branch != null && branch !== branchMark) planMark = await fileText($, auto.plan).catch(() => planMark)
+    if (branchMark != null && branch != null && branch !== branchMark) planMark = await planState(planIO($), auto.plan).catch(() => planMark)
     branchMark = branch
   }
   const r = await runnerOf($)
@@ -1318,21 +1324,22 @@ async function afterTurn($: Engine, answer: string, aborted: boolean, inFlight?:
   const auto = prefs.auto
   if (auto && !auto.paused) {
     if (auto.heldUntil != null) return
-    const text = await fileText($, auto.plan).catch(() => '')
-    const before = planMark ?? text
-    planMark = text
+    const now = await planState(planIO($), auto.plan)
+    const before = planMark ?? now
+    planMark = now
     // A branch checked out during the turn rewrote the plan: that is no one's edit of a ticked step, so the lock stays out of it
     const branch = auto.ultra ? await branchOf($) : null
     const checkedOut = branchMark != null && branch != null && branch !== branchMark
     if (auto.ultra) branchMark = branch
     const moved = await progressed($, auto.plan)
+    const turnMoved = planMoved(before, now)
     const r = await runnerOf($)
     if (!r.state().turn) await r.dispatch({ at: await $.clock.now(), kind: 'turn.start', owner: r.state().sent ? 'pace' : 'other' })
     const model = await modelOf($)
     const events = markerEvents(answer, {
-      at: await $.clock.now(), steps: stepsOf(text, false), mode: auto.ultra ? 'ultra' : 'auto', why: aborted ? 'interrupt' : 'answer', revision: revisionsOf(text),
-      ...(moved ? { progressed: true } : {}), ticked: doneCount(text) > doneCount(before), ...(inFlight ? { running: true } : {}),
-      lock: auto.ultra && !checkedOut ? lockBroken(planChanges(before, text), revisionsOf(text) > revisionsOf(before)) : [],
+      at: await $.clock.now(), steps: now.steps, mode: auto.ultra ? 'ultra' : 'auto', why: aborted ? 'interrupt' : 'answer', revision: now.revision,
+      ...(moved ? { progressed: true } : {}), ticked: turnMoved.ticked, ...(inFlight ? { running: true } : {}),
+      lock: auto.ultra && !checkedOut ? turnMoved.lock : [],
     })
     for (const e of events) await r.dispatch(e.kind === 'turn.end' ? { ...e, ...(model ? { model } : {}), effort: lastEffort } : e)
     // A Check the model started with the tool is detached and wakes the session; one a marker started holds the turn, as it always did
@@ -1345,7 +1352,6 @@ async function afterTurn($: Engine, answer: string, aborted: boolean, inFlight?:
   }
 }
 
-const doneCount = (markdown: string) => stepsOf(markdown, false).filter(s => s.state === 'done').length
 
 /** Agent statuses that are still at work, or about to be */
 const AT_WORK = new Set(['pending', 'running', 'waiting'])
@@ -1359,7 +1365,8 @@ const AT_WORK = new Set(['pending', 'running', 'waiting'])
  * could not start are told apart.
  */
 async function runCheck($: Engine, command: string, plan: string, minutes: number): Promise<{ ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit: number | null }> {
-  if (goalOf(await fileText($, plan).catch(() => ''))?.check !== command) {
+  const facts = await planFacts(planIO($), plan)
+  if (facts.ok && facts.facts.goal?.check !== command) {
     $.ui.toast(`pace: the plan's Check: line changed; ultra pace runs the one captured at the start: ${command}`)
   }
   const child = $.process.spawn({ argv: ['sh', '-c', command] })
@@ -1454,7 +1461,9 @@ async function autoCommand($: Engine, typed: string, max: number): Promise<strin
   const found = await planOnDisk($, typed)
   if ('error' in found) return found.error
   const plan = found.plan
-  const lacks = planLacks('auto', await fileText($, plan).catch(() => ''), plan)
+  const facts = await planFacts(planIO($), plan)
+  if (!facts.ok) return facts.error
+  const lacks = lacksOf('auto', facts.facts, plan)
   if (lacks) return lacks
   if (!((await read($, prefsA)) ?? DEFAULT_PREFS).onboarded) {
     pendingPlan = { plan, max }
@@ -1473,7 +1482,8 @@ async function resumeAuto($: Engine): Promise<string> {
   const mode = stored.ultra ? 'ultra' : 'auto'
   const found = await planOnDisk($, stored.plan)
   if ('error' in found) return `${found.error}. /pace ${mode} <plan file> starts a run on another file, /pace ${mode} off ends this one`
-  const lacks = planLacks(mode, await fileText($, found.plan).catch(() => ''), found.plan)
+  const facts = await planFacts(planIO($), found.plan)
+  const lacks = facts.ok ? lacksOf(mode, facts.facts, found.plan) : facts.error
   if (lacks) return `${lacks}. Fix the plan and /pace ${mode} resume, or /pace ${mode} off ends this run`
   // Named as it is on disk from here on
   const auto = { ...stored, plan: found.plan }
@@ -1504,7 +1514,7 @@ async function ignoreCommand($: Engine, model: string, on: boolean): Promise<str
 /** `/pace status`: where the run is, and how to resume or stop it; changes nothing */
 async function statusCommand($: Engine): Promise<string> {
   const auto = await autoOf($)
-  const steps = auto ? stepsOf(await fileText($, auto.plan).catch(() => ''), false) : []
+  const steps = auto ? (await planState(planIO($), auto.plan)).steps : []
   return statusText(auto, { steps, now: await $.clock.now() })
 }
 
@@ -1523,10 +1533,12 @@ async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'ultra' }
   const found = await planOnDisk($, c.plan)
   if ('error' in found) return found.error
   const plan = found.plan
-  const text = await fileText($, plan).catch(() => '')
-  const lacks = planLacks('ultra', text, plan)
+  const got = await planFacts(planIO($), plan)
+  if (!got.ok) return got.error
+  const facts = got.facts
+  const lacks = lacksOf('ultra', facts, plan)
   if (lacks) return lacks
-  const goal = goalOf(text)!
+  const goal = facts.goal!
   const ceiling = c.ceiling ?? (await modelOf($)) ?? ULTRA_FLOOR
   const models = { floor: c.floor ?? ULTRA_FLOOR, ceiling }
   const ultra: PaceUltra = {
@@ -1539,7 +1551,7 @@ async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'ultra' }
     return 'Ultra pace: read what it does and press Start'
   }
   const stopped = await startAuto($, plan, max, ultra)
-  const named = namedChecks(checksOf(text))
+  const named = namedChecks(facts.checks)
   // The Check runs through sh when the goal is claimed, so what starts the run says which command it is
   return `${stopped ? `${stopped}. ` : ''}Ultra pace on: ${plan}${named ? ` (${named})` : ''}`
 }

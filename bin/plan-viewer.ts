@@ -1,12 +1,13 @@
 // The plan's timeline as a sidebar: drawn in a narrow tmux split beside Claude from the feed the mod writes and
-// the plan file itself, animated with the pane's frames. Run by Node, which strips the types:
+// the plan file itself (a Markdown plan, or a plan file with its run file: core/planread.ts), animated with the pane's frames. Run by Node, which strips the types:
 // `node bin/plan-viewer.ts ~/.claude/pace-plan-<session>.json`.
 // Reads the feed and the plan every second, draws a frame every 80ms and on resize. It follows the step under way
 // until you scroll: arrows or j/k, PgUp/PgDn or space, Home/End or g/G, the mouse wheel; f follows again. q or Ctrl-C quits.
 
 import { readFileSync } from 'node:fs'
 
-import { stepsOf } from '../core/plan.ts'
+import type { Step } from '../core/plan.ts'
+import { planState, underway } from '../core/planread.ts'
 import { FRAME_MS, followOffset, keyOf, planFrame, scrollBy, type PlanFeed } from '../core/timeline.ts'
 import { pairWidth, planLines, sideBySide, toAnsi, type Seg } from '../core/view.ts'
 
@@ -17,9 +18,11 @@ if (!feedPath) {
 }
 
 let feed: PlanFeed | null = null
-let text = ''
-/** The second plan's text, where the feed names one to draw beside the first */
-let alsoText = ''
+/** The steps of the plan, and of the second plan where the feed names one to draw beside the first */
+let planSteps: Step[] = []
+let alsoSteps: Step[] = []
+/** A file's text, '' when it is not there */
+const io = { read: async (path: string) => { try { return readFileSync(path, 'utf8') } catch { return '' } } }
 let f = 0
 let done: number | null = null
 let popAt: number | null = null
@@ -30,11 +33,11 @@ let follow = true
 let total = 0
 let shown = 40
 
-function load(): void {
+async function load(): Promise<void> {
   try { feed = JSON.parse(readFileSync(feedPath!, 'utf8')) as PlanFeed } catch {}
   if (!feed) return
-  try { text = readFileSync(feed.path, 'utf8') } catch { text = '' }
-  try { alsoText = feed.also ? readFileSync(feed.also.path, 'utf8') : '' } catch { alsoText = '' }
+  planSteps = (await planState(io, feed.path)).steps
+  alsoSteps = feed.also ? (await planState(io, feed.also.path)).steps : []
 }
 
 /** A line cut to the terminal's width, so it never wraps */
@@ -55,8 +58,8 @@ function draw(): void {
   const rows = process.stdout.rows || 40
   let body = 'Waiting for pace to write the plan… (q quits)'
   if (feed) {
-    const steps = stepsOf(text, feed.auto != null && !feed.auto.paused)
-    const also = feed.also ? stepsOf(alsoText, feed.also.auto != null && !feed.also.auto.paused) : null
+    const steps = underway(planSteps, feed.auto != null && !feed.auto.paused)
+    const also = feed.also ? underway(alsoSteps, feed.also.auto != null && !feed.also.auto.paused) : null
     const now = [...steps, ...(also ?? [])].filter(s => s.state === 'done').length
     if (done != null && now > done) popAt = f
     done = now
@@ -100,7 +103,7 @@ if (process.stdin.isTTY) {
 process.on('SIGINT', quit)
 process.on('SIGTERM', quit)
 process.stdout.on('resize', draw)
-load()
-setInterval(load, 1000)
+void load()
+setInterval(() => { void load() }, 1000)
 setInterval(() => { f++; draw() }, FRAME_MS)
 draw()

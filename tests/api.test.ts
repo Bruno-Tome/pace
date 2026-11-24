@@ -257,6 +257,13 @@ describe('a step\'s effects, carried out through the host\'s port', () => {
     expect(calls).toEqual(['send clear prompt!!', 'recall', 'tick 3', 'answer false', 'arm hold 5', 'disarm all', 'poll w1', 'unpoll w1', 'check 2', 'killCheck', 'fanout a,b', 'toast toasted!'])
   })
 
+  test('a tick goes to the port with the evidence it carries, and with none when it has none', async () => {
+    const seen: unknown[] = []
+    const host: RunHost = { ...fake().host, tick: (i, evidence) => { seen.push([i, evidence]) } }
+    await runEffects(idle(), [{ kind: 'tick', index: 3, evidence: 'ran it' }, { kind: 'tick', index: 4 }], host)
+    expect(seen).toEqual([[3, 'ran it'], [4, undefined]])
+  })
+
   test('a port that is asynchronous is awaited, so a later effect never starts before an earlier one is done', async () => {
     const log: string[] = []
     const slow: RunHost = { ...fake().host, send: async () => { await Promise.resolve(); await Promise.resolve(); log.push('sent') }, toast: () => { log.push('toasted') } }

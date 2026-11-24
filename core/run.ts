@@ -118,7 +118,8 @@ export type Effect =
   | { kind: 'fanout'; steps: string[] }
   /** Take back a prompt that is queued and has not started its turn */
   | { kind: 'recall' }
-  | { kind: 'tick'; index: number }
+  /** Tick the step at `index`; `evidence`: how the model knows it is done, for a host that keeps it */
+  | { kind: 'tick'; index: number; evidence?: string }
   /** What a tool call answers the model */
   | { kind: 'answer'; result: ToolResult }
   | { kind: 'arm'; timer: Timer; at: number }
@@ -279,7 +280,7 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       const result = stepDoneResult(steps, r.index, was, starts)
       if (was) { fx.push({ kind: 'answer', result }); return counted(s) }
       // The step is ticked in the plan before the model is told it is
-      fx.push({ kind: 'tick', index: r.index }, { kind: 'answer', result })
+      fx.push({ kind: 'tick', index: r.index, evidence: call.evidence }, { kind: 'answer', result })
       const tickedTurn = (n: Run): Run => (n.turn ? { ...n, turn: { ...n.turn, ticked: true as const } } : n)
       const done = steps.filter(x => x.state === 'done').length + 1
       const next = steps.find((x, i) => i !== r.index && x.state !== 'done')

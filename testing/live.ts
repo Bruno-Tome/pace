@@ -7,8 +7,8 @@ import { spawn } from 'node:child_process'
 const plain = (s: string) => s.replace(/\x1b\[[0-9;?<]*[a-zA-Z]/g, '')
 
 /** `script` started with `env` as a terminal would start it */
-export function live(script: string, env: Record<string, string>) {
-  const child = spawn(process.execPath, [script], { env })
+export function live(script: string, env: Record<string, string>, args: string[] = []) {
+  const child = spawn(process.execPath, [script, ...args], { env })
   const guard = setTimeout(() => child.kill(), 90_000)
   let text = ''
   let exited = false

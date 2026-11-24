@@ -4,9 +4,20 @@ import { idle, runner, type Run, type RunEvent, type ToolResult } from '../core/
 import type { Room } from '../core/throttle.ts'
 import { checkEnd, engineRunHost, type RunEngine, type RunPorts } from '../core/run-host.ts'
 import { runContract, tee } from '../testing/run-contract.ts'
+import { sha256Hex } from '../core/account.ts'
+import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
+import { readRunFile } from '../core/runfile.ts'
 
 const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }
 const PLAN = '- [x] a\n- [ ] b\n- [ ] c'
+
+/** The same three steps as a JSON plan, the first done in its run file */
+const CONTRACT_MD = '# Contract\n\n## Goal\nship\n\nDone when:\n- shipped\n\nCheck: npm test\n\n## Steps\n- [x] **Read the feed**\n- [ ] **Draw the band**\n- [ ] **Ship it**\n\n## Revisions\n- 2026-11-24 · written\n'
+const { plan: JSON_PLAN, done: JSON_DONE } = convertMarkdown(CONTRACT_MD)
+const JSON_PLAN_TEXT = planText(JSON_PLAN)
+const runText = (ids: string[], rev = 1) => JSON.stringify(seedRun(JSON_PLAN, ids, 1, rev, sha256Hex(JSON_PLAN_TEXT)), null, 2) + '\n'
+const jsonFiles = (ids: string[] = JSON_DONE): Record<string, string> => ({ '.pace/plan.json': JSON_PLAN_TEXT, '.pace/run.json': runText(ids) })
+const WHO = { session: 's1', host: 'claude', model: 'opus', agent: null }
 
 /** An engine on a fake clock: timers fire as the clock is moved, and what was asked of it is noted */
 function fake(files: Record<string, string> = { 'PLAN.md': PLAN }) {
@@ -224,6 +235,55 @@ describe('Claude Code\'s run host: a wait\'s probes', () => {
   })
 })
 
+describe('Claude Code\'s run host: a JSON plan', () => {
+  const jsonRun = () => ({ ...idle(), plan: '.pace/plan.json', phase: 'running' as const })
+
+  test('a step done is said to be done in run.json, with the evidence and who ticked, and plan.json is left as it was', async () => {
+    const s = setup({ who: () => WHO }, jsonFiles())
+    s.setRun(jsonRun())
+    await s.host.tick(1, 'ran the test')
+    expect(s.files['.pace/plan.json']).toBe(JSON_PLAN_TEXT)
+    const run = readRunFile(s.files['.pace/run.json']!, JSON_PLAN)
+    expect(run.ok).toBe(true)
+    if (!run.ok) return
+    expect(run.value.rev).toBe(2)
+    expect(run.value.steps['draw-the-band']).toEqual({ state: 'done', substeps: {}, attempts: 0, done: { at: 1_000_000, evidence: 'ran the test', commit: null, by: WHO }, assignee: null })
+    expect(run.value.steps['ship-it']!.state).toBe('todo')
+  })
+
+  test('with no one to say who ticked it was pace, and with no evidence it says so', async () => {
+    const s = setup({}, jsonFiles())
+    s.setRun(jsonRun())
+    await s.host.tick(2)
+    const run = readRunFile(s.files['.pace/run.json']!, JSON_PLAN)
+    expect(run.ok && run.value.steps['ship-it']!.done).toEqual({ at: 1_000_000, evidence: 'ticked by pace', commit: null, by: { session: 'run', host: 'pace', model: null, agent: null } })
+  })
+
+  test('a tick that cannot be made is a toast that says why, and writes nothing: a run file edited by hand is not built on', async () => {
+    const files = jsonFiles()
+    files['.pace/run.json'] = JSON.stringify({ ...JSON.parse(files['.pace/run.json']!), turns: 99 }, null, 2)
+    const before = { ...files }
+    const s = setup({}, files)
+    s.setRun(jsonRun())
+    await s.host.tick(1, 'ran it')
+    expect(s.files).toEqual(before)
+    expect(s.log.some(l => l.startsWith('toast pace: step 2 was not ticked: .pace/run.json is refused') && l.includes('edited by hand'))).toBe(true)
+  })
+
+  test('the end of the Check says whether every step is done and which revision of the plan it ended on, from the two files', async () => {
+    const all = setup({ runCheck: async () => ({ ended: 'pass', tail: 'ok' }) }, jsonFiles(JSON_PLAN.steps.map(x => x.id)))
+    all.setRun(ultraRun({ plan: '.pace/plan.json' }))
+    await all.host.check(1)
+    await all.advance(0)
+    expect(all.events[0]).toMatchObject({ kind: 'check.finished', result: 'pass', revision: 1, current: 1, allTicked: true })
+    const some = setup({ runCheck: async () => ({ ended: 'pass', tail: 'ok' }) }, jsonFiles())
+    some.setRun(ultraRun({ plan: '.pace/plan.json' }))
+    await some.host.check(1)
+    await some.advance(0)
+    expect(some.events[0]).toMatchObject({ kind: 'check.finished', allTicked: false })
+  })
+})
+
 describe('Claude Code\'s run host: the Check', () => {
   const at = (n: number) => 'plan\n## Revisions\n' + '- r\n'.repeat(n)
   test('it runs the captured command and comes back as the Check finished, on the plan as it stands', async () => {
@@ -300,15 +360,25 @@ describe('Claude Code\'s run host: a fan-out', () => {
   })
 })
 
-// The contract, on this host's own port: the machine, the runner and Claude Code's effects together
-{
-  const files = { 'PLAN.md': PLAN }
-  runContract('Claude Code', port => {
-    const s = setup({}, { ...files })
+// The contract, on this host's own port: the machine, the runner and Claude Code's effects together, on a Markdown plan and on a JSON plan
+for (const kind of ['markdown', 'json'] as const) {
+  let s: ReturnType<typeof setup>
+  const first = kind === 'markdown' ? { 'PLAN.md': PLAN } : jsonFiles()
+  const path = kind === 'markdown' ? 'PLAN.md' : '.pace/plan.json'
+  runContract('Claude Code on a ' + kind + ' plan', port => {
+    s = setup({}, { ...first })
     let r: ReturnType<typeof runner>
     const host = engineRunHost(s.eng, { run: () => r.state(), save: async () => {}, dispatch: e => { void r.dispatch(e) }, answer: () => {}, runCheck: () => new Promise(() => {}), fanoutPrompt: () => '' })
     r = runner(tee(host, port), () => ROOM, idle())
     return r
+  }, {
+    kind, path,
+    ticked: async () => {
+      if (kind === 'markdown') return s.files['PLAN.md']!.split('\n').flatMap((l, i) => (l.startsWith('- [x]') ? [i] : []))
+      const run = readRunFile(s.files['.pace/run.json']!, JSON_PLAN)
+      return run.ok ? JSON_PLAN.steps.flatMap((x, i) => (run.value.steps[x.id]?.state === 'done' ? [i] : [])) : []
+    },
+    edited: async () => s.files[path] !== first[path as keyof typeof first],
   })
 }
 
