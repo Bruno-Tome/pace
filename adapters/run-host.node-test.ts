@@ -115,7 +115,7 @@ describe('a run on the Node host', () => {
 })
 
 describe('a run on the Node host, on a JSON plan', () => {
-  test('a step done is said to be done in run.json on disk, with its evidence, and plan.json is left byte for byte; the .prev holds the file before', async () => {
+  test('the run is kept in run.json on disk, a step done is said to be done in it, with its evidence, and plan.json is left byte for byte; the .prev holds the file before', async () => {
     sent.length = 0; said.length = 0
     const dir = scratch()
     const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [x] **Read the feed.**\n- [ ] **Draw the band.**\n- [ ] **Ship it.**\n')
@@ -133,8 +133,12 @@ describe('a run on the Node host, on a JSON plan', () => {
     await r.dispatch({ at: Date.now(), kind: 'tool', call: { tool: 'pace_step_done', step: 2, evidence: 'ran it' }, steps })
     expect(readFileSync(join(dir, '.pace/plan.json'), 'utf8')).toBe(text)
     const now = readRunFile(readFileSync(join(dir, '.pace/run.json'), 'utf8'), plan)
-    expect(now.ok && [now.value.rev, now.value.steps['draw-the-band']!.state, now.value.steps['draw-the-band']!.done?.evidence, now.value.steps['draw-the-band']!.done?.by.host]).toEqual([2, 'done', 'ran it', 'pi'])
-    expect(readFileSync(join(dir, '.pace/run.json.prev'), 'utf8')).toBe(first)
+    expect(now.ok && [now.value.rev, now.value.steps['draw-the-band']!.state, now.value.steps['draw-the-band']!.done?.evidence, now.value.steps['draw-the-band']!.done?.by.host]).toEqual([3, 'done', 'ran it', 'pi'])
+    // The start kept the run (rev 2), and the tick made rev 3: the .prev is the file the tick replaced
+    const before = readRunFile(readFileSync(join(dir, '.pace/run.json.prev'), 'utf8'), plan)
+    expect(before.ok && [before.value.rev, before.value.phase, before.value.mode, before.value.steps['draw-the-band']!.state]).toEqual([2, 'running', 'auto', 'todo'])
+    expect(now.ok && [now.value.phase, now.value.mode, now.value.max]).toEqual(['running', 'auto', 5])
+    expect(first).not.toBe(readFileSync(join(dir, '.pace/run.json.prev'), 'utf8'))
     // Nothing else was left in the folder: no temp file from the write
     expect(readdirSync(join(dir, '.pace')).sort()).toEqual(['plan.json', 'run.json', 'run.json.prev'])
   })

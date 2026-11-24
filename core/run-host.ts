@@ -5,7 +5,9 @@
 import type { Effect, Run, RunEvent, RunHost, Timer, ToolResult, WaitItem } from '../core/api.ts'
 import { describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
 import { checkMinutes } from '../core/plan.ts'
-import { planState, tickPlan, type PlanIO, type Ticker } from '../core/planread.ts'
+import { isJsonPlan } from '../core/paths.ts'
+import { planState, runFileOf, tickPlan, type PlanIO, type Ticker } from '../core/planread.ts'
+import { keepRun } from '../core/runstore.ts'
 
 /** How many lines of a Check's output a review is handed, and how many characters of it are kept while it runs */
 export const CHECK_TAIL = 40
@@ -57,8 +59,8 @@ export type RunPorts = {
  * What a host keeps between calls: the prompt waiting to go out, the armed timers, each wait's probes, the Check under way. Hooks build a host (and its engine) on
  * each call, as the engine's `$` may not be kept, so this lives apart, once.
  */
-export type HostState = { pending: { cancel(): void } | undefined; timers: Map<Timer, { cancel(): void }>; polls: Map<string, () => void>; checking: number; checkDone: Promise<void> | undefined }
-export const newHostState = (): HostState => ({ pending: undefined, timers: new Map(), polls: new Map(), checking: 0, checkDone: undefined })
+export type HostState = { pending: { cancel(): void } | undefined; timers: Map<Timer, { cancel(): void }>; polls: Map<string, () => void>; checking: number; checkDone: Promise<void> | undefined; told: string | null }
+export const newHostState = (): HostState => ({ pending: undefined, timers: new Map(), polls: new Map(), checking: 0, checkDone: undefined, told: null })
 
 /** Who ticked a step when the host does not say */
 const PACE: Ticker['by'] = { session: 'run', host: 'pace', model: null, agent: null }
@@ -68,6 +70,15 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
   /** The plan's files through the engine: a file that is not there reads as empty, and a whole-file write is all there is (a `.prev` that must go is emptied) */
   const io: PlanIO = { read: path => eng.readFile(path).catch(() => ''), write: (path, text) => eng.writeFile(path, text), exists: path => eng.exists(path) }
   const emit = async (make: (at: number) => RunEvent) => { await p.dispatch(make(await eng.now())) }
+
+  /** The run on a plan file is kept in its run file (core/runstore.ts); what cannot be kept is said once, until it can, and the run goes on in memory */
+  const keep = async (run: Run, plan: string, quiet: boolean): Promise<void> => {
+    const kept = await keepRun(io, plan, { ...run, plan }, await eng.now())
+    if (kept.ok) { st.told = null; return }
+    if (quiet || st.told === kept.why) return
+    st.told = kept.why
+    eng.toast(`pace: the run is not kept in ${runFileOf(plan)}: ${kept.why}`)
+  }
 
   /** One item's probe, polled until it clears (or the item's maximum, which the other timer holds) */
   function watch(id: string, item: WaitItem, index: number, off: { v: boolean }, handles: { cancel(): void }[]): void {
@@ -90,7 +101,13 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
   }
 
   return {
-    store: state => p.save(state),
+    async store(state) {
+      const before = p.run()
+      await p.save(state)
+      const plan = isJsonPlan(state.plan) ? state.plan : isJsonPlan(before.plan) ? before.plan : null
+      // A run that is done is the file's to say once its last step is (a step is ticked after the run is stored): the tick that finishes the plan keeps it
+      if (plan) await keep(state, plan, state.phase === 'done')
+    },
     send(prompt, clear) {
       st.pending?.cancel()
       st.pending = undefined
@@ -104,8 +121,11 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
     },
     recall() { st.pending?.cancel(); st.pending = undefined },
     async tick(index, evidence) {
-      const r = await tickPlan(io, p.run().plan, index, { at: await eng.now(), evidence: evidence ?? 'ticked by pace', by: p.who?.() ?? PACE })
-      if (!r.ok) eng.toast(`pace: step ${index + 1} was not ticked: ${r.why}`)
+      const plan = p.run().plan
+      const r = await tickPlan(io, plan, index, { at: await eng.now(), evidence: evidence ?? 'ticked by pace', by: p.who?.() ?? PACE })
+      if (!r.ok) { eng.toast(`pace: step ${index + 1} was not ticked: ${r.why}`); return }
+      const now = p.run()
+      if (isJsonPlan(plan) && now.phase === 'done') await keep(now, plan, false)
     },
     answer: r => p.answer(r),
     async arm(timer, at) {

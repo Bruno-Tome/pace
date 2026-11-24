@@ -284,6 +284,65 @@ describe('Claude Code\'s run host: a JSON plan', () => {
   })
 })
 
+describe('Claude Code\'s run host: the run is kept in run.json', () => {
+  const jsonRun = (over: Partial<Run> = {}): Run => ({ ...idle(), plan: '.pace/plan.json', phase: 'running' as const, turns: 3, max: 50, ...over })
+  const runFile = (s: { files: Record<string, string> }) => { const r = readRunFile(s.files['.pace/run.json']!, JSON_PLAN); if (!r.ok) throw new Error(JSON.stringify(r.problems)); return r.value }
+
+  test('a run stored on a plan file is written to its run file; one that has not changed writes nothing; a tick keeps its place in it', async () => {
+    const s = setup({ who: () => WHO }, jsonFiles())
+    s.setRun(jsonRun())
+    await s.host.store(jsonRun())
+    expect([runFile(s).rev, runFile(s).phase, runFile(s).turns, runFile(s).steps['read-the-feed']!.state]).toEqual([2, 'running', 3, 'done'])
+    const before = s.files['.pace/run.json']
+    await s.host.store(jsonRun())
+    expect(s.files['.pace/run.json']).toBe(before)
+    await s.host.tick(1, 'ran it')
+    await s.host.store(jsonRun({ turns: 4 }))
+    const now = runFile(s)
+    expect([now.rev, now.turns, now.steps['draw-the-band']!.state, now.ticks]).toEqual([4, 4, 'done', 2])
+  })
+
+  test('a run that ends with its last tick is kept as done: the store before the tick is not the file\'s to write, and says nothing; the tick brings the file up to it', async () => {
+    const s = setup({ who: () => WHO }, jsonFiles(['read-the-feed', 'draw-the-band']))
+    s.setRun(jsonRun({ mode: 'auto' }))
+    await s.host.store(jsonRun({ mode: 'auto', phase: 'done' }))
+    expect(s.log.filter(l => l.startsWith('toast'))).toEqual([])
+    expect(runFile(s).phase).toBe('idle')
+    await s.host.tick(2, 'ran it')
+    expect(s.log.filter(l => l.startsWith('toast'))).toEqual([])
+    expect([runFile(s).phase, runFile(s).steps['ship-it']!.state]).toEqual(['done', 'done'])
+  })
+
+  test('a run that is stopped is kept as idle', async () => {
+    const s = setup({}, jsonFiles())
+    s.setRun(jsonRun())
+    await s.host.store(jsonRun())
+    await s.host.store(idle())
+    expect(runFile(s).phase).toBe('idle')
+  })
+
+  test('a run that cannot be kept (its file was edited by hand) is said once, with the file and why, and goes on in memory', async () => {
+    const files = jsonFiles()
+    files['.pace/run.json'] = JSON.stringify({ ...JSON.parse(files['.pace/run.json']!), turns: 99 }, null, 2)
+    const before = files['.pace/run.json']
+    const s = setup({}, files)
+    s.setRun(jsonRun())
+    await s.host.store(jsonRun())
+    await s.host.store(jsonRun({ turns: 4 }))
+    expect(s.files['.pace/run.json']).toBe(before)
+    const told = s.log.filter(l => l.startsWith('toast pace: the run is not kept in .pace/run.json: .pace/run.json is refused'))
+    expect(told.length).toBe(1)
+    expect(s.saved.map(r => r.turns)).toEqual([3, 4])
+  })
+
+  test('a run on a Markdown plan is kept in no file', async () => {
+    const s = setup()
+    s.setRun({ ...idle(), plan: 'PLAN.md', phase: 'running' })
+    await s.host.store({ ...idle(), plan: 'PLAN.md', phase: 'running' })
+    expect(Object.keys(s.files)).toEqual(['PLAN.md'])
+  })
+})
+
 describe('Claude Code\'s run host: the Check', () => {
   const at = (n: number) => 'plan\n## Revisions\n' + '- r\n'.repeat(n)
   test('it runs the captured command and comes back as the Check finished, on the plan as it stands', async () => {

@@ -35,6 +35,8 @@ import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
 import { namedChecks } from '../core/checks.ts'
 import { resolvePlan } from '../core/plan.ts'
+import { isJsonPlan, PLAN_FILE } from '../core/paths.ts'
+import { recallRun } from '../core/runstore.ts'
 import { lacksOf, planFacts, planMoved, planState, underway, type PlanState } from '../core/planread.ts'
 import { coldAt, roomOf, type Room } from '../core/throttle.ts'
 import { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type RunEngine } from '../core/run-host.ts'
@@ -1476,9 +1478,23 @@ async function autoCommand($: Engine, typed: string, max: number): Promise<strin
 }
 
 /** `/pace auto resume` and `/pace ultra resume`: a paused or finished run picks back up, with more turns if it ran out */
+/** The run kept in the run file of a plan file: null when there is none to go on from (no plan file, no run, one that ended), the run, or why its file is refused */
+async function keptRun($: Engine, plan: string): Promise<Run | string | null> {
+  if (!isJsonPlan(plan) || !(await $.fs.exists(inCwd(plan)))) return null
+  const got = await recallRun(planIO($), plan)
+  if (got.kind === 'refused') return got.why
+  return got.kind === 'ok' && got.run.phase !== 'idle' && got.run.phase !== 'done' ? got.run : null
+}
+
 async function resumeAuto($: Engine): Promise<string> {
-  const stored = await autoOf($)
+  // A run on a plan file is kept in its run file, which is the run when the prefs hold none (a new session) and when the two differ; what is in flight is not kept
+  const held = await autoOf($)
+  const kept = await keptRun($, held?.plan ?? PLAN_FILE)
+  if (typeof kept === 'string') return `${kept}. Restore it from its .prev, or /pace auto <plan file> starts a run on the plan with the steps it has done`
+  const stored = kept ? autoOfRun({ ...kept, turn: held?.run?.turn ?? null, sent: held?.run?.sent ?? false }) : held
   if (!stored) return 'Auto mode is not running: /pace auto <plan file> starts it'
+  // The prefs mirror the run the file holds, for the views and the hooks that read them
+  if (kept) await setAuto($, stored)
   // The plan may have gone, or lost what the run needs, while it was paused: it resumes on the plan as it is on disk
   const mode = stored.ultra ? 'ultra' : 'auto'
   const found = await planOnDisk($, stored.plan)

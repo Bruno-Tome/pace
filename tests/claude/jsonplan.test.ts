@@ -104,3 +104,49 @@ test('a start is refused when run.json was edited by hand, and says which file',
   expect(w.submitted).toEqual([])
   expect(w.toasts.some(t => t.includes('.pace/run.json') && t.includes('edited by hand'))).toBe(true)
 })
+
+test('the run is kept in run.json as it goes: a start says its mode, phase and turns, and the steps done stay done', async ($, on) => {
+  const w = jsonWorld(on, 1)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  const file = JSON.parse(w.files['/tmp/.pace/run.json']!)
+  expect([file.mode, file.phase, file.turns, file.plan.path]).toEqual(['auto', 'running', 1, '.pace/plan.json'])
+  expect(file.steps[ids[0]!].state).toBe('done')
+  expect(file.rev).toBeGreaterThan(1)
+})
+
+test('/pace auto resume reads the run from run.json when the prefs hold none: the same plan, the same turns, the steps done', async ($, on) => {
+  const w = jsonWorld(on)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  await call($, 'pace_step_done', { step: 1, evidence: 'wrote it' })
+  await turnEnds($, 'Step one is done.')
+  await w.clock.advance(1)
+  const kept = JSON.parse(w.files['/tmp/.pace/run.json']!)
+  expect(kept.phase).toBe('running')
+  // A new session, or a store that was cleared: the run is in the file alone
+  delete w.stored['session:session-a']
+  w.stored.prefs = { band: true, line: true, onboarded: true }
+  expect(runOf(w)).toBeUndefined()
+  await pace($, 'auto resume')
+  await w.clock.advance(1)
+  expect(w.toasts.some(t => t.includes('resumed: .pace/plan.json'))).toBe(true)
+  expect(runOf(w)).toMatchObject({ plan: '.pace/plan.json', turns: kept.turns, run: { done: 1, total: 3 } })
+})
+
+test('/pace auto resume does not start from a run file that was edited by hand, and says which file', async ($, on) => {
+  const w = jsonWorld(on)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  const kept = JSON.parse(w.files['/tmp/.pace/run.json']!)
+  w.files['/tmp/.pace/run.json'] = JSON.stringify({ ...kept, turns: kept.turns + 40 }, null, 2) + '\n'
+  delete w.stored['session:session-a']
+  w.stored.prefs = { band: true, line: true, onboarded: true }
+  await pace($, 'auto resume')
+  await w.clock.advance(1)
+  expect(runOf(w)).toBeUndefined()
+  expect(w.toasts.at(-1)).toContain('.pace/run.json is refused')
+})

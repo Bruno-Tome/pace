@@ -64,6 +64,14 @@ A read checks the schema, then `rev` and `sum`. A file that fails either is **re
 
 A `sum` is no secret. Anyone can work it out again, so it tells a casual edit from pace's own write, and it is no defence against someone who means to forge it. It does not claim to be.
 
+### The run's memory
+
+A run on a plan file is kept in `run.json` (`core/runstore.ts`): the host saves the durable part of the run after each change that moves it, and a run is read back from the file alone. What is in the file but not the run, the steps and their ticks, the count of ticks, the lease and the log, a save keeps as it was; a save of a run that has not changed writes nothing, so `rev` counts changes. The prefs Claude Code keeps are a mirror of it for the views and the hooks that read them; on `/pace auto resume` the file is the run when the prefs hold none (a new session) and when the two differ. A Markdown plan has no run file, and its run stays in the prefs. A file that is refused is not written over: the host says so once, with the file and why, and the run goes on in memory until it is put right (a hand edit is undone by restoring the `.prev`).
+
+The count of ticks (`ticks`) grows with each step ticked, reopened or dropped, and a Check notes it when it starts, so a pass is stale once a step moved though as many are done. A Markdown plan has no count and the steps done stand in.
+
+A run is done when every step is, and an ultra run also when each goal check passed on the plan's revision (auto mode runs no check). On a plan file the plan's own Check does not end a run with steps left, which a claim on a Markdown plan does (ADR 28): a plan file's run is done only as its file says.
+
 ## Weighed
 
 - **One file for the plan and the run, a tick in the plan.** It is what the Markdown plan does. The plan moves on every tick, which is what the branch lock exists to untangle, and a plan cannot be shared while a run changes it.
