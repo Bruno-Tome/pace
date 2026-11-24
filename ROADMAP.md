@@ -508,6 +508,12 @@ pace holds the run's state.
 - [ ] **The load check, on Node.** `testing/load.ts` and Herdr's budget check go with `scripts/herdr.ts`; keep them for
       what stays: each Node view's read and draw, and the band client's call, on a week of feeds, within a budget
       (a client call well under the engine's 1 s). Red: the budget test fails on a deliberately slow step.
+      Review (2026-11-23, after *Send work in tmux*): the views to budget are now `bin/fleet.ts` (its reader's tmux and
+      feed reads, the model, the screen), `bin/band.ts --harness <provider>`, `bin/send.ts` (its reader and form), the
+      activity view and the band client: `adapters/fleet.node-test.ts` already pins that a read with nothing changed
+      re-reads no feed and asks git at most once a minute for a folder, so the budget is on the redraw and on a changed
+      key, not on a cold start. tmux is asked on every read, once (`list-panes`), and a call is a process: that count
+      per read is budgeted as a count, not as a time.
 - [ ] **The Hermes bridge test waits for what it expects.**
       `bin/pace-hermes.node-test.ts`'s `bridge()` writes its events and then settles for a fixed 300 ms before it
       closes the bridge's stdin; an event with no id is not waited on, so on a loaded machine the bridge has not
@@ -530,6 +536,13 @@ pace holds the run's state.
       cases that stay are rewritten, the Herdr ones go with the surface), and a case in
       `adapters/antigravity/hook.node-test.ts` that `/pace fleet` under tmux opens a split and, asked again, focuses
       it; `scripts/codex.node-test.ts` keeps its line that the skill runs `adapters/codex/open.ts`.
+      Review (2026-11-23, after *A harness's pane*): the key and the command are not `splitKeyOf` and a feed's path any
+      more: a Node host's split is `hostKeyOf(view, { session, provider, account })` and its program is
+      `liveOf(view, feed, harness)` (`harnessIdOf(feed)`), as `adapters/views.ts`, Codex's hook, pi and Antigravity's
+      window already pass them. The opener uses the same two, so the Codex skill's `band` opens the pooled pane of
+      Codex (`bin/band.ts --harness codex`) under `pane:codex`, found again by the hook, and `fleet` opens
+      `bin/fleet.ts` under `panel`; with `splitKeyOf('pane', session)` it would open a second copy (`viewer:<session>` is
+      Claude Code's viewer alone). The case in `open.node-test.ts` asserts the key it marks the pane with.
 - [ ] **No `herdr` surface.** `core/api.ts` loses the `herdr` surface and its routing; each host stops adding it
       (`HC_TERMINAL_ID` checks in register.tsx, Codex, pi, Antigravity, ACP, Hermes); `/pace band` opens a short
       split under the session. Tests that faked `herdr-app` fake `tmux` instead, red first where behavior changes.
@@ -553,6 +566,24 @@ pace holds the run's state.
       Split (review, 2026-11-23): this step was three concerns, a commit each. Putting the rest under `tsc` is the
       step after it, *Everything under `tsc`*, and the Herdr word in comments and test names is *No Herdr word left*,
       after the docs.
+- [ ] **Dead code the views left.**
+      Once Herdr is gone, some code has no caller. Measured on 2026-11-23 (an export no production file imports and its
+      own file does not use, outside `adapters/herdr/`: 22 of the 137 exports nothing else imports). *From the tmux
+      steps:* `bin/band.ts --pane <feed>` (one feed's charts; the flag is read, not refused, an unknown flag is ignored)
+      with its `bin/band.node-test.ts` case, `liveOf`'s no-harness `pane` branch in `core/api.ts` (every host passes a
+      harness now), `bandArgs` in `adapters/antigravity/commands.ts` (its test is its only caller: the window runs
+      `liveOf`'s argv), and `LiveAgent.ctx` with `memberOf`'s `a?.ctx` fallback in `core/fleet.ts` (only Herdr's fleet
+      wrote it, from a pane label). *From Herdr alone:* `statusOf` and `openAgents` (`core/fleet.ts`), `ageOf`
+      (`core/view.ts`), `afterStart`, `SendWhere` and `sendForm`'s popup branch (`core/send.ts`: Send work is a pane
+      now, `bin/send.ts` calls `sendForm({}, …)`, so `SendForm.where` goes too), and the unused type `ScreenOptions`.
+      *To decide, one line each in the commit, deleted or kept with the host that will call it named:* the tmux
+      builders `readOptionCommand`, `paneExistsCommand` and `killPaneCommand` (`core/tmux.ts`: nothing calls them yet, a
+      step above may), and the exports only a test imports (`startGears`, `shiftGears`, `ladderFor`, `entriesOf`,
+      `ownerOf`, `turnEndOf`, `WAIT_KINDS`, `maxMs`). `NO_FLEET` stays: `fleetLines` uses it. Red: `liveOf('pane', feed)`
+      with no harness is a type error and throws (it returns `--pane <feed>` today); for the rest, the tests that pinned
+      the gone code go with it and `git grep` for each name comes back empty, the suites green and nothing skipped. It
+      comes after *Herdr deleted* (the Herdr-only code has no caller then) and before the docs, so no doc describes what
+      goes.
 - [ ] **Everything under `tsc`.**
       With the Herdr files gone `tsconfig.json` covers the rest by globs, not a list: `scripts/*.ts`, `testing/*.ts`
       and every `*.node-test.ts` are outside `tsc` today and, measured on 2026-11-23 with `@types/node`, are clean
@@ -570,6 +601,11 @@ pace holds the run's state.
       `bin/pace-mcp.ts` (and `bin/fleet.ts` once it exists); add them here, a line each. `adapters/tmux.ts` and
       `testing/fake-tmux.ts` are in already.
       Review (2026-11-23, after *Send work in tmux*): the README's requirements say tmux 3.0 or later: Send work hands a task to `tmux new-window` as an argument of its own, which tmux runs directly only from 3.0 (an older tmux joins the arguments into a shell string).
+      Review (2026-11-23, after the second review): still lacking in that list: `core/viewspec.ts`, `core/send.ts`,
+      `core/readme.ts`, `adapters/mcp/` and `bin/pace-mcp.ts` (`core/tmux.ts`, `core/fleet.ts`, `bin/fleet.ts`,
+      `adapters/fleet.ts`, `bin/send.ts` and `adapters/tmux.ts` are in). The requirements also say what is optional:
+      `git` only adds the branch beside an agent in the fleet (`adapters/fleet.ts` shows none where git is missing or
+      the folder is no repository).
 - [ ] **No Herdr word left.**
       The Check's grep (`sh scripts/goal-check.sh`: tracked files and new ones, outside the history) finds Herdr in
       comments and test names of files no step owns (`testing/expect.ts`'s header, `core/account.ts`, `core/api.ts`,
@@ -619,6 +655,12 @@ pace holds the run's state.
       `adapters/antigravity/hook.ts`, `scripts/antigravity.ts`) beside `core/tmux.ts`'s. The fix is one: `showInSplit`
       takes the program's argv and quotes it with `commandLine`, so no host builds a command line, and the copies go.
       Red: a split of a view whose path holds a quote, on the fake tmux, runs it as written.
+      Review (2026-11-23, after *Send work in tmux*): two more paths from outside to a process, both argv, never a shell
+      string: a folder from a feed or a pane (`cwd`) reaches `git -C <folder> branch` (`adapters/fleet.ts`) and
+      `new-window -c <folder>` (`startWork`), and the task reaches the agent after `--` (tested against a real tmux, with a
+      `#(…)`, a `$(…)` and a leading dash). Red: a folder that holds a quote, a space, `$(…)` and a leading dash, on both,
+      is one argument, and a folder that is no directory starts nothing and says so (the form already refuses one it
+      did not offer: `folderPicked`).
 - [ ] **CHANGELOG and README final read** *(review)*. *Unreleased* lists every change of this run in the user's
       words. Run `sh scripts/goal-check.sh` and end with
       `PACE: GOAL` only when it prints `PASS` in the same turn.
@@ -852,3 +894,5 @@ pace holds the run's state.
 - 2026-11-23 · *A harness's pane, every session pooled* done: `harnessLines(fleet, { provider, account, now, cols, rows })` in `core/fleet.ts` (pure; Herdr's `chartLines` as the core's) draws the harness's name and its live sessions counted, then its quota's charts grown to fill the rows (title and blank line reserved: exactly `rows` lines wherever they can still grow), "none live yet" with nothing after; two accounts are two panes. `bin/band.ts --harness <provider> [--account <id>]` runs it (a harness that is none says which there are) and writes a frame only when its text changed. `liveOf('pane', feed, harness)` names it for every host: `adapters/views.ts` (ACP, Hermes), Codex's hook, pi and Antigravity's window pass the session's harness (`harnessIdOf`, in `core/host.ts`; the name `harnessOf` was taken there by the history function). *Keys, as the review asked:* a Node host's split carries `hostKeyOf(view, who)`: the charts `pane:<provider>[:<account>]` (`viewKey`'s, for every session), the rest as `splitKeyOf`; and `splitKeyOf('pane', session)`, which only Claude Code's viewer uses now, is `viewer:<session>`, so no session id, a provider's name included, can make the two the same key (by construction, with a test). Claude Code is untouched but for that key. *Premises changed on purpose:* the host tests that expected a per-session charts key (`pane:<session>`: the bridges, Codex, pi, Claude's viewer tests) now expect the harness's, or `viewer:`; Antigravity's window test expects `--harness antigravity` where it expected `--pane <feed>`. *Red first:* 11 of 44 unit tests, 3 of 7 `bin/band` ones (it read the word after `--harness` as a feed file), 5 host tests and Antigravity's failed; the `rows` mutant survived the first tests (nothing pinned the reserved lines), so a test that the pane fills 40 and 50 rows exactly kills it; mutations of `harnessLines`, the keys and the bridges' wiring all die. *Left:* `--pane <feed>` (one feed's charts) is still in `bin/band.ts` and `liveOf`, used by no host now; *Docs without Herdr* or the sweep may drop it. 1021 core, 229 Node-only and 1277 engine tests pass, run in sequence; typecheck, lint, validate and the README check clean.
 
 - 2026-11-23 · *Send work in tmux* done, in three layers. *Pure, `core/send.ts`:* `sendCommand(host, folder, task)` is `windowCommand`'s `new-window -d -n <name> -c <folder> <agent> -- <task>` (the task an argument of its own after `--`, so never a flag and never a shell string); a form as data, `SendState`, with `sendKey` (typing, backspace, tab and the arrows round the stops: the task, the hosts, the folders, the buttons; enter or space presses a chip, enter on the task is Start), `sendPress` (a click and enter share it: Start asks once more, never with no task, with Confirm in focus; Confirm hands back the work and clears the form for the next task; Back, Clear) and `sendScreen` (the rows, the recommended host named, folders under the home as `~`, the task with a caret and its end in sight, the question or what was started, each chip a hit keyed as its stop). *I/O:* `startWork` in `adapters/tmux.ts`; `bin/send.ts` (follows the fleet for the recommended host and the folders, tokenizes a paste, draws only on a change, says "Could not start" and keeps the task where tmux cannot); and a Send work chip after the fleet's tabs, on their line, that opens it with `showInSplit(SEND_VIEW)`, found again on a second press. *Found while building it:* (1) **tmux expands formats in a window's name**: a task starting `#(…)` came out of `list-windows` with the `#(…)` gone (probed on a throwaway server); no command ran in this tmux (nothing was created), so it is a mangled name, not an injection I can show, but each `#` is doubled so the window is named for the task; `%` is left alone (probed). (2) **The task reaches the agent intact on a real tmux:** a test starts a private tmux server and an agent that records its arguments; a task of `#(…)`, `;`, `&&`, `$(whoami)`, quotes and `--dangerously-skip-permissions` arrived as exactly `['--', task]` and nothing it names ran; this needs tmux 3.0 or later, which runs a command of several arguments directly (an older one joins them into a shell string): noted for the README's requirements in *Docs without Herdr*. (3) After a click on a host or folder the focus stayed on that chip, so the next typed word went nowhere; a click now leaves the focus where it was. *Decisions:* Herdr's `--no-daemon` for Codex is left behind (a Herdr reason); the window is detached so the form stays where it is; Send work has no quit key of its own but ctrl-C (q is a letter of the task). *Premises changed on purpose:* two fleet-screen assertions took "the first row is only tabs" and the focus index of an agent (5, after the tabs and Send work). *Red first:* 19 of 23 pure tests, 7 of 7 live ones (a silent stub; the first red run took minutes because each typed key waited out its limit, so tests type in one write), the real-tmux test, the fleet's live test; mutations of the form logic and screen (19, one survived: the right arrow), of the program (4) and of the escape (pure and real tmux) all die. A shared `testing/live.ts` was taken out of the fleet's test for the two programs, and the fake tmux makes a window's pane. 1044 core, 240 Node-only and 1300 engine tests pass, run in sequence; typecheck, lint, validate and the README check clean.
+
+- 2026-11-23 · Review after six more steps (the fleet's agents, the fleet drawn, its keys, `/pace fleet`, a harness's pane, Send work in tmux): the goal is still the right one and every *Done when* line still has a step. Every view now runs on native tmux and the new fleet is the one `/pace fleet` opens; what is left is the Herdr surface and its deletion, the docs, the author's names and the closing reviews. 15 steps open, 3 of them the closing reviews (the install, the security pass, the final read). One step added and four notes on steps, no first line of a ticked step touched. (1) **Added** *Dead code the views left*, after *Herdr deleted* and before the docs: measured with a script over the tracked sources, 137 exports have no production importer outside their own file and `adapters/herdr/`, 22 of them unused even in their own file; the tmux steps left `bin/band.ts --pane` (the flag is read, not refused, so removing it needs no test of its own: the red is on `liveOf('pane', feed)` with no harness, which is a type error and throws), `liveOf`'s no-harness branch, `bandArgs` and `LiveAgent.ctx`, and Herdr's deletion leaves `statusOf`, `openAgents`, `ageOf`, `afterStart`, `SendWhere`, `sendForm`'s popup branch (`bin/send.ts` only ever takes the pane path) and `ScreenOptions` with no caller. `NO_FLEET`, which the first look listed, stays: `fleetLines` uses it. The tmux command builders and eight test-only exports are "to decide", a line each in the commit. (2) *The Herdr opener, on tmux* must use `hostKeyOf` and `liveOf(…, harness)`, as the other hosts do since *A harness's pane*: with `splitKeyOf` the Codex skill's `band` would open a second copy of the pane beside the hook's. (3) *The load check* budgets the views as they are now (`bin/fleet.ts`, `bin/band.ts --harness`, `bin/send.ts`, the activity view, the band client) and counts tmux calls per read, not time. (4) *Security pass*: a folder from a feed or a pane reaches `git -C` and `new-window -c`, both as argv, with a red on each. (5) *Docs without Herdr*: five modules still lacking in the architecture list (`core/viewspec.ts`, `core/send.ts`, `core/readme.ts`, `adapters/mcp/`, `bin/pace-mcp.ts`), and `git` named as optional in the requirements. Measured, not acted on yet: Herdr is named in 64 files (408 mentions, 50 of those files outside Herdr's own folders) by the Check's exclusions, and the author's names in 14 lines of 7 files, as the earlier review counted. The Check, timed one step at a time at a load of 1.2: `tsc` 3 s, lint 1 s, the core suite (1044 tests) 2 s, the Node-only tests (240, the live fleet, send and band ones included) 49 s, `validate` 2 s, the engine suite (1300) 15 s: about 75 s, inside its 10 minutes with room, so the plan's "about 2 minutes" stands as the upper figure (the Hermes flake is the one thing load changes). Order kept: the load check, the Hermes test, the opener, the surface, ACP, the deletion, the dead code, `tsc`, the docs, the sweep, the author's names, then the closing reviews.
