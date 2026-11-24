@@ -15,7 +15,7 @@ const Host = oneOf('claude', 'codex', 'pi', 'acp', 'hermes')
 const Day = Type.String({ pattern: '^\\d{4}-\\d{2}-\\d{2}$' })
 
 /** A check, as the plan states it: the shape of `Check` in core/checks.ts, which a test holds equal */
-const CheckFile = Type.Object({
+const CheckObject = Type.Object({
   id: Id,
   command: Type.Union([Type.Object({ argv: Type.Array(Type.String(), { minItems: 1 }) }), Type.Object({ shell: Type.String({ minLength: 1 }) })]),
   cwd: nullable(Type.String({ minLength: 1 })),
@@ -26,6 +26,9 @@ const CheckFile = Type.Object({
   when: oneOf('last-step', 'each-step', 'review', 'manual'),
   retries: Type.Integer({ minimum: 0, maximum: MAX_RETRIES }),
 })
+
+/** A check of a plan as a run keeps its own copy of it (core/runfile.ts): the same shape, every object closed */
+export const CheckFile = strict(CheckObject)
 
 const StepFile = Type.Object({
   id: Id,
@@ -54,7 +57,7 @@ export const Plan = strict(Type.Object({
   v: Type.Literal(1),
   title: Type.String({ minLength: 1 }),
   goal: Type.Object({ text: Type.String({ minLength: 1 }), doneWhen: Type.Array(Type.String({ minLength: 1 }), { minItems: 1 }), reviewers: Type.Array(Type.String({ minLength: 1 })) }),
-  checks: Type.Array(CheckFile),
+  checks: Type.Array(CheckObject),
   run: Type.Object({
     mode: oneOf('auto', 'ultra'),
     maxTurns: Type.Integer({ minimum: 1, maximum: 2000 }),

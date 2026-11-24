@@ -184,7 +184,20 @@ export type PaceCheckResult = 'pass' | 'fail' | 'timeout' | 'unstarted'
 export type PaceCheckRun = { result: PaceCheckResult; revision: number; ticks: number; attempt: number; at: number; output: string }
 
 /** A Check's state in a run: its last run, the one under way, the runs so far and how many in a row ended as the last did */
-export type PaceCheckState = { last: PaceCheckRun | null; running: { startedAt: number; revision: number; ticks: number } | null; runs: number; streak: number }
+export type PaceCheckState = { last: PaceCheckRun | null; running: { startedAt: number; revision: number; ticks: number; probe?: true } | null; runs: number; streak: number }
+
+/** A Check as data, as the plan file says it (core/checks.ts's `Check`, ADR 0028) and as a run carries it, captured at the start */
+export type PaceCheckData = {
+  id: string
+  command: { argv: string[] } | { shell: string }
+  cwd: string | null
+  timeoutMinutes: number
+  env: string[]
+  pass: { exit: number; contains: string | null }
+  gate: 'goal' | 'step' | 'none'
+  when: 'last-step' | 'each-step' | 'review' | 'manual'
+  retries: number
+}
 
 /** Who started a turn: pace's own prompt, the user, or neither (a task's answer, a schedule) */
 export type PaceTurnOwner = 'pace' | 'user' | 'other'
@@ -231,6 +244,10 @@ export type PaceRun = {
   check: { revision: number; probe?: true } | null
   /** Each Check's state by id (ADR 0028); absent in a run stored before, which reads as none */
   checks?: Record<string, PaceCheckState>
+  /** The plan file's checks as data, captured at the start like the `Check:` line (an edit of the plan changes nothing of what this run runs); a Markdown plan has none, and the goal's Check is its line */
+  planChecks?: PaceCheckData[]
+  /** The plan's revision and ticks as the run last saw them, for a check that starts where no event carries them (a review) */
+  seen?: { revision: number; ticks: number }
   reviews: number
   /** Why a review is owed, and what the Check said when it failed */
   due?: { reason: string; tail?: string }

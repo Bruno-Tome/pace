@@ -152,6 +152,39 @@ test('checks that do not parse are left out, the rest of the run kept', () => {
   for (const checks of broken) expect(prefsFrom({}, { at: 0, auto: { ...RUN, run: { ...good, checks } } }).auto).toEqual({ ...RUN, run: good })
 })
 
+const PLAN_CHECK = { id: 'lint', command: { argv: ['npm', 'run', 'lint'] }, cwd: null, timeoutMinutes: 5, env: ['CI=1'], pass: { exit: 0, contains: null }, gate: 'step', when: 'each-step', retries: 1 }
+const stored = (run: unknown) => prefsFrom({}, { at: 0, auto: JSON.parse(JSON.stringify({ ...RUN, run })) }).auto
+
+test('the plan\'s checks, what the run last saw of the plan and a probing check read back whole; a run stored before them has none', () => {
+  const good = RUN_STATE()
+  const shell = { ...PLAN_CHECK, id: 'goal', command: { shell: 'sh scripts/goal-check.sh' }, cwd: 'sub', timeoutMinutes: 60, pass: { exit: 0, contains: 'ok' }, gate: 'goal', when: 'last-step', retries: 3 }
+  const run = {
+    ...good, planChecks: [PLAN_CHECK, shell], seen: { revision: 2, ticks: 4 },
+    checks: { lint: { last: null, running: { startedAt: 1, revision: 2, ticks: 4, probe: true as const }, runs: 0, streak: 0 } },
+  }
+  expect(stored(run)).toEqual({ ...RUN, run })
+  expect(stored(good)).toEqual({ ...RUN, run: good })
+  const plain = { ...run, checks: { lint: { last: null, running: { startedAt: 1, revision: 2, ticks: 4 }, runs: 0, streak: 0 } } }
+  expect(stored(plain)).toEqual({ ...RUN, run: plain })
+})
+
+test('plan checks, a seen pair or a probe that do not parse are left out, the rest of the run kept', () => {
+  const good = RUN_STATE()
+  const brokenChecks = [
+    'lint', null, {}, [3], [{ ...PLAN_CHECK, id: '' }], [{ ...PLAN_CHECK, command: { argv: [] } }], [{ ...PLAN_CHECK, command: { argv: ['a', ''] } }], [{ ...PLAN_CHECK, command: { shell: '' } }],
+    [{ ...PLAN_CHECK, command: {} }], [{ ...PLAN_CHECK, cwd: 4 }], [{ ...PLAN_CHECK, timeoutMinutes: 0 }], [{ ...PLAN_CHECK, timeoutMinutes: 61 }], [{ ...PLAN_CHECK, env: [1] }],
+    [{ ...PLAN_CHECK, pass: { exit: 0.5, contains: null } }], [{ ...PLAN_CHECK, pass: { exit: 0, contains: 3 } }], [{ ...PLAN_CHECK, gate: 'all' }], [{ ...PLAN_CHECK, when: 'never' }],
+    [{ ...PLAN_CHECK, retries: 4 }], [{ ...PLAN_CHECK, retries: 1.5 }], [PLAN_CHECK, { ...PLAN_CHECK, id: 7 }],
+  ]
+  for (const planChecks of brokenChecks) expect(stored({ ...good, planChecks })).toEqual({ ...RUN, run: good })
+  for (const seen of ['x', null, { revision: 1 }, { revision: -1, ticks: 0 }, { revision: 1, ticks: 1.5 }, { revision: '1', ticks: 0 }]) expect(stored({ ...good, seen })).toEqual({ ...RUN, run: good })
+  const withChecks = { ...good, checks: { lint: { last: null, running: { startedAt: 1, revision: 2, ticks: 4, probe: true as const }, runs: 0, streak: 0 } } }
+  // a probe that is not the literal true is as wrong as any other key of a running check: the checks are left out
+  const asFalse = { lint: { last: null, running: { startedAt: 1, revision: 2, ticks: 4, probe: false }, runs: 0, streak: 0 } }
+  expect(stored({ ...good, checks: asFalse })).toEqual({ ...RUN, run: good })
+  expect(stored(withChecks)).toEqual({ ...RUN, run: withChecks })
+})
+
 test('a wait on a check and a check run by pace_check read back whole', () => {
   const good = RUN_STATE()
   const wait = { ...good.wait!, items: [{ kind: 'check', check: 'goal', max: 600 }, { kind: 'check', max: 60 }] }

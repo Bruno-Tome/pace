@@ -3,7 +3,7 @@
 // ids: the count the views read is worked out from them. A schema says its shape; `runProblems` says what the plan contradicts. Pure; times in ms.
 
 import type { PaceRun } from '../types'
-import { Id, type Plan } from './planfile.ts'
+import { CheckFile, Id, type Plan } from './planfile.ts'
 import { Type, childPath, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from './schema.ts'
 import { sealProblem, sealed } from './seal.ts'
 
@@ -40,7 +40,7 @@ const WaitItem = Type.Union([
 const CheckRun = Type.Object({ result: oneOf('pass', 'fail', 'timeout', 'unstarted'), revision: Count, ticks: Count, attempt: Count, at: Type.Number(), output: Text })
 const CheckState = Type.Object({
   last: nullable(CheckRun),
-  running: nullable(Type.Object({ startedAt: Type.Number(), revision: Count, ticks: Count })),
+  running: nullable(Type.Object({ startedAt: Type.Number(), revision: Count, ticks: Count, probe: Type.Optional(Type.Literal(true)) })),
   runs: Count,
   streak: Count,
 })
@@ -93,6 +93,10 @@ export const RunFile = strict(Type.Object({
   /** the Check under way, on the plan's revision it started on; `probe`: the model asked for it */
   check: nullable(Type.Object({ revision: Count, probe: Type.Optional(Type.Literal(true)) })),
   checks: Type.Optional(Type.Record(Id, CheckState)),
+  /** the plan's checks as data, captured at the start: an edit of the plan changes nothing of what this run runs */
+  planChecks: Type.Optional(Type.Array(CheckFile)),
+  /** the plan's revision and ticks as the run last saw them */
+  seen: Type.Optional(Type.Object({ revision: Count, ticks: Count })),
   reviews: Type.Object({ count: Count, due: nullable(Type.Object({ reason: Text, tail: Type.Optional(Text) })) }),
   parallel: Type.Optional(Type.Array(Text)),
   model: Type.Optional(Name),
@@ -149,6 +153,8 @@ export function toRunFile(run: PaceRun, ctx: RunContext): RunFile {
     ...(run.why !== undefined ? { why: run.why } : {}),
     check: run.check,
     ...(run.checks ? { checks: run.checks } : {}),
+    ...(run.planChecks ? { planChecks: run.planChecks } : {}),
+    ...(run.seen ? { seen: run.seen } : {}),
     reviews: { count: run.reviews, due: run.due ?? null },
     ...(run.parallel ? { parallel: run.parallel } : {}),
     ...(run.model !== undefined ? { model: run.model } : {}),
@@ -197,6 +203,8 @@ export function fromRunFile(file: RunFile, order: readonly { id: string; title: 
     block: file.block,
     check: file.check,
     ...(file.checks ? { checks: file.checks } : {}),
+    ...(file.planChecks ? { planChecks: file.planChecks } : {}),
+    ...(file.seen ? { seen: file.seen } : {}),
     reviews: file.reviews.count,
     ...(file.reviews.due ? { due: file.reviews.due } : {}),
     done: order.filter(s => finished(own(file.steps, s.id)?.state)).length,
@@ -236,6 +244,9 @@ export function runProblems(file: RunFile, plan: Plan): Problem[] {
 
   // A check the file keeps is the plan's
   for (const id of Object.keys(file.checks ?? {})) if (!plan.checks.some(c => c.id === id)) add(childPath('$.checks', id), 'is no check of the plan')
+
+  // A check the run carries is the plan's
+  ;(file.planChecks ?? []).forEach((c, i) => { if (!plan.checks.some(p => p.id === c.id)) add(childPath('$.planChecks', String(i)), 'is no check of the plan') })
 
   // A run is done only when every step is done or skipped, and an ultra run too when each check that gates the goal passed on the plan's revision as it is now (auto mode runs no check)
   if (file.phase === 'done') {

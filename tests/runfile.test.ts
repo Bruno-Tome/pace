@@ -131,6 +131,23 @@ describe('the run file, and the run that maps onto it', () => {
     expect(fromRunFile(JSON.parse(JSON.stringify(file)), ORDER)).toEqual({ ...run, turn: null, sent: false })
   })
 
+  test('the plan\'s checks, what the run last saw of the plan and a probing check go into the file and come back, and a run with none leaves no trace of them', () => {
+    const goal = PLAN.checks[0]!
+    const run: Run = {
+      ...RUN, planChecks: [goal, { ...goal, id: 'lint', command: { argv: ['npm', 'run', 'lint'] }, gate: 'step', when: 'each-step' }], seen: { revision: 2, ticks: 3 },
+      checks: { lint: { last: null, running: { startedAt: 6, revision: 2, ticks: 3, probe: true }, runs: 0, streak: 0 } },
+    }
+    const file = toRunFile(run, ctxOf(ALL_TODO))
+    const json = JSON.parse(JSON.stringify(file))
+    expect(json.planChecks.length).toBe(2)
+    expect(json.seen).toEqual({ revision: 2, ticks: 3 })
+    expect(validate(RunFile, json).ok).toBe(true)
+    expect(fromRunFile(json, ORDER)).toEqual({ ...run, turn: null, sent: false })
+    const plain = toRunFile(RUN, ctxOf(ALL_TODO))
+    expect('planChecks' in plain || 'seen' in plain).toBe(false)
+    expect(fromRunFile(plain, ORDER)).toEqual({ ...RUN, turn: null, sent: false })
+  })
+
   // In four parts, each well inside the engine's 5 s limit for a test on a loaded machine
   for (const part of [0, 1, 2, 3]) test('on the seeded sequences of the run\'s own invariants, every state the run reaches maps onto a valid file and back, equal (part ' + (part + 1) + ' of 4)', () => {
     const first = Math.floor(SEEDS * part / 4) + 1
@@ -245,6 +262,37 @@ describe('the run file, and the plan it follows', () => {
     const file = GOOD()
     const state = { last: null, running: null, runs: 0, streak: 0 }
     expect(problems({ ...file, checks: { goal: state, lint: state } })).toEqual([{ path: '$.checks.lint', message: 'is no check of the plan' }])
+  })
+})
+
+describe('the run file, its plan checks', () => {
+  const goal = PLAN.checks[0]!
+  const withChecks = () => ({ ...GOOD(), planChecks: [goal], seen: { revision: 2, ticks: 0 } })
+
+  test('are the plan\'s: one the plan does not have is named by its place in the list', () => {
+    expect(problems(withChecks())).toEqual([])
+    expect(problems({ ...withChecks(), planChecks: [goal, { ...goal, id: 'ghost' }] })).toEqual([{ path: '$.planChecks[1]', message: 'is no check of the plan' }])
+  })
+
+  test('have the shape of the plan\'s, and what the run last saw is two counts: a wrong one is refused with its path', () => {
+    expect(problems({ ...withChecks(), planChecks: [{ ...goal, gate: 'all' }] }).map(p => p.path)).toEqual(['$.planChecks[0].gate'])
+    expect(problems({ ...withChecks(), planChecks: [{ ...goal, extra: 1 }] }).map(p => p.path)).toEqual(['$.planChecks[0].extra'])
+    expect(problems({ ...withChecks(), planChecks: 'goal' }).map(p => p.path)).toEqual(['$.planChecks'])
+    expect(problems({ ...withChecks(), seen: { revision: -1, ticks: 0 } }).map(p => p.path)).toEqual(['$.seen.revision'])
+    expect(problems({ ...withChecks(), seen: { revision: 1 } }).map(p => p.path)).toEqual(['$.seen.ticks'])
+    const running = (probe: unknown) => ({ ...withChecks(), checks: { goal: { last: null, running: { startedAt: 1, revision: 2, ticks: 0, probe }, runs: 0, streak: 0 } } })
+    expect(problems(running(true))).toEqual([])
+    expect(problems(running(false)).map(p => p.path)).toEqual(['$.checks.goal.running'])
+  })
+
+  test('a file with none of them is as it was: the same file, the same sum', () => {
+    const file = GOOD()
+    expect('planChecks' in file || 'seen' in file).toBe(false)
+    expect(problems(JSON.parse(JSON.stringify(file)))).toEqual([])
+    expect(readRunFile(JSON.stringify(file), PLAN).ok).toBe(true)
+    const kept = toRunFile({ ...RUN, planChecks: [goal] }, ctxOf(ALL_TODO))
+    expect(kept.sum).not.toBe(file.sum)
+    expect(kept.sum).toBe(sumOf(kept))
   })
 })
 
