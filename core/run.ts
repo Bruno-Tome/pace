@@ -344,8 +344,9 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       return startExtras(goal, fx, at, { revision, ticks: ticksNow, allDone: !next })
     }
     case 'pace_replan':
-      fx.push({ kind: 'answer', result: replanResult() })
-      return counted({ ...s, reviews: s.reviews + 1, due: { reason: call.why } })
+      fx.push({ kind: 'answer', result: replanResult(call.patch !== undefined) })
+      // A patch is not applied yet: the review it owes carries it, as the model proposed it
+      return counted({ ...s, reviews: s.reviews + 1, due: { reason: call.patch ? call.why + '. The patch you proposed, which pace has not applied: ' + JSON.stringify(call.patch) : call.why } })
     case 'pace_room':
       fx.push({ kind: 'answer', result: roomResult(room, at) })
       return counted(s)
