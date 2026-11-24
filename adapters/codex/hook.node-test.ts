@@ -2,7 +2,7 @@
 // `node --test adapters/codex/hook.node-test.ts`; not a *.test.ts, which Claude Code would load and cannot.
 
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -12,6 +12,9 @@ import { logFile } from '../../core/log.ts'
 import { fakeTmux } from '../../testing/fake-tmux.ts'
 import { shellWords } from '../../testing/shell.ts'
 import { readFeeds } from '../log.ts'
+import { sha256Hex } from '../../core/account.ts'
+import { convertMarkdown, planText, seedRun } from '../../core/planconvert.ts'
+import { readRunFile } from '../../core/runfile.ts'
 import { hookInput, tokenCount, tokenCountNoInfo } from './fixtures.ts'
 
 const SESSION = '01a1aa40-0781-75c2-a5ae-6367b424026e'
@@ -419,5 +422,113 @@ describe('warnings in Codex', () => {
     const home = homeWith({ percent: 85 })
     expect(out(run(home, input('Stop'))).systemMessage).toContain('85% used')
     expect(out(run(home, input('Stop'))).systemMessage).toBeUndefined()
+  })
+})
+
+describe('a run in Codex, on a plan file', () => {
+  /** A folder with a plan file (two steps) and its run file, which is where the session runs */
+  function workJson(): { dir: string; plan: ReturnType<typeof convertMarkdown>['plan']; text: string } {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-work-'))
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const text = planText(plan)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(plan, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    return { dir, plan, text }
+  }
+  const runFileOf = (dir: string, plan: ReturnType<typeof convertMarkdown>['plan']) => {
+    const r = readRunFile(readFileSync(join(dir, '.pace/run.json'), 'utf8'), plan)
+    if (!r.ok) throw new Error('run.json is refused')
+    return r.value
+  }
+
+  test('the MCP server is given the plan file\'s steps, so the agent\'s step done is understood', () => {
+    const { dir } = workJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    expect(JSON.parse(readFileSync(join(mcpDir(home), 'codex.run.json'), 'utf8')).steps.map((s: { text: string }) => s.text)).toEqual(['Read the feed.', 'Draw the band.'])
+    expect(mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did it' }).content[0].text).toContain('Ticked step 1')
+  })
+
+  test('a step done is ticked in run.json with its evidence and Codex as the host, plan.json is left byte for byte, and the turn goes on to the next step', () => {
+    const { dir, plan, text } = workJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    expect(runFileOf(dir, plan)).toMatchObject({ phase: 'running', mode: 'auto' })
+    mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did it' })
+    const stopped = out(run(home, stopAt(dir, 'Done with one.')))
+    expect(readFileSync(join(dir, '.pace/plan.json'), 'utf8')).toBe(text)
+    const kept = runFileOf(dir, plan)
+    expect(kept.steps['read-the-feed']).toMatchObject({ state: 'done', done: { evidence: 'did it', by: { host: 'codex' } } })
+    expect(kept.steps['draw-the-band']!.state).toBe('todo')
+    expect(stopped.reason).toContain('Continue with the next unfinished step of .pace/plan.json')
+    expect(JSON.parse(readFileSync(join(mcpDir(home), 'codex.run.json'), 'utf8')).steps.map((s: { state: string }) => s.state)).toEqual(['done', 'next'])
+  })
+})
+
+describe('a run file that is refused, in Codex', () => {
+  /** A plan file whose run file is then hand-edited into something the reader refuses */
+  function refusedJson(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-work-'))
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const text = planText(plan)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(plan, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    return dir
+  }
+  const spoil = (dir: string) => writeFileSync(join(dir, '.pace/run.json'), '{ hand edited, not JSON')
+  const said = (r: { stdout: string }) => JSON.stringify(out(r))
+  const refusal = /run\.json|run file/
+
+  test('the command that starts the run shows a run file that cannot be kept, and the Stops after it do not repeat it', () => {
+    const dir = refusedJson()
+    const home = homeWith()
+    chmodSync(join(dir, '.pace'), 0o555)
+    try {
+      const r = run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+      expect(said(r)).toMatch(refusal)
+      expect(said(run(home, stopAt(dir, 'Done with one.')))).not.toMatch(refusal)
+    } finally { chmodSync(join(dir, '.pace'), 0o755) }
+  })
+
+  test('a refusal met at a Stop is shown once, the next Stops do not repeat it', () => {
+    const dir = refusedJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    spoil(dir)
+    const first = said(run(home, stopAt(dir, 'Done with one.')))
+    const second = said(run(home, stopAt(dir, 'Still going.')))
+    expect(first).toMatch(refusal)
+    expect(second).not.toMatch(refusal)
+  })
+
+  test('a refusal met at a prompt of the person\'s is shown, and not again at the Stop after it', () => {
+    const dir = refusedJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    spoil(dir)
+    const prompted = said(run(home, promptAt(dir, 'carry on')))
+    const stopped = said(run(home, stopAt(dir, 'Done with one.')))
+    expect(prompted).toMatch(refusal)
+    expect(stopped).not.toMatch(refusal)
+  })
+
+  test('a refusal met at an Interrupt is shown', () => {
+    const dir = refusedJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    spoil(dir)
+    expect(said(run(home, at(input('Interrupt'), dir)))).toMatch(refusal)
+  })
+
+  test('a Stop that sends the next prompt shows the refusal beside it', () => {
+    const dir = refusedJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    spoil(dir)
+    const r = out(run(home, stopAt(dir, 'Done with one.')))
+    expect(r.decision).toBe('block')
+    expect(r.systemMessage).toMatch(refusal)
   })
 })

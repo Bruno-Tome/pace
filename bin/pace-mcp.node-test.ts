@@ -53,4 +53,26 @@ describe('pace-mcp over stdio', () => {
     expect(inbox.length).toBe(1)
     expect(inbox[0].call).toMatchObject({ tool: 'pace_step_done', step: 1 })
   })
+
+  test('characterization of the server on a plan file\'s run file, written here by hand with no hook involved: a step done by its first line, a replan with a patch and a check are answered and queued, with the plan file\'s steps on the event', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-mcp-'))
+    const run = step(idle(), { at: 1, kind: 'start', plan: '.pace/plan.json', max: 40, lacks: null }, ROOM).state
+    const steps = [{ text: 'Read the feed.', state: 'now', section: null }, { text: 'Draw the band.', state: 'next', section: null }]
+    writeFileSync(join(dir, 'k1.run.json'), JSON.stringify({ run, room: ROOM, steps, applied: 0 }))
+    const call = (id: number, name: string, args: object) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })
+    const patch = [{ kind: 'add', title: 'Test it.', after: 'draw-the-band' }]
+    const r = await client(dir, [...init, call(2, 'pace_step_done', { step: 'Read the feed.', evidence: 'ran it' }), call(3, 'pace_replan', { why: 'a step is missing', patch }), call(4, 'pace_replan', { why: 'x', patch: [{ kind: 'add' }] }), call(5, 'pace_check', {})])
+    const answer = (id: number) => r.find(m => m.id === id).result
+    expect(answer(2)).toMatchObject({ isError: false })
+    expect(answer(2).content[0].text).toContain('Ticked step 1')
+    expect(answer(3)).toMatchObject({ isError: false })
+    // A patch that is not valid is refused with where, and not queued
+    expect(answer(4).isError).toBe(true)
+    expect(answer(4).content[0].text).toContain('patch')
+    expect(answer(5).content[0].text.length).toBeGreaterThan(0)
+    const inbox = readFileSync(join(dir, 'k1.inbox.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l))
+    expect(inbox.map(e => e.call.tool)).toEqual(['pace_step_done', 'pace_replan', 'pace_check'])
+    expect(inbox[0].steps.map((s: { text: string }) => s.text)).toEqual(['Read the feed.', 'Draw the band.'])
+    expect(inbox[1].call.patch).toEqual(patch)
+  })
 })

@@ -20,7 +20,9 @@ import { dirname, join } from 'node:path'
 
 import type { PaceAuto } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
-import { revisionsOf, stepsOf } from '../../core/plan.ts'
+import { isJsonPlan } from '../../core/paths.ts'
+import { planState } from '../../core/planread.ts'
+import { keepRun } from '../../core/runstore.ts'
 import { commandOf } from '../../core/command.ts'
 import { feedFile, harnessIdOf, type PaceFeed } from '../../core/host.ts'
 import { eventsOf } from '../../core/log.ts'
@@ -35,11 +37,14 @@ import { inboxFrom, readRunFile, runPath, type RunFile } from '../mcp/state.ts'
 import { commandLine, paneOfEnv } from '../../core/tmux.ts'
 import { hostKeyOf } from '../../core/viewspec.ts'
 import { showInSplit } from '../tmux.ts'
-import { carry, dueEvents, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
+import { carry, dueEvents, fileIO, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
 import { codexMetered, hookInputOf, nextFeed, rolloutOf, type HookInput, type RolloutLast } from './rollout.ts'
 
 /** Where the hook keeps how far into a session's rollout it has read, relative to the home directory */
 const cursorFile = (session: string) => `.local/state/pace/codex/${session.replace(/[^A-Za-z0-9_-]/g, '_')}.json`
+
+/** Where the hook keeps the refusals already said in a session (a run file refused, a tick refused), so each is said once */
+const toldFile = (session: string) => cursorFile(session).replace(/\.json$/, '.told.json')
 
 /** Where the hook keeps the warnings already said, shared by Codex's sessions, relative to the home directory */
 const ALERTED_FILE = '.local/state/pace/codex/alerted.json'
@@ -233,55 +238,77 @@ class Session {
   run: Run
   prompts: string[] = []
   says: string[] = []
+  /** The refusals of a run file or of a tick that this hook call has to say: new ones only, each said once in a session */
+  refusals: string[] = []
   applied: number
   private home: string
   private cwd: string
   private feed: PaceFeed
+  private told: Set<string>
   constructor(home: string, cwd: string, feed: PaceFeed) {
     this.home = home
     this.cwd = cwd
     this.feed = feed
     this.run = runOfFeed(feed)
+    const told = readJson(join(home, toldFile(feed.session)))
+    this.told = new Set(Array.isArray(told) ? told.filter((x): x is string => typeof x === 'string') : [])
     this.applied = readRunFile(diskFiles, join(home, MCP_DIR), MCP_KEY)?.applied ?? 0
   }
-  dispatch(events: readonly RunEvent[]): void {
-    const c = carry(this.run, events, roomFor(this.feed, Date.now()), this.cwd)
+  async dispatch(events: readonly RunEvent[]): Promise<void> {
+    const c = await carry(this.run, events, roomFor(this.feed, Date.now()), this.cwd, { session: this.feed.session, host: 'codex', model: this.feed.model ?? null, agent: null })
     this.run = c.run
     this.prompts.push(...c.prompts)
     this.says.push(...c.says)
+    this.refuse(...c.refused)
+  }
+  /** A refusal to say: not one this session has said before */
+  refuse(...texts: string[]): void {
+    const fresh = texts.filter((t, i) => !this.told.has(t) && texts.indexOf(t) === i)
+    if (!fresh.length) return
+    for (const t of fresh) this.told.add(t)
+    this.refusals.push(...fresh)
+    writeAtomically(join(this.home, toldFile(this.feed.session)), JSON.stringify([...this.told].slice(-50)))
+  }
+  /** What a hook call says back with what it has to say of its own: the refusals, beside whatever the output already says */
+  said(out: Output): Output {
+    return this.refusals.length ? { ...out, systemMessage: [out.systemMessage, ...this.refusals].filter(Boolean).join('. ') } : out
   }
   /** What fell due while no hook ran: a wait past its maximum, a hold that is over */
-  due(): void {
+  async due(): Promise<void> {
     const now = Date.now()
     if (!live(this.run)) return
     const events = dueEvents(this.run, now)
     if (this.run.phase === 'held' && this.run.hold && this.run.hold.until <= now) events.push({ at: now, kind: 'timer', name: 'hold' })
-    if (events.length) this.dispatch(events)
+    if (events.length) await this.dispatch(events)
   }
   /** A turn exists for what follows, whoever started it */
-  turn(owner?: 'user'): void {
+  async turn(owner?: 'user'): Promise<void> {
     if (!live(this.run) || this.run.turn) return
-    this.dispatch([{ at: Date.now(), kind: 'turn.start', owner: owner ?? (this.run.sent ? 'pace' : 'other') }])
+    await this.dispatch([{ at: Date.now(), kind: 'turn.start', owner: owner ?? (this.run.sent ? 'pace' : 'other') }])
   }
   /** The agent's calls the MCP server queued, applied in order */
-  tools(): void {
+  async tools(): Promise<void> {
     const events = inboxFrom(diskFiles, join(this.home, MCP_DIR), MCP_KEY, this.applied)
     this.applied += events.length
-    if (live(this.run) && events.length) this.dispatch(events)
+    if (live(this.run) && events.length) await this.dispatch(events)
   }
   /** A run starting leaves the calls of an earlier one behind */
   fresh(): void { this.applied = inboxFrom(diskFiles, join(this.home, MCP_DIR), MCP_KEY, 0).length }
-  planText(): string {
-    try { return readFileSync(join(this.cwd, this.run.plan), 'utf8') } catch { return '' }
-  }
+  /** The plan as the shared reader has it: a Markdown plan's lines, or a plan file's steps with the run file's ticks */
+  plan() { return planState(fileIO(this.cwd), this.run.plan) }
   /** Stores the run in the feed and in the MCP server's file; none for a run that ended */
-  save(): void {
+  async save(): Promise<void> {
     const r = this.run
     const gone = r.phase === 'idle' || (r.phase === 'done' && !r.closing)
     this.feed = withAuto(this.home, this.feed, gone ? null : autoOfRun(r))
     if (!gone) {
-      const file: RunFile = { run: r, room: roomFor(this.feed, Date.now()), steps: stepsOf(this.planText(), false), applied: this.applied }
+      const file: RunFile = { run: r, room: roomFor(this.feed, Date.now()), steps: (await this.plan()).steps, applied: this.applied }
       diskFiles.write(runPath(join(this.home, MCP_DIR), MCP_KEY), JSON.stringify(file))
+      // A run on a plan file is kept in its run file too; a run file that cannot be kept is said once in the session (the run goes on in the feed)
+      if (isJsonPlan(r.plan)) {
+        const kept = await keepRun(fileIO(this.cwd), r.plan, r, Date.now()).catch(e => ({ ok: false as const, why: String(e) }))
+        if (!kept.ok) this.refuse(`pace: the run is not kept in its run file: ${kept.why}`)
+      }
     }
   }
 }
@@ -306,10 +333,11 @@ async function command(home: string, feed: PaceFeed, args: string, cwd: string):
         const s = new Session(home, cwd, feed)
         if (first.kind === 'start') { s.run = idle(); s.fresh() }
         if (first.kind === 'resume' && d.plan) s.run = { ...s.run, plan: d.plan }
-        s.dispatch(d.events)
-        s.save()
+        await s.dispatch(d.events)
+        await s.save()
         // The first prompt of a run is the one this prompt carries on to Codex, with the instructions
-        if ((first.kind === 'start' || first.kind === 'resume') && s.prompts.length) return goOn(`${protocol()}\n\n${s.prompts.join('\n\n')}`)
+        if ((first.kind === 'start' || first.kind === 'resume') && s.prompts.length) return s.said(goOn(`${protocol()}\n\n${s.prompts.join('\n\n')}`))
+        return s.said(block(d.say))
       }
       return block(d.say)
     }
@@ -319,35 +347,35 @@ async function command(home: string, feed: PaceFeed, args: string, cwd: string):
 const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, ms))
 
 /** A turn's end: the run decides on the agent's calls and its marker; a wait or a hold short enough is waited out here, else the next hook looks again */
-function atStop(home: string, input: HookInput, feed: PaceFeed): Output {
+async function atStop(home: string, input: HookInput, feed: PaceFeed): Promise<Output> {
   const s = new Session(home, input.cwd, feed)
   if (!live(s.run)) return {}
   const deadline = Date.now() + HOOK_BUDGET_MS
-  s.due()
-  s.turn()
-  s.tools()
-  const text = s.planText()
-  s.dispatch(markerEvents(input.answer ?? '', { at: Date.now(), steps: stepsOf(text, false), mode: s.run.mode, why: 'answer', revision: revisionsOf(text) }))
+  await s.due()
+  await s.turn()
+  await s.tools()
+  const plan = await s.plan()
+  await s.dispatch(markerEvents(input.answer ?? '', { at: Date.now(), steps: plan.steps, mode: s.run.mode, why: 'answer', revision: plan.revision, ticks: plan.ticks }))
   for (;;) {
     const now = Date.now()
     if (s.prompts.length || !live(s.run)) break
     if (s.run.phase === 'held' && s.run.hold && s.run.hold.until <= deadline) {
       sleep(s.run.hold.until - now)
-      s.dispatch([{ at: Date.now(), kind: 'timer', name: 'hold' }])
+      await s.dispatch([{ at: Date.now(), kind: 'timer', name: 'hold' }])
       continue
     }
     if (s.run.wait && now < deadline) {
       const events = [...dueEvents(s.run, now), ...lookAtWait(s.run, input.cwd, now)]
-      if (events.length) { s.dispatch(events); continue }
+      if (events.length) { await s.dispatch(events); continue }
       sleep(Math.min(500, deadline - now))
       continue
     }
     break
   }
-  s.save()
-  if (s.prompts.length) return block(s.prompts.join('\n\n'))
+  await s.save()
+  if (s.prompts.length) return s.said(block(s.prompts.join('\n\n')))
   const held = s.run.phase === 'held' ? ['/pace auto resume goes on now'] : []
-  const said = [...s.says, ...held].join('. ')
+  const said = [...s.says, ...s.refusals, ...held].join('. ')
   return said ? { systemMessage: said } : {}
 }
 
@@ -379,12 +407,12 @@ async function main(): Promise<void> {
   const feed = locked(home, input, () => update(home, input))
   if (!feed) return
   {
-    if (input.event === 'Stop') out = atStop(home, input, feed)
+    if (input.event === 'Stop') out = await atStop(home, input, feed)
     else if (args != null) out = await command(home, feed, args, input.cwd)
-    else if (input.event === 'UserPromptSubmit') out = atPrompt(home, input, feed)
+    else if (input.event === 'UserPromptSubmit') out = await atPrompt(home, input, feed)
     else if (input.event === 'Interrupt') {
       const s = new Session(home, input.cwd, feed)
-      if (live(s.run)) { s.turn(); s.dispatch([{ at: Date.now(), kind: 'turn.end', why: 'interrupt', running: false }]); s.save() }
+      if (live(s.run)) { await s.turn(); await s.dispatch([{ at: Date.now(), kind: 'turn.end', why: 'interrupt', running: false }]); await s.save(); out = s.said(out) }
     }
   }
   const warning = warnings(home, feed)
@@ -393,14 +421,14 @@ async function main(): Promise<void> {
 }
 
 /** A prompt of the person's on a live run: what fell due, a wait that has cleared since the last turn, then their turn */
-function atPrompt(home: string, input: HookInput, feed: PaceFeed): Output {
+async function atPrompt(home: string, input: HookInput, feed: PaceFeed): Promise<Output> {
   const s = new Session(home, input.cwd, feed)
   if (!live(s.run)) return {}
-  s.due()
-  if (s.run.wait) s.dispatch(lookAtWait(s.run, input.cwd, Date.now()))
-  s.turn(s.prompts.length ? undefined : 'user')
-  s.save()
-  return s.prompts.length ? goOn(s.prompts.join('\n\n')) : {}
+  await s.due()
+  if (s.run.wait) await s.dispatch(lookAtWait(s.run, input.cwd, Date.now()))
+  await s.turn(s.prompts.length ? undefined : 'user')
+  await s.save()
+  return s.said(s.prompts.length ? goOn(s.prompts.join('\n\n')) : {})
 }
 
 main().catch(() => {

@@ -4,13 +4,15 @@
 // probe is a command or a stat. A timer or a wait that outlasts the hook's budget is looked at again by the next hook, as `rearm` reads it.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { isAbsolute, join } from 'node:path'
+import { existsSync } from 'node:fs'
+import { access, readFile, writeFile } from 'node:fs/promises'
+import { isAbsolute, join, resolve } from 'node:path'
 
 import { idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem } from '../../core/api.ts'
+import { isJsonPlan } from '../../core/paths.ts'
+import { tickPlan, type PlanIO, type Ticker } from '../../core/planread.ts'
 import type { PaceFeed } from '../../core/host.ts'
 import { snapshotOf } from '../../core/model.ts'
-import { tickStep } from '../../core/plan.ts'
 import { roomOf, type Room } from '../../core/throttle.ts'
 
 /** The run a feed stores, or none */
@@ -26,13 +28,24 @@ export const roomFor = (feed: PaceFeed, now: number): Room => {
 }
 
 /** What carrying events out came to: the run after them, the prompts it wants sent (in order), what it said, and when its hold or timers fall due */
-export type Carried = { run: Run; prompts: string[]; says: string[] }
+export type Carried = { run: Run; prompts: string[]; says: string[]; refused: string[] }
 
-/** Steps the run on `events` in order and carries out what each asks for; a plan tick is written to `cwd`'s plan */
-export function carry(from: Run, events: readonly RunEvent[], room: Room, cwd: string): Carried {
+/** The plan's files as the shared reader and ticker ask for them, in `cwd`: a file that is not there reads as empty */
+export const fileIO = (cwd: string): PlanIO => {
+  const at = (p: string) => resolve(cwd, p)
+  return { read: p => readFile(at(p), 'utf8').catch(() => ''), write: (p, text) => writeFile(at(p), text), exists: p => access(at(p)).then(() => true, () => false) }
+}
+
+/**
+ * Steps the run on `events` in order and carries out what each asks for; a plan tick goes through the shared ticker (core/planread.ts): a Markdown plan has its line ticked, and a plan file
+ * has the step done in its run file, by `who`. A tick of a plan file that is refused is said.
+ */
+export async function carry(from: Run, events: readonly RunEvent[], room: Room, cwd: string, who: Ticker['by']): Promise<Carried> {
+  const io = fileIO(cwd)
   let run = from
   const prompts: string[] = []
   const says: string[] = []
+  const refused: string[] = []
   for (const e of events) {
     const out = step(run, e, room)
     run = out.state
@@ -42,15 +55,15 @@ export function carry(from: Run, events: readonly RunEvent[], room: Room, cwd: s
         case 'recall': prompts.pop(); break
         case 'toast': says.push(fx.text); break
         case 'tick': {
-          const path = isAbsolute(run.plan) ? run.plan : join(cwd, run.plan)
-          try { const next = tickStep(readFileSync(path, 'utf8'), fx.index); if (next !== null) writeFileSync(path, next) } catch {}
+          const r = await tickPlan(io, run.plan, fx.index, { at: Date.now(), evidence: fx.evidence ?? 'ticked by pace', by: who }).catch(e => ({ ok: false as const, why: String(e) }))
+          if (!r.ok && isJsonPlan(run.plan)) refused.push(`pace: step ${fx.index + 1} was not ticked: ${r.why}`)
           break
         }
         default: break
       }
     }
   }
-  return { run, prompts, says }
+  return { run, prompts, says, refused }
 }
 
 /** One look at a wait's items: the `wait.item` events of those that cleared (a probe that cannot be read clears its item and says so) */
