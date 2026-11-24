@@ -19,7 +19,7 @@ import type { ElementConstructor, EngineInterface as Engine, Register, RenderEle
 import type { Pace, PaceAuto, PacePolicy, PaceCacheInfo, PaceCacheTtl, PaceGear, PaceSnapshot, PacePrefs, PaceReading, PaceSample, PaceSpend, PaceUltra, PaceWarmMode } from '../types'
 import { alertsOf } from '../core/alerts.ts'
 import { AUTO_TURNS, commandOf, DEFAULT_PLAN, ULTRA_TURNS, USAGE, type PaceCommand } from '../core/command.ts'
-import { resolvePlan, recallRun, guardPlanText, lacksOf, planEditDenied, planFacts, planMoved, planState, underway, type PlanState, CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type RunEngine, route, ACTIVITY_WHERE, callOf, clearedBy, idle, markerEvents, NO_RUN, rearm, runEffects, runner, TOOLS, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, type RunHost, liveOf, answerQuestions, askedAbout, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, fanoutPrompt, ultraProtocol, type Host, type PaceAction, type Surface } from '../core/api.ts'
+import { CHECK_FAILS, QUIET_REVIEWS, REVIEW_EVERY, resolvePlan, recallRun, guardPlanText, lacksOf, planEditDenied, planFacts, planMoved, planState, underway, type PlanState, CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type RunEngine, route, ACTIVITY_WHERE, callOf, clearedBy, idle, markerEvents, NO_RUN, rearm, runEffects, runner, TOOLS, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, type RunHost, liveOf, answerQuestions, askedAbout, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, fanoutPrompt, ultraProtocol, type Host, type PaceAction, type Surface } from '../core/api.ts'
 import { accountId, numbered, type Accounts } from '../core/account.ts'
 import { FEED_STALE, FEEDS_DIR, feedFile, feedOf as parseFeed, type PaceFeed } from '../core/host.ts'
 import { checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, History, LOG_DIR, logDays, logFile, logText, parseLog, slimSnapshot, type LogEntry, type LogEvent, type LogHead } from '../core/log.ts'
@@ -1453,12 +1453,16 @@ function drawOnboarding($: Engine, e: RenderInput<'Pane'>): RenderElement {
   const { Box, Text, Button } = $.ui.resolve(e)
   const plan = pendingPlan?.plan ?? 'the plan'
   const u = pendingPlan?.ultra
+  // A plan file says its own numbers; a Markdown plan has the defaults
+  const policy = pendingPlan?.extra?.policy
+  const every = policy?.reviewEvery ?? REVIEW_EVERY
+  const fails = policy?.checkFailLimit ?? CHECK_FAILS
   const lines = u ? [
     `Ultra pace works toward the goal in ${plan} with no one at the keyboard: ${u.goal}`,
-    '• Claude writes the steps, works them red first, reviews the plan every few steps and revises it, logging each change',
+    `• Claude writes the steps, works them red first, reviews the plan every ${every} steps and revises it, logging each change`,
     u.check ? `• it stops once the goal's check passes: ${u.check}, run by pace as it is now` : '• with no Check: line, Claude verifies each Done when line against the code before it stops',
     `• it spends faster while a quota is under pace: a stronger model (up to ${u.models.ceiling}), more thinking, subagents in parallel; lighter (down to ${u.models.floor}) while one is over`,
-    `• it holds while a quota is gassed out or the rate would gas one out, and stops after ${pendingPlan?.max ?? ULTRA_TURNS} turns, 3 failed checks or 3 reviews in a row with nothing done`,
+    `• it holds while a quota is gassed out or the rate would gas one out, and stops after ${pendingPlan?.max ?? ULTRA_TURNS} turns, ${fails} failed checks or ${QUIET_REVIEWS} reviews in a row with nothing done`,
   ] : [
     `Auto mode works through ${plan} with no one at the keyboard:`,
     `• after each turn pace sends the next prompt, until Claude says PACE: DONE or BLOCKED, ends a turn waiting on you, or after ${pendingPlan?.max ?? AUTO_TURNS} turns`,

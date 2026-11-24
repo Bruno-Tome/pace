@@ -56,6 +56,32 @@ test('/pace ultra on a plan file carries its goal, Check, the Check\'s limit and
   })
 })
 
+test('the onboarding pane says the plan\'s own numbers: a review every 4 steps and 5 failed checks for a plan that says so, 5 and 3 for one that says nothing', async ($, on) => {
+  const own = JSON.parse(PLAN_TEXT)
+  own.run.reviewEvery = 4
+  own.run.checkFailLimit = 5
+  const ownText = JSON.stringify(own, null, 2) + '\n'
+  const w = jsonWorld(on, 0, false)
+  w.files['/tmp/.pace/plan.json'] = ownText
+  w.files['/tmp/.pace/run.json'] = runText([], ownText)
+  await start($)
+  await pace($, 'ultra .pace/plan.json')
+  const text = textOf(await (await mountOnboarding($)).drawn())
+  expect(text).toContain('reviews the plan every 4 steps')
+  expect(text).toContain('5 failed checks')
+  expect(text).toContain('3 reviews in a row')
+})
+
+test('the onboarding pane of a plan file that says nothing of them says the defaults: a review every 5 steps, 3 failed checks', async ($, on) => {
+  const w = jsonWorld(on, 0, false)
+  await start($)
+  await pace($, 'ultra .pace/plan.json')
+  expect(w.files['/tmp/.pace/plan.json']).toBe(PLAN_TEXT)
+  const text = textOf(await (await mountOnboarding($)).drawn())
+  expect(text).toContain('reviews the plan every 5 steps')
+  expect(text).toContain('3 failed checks')
+})
+
 test('pace_step_done ticks run.json, who and with what evidence, and leaves plan.json as it was', async ($, on) => {
   const w = jsonWorld(on)
   await start($)

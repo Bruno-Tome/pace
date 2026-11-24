@@ -26,7 +26,7 @@ import { clearedBy, describeItem, endsAtMax, type WaitItem } from './waits.ts'
 const WAIT_CHECK = 15 * 60_000
 /** How long pace waits on subagents out on a fan-out before checking in, in case one hung without reporting */
 const FANOUT_CHECK = 15 * 60_000
-const CHECK_FAILS = 3
+export const CHECK_FAILS = 3
 
 /** The goal's Check as the run captured it: the plan's `Check:` line and its limit; null when there is none */
 const isGoalCheck = (c: Check): boolean => c.gate === 'goal' && c.when === 'last-step'
@@ -116,7 +116,7 @@ const endedChecks = (s: Run): string[] => seenChecks(Object.fromEntries(Object.e
 
 /** The id of the Check's next run: its runs so far, and one */
 const runIdOf = (s: Run, check: Check): string => check.id + '-' + ((s.checks?.[check.id]?.runs ?? 0) + 1)
-const QUIET_REVIEWS = 3
+export const QUIET_REVIEWS = 3
 
 /** How long a turn that ended on an error waits before it is sent again */
 const BACK_OFF = 30_000
