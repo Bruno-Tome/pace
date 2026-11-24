@@ -182,9 +182,9 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       No code. `.agents/decisions/0031-fleet-and-board.md`: the two layers and why the repo may only tighten; the
       board in the common directory, written only by pace; messages are data, not commands; spawn follows the harness;
       depth and limits.
-- [ ] **`core/fleetfile.ts`: the roster, and the merge that only tightens** (parallel)
-      The `Fleet` schema (hosts as argv, never a shell string, with provider, models and efforts; templates; limits;
-      spawn policy; tmux; reap; view) and `mergeFleet(machine, repo)`, pure, returning the merged file and
+- [x] **`core/fleetfile.ts`: the roster, and the merge that only tightens** (parallel)
+      The `Fleet` and `RepoFleet` types (hosts as argv, never a shell string, with provider, models and efforts; templates; limits;
+      spawn policy; tmux; reap; view; their schema is the step after the two) and `mergeFleet(machine, repo)`, pure, returning the merged file and
   `clipped[]` (what the repo asked and was refused, shown to the user): numbers take the lower, allow-lists intersect, deny-lists union, the stricter approval wins, the repo defines no host and may only name a template's host from the machine's, a template's capabilities are inside the machine's.
   Red: a table of cases, and a seeded property test that for random machine and repo pairs the merge never exceeds the machine on any axis.
 - [ ] **`core/board.ts`: the schema and its transitions** (parallel)

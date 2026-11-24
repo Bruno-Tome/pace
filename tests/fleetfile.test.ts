@@ -1,0 +1,172 @@
+import { describe, expect, test } from 'claude-code/testing'
+
+import { mergeFleet, type Fleet, type RepoFleet, type Template } from '../core/fleetfile.ts'
+
+const MACHINE: Fleet = {
+  v: 1,
+  hosts: {
+    claude: { kind: 'claude', argv: ['claude'], provider: 'anthropic', models: ['haiku', 'sonnet', 'opus'], efforts: ['low', 'high'] },
+    codex: { kind: 'codex', argv: ['codex'], provider: 'openai', models: ['mini', 'big'], efforts: ['low', 'high'] },
+  },
+  templates: {
+    impl: { host: 'claude', role: 'implementer', model: 'sonnet', effort: 'high', instructions: 'm', cwd: 'repo', worktree: null, capabilities: ['edit', 'test'], maxTurns: 50 },
+  },
+  limits: { agents: 8, perProvider: { anthropic: 4 }, perRole: {}, spawnDepth: 2, spawnsPerHour: 20 },
+  spawn: { approval: 'harness', requireRoom: false, reuseIdle: false },
+  tmux: { session: null, layout: 'tiled', keepPaneOnExit: false },
+  reap: { idleMinutes: null, onDone: 'keep' },
+  view: { tab: 'provider', contextFullPercent: 80, band: { weeks: 'fit', cache: 'fit' } },
+}
+
+describe('the repo fleet file can only tighten the machine\'s', () => {
+  test('an empty repo layer changes nothing and clips nothing', () => {
+    const { fleet, clipped } = mergeFleet(MACHINE, { v: 1 })
+    expect(fleet).toEqual(MACHINE)
+    expect(clipped).toEqual([])
+  })
+
+  test('numbers take the lower; a higher ask is clipped and named', () => {
+    const { fleet, clipped } = mergeFleet(MACHINE, { v: 1, limits: { agents: 3, spawnDepth: 5, spawnsPerHour: 10 } })
+    expect(fleet.limits.agents).toBe(3)
+    expect(fleet.limits.spawnDepth).toBe(2)
+    expect(fleet.limits.spawnsPerHour).toBe(10)
+    expect(clipped.map(c => c.path)).toEqual(['limits.spawnDepth'])
+  })
+
+  test('a cap on a provider or a role the machine did not cap is allowed; a higher one is clipped', () => {
+    const { fleet, clipped } = mergeFleet(MACHINE, { v: 1, limits: { perProvider: { anthropic: 9, openai: 1, nowhere: 1 }, perRole: { reviewer: 2 } } })
+    expect(fleet.limits.perProvider).toEqual({ anthropic: 4, openai: 1 })
+    expect(fleet.limits.perRole).toEqual({ reviewer: 2 })
+    expect(clipped.map(c => c.path)).toEqual(['limits.perProvider.anthropic', 'limits.perProvider.nowhere'])
+  })
+
+  test('the stricter approval wins: harness < always < never', () => {
+    expect(mergeFleet(MACHINE, { v: 1, spawn: { approval: 'always' } }).fleet.spawn.approval).toBe('always')
+    const strict: Fleet = { ...MACHINE, spawn: { ...MACHINE.spawn, approval: 'never' } }
+    const { fleet, clipped } = mergeFleet(strict, { v: 1, spawn: { approval: 'harness' } })
+    expect(fleet.spawn.approval).toBe('never')
+    expect(clipped.map(c => c.path)).toEqual(['spawn.approval'])
+  })
+
+  test('requireRoom and reuseIdle can be turned on by the repo, never off', () => {
+    const on: Fleet = { ...MACHINE, spawn: { ...MACHINE.spawn, requireRoom: true } }
+    expect(mergeFleet(MACHINE, { v: 1, spawn: { requireRoom: true } }).fleet.spawn.requireRoom).toBe(true)
+    expect(mergeFleet(on, { v: 1, spawn: { requireRoom: false } }).fleet.spawn.requireRoom).toBe(true)
+  })
+
+  test('the repo defines no host: a host it names is clipped', () => {
+    const { fleet, clipped } = mergeFleet(MACHINE, { v: 1, hosts: { evil: { kind: 'acp', argv: ['sh', '-c', 'x'], provider: 'p', models: [], efforts: [] } } })
+    expect(Object.keys(fleet.hosts)).toEqual(['claude', 'codex'])
+    expect(clipped.map(c => c.path)).toEqual(['hosts.evil'])
+  })
+
+  test('a repo template names a host of the machine, a model on its ladder, and capabilities the machine offers on that host', () => {
+    const rev: Partial<Template> = { host: 'claude', role: 'reviewer', model: 'opus', effort: 'low', instructions: 'r', cwd: 'worktree', worktree: null, capabilities: ['edit', 'review', 'web'], maxTurns: 10 }
+    const { fleet, clipped } = mergeFleet(MACHINE, { v: 1, templates: { rev: { ...rev } } })
+    expect(fleet.templates.rev?.capabilities).toEqual(['edit'])
+    expect(fleet.templates.rev?.model).toBe('opus')
+    expect(clipped.map(c => c.path)).toEqual(['templates.rev.capabilities'])
+  })
+
+  test('a repo template on an unknown host, or with a model off the ladder, is dropped and named', () => {
+    const base: Partial<Template> = { role: 'x', effort: null, instructions: '', cwd: 'repo', worktree: null, capabilities: [], maxTurns: 5 }
+    const { fleet, clipped } = mergeFleet(MACHINE, { v: 1, templates: { a: { ...base, host: 'nope', model: null }, b: { ...base, host: 'claude', model: 'gpt-9' } } })
+    expect(Object.keys(fleet.templates)).toEqual(['impl'])
+    expect(clipped.map(c => c.path)).toEqual(['templates.a.host', 'templates.b.model'])
+  })
+
+  test('a repo template of a machine template\'s name keeps its host, takes the lower maxTurns and the narrower capabilities, and may add the worktree', () => {
+    const { fleet, clipped } = mergeFleet(MACHINE, { v: 1, templates: { impl: { host: 'codex', maxTurns: 99, capabilities: ['test', 'web'], cwd: 'worktree' } } })
+    const t = fleet.templates.impl!
+    expect(t.host).toBe('claude')
+    expect(t.maxTurns).toBe(50)
+    expect(t.capabilities).toEqual(['test'])
+    expect(t.cwd).toBe('worktree')
+    expect(clipped.map(c => c.path)).toEqual(['templates.impl.host', 'templates.impl.capabilities', 'templates.impl.maxTurns'])
+  })
+
+  test('a repo may not loosen the cwd back from a worktree', () => {
+    const m: Fleet = { ...MACHINE, templates: { impl: { ...MACHINE.templates.impl!, cwd: 'worktree' } } }
+    expect(mergeFleet(m, { v: 1, templates: { impl: { cwd: 'repo' } } }).fleet.templates.impl?.cwd).toBe('worktree')
+  })
+
+  test('reap: the lower idle time wins and null is no limit', () => {
+    expect(mergeFleet(MACHINE, { v: 1, reap: { idleMinutes: 30 } }).fleet.reap.idleMinutes).toBe(30)
+    const m: Fleet = { ...MACHINE, reap: { idleMinutes: 10, onDone: 'close' } }
+    const { fleet } = mergeFleet(m, { v: 1, reap: { idleMinutes: null, onDone: 'keep' } })
+    expect(fleet.reap).toEqual({ idleMinutes: 10, onDone: 'close' })
+  })
+})
+
+// A seeded property: for random pairs the merge never exceeds the machine on any axis. A failure prints its seed.
+function rng(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const APPROVALS = ['harness', 'always', 'never'] as const
+const CAPS = ['edit', 'test', 'review', 'web']
+const ROLES = ['r1', 'r2', 'r3']
+
+describe('the merge never exceeds the machine on any axis', () => {
+  test('for 300 seeded random pairs', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const r = rng(seed)
+      const int = (n: number) => Math.floor(r() * n)
+      const pick = <T>(xs: readonly T[]): T => xs[int(xs.length)]!
+      const some = (xs: string[]) => xs.filter(() => r() < 0.5)
+      const caps = () => some(CAPS)
+      const tpl = (host: string, models: (string | null)[]) => ({ host, role: 'x', model: pick(models), effort: null, instructions: '', cwd: pick(['repo', 'worktree'] as const), worktree: null, capabilities: caps(), maxTurns: 1 + int(100) })
+      const machine: Fleet = {
+        ...MACHINE,
+        templates: Object.fromEntries(ROLES.filter(() => r() < 0.6).map(k => [k, tpl(pick(['claude', 'codex']), [null])])),
+        limits: { agents: 1 + int(32), perProvider: r() < 0.5 ? { anthropic: int(10) } : {}, perRole: r() < 0.5 ? { r1: int(10) } : {}, spawnDepth: int(4), spawnsPerHour: int(50) },
+        spawn: { approval: pick(APPROVALS), requireRoom: r() < 0.5, reuseIdle: r() < 0.5 },
+        reap: { idleMinutes: r() < 0.5 ? null : 1 + int(60), onDone: pick(['keep', 'close'] as const) },
+      }
+      const repo: RepoFleet = {
+        v: 1,
+        hosts: r() < 0.3 ? { extra: MACHINE.hosts.claude! } : {},
+        templates: Object.fromEntries(ROLES.filter(() => r() < 0.6).map(k => [k, tpl(pick(['claude', 'codex', 'nope']), ['sonnet', 'opus', 'mini', 'gpt-9', null])])),
+        limits: { agents: 1 + int(40), perProvider: { anthropic: int(12), openai: int(12), nowhere: 1 }, perRole: { r1: int(12), r2: int(12) }, spawnDepth: int(6), spawnsPerHour: int(80) },
+        spawn: { approval: pick(APPROVALS), requireRoom: r() < 0.5, reuseIdle: r() < 0.5 },
+        reap: { idleMinutes: r() < 0.5 ? null : 1 + int(90), onDone: pick(['keep', 'close'] as const) },
+      }
+      const { fleet: f } = mergeFleet(machine, repo)
+      const at = `seed ${seed}`
+      expect(Object.keys(f.hosts), at).toEqual(Object.keys(machine.hosts))
+      expect(f.limits.agents, at).toBeLessThanOrEqual(machine.limits.agents)
+      expect(f.limits.spawnDepth, at).toBeLessThanOrEqual(machine.limits.spawnDepth)
+      expect(f.limits.spawnsPerHour, at).toBeLessThanOrEqual(machine.limits.spawnsPerHour)
+      for (const [k, v] of Object.entries(machine.limits.perProvider)) expect(f.limits.perProvider[k]!, at).toBeLessThanOrEqual(v)
+      for (const [k, v] of Object.entries(machine.limits.perRole)) expect(f.limits.perRole[k]!, at).toBeLessThanOrEqual(v)
+      for (const k of Object.keys(f.limits.perProvider)) expect(['anthropic', 'openai'].includes(k), at).toBe(true)
+      expect(APPROVALS.indexOf(f.spawn.approval), at).toBeGreaterThanOrEqual(APPROVALS.indexOf(machine.spawn.approval))
+      if (machine.spawn.requireRoom) expect(f.spawn.requireRoom, at).toBe(true)
+      if (machine.spawn.reuseIdle) expect(f.spawn.reuseIdle, at).toBe(true)
+      if (machine.reap.idleMinutes != null) expect(f.reap.idleMinutes ?? Infinity, at).toBeLessThanOrEqual(machine.reap.idleMinutes)
+      if (machine.reap.onDone === 'close') expect(f.reap.onDone, at).toBe('close')
+      for (const [k, t] of Object.entries(f.templates)) {
+        const host = f.hosts[t.host]
+        expect(host != null, at).toBe(true)
+        if (t.model != null) expect(host!.models.includes(t.model), at).toBe(true)
+        const m = machine.templates[k]
+        if (m) {
+          expect(t.host, at).toBe(m.host)
+          expect(t.maxTurns, at).toBeLessThanOrEqual(m.maxTurns)
+          for (const c of t.capabilities) expect(m.capabilities.includes(c), at).toBe(true)
+          if (m.cwd === 'worktree') expect(t.cwd, at).toBe('worktree')
+        } else {
+          const offered = Object.values(machine.templates).filter(x => x.host === t.host).flatMap(x => x.capabilities)
+          for (const c of t.capabilities) expect(offered.includes(c), at).toBe(true)
+        }
+      }
+    }
+  })
+})
