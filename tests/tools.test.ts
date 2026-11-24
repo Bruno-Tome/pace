@@ -458,6 +458,13 @@ describe('sub-steps, ticked by pace_step_done', () => {
     expect('refusal' in far && far.refusal).toContain('has 3 sub-steps')
   })
 
+  test('a step ticked says what is next, with the sub-steps it has left', () => {
+    const next = stepDoneResult([STEPS[0]!, { text: 'Read the rest', state: 'next', section: null }, STEPS[1]!], 1, false)
+    expect(next.text).toContain('Next: Draw the band (2 of 3 sub-steps left: Draw the bars; Draw the sparks)')
+    expect(stepDoneResult([STEPS[0]!, STEPS[2]!, { text: 'Read the rest', state: 'next', section: null }], 1, false).text).toContain('Next: Read the rest')
+    expect(stepDoneResult([STEPS[0]!, STEPS[2]!, { text: 'Read the rest', state: 'next', section: null }], 1, false).text).not.toContain('sub-step')
+  })
+
   test('what a sub-step tick answers: which one, of how many, and what is left; an old tick changes nothing and says so', () => {
     const now = substepDoneResult(STEPS, 1, 0, false)
     expect(now.ok).toBe(true)

@@ -25,6 +25,12 @@ describe('/pace status', () => {
   ]
   const auto = (a: Partial<PaceAuto> = {}): PaceAuto => ({ plan: 'PLAN.md', turns: 3, max: 40, ...a })
 
+  test('a step with sub-steps says how many are done and which it is on, before the count of steps done', () => {
+    const withSubs: Step[] = [steps[0]!, { ...steps[1]!, text: 'Draw the band', substeps: [{ id: 'bars', title: 'Draw the bars', state: 'done' }, { id: 'sheen', title: 'Draw the sheen', state: 'next' }, { id: 'sparks', title: 'Draw the sparks', state: 'next' }] }, steps[2]!]
+    expect(statusText(run(), { steps: withSubs, now: NOW })).toContain('step: Draw the band, 1 of 3 sub-steps done, now Draw the sheen (1 of 3 done)')
+    expect(statusText(auto(), { steps: withSubs.map(s => ({ ...s, substeps: undefined })), now: NOW })).toContain('step: Draw the band (1 of 3 done)')
+  })
+
   test('an ultra run under way: the mode, plan, step, turn, phase, gear and how to stop it', () => {
     expect(statusText(run(), { steps, now: NOW }))
       .toBe('Ultra pace ▶ PLAN.md · step: Draw the band (1 of 3 done) · turn 3/80 · phase work · cruise · opus high · 2 agents · /pace ultra off stops it')

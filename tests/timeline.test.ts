@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceAuto } from '../types'
+import type { Step } from '../core/plan.ts'
 import { stepsOf } from '../core/plan.ts'
 import { idle } from '../core/run.ts'
 import { followOffset, nowRow } from '../core/timeline.ts'
@@ -64,5 +65,38 @@ describe('the checks on the timeline, under the goal', () => {
   test('say nothing before a check has run, or for a run with no ultra pace', () => {
     expect(textOf(lines(auto()))).not.toContain('check  ')
     expect(textOf(linesOf(plan(3, 1)))).not.toContain('check  ')
+  })
+})
+
+describe('a step with sub-steps on the timeline', () => {
+  const sub = (id: string, title: string, state: 'done' | 'next') => ({ id, title, state })
+  const STEPS: Step[] = [
+    { text: 'Read the feed', state: 'done', section: null },
+    { text: 'Draw the band', state: 'now', section: null, substeps: [sub('bars', 'Draw the bars', 'done'), sub('sheen', 'Draw the sheen', 'next'), sub('sparks', 'Draw the sparks', 'next')] },
+    { text: 'Ship it', state: 'next', section: null, substeps: [sub('a', 'Tag it', 'next'), sub('b', 'Say so', 'next')] },
+    { text: 'Rest', state: 'next', section: null },
+  ]
+  const drawn = (steps: readonly Step[], cols = 120) => textOf(planLines(steps, { plan: 'PLAN.md', auto: RUN, cols, now: NOW, rows: Infinity }))
+
+  test('the step under way says how many of its sub-steps are done and which it is on', () => {
+    expect(drawn(STEPS)).toContain('Draw the band · under way · 1 of 3 sub-steps · now Draw the sheen')
+  })
+
+  test('a step up next or further on says how many of its sub-steps are done, and a step with none says nothing of them', () => {
+    const text = drawn(STEPS)
+    expect(text).toContain('Ship it · up next · 0 of 2 sub-steps')
+    expect(text).not.toContain('Rest ·')
+    expect(drawn(STEPS.filter(s => !s.substeps))).not.toContain('sub-step')
+  })
+
+  test('a step done says nothing of its sub-steps, and the count of steps done is still of steps', () => {
+    const all = STEPS.map((s, i) => (i === 1 ? { ...s, state: 'done' as const, substeps: s.substeps!.map(x => ({ ...x, state: 'done' as const })) } : s))
+    const text = drawn(all)
+    expect(text).not.toContain('3 of 3 sub-steps')
+    expect(text).toContain('2 of 4 steps done')
+  })
+
+  test('a Markdown plan draws as it did: the text of a step read from Markdown has no sub-steps', () => {
+    expect(drawn(stepsOf(plan(3, 1), true))).not.toContain('sub-step')
   })
 })

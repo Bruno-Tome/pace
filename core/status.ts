@@ -17,7 +17,9 @@ function progressText(steps: readonly Step[] | undefined): string[] {
   if (!steps?.length) return []
   const done = steps.filter(s => s.state === 'done').length
   const next = steps.find(s => s.state !== 'done')
-  return [next ? `step: ${stepWords(next.text)} (${done} of ${steps.length} done)` : `all ${steps.length} steps done`]
+  // A step with sub-steps says how many are done and the one it is on
+  const subs = next?.substeps?.length ? `, ${next.substeps.filter(x => x.state === 'done').length} of ${next.substeps.length} sub-steps done, now ${stepWords(next.substeps.find(x => x.state !== 'done')?.title ?? '')}` : ''
+  return [next ? `step: ${stepWords(next.text)}${subs} (${done} of ${steps.length} done)` : `all ${steps.length} steps done`]
 }
 
 /**

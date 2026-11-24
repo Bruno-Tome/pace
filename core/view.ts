@@ -560,6 +560,14 @@ type Fold = { fold: 'done' | 'next'; count: number }
 /** What an ultra run adds to its timeline: the phase of the step under way, and the steps out on subagents */
 type RunMarks = { phase?: string; out: ReadonlySet<string> }
 
+/** A step's sub-steps in a few words, for a step not yet done: how many are done, and the one it is on; none for a step with none */
+function subsOf(e: Step): { count: string; now: string } | null {
+  const subs = e.substeps
+  if (!subs?.length) return null
+  const open = subs.find(x => x.state !== 'done')
+  return { count: subs.filter(x => x.state === 'done').length + ' of ' + subs.length + ' sub-steps', now: open?.title ?? '' }
+}
+
 /** A node: its mark and its text */
 function nodeLine(e: Step | Fold, upNext: boolean, lastDone: boolean, marks: RunMarks = { out: new Set() }): Line {
   if ('fold' in e) {
@@ -569,11 +577,12 @@ function nodeLine(e: Step | Fold, upNext: boolean, lastDone: boolean, marks: Run
       : [{ t: '  ' }, { t: '○', color: 'subtle' }, { t: '  ' }, { t: `${e.count} more step${s}`, dim: true }]
   }
   if (e.state === 'done') return [{ t: '  ' }, { t: '✔', color: 'success', ...(lastDone ? { pop: true } : {}) }, { t: '  ' }, { t: e.text, dim: true }]
-  if (e.state === 'now') return [{ t: '  ' }, { t: '◉', color: 'suggestion', bold: true, spin: true }, { t: '  ' }, { t: e.text, bold: true }, { t: ` · ${marks.phase ?? 'under way'}`, color: 'suggestion', whole: true }]
+  const subs = subsOf(e)
+  if (e.state === 'now') return [{ t: '  ' }, { t: '◉', color: 'suggestion', bold: true, spin: true }, { t: '  ' }, { t: e.text, bold: true }, { t: ` · ${marks.phase ?? 'under way'}`, color: 'suggestion', whole: true }, ...(subs ? [{ t: ` · ${subs.count}`, dim: true, whole: true }, { t: ` · now ${subs.now}`, color: 'suggestion' as const }] : [])]
   if (marks.out.has(e.text)) return [{ t: '  ' }, { t: '◌', color: 'suggestion', spin: true }, { t: '  ' }, { t: e.text }, { t: ' · with a subagent', color: 'suggestion', whole: true }]
   return upNext
-    ? [{ t: '  ' }, { t: '○', color: 'subtle' }, { t: '  ' }, { t: e.text }, { t: ' · up next', dim: true, whole: true }]
-    : [{ t: '  ' }, { t: '○', color: 'subtle' }, { t: '  ' }, { t: e.text, dim: true }]
+    ? [{ t: '  ' }, { t: '○', color: 'subtle' }, { t: '  ' }, { t: e.text }, { t: ' · up next', dim: true, whole: true }, ...(subs ? [{ t: ` · ${subs.count}`, dim: true, whole: true }] : [])]
+    : [{ t: '  ' }, { t: '○', color: 'subtle' }, { t: '  ' }, { t: e.text, dim: true }, ...(subs ? [{ t: ` · ${subs.count}`, dim: true, whole: true }] : [])]
 }
 
 /** The line between two nodes: solid behind the work, two flowing rows into the step under way, dotted ahead */

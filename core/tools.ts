@@ -285,7 +285,14 @@ export function stepDoneResult(steps: readonly Step[], index: number, wasDone: b
   const count = done + ' of ' + plural(steps.length, 'step') + ' done'
   if (wasDone) return ok('Step ' + (index + 1) + ' is already ticked: nothing was changed. ' + count + '.')
   const next = steps.findIndex((s, i) => i !== index && s.state !== 'done')
-  return ok('Ticked step ' + (index + 1) + ': ' + brief(steps[index]!.text, 80) + '. ' + count + '. ' + (next < 0 ? 'Every step is ticked.' + (checking ? " Pace now runs the plan's Check by itself and wakes you with a pass, or with the failure's output and a review to do. Do not claim the goal. End your turn." : '') : 'Next: ' + brief(steps[next]!.text, 80)))
+  return ok('Ticked step ' + (index + 1) + ': ' + brief(steps[index]!.text, 80) + '. ' + count + '. ' + (next < 0 ? 'Every step is ticked.' + (checking ? " Pace now runs the plan's Check by itself and wakes you with a pass, or with the failure's output and a review to do. Do not claim the goal. End your turn." : '') : 'Next: ' + brief(steps[next]!.text, 80) + subsLeft(steps[next]!)))
+}
+
+/** What a step still has of its sub-steps, for the answer that names it as the next: how many are left, of how many, and which; nothing for a step with none */
+function subsLeft(s: Step): string {
+  const subs = s.substeps ?? []
+  const left = subs.filter(x => x.state !== 'done')
+  return subs.length && left.length ? ' (' + left.length + ' of ' + subs.length + ' sub-steps left: ' + left.map(x => brief(x.title, 40)).join('; ') + ')' : ''
 }
 
 export const replanResult = (patch = false): ToolResult =>

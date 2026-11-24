@@ -10,6 +10,7 @@ import { readRunFile } from '../core/runfile.ts'
 import { stepsOf } from '../core/plan.ts'
 import { readPlan } from '../core/planfile.ts'
 import { sealed } from '../core/seal.ts'
+import { planLines } from '../core/view.ts'
 
 const TOY = `# Toy roadmap
 
@@ -398,6 +399,14 @@ describe('sub-steps of a plan file', () => {
     const { sum: _sum, ...body } = first
     const half = memory({ [P]: SUB_TEXT, '.pace/run.json': JSON.stringify(sealed(body), null, 2) + '\n' })
     expect((await planState(half.io, P)).steps[1]!.substeps!.map(s => s.state)).toEqual(['done', 'next'])
+  })
+
+  test('are drawn on the timeline as the run file has them, and a run file written before the plan had any reads them as not done', async () => {
+    const older = memory({ [P]: SUB_TEXT, '.pace/run.json': JSON.stringify(seedRun(plan, ['write-the-adr'], 1, 1, sha256Hex(JSON_TEXT)), null, 2) + '\n' })
+    const steps = underway((await planState(older.io, P)).steps, true)
+    expect(steps[1]!.substeps!.map(s => s.state)).toEqual(['next', 'next'])
+    const drawn = planLines(steps, { plan: P, auto: null, cols: 120, now: 0, rows: Infinity }).map(l => l.map(s => s.t).join('')).join('\n')
+    expect(drawn).toContain('Add the test. · under way · 0 of 2 sub-steps · now Part A')
   })
 
   test('a sub-step ticked is done in run.json and the step is not: the counters and the plan stand, the revision moves', async () => {
