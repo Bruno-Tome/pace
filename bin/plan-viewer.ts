@@ -4,7 +4,7 @@
 // Reads the feed and the plan every second, draws a frame every 80ms and on resize. It follows the step under way
 // until you scroll: arrows or j/k, PgUp/PgDn or space, Home/End or g/G, the mouse wheel; f follows again. q or Ctrl-C quits.
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 import type { Step } from '../core/plan.ts'
 import { planState, underway } from '../core/planread.ts'
@@ -22,7 +22,7 @@ let feed: PlanFeed | null = null
 let planSteps: Step[] = []
 let alsoSteps: Step[] = []
 /** A file's text, '' when it is not there */
-const io = { read: async (path: string) => { try { return readFileSync(path, 'utf8') } catch { return '' } } }
+const io = { read: async (path: string) => { try { return readFileSync(path, 'utf8') } catch { return '' } }, exists: async (path: string) => existsSync(path) }
 let f = 0
 let done: number | null = null
 let popAt: number | null = null

@@ -269,3 +269,48 @@ describe('the step under way', () => {
     expect(steps.map(s => s.state)).toEqual(['done', 'next', 'next', 'next'])
   })
 })
+
+describe('a run file that is there but reads empty', () => {
+  /** A port that can say a file is there, as the hosts' ports do: a file a crash cut short is there and holds nothing */
+  const onDisk = (files: Record<string, string>) => {
+    const m = memory(files)
+    return { ...m, io: { ...m.io, exists: async (path: string) => Object.hasOwn(m.files, path) } }
+  }
+  const P = '.pace/plan.json'
+  const good = withRun(['write-the-adr', 'add-the-test'], 1, 3)
+
+  test('is a refused run file, not a run not yet started: a tick says why and writes nothing, the .prev stays, and the steps are the .prev\'s', async () => {
+    const m = onDisk({ [P]: JSON_TEXT, '.pace/run.json': '', '.pace/run.json.prev': good })
+    const r = await tickPlan(m.io, P, 2, { at: 9, evidence: 'ran it', by: BY })
+    expect(r.ok ? '' : r.why).toContain('.pace/run.json is refused')
+    expect(m.writes).toEqual([])
+    expect(m.files['.pace/run.json.prev']).toBe(good)
+    expect(m.files['.pace/run.json']).toBe('')
+    const s = await planState(m.io, P)
+    expect(s.steps.map(x => x.state)).toEqual(['done', 'done', 'next', 'next'])
+    expect(s.refused).toContain('.pace/run.json')
+  })
+
+  test('with no .prev is refused too: the facts say so, the state says it is refused, and a tick writes nothing', async () => {
+    const m = onDisk({ [P]: JSON_TEXT, '.pace/run.json': '' })
+    const f = await planFacts(m.io, P)
+    expect(f.ok ? '' : f.error).toContain('.pace/run.json is refused')
+    expect((await planState(m.io, P)).refused).toContain('.pace/run.json')
+    expect((await tickPlan(m.io, P, 1, { at: 9, evidence: 'ran it', by: BY })).ok).toBe(false)
+    expect(m.writes).toEqual([])
+  })
+
+  test('a run file that is fine is not refused, and neither is a Markdown plan', async () => {
+    expect((await planState(memory({ [P]: JSON_TEXT, '.pace/run.json': good }).io, P)).refused).toBeNull()
+    expect((await planState(memory({ 'PLAN.md': TOY }).io, 'PLAN.md')).refused).toBeNull()
+  })
+
+  test('a turn that began on a refused run file and ended on a good one ticked nothing, and a turn that ticked a step still did', async () => {
+    const before = await planState(onDisk({ [P]: JSON_TEXT, '.pace/run.json': '' }).io, P)
+    const now = await planState(memory({ [P]: JSON_TEXT, '.pace/run.json': good }).io, P)
+    expect(planMoved(before, now).ticked).toBe(false)
+    expect(planMoved(now, before).ticked).toBe(false)
+    const later = await planState(memory({ [P]: JSON_TEXT, '.pace/run.json': withRun(['write-the-adr', 'add-the-test', 'bump-plugin-json'], 1, 4) }).io, P)
+    expect(planMoved(now, later).ticked).toBe(true)
+  })
+})

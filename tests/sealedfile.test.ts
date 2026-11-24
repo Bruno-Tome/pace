@@ -124,3 +124,35 @@ async function saveSealed2(io: SealedIO): Promise<void> {
   await saveSealedVia(io, 'run.json', read, make(10))
   await saveSealedVia(io, 'run.json', read, make(20))
 }
+
+describe('a file that is there but empty', () => {
+  /** A port that can say a file is there, as the hosts' ports do: a file a crash cut short is there and holds nothing */
+  const onDisk = (files: Record<string, string>) => {
+    const m = memory(files)
+    return { ...m, io: { ...m.io, exists: async (path: string) => Object.hasOwn(m.files, path) } }
+  }
+
+  test('is a file that fails, not one that is not there: the .prev answers for it, and with none it is refused and nothing is written', async () => {
+    const withPrev = onDisk({ 'run.json': '', 'run.json.prev': text(10, 1) })
+    const loaded = await loadSealedVia(withPrev.io, 'run.json', read)
+    expect(loaded.state === 'prev' && loaded.value.n).toBe(10)
+    const alone = onDisk({ 'run.json': '' })
+    expect((await loadSealedVia(alone.io, 'run.json', read)).state).toBe('refused')
+    const saved = await saveSealedVia(alone.io, 'run.json', read, make(20))
+    expect(saved.ok).toBe(false)
+    expect(alone.writes).toEqual([])
+    expect(alone.files).toEqual({ 'run.json': '' })
+  })
+
+  test('is saved over from the .prev: one rev above it, and that .prev kept as it was', async () => {
+    const m = onDisk({ 'run.json': '', 'run.json.prev': text(10, 1) })
+    const saved = await saveSealedVia(m.io, 'run.json', read, make(20))
+    expect(saved.ok && saved.value.rev).toBe(2)
+    expect(m.files['run.json.prev']).toBe(text(10, 1))
+  })
+
+  test('on a port that cannot say a file is there, an empty read is a file that is not there', async () => {
+    const m = memory({ 'run.json': '' })
+    expect((await loadSealedVia(m.io, 'run.json', read)).state).toBe('none')
+  })
+})

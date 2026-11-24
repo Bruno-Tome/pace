@@ -66,7 +66,7 @@ const PACE: Ticker['by'] = { session: 'run', host: 'pace', model: null, agent: n
 export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHostState()): RunHost {
   const { timers, polls } = st
   /** The plan's files through the engine: a file that is not there reads as empty, and a whole-file write is all there is (a `.prev` that must go is emptied) */
-  const io: PlanIO = { read: path => eng.readFile(path).catch(() => ''), write: (path, text) => eng.writeFile(path, text) }
+  const io: PlanIO = { read: path => eng.readFile(path).catch(() => ''), write: (path, text) => eng.writeFile(path, text), exists: path => eng.exists(path) }
   const emit = async (make: (at: number) => RunEvent) => { await p.dispatch(make(await eng.now())) }
 
   /** One item's probe, polled until it clears (or the item's maximum, which the other timer holds) */

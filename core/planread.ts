@@ -11,12 +11,15 @@ import { seedRun } from './planconvert.ts'
 import { planProblems, readPlan, type Plan } from './planfile.ts'
 import { readRunFile, type RunFile } from './runfile.ts'
 import { sealed } from './seal.ts'
-import { loadSealedVia, saveSealedVia, sealedState, type Loaded, type SealedIO } from './sealedfile.ts'
+import { loadSealedVia, saveSealedVia, sealedState, sealedText, type Loaded, type SealedIO } from './sealedfile.ts'
 import type { Problem } from './schema.ts'
 import { shellWord } from './tmux.ts'
 
-/** What a run asks of files: a path's text ('' when it is not there), a whole-file write, and, when the host can, a removal */
+/** What a run asks of files: a path's text ('' when it is not there), a whole-file write, and, when the host can, a removal and whether a path is there (see SealedIO) */
 export type PlanIO = SealedIO
+
+/** What reading a plan asks of files */
+type PlanReader = Pick<PlanIO, 'read' | 'exists'>
 
 /** Whether a plan is a JSON plan file: its path ends in .json; any other is a Markdown plan */
 export const isJsonPlan = (plan: string): boolean => /\.json$/i.test(plan)
@@ -46,27 +49,34 @@ export function goalOfPlan(plan: Plan): Goal {
   }
 }
 
-/** The plan as a run sees it at a moment: its steps and revision; `mark`, the text of what it is made of, which a turn that changed none of it made no progress on; `text`, a Markdown plan's own text */
-export type PlanState = { kind: 'markdown' | 'json'; steps: Step[]; revision: number; mark: string; text: string }
+/**
+ * The plan as a run sees it at a moment: its steps and revision; `mark`, the text of what it is made of, which a turn that changed none of it made no progress on; `text`, a Markdown plan's own text;
+ * `refused`, why the run file is refused (edited by hand, or cut short) when it is: the steps are then the .prev's, or none, and no tick is read from them.
+ */
+export type PlanState = { kind: 'markdown' | 'json'; steps: Step[]; revision: number; mark: string; text: string; refused: string | null }
+
+/** Why a run file is refused, with its path, or null when it holds (or is not there) */
+const refusal = (path: string, loaded: Loaded<RunFile>): string | null =>
+  loaded.state === 'prev' ? `${path} is refused: ${said(loaded.refused)}` : loaded.state === 'refused' ? `${path} is refused: ${said(loaded.problems)}` : null
 
 /** The run file for a plan, as read: its text, and the file it comes to (the `.prev` when that one stands in for a refused file, looked at only then) */
-async function runOf(io: Pick<PlanIO, 'read'>, plan: string, valid: Plan): Promise<{ text: string; loaded: Loaded<RunFile> }> {
+async function runOf(io: PlanReader, plan: string, valid: Plan): Promise<{ text: string; loaded: Loaded<RunFile> }> {
   const path = runFileOf(plan)
-  const text = await io.read(path)
+  const text = await sealedText(io, path)
   const reader = (t: string) => readRunFile(t, valid)
-  const first = sealedState(text || null, null, reader)
-  return { text, loaded: first.state === 'refused' ? sealedState(text || null, (await io.read(path + PREV_SUFFIX)) || null, reader) : first }
+  const first = sealedState(text, null, reader)
+  return { text: text ?? '', loaded: first.state === 'refused' ? sealedState(text, await sealedText(io, path + PREV_SUFFIX), reader) : first }
 }
 
 /** The state of the plan at `plan`: tolerant, as a Markdown plan that is not there has no steps: a plan file that is not valid has none either */
-export async function planState(io: Pick<PlanIO, 'read'>, plan: string): Promise<PlanState> {
+export async function planState(io: PlanReader, plan: string): Promise<PlanState> {
   const text = await io.read(plan)
-  if (!isJsonPlan(plan)) return { kind: 'markdown', steps: stepsOf(text, false), revision: revisionsOf(text), mark: text, text }
+  if (!isJsonPlan(plan)) return { kind: 'markdown', steps: stepsOf(text, false), revision: revisionsOf(text), mark: text, text, refused: null }
   const read = readPlan(text)
-  if (!read.ok) return { kind: 'json', steps: [], revision: 0, mark: `${text}\0${await io.read(runFileOf(plan))}`, text: '' }
+  if (!read.ok) return { kind: 'json', steps: [], revision: 0, mark: `${text}\0${await io.read(runFileOf(plan))}`, text: '', refused: null }
   const { text: runText, loaded } = await runOf(io, plan, read.value)
   const run = loaded.state === 'ok' || loaded.state === 'prev' ? loaded.value : null
-  return { kind: 'json', steps: stepsOfPlan(read.value, run), revision: read.value.revisions.length, mark: `${text}\0${runText}`, text: '' }
+  return { kind: 'json', steps: stepsOfPlan(read.value, run), revision: read.value.revisions.length, mark: `${text}\0${runText}`, text: '', refused: refusal(runFileOf(plan), loaded) }
 }
 
 /** The steps with the first one not done marked as the one under way, when the plan is being worked on, as `stepsOf` marks it; the steps given are not changed */
@@ -87,7 +97,8 @@ const doneCount = (steps: readonly Step[]): number => steps.filter(s => s.state 
  */
 export function planMoved(before: PlanState | null, now: PlanState): { ticked: boolean; lock: string[] } {
   if (!before) return { ticked: false, lock: [] }
-  const ticked = doneCount(now.steps) > doneCount(before.steps)
+  // A run file refused at either end says nothing of what was ticked in between
+  const ticked = !before.refused && !now.refused && doneCount(now.steps) > doneCount(before.steps)
   if (now.kind === 'json') return { ticked, lock: [] }
   return { ticked, lock: lockBroken(planChanges(before.text, now.text), now.revision > before.revision) }
 }
@@ -96,7 +107,7 @@ export function planMoved(before: PlanState | null, now: PlanState): { ticked: b
 export type PlanFacts = { kind: 'markdown' | 'json'; steps: Step[]; revision: number; goal: Goal | null; checks: Check[]; neverAnswer: string[]; text: string }
 
 /** The facts of a plan, or why they cannot be had: a JSON plan that is not there, not valid, or whose run file is refused (edited by hand), with the paths */
-export async function planFacts(io: Pick<PlanIO, 'read'>, plan: string): Promise<{ ok: true; facts: PlanFacts } | { ok: false; error: string }> {
+export async function planFacts(io: PlanReader, plan: string): Promise<{ ok: true; facts: PlanFacts } | { ok: false; error: string }> {
   const text = await io.read(plan)
   if (!isJsonPlan(plan)) {
     return { ok: true, facts: { kind: 'markdown', steps: stepsOf(text, false), revision: revisionsOf(text), goal: goalOf(text), checks: checksOf(text), neverAnswer: neverAutoAnswerOf(text), text } }
@@ -107,7 +118,8 @@ export async function planFacts(io: Pick<PlanIO, 'read'>, plan: string): Promise
   const broken = planProblems(read.value)
   if (broken.length) return { ok: false, error: `${plan} is not a valid plan file: ${said(broken)}` }
   const { loaded } = await runOf(io, plan, read.value)
-  if (loaded.state === 'prev' || loaded.state === 'refused') return { ok: false, error: `${runFileOf(plan)} is refused: ${said(loaded.state === 'prev' ? loaded.refused : loaded.problems)}` }
+  const refused = refusal(runFileOf(plan), loaded)
+  if (refused) return { ok: false, error: refused }
   const run = loaded.state === 'ok' ? loaded.value : null
   const valid = read.value
   return { ok: true, facts: { kind: 'json', steps: stepsOfPlan(valid, run), revision: valid.revisions.length, goal: goalOfPlan(valid), checks: [...valid.checks], neverAnswer: [...valid.neverAnswer], text: '' } }
@@ -151,7 +163,8 @@ export async function tickPlan(io: PlanIO, plan: string, index: number, o: Ticke
   const path = runFileOf(plan)
   const reader = (t: string) => readRunFile(t, read.value)
   const loaded = await loadSealedVia(io, path, reader)
-  if (loaded.state === 'prev' || loaded.state === 'refused') return { ok: false, why: `${path} is refused: ${said(loaded.state === 'prev' ? loaded.refused : loaded.problems)}` }
+  const refused = refusal(path, loaded)
+  if (refused) return { ok: false, why: refused }
   if (loaded.state === 'ok' && finished(loaded.value, step.id)) return { ok: false, why: `${step.title} is already done` }
   const saved = await saveSealedVia(io, path, reader, (rev, was) => ticked(read.value, was, step.id, o, rev, sha256Hex(text)))
   return saved.ok ? { ok: true } : { ok: false, why: `${path} could not be written: ${said(saved.problems)}` }

@@ -44,21 +44,29 @@ export function sealedSave<T extends { rev: number }>(current: string | null, pr
   return { ok: true, value, text, keepAsPrev: loaded.state === 'ok' ? current : null, dropPrev: loaded.state === 'none' }
 }
 
-/** What a host gives to keep a sealed file: a path's text ('' when it is not there), a whole-file write, and, when it can, a removal */
-export type SealedIO = { read(path: string): Promise<string>; write(path: string, text: string): Promise<void>; remove?(path: string): Promise<void> }
+/**
+ * What a host gives to keep a sealed file: a path's text ('' when it is not there or cannot be read), a whole-file write, and, when it can, a removal and whether a path is there. A host that can say it is
+ * there makes a file that is there and reads empty (one a crash cut short) a file that fails, answered from the .prev; with no way to say, an empty read is a file that is not there.
+ */
+export type SealedIO = { read(path: string): Promise<string>; write(path: string, text: string): Promise<void>; remove?(path: string): Promise<void>; exists?(path: string): Promise<boolean> }
 
-const textAt = async (io: SealedIO, path: string): Promise<string | null> => (await io.read(path)) || null
+/** A sealed file's text through a port: null when it is not there, '' when it is there and holds nothing */
+export async function sealedText(io: Pick<SealedIO, 'read' | 'exists'>, path: string): Promise<string | null> {
+  const text = await io.read(path)
+  if (text) return text
+  return io.exists && (await io.exists(path)) ? '' : null
+}
 
 /** The sealed file as it stands, through a port */
 export async function loadSealedVia<T extends { rev: number }>(io: SealedIO, path: string, read: Reader<T>): Promise<Loaded<T>> {
-  return sealedState(await textAt(io, path), await textAt(io, path + PREV_SUFFIX), read)
+  return sealedState(await sealedText(io, path), await sealedText(io, path + PREV_SUFFIX), read)
 }
 
 /** Saves the next file through a port: the `.prev` first, then the file whole. A port that cannot remove empties the old run's `.prev`, and only when there is one */
 export async function saveSealedVia<T extends { rev: number }>(io: SealedIO, path: string, read: Reader<T>, make: (rev: number, was: T | null) => T): Promise<{ ok: true; value: T } | { ok: false; problems: Problem[] }> {
   const prevPath = path + PREV_SUFFIX
-  const prev = await textAt(io, prevPath)
-  const next = sealedSave(await textAt(io, path), prev, read, make)
+  const prev = await sealedText(io, prevPath)
+  const next = sealedSave(await sealedText(io, path), prev, read, make)
   if (!next.ok) return next
   if (next.keepAsPrev !== null) await io.write(prevPath, next.keepAsPrev)
   else if (next.dropPrev && prev !== null) await (io.remove ? io.remove(prevPath) : io.write(prevPath, ''))

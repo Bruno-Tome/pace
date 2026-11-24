@@ -951,13 +951,14 @@ async function setAuto($: Engine, auto: PaceAuto | null): Promise<void> {
 }
 
 /** A file's text, its path relative to the session's working directory; empty when it is not there */
+const inCwd = (path: string): string => (path.startsWith('/') ? path : `${cwd}/${path}`)
 async function fileText($: Engine, path: string): Promise<string> {
-  const at = path.startsWith('/') ? path : `${cwd}/${path}`
+  const at = inCwd(path)
   return (await $.fs.exists(at)) ? String(await $.fs.read(at)) : ''
 }
 
 /** The plan files through the engine, as core/planread.ts reads them: a file that is not there reads as empty */
-const planIO = ($: Engine) => ({ read: (path: string) => fileText($, path).catch(() => '') })
+const planIO = ($: Engine) => ({ read: (path: string) => fileText($, path).catch(() => ''), exists: (path: string) => Promise.resolve($.fs.exists(inCwd(path))) })
 
 /** What the plan is made of and the handoff file's text: a turn that changed neither made no progress */
 async function progressText($: Engine, plan: string): Promise<string> {
