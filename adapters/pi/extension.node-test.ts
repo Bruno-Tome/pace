@@ -1,7 +1,7 @@
 // The pi extension end to end: pi's events in, the session's feed and the band out, in a scratch home. pi is faked
 // by what the extension uses of it. Run by Node: `node --test adapters/pi/extension.node-test.ts`.
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -10,6 +10,9 @@ import { feedFile, feedOf } from '../../core/host.ts'
 import { logFile } from '../../core/log.ts'
 import { fakeTmux } from '../../testing/fake-tmux.ts'
 import { shellWords } from '../../testing/shell.ts'
+import { sha256Hex } from '../../core/account.ts'
+import { convertMarkdown, planText, seedRun } from '../../core/planconvert.ts'
+import { readRunFile } from '../../core/runfile.ts'
 import { readFeeds } from '../log.ts'
 import extension from './extension.ts'
 
@@ -20,7 +23,7 @@ const PATH = process.env.PATH
 /** A pi of the test's own: its handlers, and what the extension drew in its widget and its footer */
 function fakePi(o: { oauth?: boolean; provider?: string; cwd?: string } = {}) {
   const handlers = new Map<string, Handler[]>()
-  const drawn = { widget: undefined as string[] | undefined, status: undefined as string | undefined, notes: [] as string[], overlay: undefined as string[] | undefined, compacted: 0, sent: [] as string[], models: [] as string[], thinking: [] as string[] }
+  const drawn = { widget: undefined as string[] | undefined, status: undefined as string | undefined, notes: [] as string[], overlay: undefined as string[] | undefined, redraw: (() => []) as () => string[], compacted: 0, sent: [] as string[], models: [] as string[], thinking: [] as string[] }
   // The models pi offers on the sign-in: ChatGPT's two
   const models = [{ provider: 'openai', id: 'gpt-5.6-sol' }, { provider: 'openai', id: 'gpt-5.4-mini' }, { provider: 'anthropic', id: 'claude-opus-5-5' }, { provider: 'anthropic', id: 'claude-sonnet-5-5' }, { provider: 'anthropic', id: 'claude-haiku-5-5' }]
   const commands = new Map<string, { handler: (args: string, ctx: unknown) => unknown }>()
@@ -38,7 +41,9 @@ function fakePi(o: { oauth?: boolean; provider?: string; cwd?: string } = {}) {
       setStatus: (_key: string, text: string | undefined) => { drawn.status = text },
       notify: (text: string) => { drawn.notes.push(text) },
       custom: async (factory: (tui: unknown, theme: unknown, kb: unknown, done: () => void) => { render(width: number): string[] }) => {
-        drawn.overlay = factory({ requestRender: () => {} }, {}, {}, () => {}).render(100)
+        const component = factory({ requestRender: () => {} }, {}, {}, () => {})
+        drawn.overlay = component.render(100)
+        drawn.redraw = () => (drawn.overlay = component.render(100))
       },
     },
   }
@@ -418,6 +423,8 @@ function work(plan = '- [ ] one\n- [ ] two\n'): string {
 const GOAL = '## Goal\nShip it.\nDone when:\n- ok\nCheck: `true`\n## Steps\n- [ ] one\n- [ ] two\n'
 /** The message a promise rejects with, or '' when it does not */
 const failure = (p: Promise<unknown>): Promise<string> => p.then(() => '', e => String(e instanceof Error ? e.message : e))
+/** Waits until what a test expects is there, up to a second */
+const until = async (ok: () => boolean) => { for (let i = 0; i < 100 && !ok(); i++) await new Promise(r => setTimeout(r, 10)) }
 const settle = async (fire: (n: string, e?: object) => Promise<unknown>, r: object) => { await fire('message_end', r); await fire('agent_settled'); await new Promise(res => setTimeout(res, 20)) }
 
 describe('auto mode in pi', () => {
@@ -632,6 +639,115 @@ describe('the plan\'s timeline in pi', () => {
     const text = drawn.overlay!.join('\n').replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
     expect(text).toContain('Read the feed')
     expect(text).toContain('Draw the band')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('a Markdown plan overlay follows an edit of the plan made after it opened, when it is drawn again', async () => {
+    const dir = home()
+    writeFileSync(join(dir, 'PLAN.md'), '# Plan\n\n- [ ] Read the feed\n- [ ] Draw the band\n')
+    const { pi, fire, drawn, pace } = fakePi({ cwd: dir })
+    extension(pi)
+    await pace('plan PLAN.md')
+    await until(() => !!drawn.overlay)
+    writeFileSync(join(dir, 'PLAN.md'), '# Plan\n\n- [ ] Read the feed\n- [ ] Draw the band\n- [ ] Added later\n')
+    expect(drawn.redraw().join('\n').replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')).toContain('Added later')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+})
+/** A folder with a plan file and its run file */
+function planFolder() {
+  const cwd = mkdtempSync(join(tmpdir(), 'pace-planfile-'))
+  const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+  const mine = plan
+  const text = planText(mine)
+  mkdirSync(join(cwd, '.pace'))
+  writeFileSync(join(cwd, '.pace/plan.json'), text)
+  writeFileSync(join(cwd, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+  return { cwd, text, plan: mine }
+}
+
+describe('a plan file in pi', () => {
+  test('/pace auto on .pace/plan.json: a step ticked by the tool lands in run.json, and plan.json is not written', async () => {
+    home()
+    const { cwd, text, plan } = planFolder()
+    const { pi, fire, drawn, pace, tools } = fakePi({ cwd })
+    extension(pi)
+    await pace('auto .pace/plan.json')
+    expect(drawn.sent.length).toBe(1)
+    expect(drawn.notes.some(n => n.includes('Auto mode on: .pace/plan.json'))).toBe(true)
+    await fire('input', { source: 'extension' })
+    const r = await tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'did it' })
+    expect(r.content[0]!.text).toContain('Ticked step 1')
+    expect(readFileSync(join(cwd, '.pace/plan.json'), 'utf8')).toBe(text)
+    const now = readRunFile(readFileSync(join(cwd, '.pace/run.json'), 'utf8'), plan)
+    expect(now.ok && [now.value.steps['one']!.state, now.value.steps['one']!.done?.evidence, now.value.steps['one']!.done?.by.host, now.value.steps['two']!.state]).toEqual(['done', 'did it', 'pi', 'todo'])
+    expect(readdirSync(join(cwd, '.pace')).sort()).toEqual(['plan.json', 'run.json', 'run.json.prev'])
+    await settle(fire, reply({ text: 'Done with one.' }))
+    expect(drawn.sent.at(-1)).toContain('.pace/plan.json')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('a plan file that is not valid is refused with the path of what is wrong, and no run starts', async () => {
+    home()
+    const { cwd, text } = planFolder()
+    writeFileSync(join(cwd, '.pace/plan.json'), text.replace('"maxTurns"', '"maxTurnz"'))
+    const { pi, fire, drawn, pace } = fakePi({ cwd })
+    extension(pi)
+    await pace('auto .pace/plan.json')
+    expect(drawn.sent).toEqual([])
+    expect(drawn.notes.at(-1)).toContain('$.run')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('a run file edited by hand is said and not written over', async () => {
+    home()
+    const { cwd } = planFolder()
+    writeFileSync(join(cwd, '.pace/run.json'), '{"edited": true}\n')
+    const { pi, fire, drawn, pace } = fakePi({ cwd })
+    extension(pi)
+    await pace('auto .pace/plan.json')
+    expect(drawn.sent).toEqual([])
+    expect(drawn.notes.at(-1)).toContain('run.json')
+    expect(readFileSync(join(cwd, '.pace/run.json'), 'utf8')).toBe('{"edited": true}\n')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('/pace plan draws the steps of a plan file', async () => {
+    home()
+    const { cwd } = planFolder()
+    const { pi, fire, drawn, pace } = fakePi({ cwd })
+    extension(pi)
+    await fire('session_start', { reason: 'startup' })
+    await pace('plan .pace/plan.json')
+    await until(() => !!drawn.overlay)
+    expect((drawn.overlay ?? []).join('\n')).toContain('Two.')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('a run file edited by hand mid-run is named in the answer of a tool call, not read as every step todo', async () => {
+    home()
+    const { cwd } = planFolder()
+    const { pi, fire, pace, tools } = fakePi({ cwd })
+    extension(pi)
+    await pace('auto .pace/plan.json')
+    await fire('input', { source: 'extension' })
+    writeFileSync(join(cwd, '.pace/run.json'), '{"edited": true}\n')
+    writeFileSync(join(cwd, '.pace/run.json.prev'), '{"edited": true}\n')
+    const said = await failure(tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'did it' }))
+    expect(said).toContain('run.json')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('the tick is by the session id pi gives, in run.json', async () => {
+    home()
+    const { cwd, plan } = planFolder()
+    const { pi, fire, pace, tools } = fakePi({ cwd })
+    extension(pi)
+    await pace('auto .pace/plan.json')
+    await fire('input', { source: 'extension' })
+    await tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'did it' })
+    const now = readRunFile(readFileSync(join(cwd, '.pace/run.json'), 'utf8'), plan)
+    expect(now.ok && now.value.steps['one']!.done?.by.session).toBe('p1')
     await fire('session_shutdown', { reason: 'quit' })
   })
 })

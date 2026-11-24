@@ -20,7 +20,9 @@ import { learn, type Capacities } from '../../core/estimate.ts'
 import { FEED_STALE, feedFile, fleetOf, harnessIdOf, snapshotFor, type PaceFeed, type PaceProvider } from '../../core/host.ts'
 import { eventsOf, type Tokens } from '../../core/log.ts'
 import { snapshotOf } from '../../core/model.ts'
-import { revisionsOf, stepsOf } from '../../core/plan.ts'
+import { stepsOf } from '../../core/plan.ts'
+import { isJsonPlan } from '../../core/paths.ts'
+import { planState, type PlanState } from '../../core/planread.ts'
 import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line } from '../../core/view.ts'
 import { showInSplit } from '../tmux.ts'
 import { HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
@@ -115,6 +117,9 @@ function planText(cwd: string, plan: string): string {
     return ''
   }
 }
+
+/** The plan reader's port on the session's folder: a path's text, '' when it is not there */
+const planIO = (cwd: string) => ({ read: async (path: string) => planText(cwd, path) })
 
 /** The preferences kept, what of them parses */
 function prefsIn(path: string): HostPrefs {
@@ -252,7 +257,7 @@ export default function pace(pi: Pi): void {
           const feed = prev ? join(home, feedFile('pi', prev.session)) : ''
           // Whose session this is: the harness it spends on, which the charts draw every live session of
           const harness = harnessIdOf({ provider: prev?.provider ?? 'codex', account: prev?.account })
-          const who = { session: prev?.session ?? 'pi', ...harness }
+          const who = { session: prev?.session ?? ctx.sessionManager.getSessionId(), ...harness }
           const run = action.view === 'plan' ? null : liveOf(action.view, feed, harness)
           const command = !run ? ['node', join(ROOT, 'bin/plan-viewer.ts'), planFeed(home, ctx.cwd, action.files ?? [])] : ['node', join(ROOT, run.bin), ...run.args]
           const what = action.view === 'plan' ? 'plan timeline' : 'view'
@@ -266,10 +271,16 @@ export default function pace(pi: Pi): void {
         safely(ctx)
         const now = Date.now()
         if (action.view === 'fleet') overlay(ctx, width => fleetLines(fleetOf(liveIn(home, now), now), now, width))
-        else if (action.view === 'plan') overlay(ctx, width => plansOf(action.files ?? []).flatMap((plan, i) => [
-          ...(i ? [[] as Line] : []),
-          ...planLines(stepsOf(planText(ctx.cwd, plan), false), { plan, auto: prev?.snapshot.auto?.plan === plan ? prev.snapshot.auto : null, cols: width, now: Date.now() }),
-        ]))
+        else if (action.view === 'plan') {
+          const plans = plansOf(action.files ?? [])
+          // A Markdown plan is read again at each draw, so the timeline follows an edit; a plan file (plan.json with run.json) is read through the run's reader once, when the timeline opens
+          const open = (states: (PlanState | null)[]) => overlay(ctx, width => plans.flatMap((plan, i) => [
+            ...(i ? [[] as Line] : []),
+            ...planLines(states[i]?.steps ?? stepsOf(planText(ctx.cwd, plan), false), { plan, auto: prev?.snapshot.auto?.plan === plan ? prev.snapshot.auto : null, cols: width, now: Date.now() }),
+          ]))
+          if (!plans.some(isJsonPlan)) open(plans.map(() => null))
+          else void Promise.all(plans.map(plan => isJsonPlan(plan) ? planState(planIO(ctx.cwd), plan) : null)).then(open).catch(e => say(`pace: could not read the plan: ${e instanceof Error ? e.message : String(e)}`))
+        }
         else overlay(ctx, width => (prev ? paneLines(snapshotFor(prev), Date.now(), paneLayout(Math.max(40, width - 4))) : [[{ t: 'pace has no quota to pace on this sign-in', dim: true }]]))
         return
       }
@@ -332,6 +343,7 @@ export default function pace(pi: Pi): void {
       save: async r => { setAuto(last ?? ctx, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
       dispatch: e => { void rn!.dispatch(e).catch(() => {}) },
       answer: () => {},
+      who: () => ({ session: prev?.session ?? (last ?? ctx).sessionManager.getSessionId(), host: 'pi', model: (last ?? ctx).model?.id ?? null, agent: null }),
     })
     rn = runner(host, room, prev?.snapshot.auto ? runOfAuto(prev.snapshot.auto) : idle())
     return rn
@@ -370,6 +382,8 @@ export default function pace(pi: Pi): void {
     if (wanted && wanted.id !== ctx.model?.id) { const model = ctx.modelRegistry.find?.(wanted.provider, wanted.id); if (model) void pi.setModel?.(model) }
   }
 
+  /** The refusal of the run file said last, so it is said once */
+  let refusedSaid: string | null = null
   /** The run's turn ended: the agent's tool calls are in already; a turn that made none reads as its last `PACE:` line, the fallback */
   async function turnEnded(ctx: Ctx, said: string, interrupted: boolean): Promise<void> {
     const auto = prev?.snapshot.auto
@@ -377,8 +391,10 @@ export default function pace(pi: Pi): void {
     const r = rn
     const now = Date.now()
     if (!r.state().turn) await r.dispatch({ at: now, kind: 'turn.start', owner: r.state().sent ? 'pace' : 'other' })
-    const text = planText(ctx.cwd, r.state().plan)
-    for (const e of markerEvents(said, { at: now, steps: stepsOf(text, false), mode: r.state().mode, why: interrupted ? 'interrupt' : 'answer', revision: revisionsOf(text) })) await r.dispatch(e)
+    const plan = await planState(planIO(ctx.cwd), r.state().plan)
+    if (plan.refused && plan.refused !== refusedSaid) ctx.ui.notify(`pace: ${plan.refused}`, 'info')
+    refusedSaid = plan.refused
+    for (const e of markerEvents(said, { at: now, steps: plan.steps, mode: r.state().mode, why: interrupted ? 'interrupt' : 'answer', revision: plan.revision })) await r.dispatch(e)
     applyGear(ctx)
   }
 
@@ -390,8 +406,9 @@ export default function pace(pi: Pi): void {
         const read = callOf(t.name, params ?? {})
         if ('result' in read) throw new Error(read.result.text)
         if (!rn || !prev?.snapshot.auto) throw new Error(NO_RUN.text)
-        const text = planText(last?.cwd ?? '', rn.state().plan)
-        const effects = await rn.dispatch({ at: Date.now(), kind: 'tool', call: read.call, steps: stepsOf(text, false), revision: revisionsOf(text) })
+        const plan = await planState(planIO(last?.cwd ?? ''), rn.state().plan)
+        if (plan.refused) throw new Error(plan.refused)
+        const effects = await rn.dispatch({ at: Date.now(), kind: 'tool', call: read.call, steps: plan.steps, revision: plan.revision })
         const answer = effects.find(x => x.kind === 'answer')
         if (!answer || answer.kind !== 'answer') return { content: [{ type: 'text', text: '' }], details: {} }
         if (!answer.result.ok) throw new Error(answer.result.text)
