@@ -97,6 +97,7 @@ core/run.ts         the run as a state machine, step(state, event, room) → { s
 core/tools.ts       the seven tools a run is driven by: names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
 core/waits.ts       what a run can wait on, as data: each kind's probe, its reading parsed, what clears it by an event
 core/schema.ts      strict validation of the JSON pace reads on the vendored TypeBox: every object closed, every fault named by its path, no coercion (ADR 0029)
+core/runfile.ts     the run file's schema (the plan it follows, each step by its id, the waits, the checks, a log of 500) and how a run maps onto it and back: the durable part, not a turn under way
 core/planfile.ts    the plan file's schema (goal, checks, the run's policy, steps with their needs, groups, sub-steps and agents) and `planProblems`: what a schema cannot say
 core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (start, stop, a stale pass, a fail's tail, parked, done), pure
 core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused

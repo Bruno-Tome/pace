@@ -5,7 +5,8 @@ import { MAX_RETRIES, MAX_TIMEOUT_MINUTES, type Check } from './checks.ts'
 import { CLAUDE_LADDER, rankIn, type Ladder } from './gears.ts'
 import { Type, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from './schema.ts'
 
-const Id = Type.String({ pattern: '^[a-z0-9][a-z0-9-]{0,47}$' })
+/** A step's, a sub-step's or a check's id: a short name, lower case, digits and dashes */
+export const Id = Type.String({ pattern: '^[a-z0-9][a-z0-9-]{0,47}$' })
 const nullable = <T extends Schema>(schema: T) => Type.Union([schema, Type.Null()])
 /** One of these words: a union of constants, so a fault says which they are */
 const oneOf = <T extends string[]>(...words: [...T]): Type.TUnion<{ [K in keyof T]: Type.TLiteral<T[K]> }> => Type.Union(words.map(w => Type.Literal(w))) as never

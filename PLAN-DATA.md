@@ -129,7 +129,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       sub-steps, `agent` as `{ where, use, ... }`, `verify`, `owner`, `kind`, later, decisions, revisions) and
   `planProblems(plan)` for what a schema cannot say: unique ids across steps and sub-steps; a `needs` names an earlier step (so no cycle can be written); a parallel group's members do not need one another;
   an `owner: 'user'` step has no agent; `subagents.allowed: false` forbids a subagent step; `floor ≤ main ≤ ceiling` on the ladder; an ultra plan has a goal check; every `verify` and `use` exists. One red test per rule, naming its path.
-- [ ] **`core/runfile.ts`: the run's memory.**
+- [x] **`core/runfile.ts`: the run's memory.**
       The `RunFile` schema: the plan's path, sha256 and revision, a lease, the mode and phase, the turns, each step's
       state, sub-steps, attempts, who finished it and how, the waits, the block, the hold,
   the checks' state, the reviews, the gear, the sessions, a log bounded at 500; the durable part of `PaceRun` maps onto it and back (what is volatile, a turn under way or an armed timer, stays in memory and is rebuilt as `rearm` does). Rules: the keys are
