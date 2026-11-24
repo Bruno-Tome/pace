@@ -11,10 +11,11 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import { loadSealed, saveSealed, writeAtomic } from '../adapters/filestore.ts'
+import { sha256Hex } from '../core/account.ts'
 import { paceFiles, PLAN_FILE, ROADMAP_FILE, RUN_FILE } from '../core/paths.ts'
 import { convertMarkdown, convertProblems, doneSteps, planText, renderRoadmap, roadmapIsCurrent, seedRun } from '../core/planconvert.ts'
 import { planProblems, readPlan, type Plan } from '../core/planfile.ts'
-import { readRunFile, type RunFile } from '../core/runfile.ts'
+import { readRunFile, readRunFileOn, type RunFile } from '../core/runfile.ts'
 
 const USAGE = 'Use: node scripts/plan.ts convert <plan.md> [--dir <folder>] [--force], node scripts/plan.ts render [--out <file>] [--dir <folder>] or node scripts/plan.ts --check [--out <file>] [--dir <folder>]'
 const fail = (message: string): never => {
@@ -50,9 +51,10 @@ function planAt(): { plan: Plan } | { problems: string[] } {
   return broken.length ? { problems: broken.map(p => `${PLAN_FILE}: ${p.path} ${p.message}`) } : { plan: read.value }
 }
 
-/** The run file for the plan: none, the file, or why it is refused (a run file edited by hand is never read from) */
+/** The run file for the plan: none, the file as the plan stands (a file that is pace's own is followed to a plan a person moved, as every reader does), or why it is refused (a run file edited by hand is never read from) */
 function runAt(plan: Plan): { run: RunFile | null } | { problems: string[] } {
-  const loaded = loadSealed(files.run, text => readRunFile(text, plan))
+  const sha256 = sha256Hex(readFileSync(files.plan, 'utf8'))
+  const loaded = loadSealed(files.run, text => readRunFileOn(text, plan, { sha256, at: Date.now() }))
   if (loaded.state === 'none') return { run: null }
   if (loaded.state === 'ok') return { run: loaded.value }
   return { problems: [`${RUN_FILE} is refused: ${said(loaded.state === 'prev' ? loaded.refused : loaded.problems)}`] }

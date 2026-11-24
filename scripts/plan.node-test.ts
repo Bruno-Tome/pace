@@ -215,6 +215,16 @@ describe('plan.ts render', () => {
     expect(run(w, 'render').status).toBe(0)
     expect(roadmapOf(w)).not.toContain('- [x]')
   })
+
+  test('renders a plan a person moved since the run file was written, the step added open and the ones done still ticked', () => {
+    const w = converted()
+    tick(w, ['write-the-adr'])
+    editJson(join(w.worktree, '.pace/plan.json'), f => { const steps = f.steps as Record<string, unknown>[]; steps.push({ ...steps[1], id: 'one-more', title: 'One more' }) })
+    const r = run(w, 'render')
+    expect([r.status, r.stderr]).toEqual([0, ''])
+    expect(roadmapOf(w)).toContain('- [x] **Write the ADR.**')
+    expect(roadmapOf(w)).toContain('- [ ] **One more**')
+  })
 })
 
 describe('plan.ts --check', () => {
@@ -259,6 +269,14 @@ describe('plan.ts --check', () => {
     expect(run(w, '--check').status).toBe(0)
     editJson(join(w.worktree, '.pace/plan.json'), f => { f.title = 'Another title' })
     expect(run(w, '--check').status).toBe(1)
+  })
+
+  test('passes on a plan a person moved since the run file was written, which is followed to it as every reader does: a step added, the run file is not refused', () => {
+    const w = converted()
+    tick(w, ['write-the-adr'])
+    editJson(join(w.worktree, '.pace/plan.json'), f => { const steps = f.steps as Record<string, unknown>[]; steps.push({ ...steps[1], id: 'one-more', title: 'One more' }) })
+    const r = run(w, '--check')
+    expect([r.status, r.stderr]).toEqual([0, ''])
   })
 
   test('fails on a run file edited by hand', () => {
