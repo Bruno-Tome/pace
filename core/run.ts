@@ -12,7 +12,7 @@ import { clockOf as clockAt } from './status.ts'
 import { continueWith, HANDOFF_FILE, ignoreText, markerOf, withIgnore, handoffWith, needsHandoff, startPrompt, stallWait, STALL_LIMIT } from './auto.ts'
 import { gearFor } from './gearing.ts'
 import { checkMinutes, type Step } from './plan.ts'
-import { checkOf, lineCheck, recordRun, seenChecks, streakText, type Check, type ChecksState } from './checks.ts'
+import { attemptOf, checkOf, lineCheck, recordRun, seenChecks, streakText, type Check, type CheckRun, type ChecksState, type Owed } from './checks.ts'
 import type { Room } from './throttle.ts'
 import {
   blockResult, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, roomResult, stepDoneResult, waitResult, type ToolCall, type ToolResult,
@@ -76,6 +76,11 @@ function startCheck(s: Run, fx: Effect[], check: Check, revision: number, ticks:
   const prev = s.checks?.[check.id] ?? { last: null, running: null, runs: 0, streak: 0 }
   return { ...s, check: { revision, ...(probe ? { probe: true as const } : {}) }, checks: { ...s.checks, [check.id]: { ...prev, running: { startedAt: at, revision, ticks } } } }
 }
+
+/** Whether the one Check asked about failed an attempt with retries left, so it starts again at once */
+const retries = (owed: Owed): boolean => owed.verdicts.some(v => v.kind === 'start' && v.why === 'retry')
+/** What the run says when a failed Check starts again: which attempt of how many */
+const retryToast = (c: Check, last: CheckRun): Effect => toast('The check ' + c.id + ' failed: running it again (attempt ' + (last.attempt + 1) + ' of ' + (c.retries + 1) + ')')
 
 /** The plan's checks other than the goal's, which run by id as their moment comes (core/checks.ts says when) */
 const extrasOf = (s: Run): Check[] => { const goal = goalCheck(s)?.id; return (s.planChecks ?? []).filter(c => c.id !== goal) }
@@ -397,7 +402,6 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
     }
   }
 }
-
 const MARKED = /^PACE: (NEXT|DONE|BLOCKED|WAITING|GOAL|REPLAN)\b/m
 
 /**
@@ -457,7 +461,7 @@ function extraFinished(s: Run, e: Extract<RunEvent, { kind: 'check.finished' }>,
   const prev = s.checks?.[id]
   if (!live(s) || !check || !prev?.running) return s
   const probe = prev.running.probe === true
-  const recorded = recordRun(prev, { result: e.result, revision: e.revision, ticks: prev.running.ticks, attempt: 1, at, output: e.output ?? '' })
+  const recorded = recordRun(prev, { result: e.result, revision: e.revision, ticks: prev.running.ticks, attempt: attemptOf(check, prev.last, e.revision, prev.running.ticks), at, output: e.output ?? '' }, check.retries)
   // A run the model asked for is none of the run's, and nor is one that ran on a plan that changed since: the streak that parks the run stays as it was
   const checks = { ...s.checks, [id]: probe || e.revision !== e.current ? { ...recorded, streak: prev.streak } : recorded }
   const ran: Run = { ...s, checks, seen: { revision: e.current, ticks: e.ticks ?? seenOf(s).ticks } }
@@ -467,6 +471,8 @@ function extraFinished(s: Run, e: Extract<RunEvent, { kind: 'check.finished' }>,
   if (probe || e.revision !== e.current) return wakeWith(ran, detail)
   if (e.result === 'pass') return endWait(ran, id, status, detail, room, at, fx) ?? ran
   const owed = checkOf([check], checksAt(ran, e.current, [], e.ticks ?? ran.seen!.ticks), at)
+  // A failed attempt with retries to go starts again at once and says nothing more
+  if (retries(owed)) { fx.push(retryToast(check, recorded.last!)); return startExtra(ran, fx, check, e.current, e.ticks ?? ran.seen!.ticks, at) }
   if (owed.parked) {
     const why = 'The check ' + id + ' ' + streakText(e.result, checks[id]!.streak) + ': ' + (e.output?.trim().split('\n').pop() ?? e.result)
     fx.push(toast(why))
@@ -695,7 +701,8 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       if (!s.check || !u || !check) return s
       const prev = s.checks?.[check.id]
       const probe = s.check.probe === true
-      const recorded = recordRun(prev, { result: e.result, revision: e.revision, ticks: prev?.running?.ticks ?? 0, attempt: 1, at, output: e.output ?? '' })
+      const ticksRun = prev?.running?.ticks ?? 0
+      const recorded = recordRun(prev, { result: e.result, revision: e.revision, ticks: ticksRun, attempt: attemptOf(check, prev?.last, e.revision, ticksRun), at, output: e.output ?? '' }, check.retries)
       // A run the model asked for is kept as the last run, but it is none of the goal's; nor is one that ran on a plan that changed since: the streak that parks the run stays as it was
       const checks = { ...s.checks, [check.id]: probe || e.revision !== e.current ? { ...recorded, streak: prev?.streak ?? 0 } : recorded }
       const ran = { ...s, check: null, checks }
@@ -711,8 +718,11 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       const owed = checkOf([check], checksAt(ran, e.current, [], e.ticks ?? ran.done, !isJsonPlan(ran.plan) || e.allTicked), at)
       // The plan's own Check is what says the goal holds, on the plan as it stands
       if (owed.done) return finish(ran, fx, 'Goal reached: ' + u.goal)
-      // A step changed while the Check ran: its pass, or its failure, says nothing of the plan as it stands, so it runs again
-      if (owed.start.length) return startCheck(ran, fx, check, e.current, e.ticks ?? ran.done, at)
+      // A step changed while the Check ran: its pass, or its failure, says nothing of the plan as it stands, so it runs again; so does a failed attempt with retries to go
+      if (owed.start.length) {
+        if (retries(owed)) fx.push(retryToast(check, recorded.last!))
+        return startCheck(ran, fx, check, e.current, e.ticks ?? ran.done, at)
+      }
       // On a plan file a pass with a step reopened while it ran is no failure and not the goal reached: the work goes on, and the last tick starts the Check again
       if (e.result === 'pass') return wakeWith(ran, detail)
       const streak = checks[check.id]!.streak

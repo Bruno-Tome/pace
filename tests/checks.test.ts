@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { TAIL_LINES, checkOf, commandText, lineCheck, namedChecks, recordRun, seenChecks, streakText, type Check, type CheckRun, type CheckState, type ChecksState } from '../core/checks.ts'
+import { TAIL_LINES, attemptOf, checkOf, commandText, lineCheck, namedChecks, recordRun, seenChecks, streakText, type Check, type CheckRun, type CheckState, type ChecksState } from '../core/checks.ts'
 
 const T0 = Date.UTC(2026, 10, 24, 12)
 const MIN = 60_000
@@ -233,6 +233,55 @@ describe('what a run of a check leaves in its state', () => {
   test('a run in hand is over: nothing is left running', () => {
     const st = state(null, { running: { startedAt: T0, revision: 1, ticks: 5 } })
     expect(recordRun(st, run('pass')).running).toBeNull()
+  })
+})
+
+describe('a check\'s retries are counted (a Check must pass once in retries + 1 runs, ADR 0028)', () => {
+  const flaky = check('goal', { retries: 2 })
+
+  test('a run is the first of its round, and the one after a failed run of the same plan while retries are left, up to retries + 1', () => {
+    expect(attemptOf(flaky, null, 1, 5)).toBe(1)
+    expect(attemptOf(flaky, run('fail', { attempt: 1 }), 1, 5)).toBe(2)
+    expect(attemptOf(flaky, run('fail', { attempt: 2 }), 1, 5)).toBe(3)
+    // The third attempt was the last: a run after it is a new round
+    expect(attemptOf(flaky, run('fail', { attempt: 3 }), 1, 5)).toBe(1)
+  })
+
+  test('a run after a pass, a timeout, another revision or another count of ticks starts a round, and a Check with no retries is always the first', () => {
+    expect(attemptOf(flaky, run('pass'), 1, 5)).toBe(1)
+    expect(attemptOf(flaky, run('timeout'), 1, 5)).toBe(1)
+    expect(attemptOf(flaky, run('fail'), 2, 5)).toBe(1)
+    expect(attemptOf(flaky, run('fail'), 1, 6)).toBe(1)
+    expect(attemptOf(check('goal'), run('fail'), 1, 5)).toBe(1)
+  })
+
+  test('a round of failures is one failure in a row, counted when it ends: the attempts that leave retries to go do not lengthen the streak', () => {
+    const first = recordRun(undefined, run('fail', { attempt: 1 }), 2)
+    expect(first).toMatchObject({ runs: 1, streak: 0, last: { attempt: 1 } })
+    const second = recordRun(first, run('fail', { attempt: 2 }), 2)
+    expect(second).toMatchObject({ runs: 2, streak: 0 })
+    const third = recordRun(second, run('fail', { attempt: 3 }), 2)
+    expect(third).toMatchObject({ runs: 3, streak: 1, last: { attempt: 3 } })
+    // A second round that fails to the end is the second failure in a row
+    const again = recordRun(recordRun(recordRun(third, run('fail', { attempt: 1 }), 2), run('fail', { attempt: 2 }), 2), run('fail', { attempt: 3 }), 2)
+    expect(again.streak).toBe(2)
+  })
+
+  test('a pass on a retry ends the failures: the streak is the pass\'s, and a failed first attempt after a pass starts from none', () => {
+    const failed = recordRun(recordRun(undefined, run('pass'), 2), run('fail', { attempt: 1 }), 2)
+    expect(failed.streak).toBe(0)
+    expect(recordRun(failed, run('pass', { attempt: 2 }), 2)).toMatchObject({ streak: 1, last: { result: 'pass' } })
+  })
+
+  test('a Check with no retries counts every failure at once, as it did', () => {
+    expect(recordRun(undefined, run('fail'), 0).streak).toBe(1)
+    expect(recordRun(recordRun(undefined, run('fail'), 0), run('fail'), 0).streak).toBe(2)
+  })
+
+  test('a failed run is retried at once while retries are left, and is the fail verdict, with the tail, after the last', () => {
+    const c = [flaky]
+    expect(verdict('goal', c, at({ goal: state(run('fail', { attempt: 2 }), { streak: 0 }) }))).toEqual({ id: 'goal', kind: 'start', why: 'retry' })
+    expect(verdict('goal', c, at({ goal: state(run('fail', { attempt: 3, output: 'a\nFAIL 3' }), { streak: 1 }) }))).toMatchObject({ kind: 'fail', tail: 'a\nFAIL 3' })
   })
 })
 

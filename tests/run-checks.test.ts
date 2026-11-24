@@ -209,6 +209,62 @@ describe('pace_check and pace_wait name any check', () => {
   })
 })
 
+describe('a check with retries (a Check must pass once in retries + 1 runs, ADR 0028)', () => {
+  const FLAKY_GOAL: Check = { ...GOAL, retries: 2 }
+  const FLAKY_LINT = mk('lint', { retries: 2 })
+  const failed = (id: string, n: number, ticks: number) => finished(id, { result: 'fail', exit: 1, output: 'FAIL ' + n, ticks, allTicked: id === 'tests' })
+
+  test('the goal\'s Check that fails with retries left starts again at once and says nothing; after the last attempt it is the failure, with its tail, and one in a row', () => {
+    let state = play([{ ...ULTRA_START, checks: [FLAKY_GOAL] }, PACE_TURN, TICK(3, ST('done', 'done', 'next'), 2)]).state
+    for (const n of [1, 2]) {
+      const out = play([failed('tests', n, 3)], state)
+      expect(checks(out.effects)).toEqual([{ revision: 3 }])
+      expect(sent(out.effects)).toEqual([])
+      expect(out.state.reviews).toBe(0)
+      expect(out.state.checks!.tests).toMatchObject({ last: { attempt: n }, streak: 0, running: { revision: 3, ticks: 3 } })
+      state = out.state
+    }
+    const last = play([failed('tests', 3, 3)], state)
+    expect(checks(last.effects)).toEqual([])
+    expect(last.state.phase).not.toBe('paused')
+    expect(last.state.reviews).toBe(1)
+    expect(last.state.due).toEqual({ reason: 'the goal\'s check failed', tail: 'FAIL 3' })
+    expect(last.state.checks!.tests).toMatchObject({ last: { attempt: 3 }, streak: 1, running: null })
+  })
+
+  test('another check does the same: it starts again at once, and speaks only after its last attempt', () => {
+    let state = play([{ ...AUTO, checks: [FLAKY_LINT] }, PACE_TURN, TICK(1, ST('next', 'next', 'next'), 4), END]).state
+    for (const n of [1, 2]) {
+      const out = play([failed('lint', n, 5)], state)
+      expect(checks(out.effects)).toEqual([{ revision: 3, id: 'lint' }])
+      expect(out.state.reviews).toBe(0)
+      expect(out.state.due).toBeUndefined()
+      expect(out.state.checks!.lint).toMatchObject({ last: { attempt: n }, streak: 0, running: { revision: 3, ticks: 5 } })
+      state = out.state
+    }
+    const last = play([failed('lint', 3, 5)], state)
+    expect(checks(last.effects)).toEqual([])
+    expect(last.state.reviews).toBe(1)
+    expect(last.state.due).toEqual({ reason: 'the check lint failed', tail: 'FAIL 3' })
+    expect(last.state.checks!.lint).toMatchObject({ last: { attempt: 3 }, streak: 1, running: null })
+  })
+
+  test('a pass on a retry says nothing, owes no review, and is the check\'s result on its second attempt', () => {
+    const first = play([{ ...AUTO, checks: [FLAKY_LINT] }, PACE_TURN, TICK(1, ST('next', 'next', 'next'), 4), END, failed('lint', 1, 5)]).state
+    const out = play([finished('lint', { ticks: 5 })], first)
+    expect(sent(out.effects)).toEqual([])
+    expect(out.state.reviews).toBe(0)
+    expect(out.state.checks!.lint).toMatchObject({ running: null, last: { result: 'pass', attempt: 2 }, streak: 1 })
+  })
+
+  test('attempts that retries leave do not park the run: as many failed attempts as the limit, with retries to go, keep it running', () => {
+    let state = play([{ ...AUTO, checks: [mk('lint', { retries: 3 })] }, PACE_TURN, TICK(1, ST('next', 'next', 'next'), 4), END]).state
+    for (let n = 1; n <= 3; n++) state = play([failed('lint', n, 5)], state).state
+    expect(state.phase).not.toBe('paused')
+    expect(state.checks!.lint).toMatchObject({ last: { attempt: 3 }, running: { ticks: 5 } })
+  })
+})
+
 describe('a run restarted or stopped with checks running', () => {
   test('starts each again, by its id, as it does the goal\'s, and a stop takes them back', () => {
     const running = play([AUTO, PACE_TURN, TICK(1, ST('next', 'next', 'next'), 4), END]).state

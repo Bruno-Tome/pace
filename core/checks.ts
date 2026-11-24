@@ -76,10 +76,20 @@ export const lineCheck = (shell: string, timeoutMinutes: number): Check => ({
   id: 'goal', command: { shell }, cwd: null, timeoutMinutes, env: [], pass: { exit: 0, contains: null }, gate: 'goal', when: 'last-step', retries: 0,
 })
 
-/** A Check's state once a run of it has ended: the run is its last, and the streak is how many in a row ended as it did */
-export function recordRun(st: CheckState | undefined, run: CheckRun): CheckState {
+/** The attempt a run of a Check that has just ended was: the one after a failed run of the same plan while retries are left, else the first of a round */
+export function attemptOf(c: Check, last: CheckRun | null | undefined, revision: number, ticks: number): number {
+  return last && last.result === 'fail' && last.attempt <= c.retries && last.revision === revision && last.ticks === ticks ? last.attempt + 1 : 1
+}
+
+/**
+ * A Check's state once a run of it has ended: the run is its last, and the streak is how many in a row ended as it did. A failed attempt with retries to go leaves its round
+ * open, so the failure is counted when the round ends: the streak counts rounds, not attempts.
+ */
+export function recordRun(st: CheckState | undefined, run: CheckRun, retries = 0): CheckState {
+  const runs = (st?.runs ?? 0) + 1
+  if (run.result === 'fail' && run.attempt <= retries) return { last: run, running: null, runs, streak: st?.last?.result === 'fail' ? st.streak : 0 }
   const same = st?.last?.result === run.result
-  return { last: run, running: null, runs: (st?.runs ?? 0) + 1, streak: same ? st!.streak + 1 : 1 }
+  return { last: run, running: null, runs, streak: same ? st!.streak + 1 : 1 }
 }
 
 /** What a streak of one result says, in the run's words: `failed 3 times in a row` */
