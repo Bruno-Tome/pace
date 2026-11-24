@@ -148,7 +148,9 @@ describe('/pace in Antigravity', () => {
     expect(open).toContain('open -a Terminal')
     const script = readFileSync(open.split(' ').at(-1)!, 'utf8')
     expect(script).toContain('bin/band.ts')
-    expect(script).toContain(`'--pane' '${join(h.dir, '.local/state/pace/feeds/antigravity-c1.json')}'`)
+    // The charts of the harness: every live session of it, not this conversation's feed alone
+    expect(script).toContain("'--harness' 'antigravity'")
+    expect(script).not.toContain('--pane')
     expect(notes(h.dir).length).toBe(0)
     expect(feedIn(h.dir).snapshot.prompts).toEqual([])
   })

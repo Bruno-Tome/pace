@@ -207,6 +207,9 @@ describe('a view drawn live in a terminal', () => {
   test('activity is bin/activity.ts; the charts, the band and the fleet are bin/band.ts on the session\'s feed', () => {
     expect(liveOf('activity', '/h/f.json')).toEqual({ bin: 'bin/activity.ts', args: [] })
     expect(liveOf('pane', '/h/f.json')).toEqual({ bin: 'bin/band.ts', args: ['--pane', '/h/f.json'] })
+    // A harness's pane: every live session of it, by its provider and its account
+    expect(liveOf('pane', '/h/f.json', { provider: 'codex' })).toEqual({ bin: 'bin/band.ts', args: ['--harness', 'codex'] })
+    expect(liveOf('pane', '/h/f.json', { provider: 'codex', account: '1233abcd' })).toEqual({ bin: 'bin/band.ts', args: ['--harness', 'codex', '--account', '1233abcd'] })
     expect(liveOf('band', '/h/f.json')).toEqual({ bin: 'bin/band.ts', args: ['/h/f.json'] })
     expect(liveOf('fleet', '/h/f.json')).toEqual({ bin: 'bin/fleet.ts', args: [] })
   })

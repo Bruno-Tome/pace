@@ -3,7 +3,9 @@
 //
 //   node bin/band.ts [feed file]       that feed's band; without one, the newest live feed's
 //   node bin/band.ts --terminal <pane> the band of the agent in that tmux pane ($TMUX_PANE, as its feed names it)
-//   --pane                             the feed's charts, as /pace's pane draws them, for a host with no pane (Codex)
+//   node bin/band.ts --harness <provider> [--account <id>]
+//                                      a harness's charts, as /pace's pane draws them: every live session of it together
+//   --pane                             one feed's charts, for a host with no pane (Codex)
 //   --once                             draws once and exits, for a script or a test
 //
 // Reads the feeds in ~/.local/state/pace/feeds/, redraws when they change, every second for the clocks, and on
@@ -13,15 +15,21 @@ import { existsSync, readFileSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { agentOf, FEEDS_DIR, feedFor, feedOf, snapshotFor, type PaceFeed } from '../core/host.ts'
+import { harnessLines } from '../core/fleet.ts'
+import { agentOf, FEEDS_DIR, feedFor, feedOf, fleetOf, PROVIDERS, snapshotFor, type PaceFeed } from '../core/host.ts'
+import { accountsIn } from '../adapters/account.ts'
 import { readFeeds, withHistory } from '../adapters/log.ts'
 import { agentLine, bandLines, paneLayout, paneLines, toAnsi, type Line } from '../core/view.ts'
 
 const args = process.argv.slice(2)
 const once = args.includes('--once')
 const pane = args.includes('--pane')
-const terminal = args.includes('--terminal') ? args[args.indexOf('--terminal') + 1] : undefined
-const file = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--terminal')
+/** The value after a flag, none where the flag is not given */
+const value = (flag: string) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined)
+const terminal = value('--terminal')
+const harness = value('--harness')
+const account = value('--account')
+const file = args.find((a, i) => !a.startsWith('--') && !['--terminal', '--harness', '--account'].includes(args[i - 1] ?? ''))
 const dir = join(homedir(), FEEDS_DIR)
 
 /** Every feed that parses, each with its quota's history from the log: one file's alone when given one */
@@ -37,11 +45,20 @@ function feeds(now: number): PaceFeed[] {
 
 function frame(now: number, cols: number): Line[] {
   const all = feeds(now)
+  if (harness !== undefined) {
+    const provider = PROVIDERS.find(p => p === harness)
+    if (!provider) return [[{ t: `${harness} is no harness pace reads: ${PROVIDERS.join(', ').replace(/, ([^,]*)$/, ' or $1')}`, color: 'warning' }]]
+    const rows = process.stdout.rows || Number(process.env.LINES) || 40
+    return harnessLines(fleetOf(all, now, accountsIn(homedir())), { provider, ...(account ? { account } : {}), now, cols, rows })
+  }
   // A file given is drawn however old it is: it was asked for by name
   const feed = file ? (all[0] ?? null) : feedFor(all, now, terminal)
   if (!feed) return [[{ t: terminal ? `waiting for ${terminal}: no live feed from it yet` : 'waiting for an agent: no live feed yet', dim: true }]]
   return [agentLine(agentOf(feed), now), ...(pane ? paneLines(snapshotFor(feed), now, paneLayout(cols)) : bandLines(snapshotFor(feed), now, cols))]
 }
+
+/** What was last written: a second with nothing changed on screen writes nothing */
+let drawn = ''
 
 function draw(): void {
   const cols = process.stdout.columns || Number(process.env.COLUMNS) || 100
@@ -50,7 +67,10 @@ function draw(): void {
     process.stdout.write(`${body.join('\n')}\n`)
     return
   }
-  process.stdout.write('\x1b[H' + body.map(l => `${l}\x1b[K`).join('\n') + '\x1b[J')
+  const text = body.map(l => `${l}\x1b[K`).join('\n')
+  if (text === drawn) return
+  drawn = text
+  process.stdout.write(`\x1b[H${text}\x1b[J`)
 }
 
 function quit(): void {

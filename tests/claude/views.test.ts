@@ -16,8 +16,8 @@ test('the viewer /pace opens in tmux carries @pace_view, the key of this session
   const { runs, panes } = world(on, TMUX)
   await start($)
   await pace($, '')
-  expect(runs).toContainEqual(['tmux', 'set-option', '-p', '-t', '%7', '@pace_view', 'pane:session-a'])
-  expect([...panes]).toEqual([['%7', 'pane:session-a']])
+  expect(runs).toContainEqual(['tmux', 'set-option', '-p', '-t', '%7', '@pace_view', 'viewer:session-a'])
+  expect([...panes]).toEqual([['%7', 'viewer:session-a']])
 })
 
 test('/pace again finds the viewer by its option and focuses it, opening no second split', async ($, on) => {
@@ -33,7 +33,7 @@ test('/pace again finds the viewer by its option and focuses it, opening no seco
 
 test('a viewer opened before this process began is found by its option, not by what the process remembers', async ($, on) => {
   const { runs, panes, toasts } = world(on, TMUX)
-  panes.set('%9', 'pane:session-a')
+  panes.set('%9', 'viewer:session-a')
   await start($)
   await pace($, 'split')
   expect(splits(runs)).toEqual([])
@@ -49,17 +49,17 @@ test('a viewer that was closed is opened again, and marked', async ($, on) => {
   await pace($, '')
   expect(splits(runs)).toHaveLength(2)
   expect(focused(runs)).toEqual([])
-  expect([...panes]).toEqual([['%8', 'pane:session-a']])
+  expect([...panes]).toEqual([['%8', 'viewer:session-a']])
 })
 
 test('another session\'s viewer is not this session\'s: its charts are drawn from its own state', async ($, on) => {
   const { runs, panes } = world(on, TMUX)
-  panes.set('%9', 'pane:session-b')
+  panes.set('%9', 'viewer:session-b')
   await start($)
   await pace($, '')
   expect(splits(runs)).toHaveLength(1)
   expect(focused(runs)).toEqual([])
-  expect([...panes].map(([, view]) => view)).toEqual(['pane:session-b', 'pane:session-a'])
+  expect([...panes].map(([, view]) => view)).toEqual(['viewer:session-b', 'viewer:session-a'])
 })
 
 test('activity and the fleet are one for every session: one already open is focused whoever asks', async ($, on) => {

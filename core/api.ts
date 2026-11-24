@@ -10,7 +10,7 @@ import type { WaitItem } from './waits.ts'
 import { warmModeFor } from './onpace.ts'
 import { warmAction } from './cache.ts'
 import { DEFAULT_PLAN, type PaceCommand, type ViewWhere } from './command.ts'
-import { agentOf, fleetOf, snapshotFor, type PaceFeed } from './host.ts'
+import { agentOf, fleetOf, snapshotFor, type PaceFeed, type PaceProvider } from './host.ts'
 import { stepsOf } from './plan.ts'
 import { agentLine, bandLines, fleetLines, paneLayout, paneLines, planLines, type Line } from './view.ts'
 import type { PaceView } from './viewspec.ts'
@@ -96,12 +96,16 @@ function open(view: PaceView, surface: Surface | null, h: Host, extra: { files?:
 
 /**
  * What draws a view live in a terminal (a tmux split, a window), relative to pace's root: activity is
- * bin/activity.ts, reading the log, and the fleet bin/fleet.ts, reading every feed and tmux's panes; the charts and the band are bin/band.ts on the session's feed
+ * bin/activity.ts, reading the log, and the fleet bin/fleet.ts, reading every feed and tmux's panes; the band is bin/band.ts on the session's feed, and the charts
+ * are bin/band.ts for the `harness` (its provider and account) when one is named: every live session of it together
  */
-export function liveOf(view: Exclude<PaceView, 'plan'>, feed: string): { bin: string; args: string[] } {
+export function liveOf(view: Exclude<PaceView, 'plan'>, feed: string, harness?: { provider: PaceProvider; account?: string }): { bin: string; args: string[] } {
   if (view === 'activity') return { bin: 'bin/activity.ts', args: [] }
   if (view === 'fleet') return { bin: 'bin/fleet.ts', args: [] }
-  return { bin: 'bin/band.ts', args: view === 'band' ? [feed] : ['--pane', feed] }
+  if (view === 'band') return { bin: 'bin/band.ts', args: [feed] }
+  // The charts of a harness, every live session of it together; of one feed when no harness is named
+  if (harness) return { bin: 'bin/band.ts', args: ['--harness', harness.provider, ...(harness.account ? ['--account', harness.account] : [])] }
+  return { bin: 'bin/band.ts', args: ['--pane', feed] }
 }
 
 /** Where activity opens, for a host that cannot open it itself */

@@ -547,7 +547,7 @@
         },
         {
           "type": "paragraph",
-          "text": "**The band in any terminal.** `node bin/band.ts` draws the newest live feed's band, live; `--terminal <pane>` draws\nthe agent in that tmux pane; a feed file's path draws that feed. Put it in a pane\nbeside Codex. The fleet is `node bin/fleet.ts`."
+          "text": "**The band in any terminal.** `node bin/band.ts` draws the newest live feed's band, live; `--terminal <pane>` draws\nthe agent in that tmux pane; a feed file's path draws that feed; `--harness <provider>` (and `--account <id>`) draws that harness's charts, every live\nsession of it together, which is what `/pace` opens in a tmux split for Codex, pi, ACP, Hermes and Antigravity. Put it in a pane\nbeside Codex. The fleet is `node bin/fleet.ts`."
         },
         {
           "type": "paragraph",

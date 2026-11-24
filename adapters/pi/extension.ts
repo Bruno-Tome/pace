@@ -17,7 +17,7 @@ import { alertsOf } from '../../core/alerts.ts'
 import { runsOut } from '../../core/throttle.ts'
 import { commandOf, DEFAULT_PLAN, USAGE } from '../../core/command.ts'
 import { learn, type Capacities } from '../../core/estimate.ts'
-import { FEED_STALE, feedFile, fleetOf, snapshotFor, type PaceFeed, type PaceProvider } from '../../core/host.ts'
+import { FEED_STALE, feedFile, fleetOf, harnessIdOf, snapshotFor, type PaceFeed, type PaceProvider } from '../../core/host.ts'
 import { eventsOf, type Tokens } from '../../core/log.ts'
 import { snapshotOf } from '../../core/model.ts'
 import { revisionsOf, stepsOf } from '../../core/plan.ts'
@@ -29,7 +29,7 @@ import { nodeRunHost } from '../run-host.ts'
 import { PI_THINKING, thinkingFor } from './commands.ts'
 import { roomOf } from '../../core/throttle.ts'
 import { paneOfEnv } from '../../core/tmux.ts'
-import { splitKeyOf } from '../../core/viewspec.ts'
+import { hostKeyOf } from '../../core/viewspec.ts'
 import { emailOfJwt, soleAccount } from '../../core/account.ts'
 import { accountFor } from '../account.ts'
 import { appendLog, pruneLog, readFeeds, sessionFeeds, writeFeed } from '../log.ts'
@@ -256,13 +256,16 @@ export default function pace(pi: Pi): void {
         if (action.note) say(action.note)
         if (action.surface === 'split') {
           const feed = prev ? join(home, feedFile('pi', prev.session)) : ''
-          const run = action.view === 'plan' ? null : liveOf(action.view, feed)
+          // Whose session this is: the harness it spends on, which the charts draw every live session of
+          const harness = harnessIdOf({ provider: prev?.provider ?? 'codex', account: prev?.account })
+          const who = { session: prev?.session ?? 'pi', ...harness }
+          const run = action.view === 'plan' ? null : liveOf(action.view, feed, harness)
           const command = !run
             ? `node '${join(ROOT, 'bin/plan-viewer.ts')}' '${planFeed(home, ctx.cwd, action.files ?? [])}'`
             : ['node', join(ROOT, run.bin), ...run.args].map(p => (p === 'node' ? p : `'${p}'`)).join(' ')
           const what = action.view === 'plan' ? 'plan timeline' : 'view'
           try {
-            const where = showInSplit(splitKeyOf(action.view, prev?.session ?? 'pi'), command)
+            const where = showInSplit(hostKeyOf(action.view, who), command)
             return say(where === 'opened' ? `Pace ${what} opened in a tmux split; q there closes it` : `Pace ${what} is already open in a tmux split`)
           } catch {
             return say('Could not open a tmux split')

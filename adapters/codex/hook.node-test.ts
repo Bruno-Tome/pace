@@ -143,13 +143,14 @@ describe('the Codex hook', () => {
     const answer = () => JSON.parse(run(home, prompt('/pace'), env).stdout)
     const splits = () => tmux.calls().filter(c => c[0] === 'split-window').length
     expect(answer()).toMatchObject({ decision: 'block', reason: 'Pace opened in a tmux split; q there closes it' })
-    expect(tmux.panes()).toEqual([['%20', `pane:${SESSION}`]])
+    expect(tmux.panes()).toEqual([['%20', 'pane:codex']])
+    expect(tmux.calls().find(c => c[0] === 'split-window')!.at(-1)).toContain('--harness')
     expect(answer().reason).toBe('Pace is already open in a tmux split')
     expect(splits()).toBe(1)
     expect(tmux.calls().map(c => c.join(' '))).toContain('select-pane -t %20')
     tmux.close('%20')
     expect(answer().reason).toBe('Pace opened in a tmux split; q there closes it')
-    expect(tmux.panes()).toEqual([['%21', `pane:${SESSION}`]])
+    expect(tmux.panes()).toEqual([['%21', 'pane:codex']])
   })
 
   test('/pace fleet in tmux opens bin/fleet.ts in a split, marked as the fleet, and finds it again', () => {

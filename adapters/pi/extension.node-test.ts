@@ -242,14 +242,15 @@ describe('the pi extension', () => {
       const splits = () => tmux.calls().filter(c => c[0] === 'split-window').length
       await pace('split')
       expect(drawn.notes.at(-1)).toBe('Pace view opened in a tmux split; q there closes it')
-      expect(tmux.panes()).toEqual([['%20', 'pane:p1']])
+      expect(tmux.panes()).toEqual([['%20', 'pane:codex']])
+      expect(tmux.calls().find(c => c[0] === 'split-window')!.at(-1)).toContain("'--harness' 'codex'")
       await pace('split')
       expect(drawn.notes.at(-1)).toBe('Pace view is already open in a tmux split')
       expect(splits()).toBe(1)
       expect(tmux.calls().map(c => c.join(' '))).toContain('select-pane -t %20')
       tmux.close('%20')
       await pace('split')
-      expect(tmux.panes()).toEqual([['%21', 'pane:p1']])
+      expect(tmux.panes()).toEqual([['%21', 'pane:codex']])
       await fire('session_shutdown', { reason: 'quit' })
     } finally {
       process.env.PATH = PATH

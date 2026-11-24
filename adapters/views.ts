@@ -7,8 +7,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, join } from 'node:path'
 
 import { liveOf, plainText, plansFor, viewLines, type PaceAction } from '../core/api.ts'
-import { FEED_STALE, type PaceFeed } from '../core/host.ts'
-import { splitKeyOf } from '../core/viewspec.ts'
+import { FEED_STALE, harnessIdOf, type PaceFeed } from '../core/host.ts'
+import { hostKeyOf } from '../core/viewspec.ts'
 import { readFeeds } from './log.ts'
 import { openInHerdr } from './codex/open.ts'
 import { showInSplit } from './tmux.ts'
@@ -37,11 +37,11 @@ export function openView(c: ViewContext, a: Extract<PaceAction, { kind: 'open' }
     const r = openInHerdr(a.view === 'pane' ? '' : a.view, feed.provider, c.hostName, feed.account)
     return r.opened || a.fallback?.kind !== 'open' ? r.text : `${r.text}\n\n${openView(c, a.fallback)}`
   }
-  const run = a.view === 'plan' ? null : liveOf(a.view, c.feedPath)
+  const run = a.view === 'plan' ? null : liveOf(a.view, c.feedPath, harnessIdOf(feed))
   const live = run ? [process.execPath, join(import.meta.dirname, '..', run.bin), ...run.args].map(p => `'${p}'`).join(' ') : ''
   try {
     if (a.surface === 'split' && a.view !== 'plan') {
-      return showInSplit(splitKeyOf(a.view, feed.session), live) === 'opened' ? `${note}Pace opened in a tmux split; q there closes it` : `${note}Pace is already open in a tmux split`
+      return showInSplit(hostKeyOf(a.view, feed), live) === 'opened' ? `${note}Pace opened in a tmux split; q there closes it` : `${note}Pace is already open in a tmux split`
     }
     if (a.surface === 'window' && a.view !== 'plan') {
       const script = join(c.home, `.local/state/pace/views/${feed.host}-${feed.session.replace(/[^A-Za-z0-9_-]/g, '_')}.command`)

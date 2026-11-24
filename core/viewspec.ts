@@ -30,12 +30,21 @@ export function viewKey(view: ViewSpec): string {
 
 /**
  * The key a tmux split carries in `@pace_view` while it shows `view` for a session. The fleet and activity read every session, so one open serves them all; the
- * charts, the band and the plan draw one session's, so another session's is never found for this one. The session is made safe for tmux's tab-separated listing.
+ * band and the plan draw one session's, and so does Claude Code's own viewer (`viewer:<session>`, never a harness's pane), so another session's is never found
+ * for this one. The session is made safe for tmux's tab-separated listing.
  */
 export function splitKeyOf(view: PaceView, session: string): string {
   if (view === 'fleet') return viewKey({ view: 'panel' })
   if (view === 'activity') return viewKey({ view: 'activity' })
-  return `${view}:${session.replace(/[^A-Za-z0-9_.-]/g, '_')}`
+  return `${view === 'pane' ? 'viewer' : view}:${session.replace(/[^A-Za-z0-9_.-]/g, '_')}`
+}
+
+/**
+ * The key a Node host's split carries: its charts are one harness's for every session (`pane:codex`, and its account when it has one: two accounts are two
+ * panes), the rest as `splitKeyOf` has them
+ */
+export function hostKeyOf(view: PaceView, who: { session: string; provider: PaceProvider; account?: string }): string {
+  return view === 'pane' ? viewKey({ view: 'pane', provider: who.provider, ...(who.account ? { account: who.account } : {}) }) : splitKeyOf(view, who.session)
 }
 
 /** What an opener answers when the view was already open and is focused */

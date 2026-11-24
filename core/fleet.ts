@@ -9,7 +9,7 @@ import { repoOf } from './dims.ts'
 import { FEED_STALE, fleetOf, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from './host.ts'
 import { FIVE_HOURS, formatDuration } from './quota.ts'
 import { agentOptionOf, agentStatusOf, type Pane } from './tmux.ts'
-import { chipLines, providerLines, STATUS_LOOK, type AgentStatus, type Hit, type Line, type Seg } from './view.ts'
+import { chipLines, fittedLayout, paneLines, providerLines, STATUS_LOOK, type AgentStatus, type Hit, type Line, type Seg } from './view.ts'
 import { oneOf, type ChipRow } from './chips.ts'
 
 /** What the fleet reads of an agent live in a terminal pane: what it reports of itself, joined with the pane's folder and branch */
@@ -373,4 +373,19 @@ export function fleetScreen(m: FleetModel, o: { tab: FleetTab; cols: number; row
   const at = head.length + above
   const hits = [...top.hits, ...window.flatMap((e, i): Hit[] => (e.pane != null ? [{ x: 1, y: at + i + 1, w: o.cols, label: e.pane, key: `agent:${e.pane}` }] : []))]
   return { lines, hits, chips, focus, scroll: s }
+}
+
+/**
+ * A harness's pane: its name and how many sessions are live on it, then the charts of its quota grown to fill the pane's rows. The quota is the provider's, and
+ * the account's when one is named (two accounts of one provider are two panes); with none live, the title says so and nothing follows.
+ */
+export function harnessLines(fleet: readonly FleetRow[], o: { provider: PaceProvider; account?: string; now: number; cols: number; rows: number }): Line[] {
+  const row = fleet.find(r => r.provider === o.provider && (!o.account || r.account === o.account))
+  const sessions = row?.agents.length ?? 0
+  const title: Line = [
+    { t: row?.name ?? PROVIDER_NAME[o.provider], bold: true },
+    { t: row ? ` · ${sessions} session${sessions === 1 ? '' : 's'}` : ' · none live yet', dim: true },
+  ]
+  if (!row) return [title]
+  return [title, [], ...paneLines(row.snapshot, o.now, fittedLayout(row.snapshot, o.now, o.cols, o.rows - 2))]
 }

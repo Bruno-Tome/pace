@@ -194,6 +194,9 @@ export function fleetOf(feeds: readonly PaceFeed[], now: number, accounts: Accou
   return rows.sort((a, b) => ROOM.indexOf(a.headroom) - ROOM.indexOf(b.headroom))
 }
 
+/** The harness a session runs on: its provider and its account when it has one; the charts of a harness are every live session's of it */
+export const harnessIdOf = (f: { provider: PaceProvider; account?: string }): { provider: PaceProvider; account?: string } => ({ provider: f.provider, ...(f.account ? { account: f.account } : {}) })
+
 /** The feed a band draws: the live one of `terminal` when asked for one, else the newest live one; null for none */
 export function feedFor(feeds: readonly PaceFeed[], now: number, terminal?: string): PaceFeed | null {
   const live = feeds.filter(f => f.at >= now - FEED_STALE && (terminal == null || f.terminal === terminal))

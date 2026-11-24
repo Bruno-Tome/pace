@@ -475,7 +475,8 @@ command it does not know, so `node scripts/codex.ts install` adds two that send 
 with no model turn; if the hook is not trusted yet, the skill runs `node adapters/codex/open.ts` itself.
 
 **The band in any terminal.** `node bin/band.ts` draws the newest live feed's band, live; `--terminal <pane>` draws
-the agent in that tmux pane; a feed file's path draws that feed. Put it in a pane
+the agent in that tmux pane; a feed file's path draws that feed; `--harness <provider>` (and `--account <id>`) draws that harness's charts, every live
+session of it together, which is what `/pace` opens in a tmux split for Codex, pi, ACP, Hermes and Antigravity. Put it in a pane
 beside Codex. The fleet is `node bin/fleet.ts`.
 
 **Herdr.** `node scripts/herdr.ts install` builds the mod into `~/.config/herdr-app/mods/pace/` and checks it. Open

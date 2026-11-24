@@ -22,7 +22,7 @@ import type { PaceAuto } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
 import { revisionsOf, stepsOf } from '../../core/plan.ts'
 import { commandOf } from '../../core/command.ts'
-import { feedFile, type PaceFeed } from '../../core/host.ts'
+import { feedFile, harnessIdOf, type PaceFeed } from '../../core/host.ts'
 import { eventsOf } from '../../core/log.ts'
 import { snapshotOf } from '../../core/model.ts'
 import { drive, idle, markerEvents, plainText, plansFor, route, viewLines, liveOf, autoOfRun, protocol, type Host, type PaceAction, type PaceView, type Run, type RunEvent } from '../../core/api.ts'
@@ -33,7 +33,7 @@ import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../log.ts'
 import { diskFiles } from '../mcp/disk.ts'
 import { inboxFrom, readRunFile, runPath, type RunFile } from '../mcp/state.ts'
 import { paneOfEnv } from '../../core/tmux.ts'
-import { splitKeyOf } from '../../core/viewspec.ts'
+import { hostKeyOf } from '../../core/viewspec.ts'
 import { showInSplit } from '../tmux.ts'
 import { openInHerdr } from './open.ts'
 import { carry, dueEvents, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
@@ -185,7 +185,7 @@ function viewText(home: string, feed: PaceFeed, view: PaceView, files: readonly 
 function liveCommand(home: string, feed: PaceFeed, view: PaceView, files?: readonly string[]): string {
   const feedPath = join(home, feedFile('codex', feed.session))
   if (view !== 'plan') {
-    const run = liveOf(view, feedPath)
+    const run = liveOf(view, feedPath, harnessIdOf(feed))
     return ['node', join(root, run.bin), ...run.args].map(p => (p === 'node' ? p : `'${p}'`)).join(' ')
   }
   // The timeline's sidebar reads a plan feed: the plans shown, and auto mode's run on the first
@@ -211,7 +211,7 @@ function show(home: string, feed: PaceFeed, a: Extract<PaceAction, { kind: 'open
   }
   if (a.surface === 'split') {
     try {
-      const where = showInSplit(splitKeyOf(a.view, feed.session), liveCommand(home, feed, a.view, a.files))
+      const where = showInSplit(hostKeyOf(a.view, feed), liveCommand(home, feed, a.view, a.files))
       return note + (where === 'opened' ? 'Pace opened in a tmux split; q there closes it' : 'Pace is already open in a tmux split')
     } catch {
       return note + viewText(home, feed, a.view, a.files)

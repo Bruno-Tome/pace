@@ -14,8 +14,8 @@ import { openView, type ViewContext } from './views.ts'
 const NOW = Date.now()
 
 /** Pace's view of one session, opened as a bridge opens it: on tmux's fake, in a home of the test's own */
-function opener(session: string, tmux: FakeTmux) {
-  const feed: PaceFeed = { version: 1, host: 'hermes', provider: 'codex', session, cwd: '/work/api', at: NOW, snapshot: { samples: [], prompts: [], cache: null, noCache: true } }
+function opener(session: string, tmux: FakeTmux, account?: string) {
+  const feed: PaceFeed = { version: 1, host: 'hermes', provider: 'codex', session, cwd: '/work/api', at: NOW, ...(account ? { account } : {}), snapshot: { samples: [], prompts: [], cache: null, noCache: true } }
   const home = mkdtempSync(join(tmpdir(), 'pace-views-'))
   const c: ViewContext = { home, feed, feedPath: join(home, 'feed.json'), hostName: 'Hermes', others: () => [] }
   return (view: PaceView) => {
@@ -29,12 +29,33 @@ const splits = (t: FakeTmux) => t.calls().filter(c => c[0] === 'split-window')
 const focused = (t: FakeTmux) => t.calls().filter(c => c[0] === 'select-pane').map(c => c.at(-1))
 
 describe('a view a Node bridge opens in a tmux split', () => {
-  test('carries @pace_view, the key of this session\'s charts, and says where it opened', () => {
+  test('carries @pace_view, the key of the harness\'s charts, and says where it opened: every live session of the harness in one pane', () => {
     const tmux = fakeTmux()
     expect(opener('h1', tmux)('pane')).toBe('Pace opened in a tmux split; q there closes it')
     expect(splits(tmux).length).toBe(1)
-    expect(tmux.calls().map(c => c.join(' '))).toContain('set-option -p -t %20 @pace_view pane:h1')
-    expect(tmux.panes()).toEqual([['%20', 'pane:h1']])
+    expect(tmux.calls().map(c => c.join(' '))).toContain('set-option -p -t %20 @pace_view pane:codex')
+    expect(tmux.panes()).toEqual([['%20', 'pane:codex']])
+    expect(splits(tmux)[0]!.at(-1)).toContain("'--harness' 'codex'")
+  })
+
+  test('of an account is its own pane: two accounts of one harness are two panes, each drawn for its account', () => {
+    const tmux = fakeTmux()
+    const a = 'aaaa1111aaaa1111'
+    const b = 'bbbb2222bbbb2222'
+    opener('h1', tmux, a)('pane')
+    opener('h2', tmux, b)('pane')
+    expect(tmux.panes()).toEqual([['%20', `pane:codex:${a}`], ['%21', `pane:codex:${b}`]])
+    expect(splits(tmux)[0]!.at(-1)).toContain(`'--harness' 'codex' '--account' '${a}'`)
+    expect(opener('h3', tmux, a)('pane')).toBe('Pace is already open in a tmux split')
+    expect(splits(tmux).length).toBe(2)
+  })
+
+  test('is the same pane for another session of the harness: found and focused, not opened again', () => {
+    const tmux = fakeTmux()
+    opener('h1', tmux)('pane')
+    expect(opener('h2', tmux)('pane')).toBe('Pace is already open in a tmux split')
+    expect(splits(tmux).length).toBe(1)
+    expect(focused(tmux)).toEqual(['%20'])
   })
 
   test('is found by its mark the next time and brought to the front, opening no second split', () => {
@@ -55,12 +76,12 @@ describe('a view a Node bridge opens in a tmux split', () => {
     tmux.close('%20')
     expect(open('pane')).toBe('Pace opened in a tmux split; q there closes it')
     expect(splits(tmux).length).toBe(2)
-    expect(tmux.panes()).toEqual([['%21', 'pane:h1']])
+    expect(tmux.panes()).toEqual([['%21', 'pane:codex']])
   })
 
-  test('is not another session\'s: its charts and its band are drawn from its own feed', () => {
+  test('is not another harness\'s, or another session\'s band: the band is drawn from its own feed', () => {
     const tmux = fakeTmux()
-    tmux.seed('%30', 'pane:h2')
+    tmux.seed('%30', 'pane:claude')
     tmux.seed('%31', 'band:h2')
     const open = opener('h1', tmux)
     open('pane')

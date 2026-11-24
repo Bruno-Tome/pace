@@ -22,7 +22,7 @@ import { dirname, join } from 'node:path'
 
 import { plainText, route, viewLines, type Host, type PaceAction, type PaceView, liveOf } from '../../core/api.ts'
 import { commandOf } from '../../core/command.ts'
-import { FEED_STALE, FEEDS_DIR, feedOf, type PaceFeed } from '../../core/host.ts'
+import { FEED_STALE, FEEDS_DIR, feedOf, harnessIdOf, type PaceFeed, type PaceProvider } from '../../core/host.ts'
 import { openInHerdr } from '../codex/open.ts'
 import { feedOfHistory, historyOf, hookInputOf, nextHistory, paceArgOf, type History } from './feed.ts'
 import { readingNow } from './server.ts'
@@ -85,9 +85,9 @@ function agyHost(): Host {
 }
 
 /** Opens a view live (core/api.ts's liveOf) in a Terminal window of its own: whether it did */
-function openWindow(home: string, view: Exclude<PaceView, 'plan'>, feed: string): boolean {
+function openWindow(home: string, view: Exclude<PaceView, 'plan'>, feed: string, harness: { provider: PaceProvider; account?: string }): boolean {
   const script = join(home, VIEW_SCRIPT)
-  const run = liveOf(view, feed)
+  const run = liveOf(view, feed, harness)
   writeAtomically(script, ['#!/bin/sh', "printf '\\033]0;Pace\\007'", `exec ${[process.execPath, join(import.meta.dirname, '../..', run.bin), ...run.args].map(shellQuote).join(' ')}`, ''].join('\n'))
   chmodSync(script, 0o755)
   try {
@@ -111,7 +111,7 @@ function carryOut(home: string, a: PaceAction, path: string): string {
     if (r.opened || !a.fallback) return r.text
     return `Could not open pace in Herdr: ${carryOut(home, a.fallback, path)}`
   }
-  if (a.surface === 'window' && a.view !== 'plan' && openWindow(home, a.view, path)) return 'Pace opened in a terminal window; q closes it'
+  if (a.surface === 'window' && a.view !== 'plan' && openWindow(home, a.view, path, harnessIdOf({ provider: 'antigravity', account: (existsSync(path) ? feedOf(readFileSync(path, 'utf8')) : null)?.account }))) return 'Pace opened in a terminal window; q closes it'
   const now = Date.now()
   const feed = feedOf(readFileSync(path, 'utf8'))
   if (!feed) return 'pace has nothing to show yet'

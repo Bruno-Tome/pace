@@ -61,6 +61,32 @@ describe('bin/band.ts', () => {
     expect(plain(run(dir, ['--terminal', 't1']).stdout)).toContain('waiting for t1')
   })
 
+  test('--harness draws every live session of that harness together: the sessions counted, the charts of its quota, no other harness', () => {
+    const now = Date.now()
+    const claude: PaceFeed = { ...codex(now), host: 'claude', provider: 'claude', session: 'k1', terminal: 't9' }
+    const dir = home([codex(now), { ...codex(now), session: 'c2', terminal: 't8' }, claude])
+    const out = plain(run(dir, ['--harness', 'codex']).stdout)
+    expect(out).toContain('Codex · 2 sessions')
+    expect(out).toContain('resets in')
+    expect(out).not.toContain('Claude')
+    expect(plain(run(dir, ['--harness', 'claude']).stdout)).toContain('Claude · 1 session')
+  })
+
+  test('--harness with --account draws that account\'s quota alone', () => {
+    const now = Date.now()
+    const a = 'aaaa1111aaaa1111'
+    const b = 'bbbb2222bbbb2222'
+    const dir = home([{ ...codex(now), account: a }, { ...codex(now), session: 'c2', terminal: 't8', account: a }, { ...codex(now), session: 'c3', terminal: 't6', account: b }])
+    expect(plain(run(dir, ['--harness', 'codex', '--account', a]).stdout)).toContain('· 2 sessions')
+    expect(plain(run(dir, ['--harness', 'codex', '--account', b]).stdout)).toContain('· 1 session')
+  })
+
+  test('--harness with no live session of it says so; a harness that is none says which there are', () => {
+    const dir = home([codex(Date.now())])
+    expect(plain(run(dir, ['--harness', 'claude']).stdout)).toContain('Claude · none live yet')
+    expect(plain(run(dir, ['--harness', 'gemini']).stdout)).toContain('claude, codex or antigravity')
+  })
+
   test('--pane draws the feed\'s charts, as /pace\'s pane does, for a host with no pane of its own', () => {
     const out = plain(run(home([codex(Date.now())]), ['--pane']).stdout)
     expect(out).toContain('codex · api · t7')
