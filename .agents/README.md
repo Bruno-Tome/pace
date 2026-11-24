@@ -87,7 +87,7 @@ core/cache.ts       the prompt cache's timer and the next prompt's cost
 core/auto.ts        auto mode's prompts, protocol and questions (the decisions are core/run.ts's)
 core/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold context and a rate that runs a quota out
 core/status.ts      what /pace status says about a run, in one line
-core/prefs.ts       preferences by reach: what the person sets for every session, what a session's own modes and run keep
+core/prefs.ts       preferences by reach: what the person sets for every session, what a session's own modes keep, and a mirror of the run for the views (the run itself is in run.json on a plan file: core/runfile.ts)
 core/driver.ts      a run's commands (`/pace auto`, `ultra`, `resume`, `off`, `burst`, `ignore`, `status`) for a host with none of its own: what to say, which events to give the run
 core/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds
 core/gearing.ts     ultra pace's gear policy, the driver's: the climb after two decisions, subagent and model rules, reviewers
@@ -208,6 +208,10 @@ vendor/typebox/     TypeBox, the one library pace loads (ADR 0029): one bundled 
   Keep any new shared data to that pattern.
 - **Read defensively, write strictly.** Stored and external data may be old, partial or malformed: drop what does
   not parse, never throw over it. What pace writes always matches the types.
+- **A change to a stored file owes an ADR, and is additive.** The plan, run, fleet and board files, the prefs, the log and the
+  feeds are read by sessions and versions that do not share a release. A change to one is written up in an ADR
+  ([decisions/](decisions/README.md)), adds a field or a kind and removes or renames none, and data an older version wrote is
+  read back as it was (a test holds it). A strict file (core/schema.ts) that cannot be read is refused and never written over.
 - **Engine constraints.** A `$.state` atom must be read in the file that defines it, and `$` is followed across
   files only into `function` declarations. That is why the shell stays in `register.tsx`. Move logic out of it
   as pure functions; do not move `$` into the core.
@@ -270,4 +274,5 @@ Node 23.6 or later runs these (it strips the types).
 - [ ] `npm run typecheck` and `npm run lint` are clean.
 - [ ] The core suite and the Node-only tests pass on Node.
 - [ ] The README (edit `README.json` by section, then `node scripts/readme.ts`; `README.md` is generated) and `CHANGELOG.md` say what changed, if a user or another mod can see it.
+- [ ] A change to a stored file (plan, run, fleet, board, prefs, log, feeds) has its ADR, is additive, and a test reads old data back.
 - [ ] The diff holds only what the task asked for.

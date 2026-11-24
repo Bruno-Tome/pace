@@ -42,9 +42,39 @@ Check timeout: 20m (the Check runs in about 12 minutes on this machine)
   line is missing, 60 at most. It is captured at the start with the check, and the planner times the Check and sets it.
 - `(parallel)` marks a step that does not depend on its neighbours and touches its own files: pace may hand it to a
   subagent (see [Fan-out](#fan-out)).
-- **The check command is captured when the user starts the run** and kept in prefs. pace runs only that copy, outside
-  Claude Code's permission prompts, so an agent that edits the `Check:` line changes nothing; pace says so.
+- **The check command is captured when the user starts the run.** On a Markdown plan it is kept in the prefs; on a plan
+  file the run keeps the plan's checks as data (`planChecks` in run.json). pace runs only that copy, outside
+  Claude Code's permission prompts, so an agent that edits the `Check:` line, or a check in the plan, changes nothing
+  of what that run runs; pace says so.
 - A plan with no `## Goal` does not start. The goal comes from the user.
+
+### The plan as a file
+
+A plan can also be a plan file, `.pace/plan.json`, strict and validated (core/planfile.ts, [ADR 0029](decisions/0029-typebox.md),
+[ADR 0030](decisions/0030-pace-files.md)). It holds what to do and how the run may do it: the goal, the
+checks as data, the run's policy, and the steps with their sub-steps and parallel groups. Where the run stands is in
+`.pace/run.json` (core/runfile.ts): sealed with a `rev` and a sum, one record per step with who ticked it and with what
+evidence. A tick goes to run.json and never into plan.json.
+
+- **A Check is data.** An argv or a shell line, a timeout (60 minutes at most), what counts as a pass (an exit, and
+  optionally a word in the output), what it gates (`goal`, `step`, `none`), when it runs (`last-step`, `each-step`,
+  `review`, `manual`) and how many times it is run again at once after a fail (3 at most). A `Check:` line is the same
+  Check with the goal gate, run at the last step, with no retries.
+- **The policy sets the numbers** (core/policy.ts): `maxTurns`, `reviewEvery`, `checkFailLimit`, the models and effort the
+  run may use, `subagents`, `burst`, `ignoreWeeks` and the git commit policy. `run.finish` says who ends the run: with
+  `'pace'`, pace starts the goal checks at the last tick and a pass at the current revision ends it; with `'model'` it
+  waits for `pace_goal`. A Markdown plan has fixed defaults: a review every 5 steps, 3 failed checks in a row, 3 reviews
+  in a row with no new step done.
+- **The plan changes only through `pace_replan`** with a patch of ops (`add`, `remove`, `move`, `edit`) over the steps that
+  are not done (core/planpatch.ts). pace validates it, applies it to a copy and either takes it whole or refuses it
+  whole, and logs it as a revision. A model's Edit of the plan file is refused in Claude Code and pi. Where a host cannot
+  refuse (ACP, Hermes, Codex), the change is seen when the turn ends, the plan is put back and the edit is kept in
+  `plan.json.rejected` (adapters/plan-guard.ts). A person's edit of plan.json between turns is followed; an edit of
+  run.json is refused, and the file is not written over.
+- **Sub-steps.** A step may have sub-steps. `pace_step_done` takes an optional `substep`; a step with sub-steps is ticked
+  one sub-step at a time, and the last one ticks the step.
+- A Markdown plan still works. `node scripts/plan.ts convert` makes the two files from it, and `render` (with `--check`)
+  writes a Markdown roadmap from them.
 
 ## Phases
 
@@ -60,7 +90,7 @@ a gassed-out quota or a rate that would gas one out (the meter's room), a wait, 
 | `review`    | Re-read the goal and the plan; add, split, drop or reorder; log each change.     | `work` |
 | `verify`    | (no check command) Each *Done when* line against the code, with evidence.        | stop on a second `GOAL`, else `work` |
 
-**Review triggers:** every `REVIEW_EVERY = 5` work turns, a failed check, a stall (auto mode's count), `pace_replan`,
+**Review triggers:** every `reviewEvery` steps done (the plan's policy; `REVIEW_EVERY = 5` on a Markdown plan), a failed check, a stall (auto mode's count), `pace_replan`,
 a broken lock.
 
 **Tools:** `pace_goal` asks for the goal check now; `pace_check` runs it without claiming the goal; `pace_replan` asks for a review, and may carry a patch that pace applies to the plan file (a step that is done is never changed); `pace_step_done`, `pace_wait`, `pace_block` and `pace_room` as in auto mode (core/tools.ts, [ADR 0027](decisions/0027-meter-driver-tools.md)). The `PACE:` last lines are a deprecated fallback that `markerEvents` (core/run.ts) maps onto the same events: `GOAL` is `pace_goal`, `REPLAN` is `pace_replan`, and in ultra pace `DONE` reads as `GOAL`.
@@ -74,8 +104,8 @@ could not start says why.
 
 A run the model asked for with `pace_check` is kept as the check's last run, wakes the session with its verdict (how it ended, the exit, how long it took, the end of its output) and counts for nothing against the guards; with every step ticked, its pass is still the goal reached.
 
-**Guards,** each a stop with its reason: 3 failed checks in a row, 3 timeouts in a row or 2 Checks that could not start; 3 reviews in a row with no new tick; the turn cap
-(`ULTRA_TURNS = 80`, `/pace ultra resume` extends it).
+**Guards,** each a stop with its reason: `checkFailLimit` failed checks in a row (3 on a Markdown plan), the same number of timeouts in a row or 2 Checks that could not start; 3 reviews in a row with no new tick; the turn cap
+(`maxTurns` in the plan's policy, `ULTRA_TURNS = 80` on a Markdown plan; `/pace ultra resume` extends it).
 
 ## The lock
 
@@ -146,7 +176,7 @@ waiting: the decision is `wait` until every subagent has reported (a subagent en
 
 ### Contract
 
-`PaceAuto` gains `ultra?: PaceUltra`, additive and read defensively (older prefs read as plain auto mode):
+`PaceAuto` gains `ultra?: PaceUltra`, additive and read defensively (older prefs read as plain auto mode). On a plan file the run's state is in `.pace/run.json` and the prefs hold a mirror of it for the views and the hooks; on a Markdown plan the run stays in the prefs (ADR 0030):
 
 ```ts
 type PaceGear = { model: string; effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max'; subagents: number; subagentModel: string; fanout: boolean }
