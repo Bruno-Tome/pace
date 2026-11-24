@@ -19,6 +19,13 @@ function listed(): string {
 /** The split's width in columns, as it has been for every Node host */
 const WIDTH = '64'
 
+/** A pane brought to the front: its window, the pane and the client, each tried and none required */
+export function focusPane(pane: string): void {
+  for (const argv of focusCommands(pane)) {
+    try { tmux(argv) } catch {}
+  }
+}
+
 /**
  * A view in a split of this pane running `command`, or the split already showing the view with `key` brought to the front: which of the two it did. The new
  * pane is marked with `key`. Throws where tmux cannot split.
@@ -26,9 +33,7 @@ const WIDTH = '64'
 export function showInSplit(key: string, command: string): 'opened' | 'focused' {
   const open = viewPaneOf(parsePanes(listed()), key)
   if (open) {
-    for (const argv of focusCommands(open.id)) {
-      try { tmux(argv) } catch {}
-    }
+    focusPane(open.id)
     return 'focused'
   }
   const pane = tmux(splitCommand({ direction: 'right', size: WIDTH, detached: true, print: true, run: command })).trim()

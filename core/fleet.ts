@@ -309,16 +309,68 @@ const TABS: { tab: FleetTab; label: string; groups: (m: FleetModel) => FleetGrou
   { tab: 'urgency', label: 'By urgency', groups: byUrgency },
 ]
 
+/** One line of the screen's body, and the pane it stands for when it is an agent's */
+type Entry = { line: Line; pane?: string }
+
+/** What the fleet draws for a terminal: its lines, its hits, its chips, the place of the chip in focus across them, and how far the body is scrolled */
+export type FleetScreen = { lines: Line[]; hits: Hit[]; chips: ChipRow[]; focus: number; scroll: number }
+
 /**
- * The fleet's whole screen for a terminal: the tabs as chips (the one in `focus` in brackets), the recommendation, then the groups of the tab shown, each an
- * empty line and its lines; the chips' hits where they are drawn. Never more than `rows` lines: what does not fit is counted in a last line, not cut in silence.
+ * The fleet's whole screen for a terminal: the tabs as chips, the recommendation (these stay put), then the body: the groups of the tab shown, each an empty
+ * line and its lines. The chips are the tabs, then a row for each agent that has a pane (one outside tmux has none to go to); `focus` is the key of the one in
+ * focus (`tab:repo`, `agent:%3`; none given draws none), a tab in brackets, an agent with a marker, and its place across the chips comes back to move from. An
+ * agent's line is a hit across the screen. A body longer than the rows scrolls: `scroll` is how many lines are above, kept while the focus stays in view and moved
+ * only as far as keeps it there, with what is above and below counted in a line each, never cut in silence. A terminal of fewer rows than the tabs and three more
+ * is drawn a little over.
  */
-export function fleetScreen(m: FleetModel, o: { tab: FleetTab; cols: number; rows: number; now: number; focus?: number }): { lines: Line[]; hits: Hit[]; chips: ChipRow[] } {
-  const chips = [oneOf('tab', 'View', TABS.map(t => ({ value: t.tab, label: t.label })), o.tab)]
-  const top = chipLines(chips, o.cols, o.focus)
+export function fleetScreen(m: FleetModel, o: { tab: FleetTab; cols: number; rows: number; now: number; focus?: string; scroll?: number }): FleetScreen {
   const groups = TABS.find(t => t.tab === o.tab)!.groups(m)
-  const lines: Line[] = [...top.lines, [], recommendLine(m), ...groups.flatMap(g => [[] as Line, ...groupLines(g, o.now, o.cols)])]
-  if (lines.length <= o.rows) return { lines, hits: top.hits, chips }
-  const kept = lines.slice(0, Math.max(top.lines.length, o.rows - 1))
-  return { lines: [...kept, [{ t: `… ${lines.length - kept.length} more lines`, dim: true }]], hits: top.hits, chips }
+  const withPane = groups.flatMap(g => g.agents).filter(a => a.terminal != null)
+  const tabs = oneOf('tab', 'View', TABS.map(t => ({ value: t.tab, label: t.label })), o.tab)
+  const chips: ChipRow[] = [tabs, ...withPane.map(a => ({ group: 'agent', title: '', chips: [{ group: 'agent', value: a.terminal!, label: a.host, on: false }] }))]
+  const keys = chips.flatMap(r => r.chips.map(c => `${c.group}:${c.value}`))
+  const shown = o.focus !== undefined
+  const focus = shown ? Math.max(0, keys.indexOf(o.focus!)) : 0
+  const top = chipLines([tabs], o.cols, shown && focus < TABS.length ? focus : undefined)
+
+  const body: Entry[] = groups.flatMap(g => {
+    const lines = groupLines(g, o.now, o.cols)
+    const head = g.agents.length ? lines.slice(0, lines.length - g.agents.length) : lines
+    return [
+      { line: [] as Line }, ...head.map(line => ({ line })),
+      ...g.agents.map((a): Entry => {
+        const mark: Seg = shown && a.terminal != null && keys[focus] === `agent:${a.terminal}` ? { t: '▸ ', bold: true } : { t: '  ' }
+        return { line: [mark, ...memberLine(a, o.now)], ...(a.terminal != null ? { pane: a.terminal } : {}) }
+      }),
+    ]
+  })
+  const head: Line[] = [...top.lines, [], recommendLine(m)]
+  const room = Math.max(3, o.rows - head.length)
+  const n = body.length
+  const f = shown ? body.findIndex(e => e.pane != null && keys[focus] === `agent:${e.pane}`) : -1
+
+  // What the lines above and below cost: a line each, so the window shows what is left
+  const layout = (s: number) => {
+    const above = s > 0 ? 1 : 0
+    const below = s + room - above < n ? 1 : 0
+    return { above, below, vis: room - above - below }
+  }
+  let s = 0
+  if (n > room) {
+    s = Math.min(Math.max(0, o.scroll ?? 0), n - room + 1)
+    if (f >= 0) {
+      if (f < s) s = f
+      while (f >= s + layout(s).vis) s++
+      // The first agent shows the top, where its group's head is
+      if (f === body.findIndex(e => e.pane != null)) s = 0
+    }
+  }
+  const { above, below, vis } = n > room ? layout(s) : { above: 0, below: 0, vis: n }
+  const window = body.slice(s, s + vis)
+  const lines: Line[] = [
+    ...head, ...(above ? [[{ t: `… ${s} lines above`, dim: true }]] : []), ...window.map(e => e.line), ...(below ? [[{ t: `… ${n - s - vis} more lines`, dim: true }]] : []),
+  ]
+  const at = head.length + above
+  const hits = [...top.hits, ...window.flatMap((e, i): Hit[] => (e.pane != null ? [{ x: 1, y: at + i + 1, w: o.cols, label: e.pane, key: `agent:${e.pane}` }] : []))]
+  return { lines, hits, chips, focus, scroll: s }
 }

@@ -118,43 +118,204 @@ describe('bin/fleet.ts', () => {
   })
 })
 
-describe('bin/fleet.ts, live', () => {
+/** The fleet running as in a terminal, its output read as frames and its keys sent by the test; ended by `stop`, or by a limit of its own */
+function live(home: string, tmux: FakeTmux, env: Record<string, string> = {}) {
+  const child = spawn(process.execPath, [fleet], { env: { ...tmux.env, HOME: home, COLUMNS: '100', LINES: '40', ...env } })
+  const guard = setTimeout(() => child.kill(), 90_000)
+  let text = ''
+  let exited = false
+  child.stdout.on('data', d => { text += d })
+  child.on('exit', () => { exited = true })
   const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+  /** Frames drawn: each starts by homing the cursor */
+  const frames = () => text.split('\x1b[H').length - 1
+  /** The last frame as the screen shows it, a line each */
+  const last = () => plain(text.split('\x1b[H').at(-1) ?? '').split('\n')
+  const until = async (done: () => boolean) => { for (let t = 0; t < 300 && !done(); t++) await sleep(50) }
+  /** A key or a click sent, and the next frame waited for */
+  const send = async (keys: string) => {
+    const before = frames()
+    child.stdin.write(keys)
+    await until(() => frames() > before)
+  }
+  /** Keys sent with no frame waited for: for what should change nothing */
+  const write = (keys: string) => { child.stdin.write(keys) }
+  return {
+    frames, last, until, send, write, sleep,
+    text: () => text,
+    exited: () => exited,
+    stop: () => { clearTimeout(guard); child.kill() },
+  }
+}
 
+const DOWN = '\x1b[B'
+const RIGHT = '\x1b[C'
+const ENTER = '\r'
+/** What focusing a pane runs, in order */
+const focusOf = (pane: string) => [['select-window', '-t', pane], ['select-pane', '-t', pane], ['switch-client', '-t', pane]]
+const focusCalls = (tmux: FakeTmux) => tmux.calls().filter(c => ['select-window', 'select-pane', 'switch-client'].includes(c[0]!))
+
+describe('bin/fleet.ts, live', () => {
   test('draws once, and again only when something it shows changed: an agent\'s state, a feed written', async () => {
     const { home, tmux, now } = world()
-    const child = spawn(process.execPath, [fleet], { env: { ...tmux.env, HOME: home, COLUMNS: '100', LINES: '40' } })
-    // Ended whatever happens: a child left running is no one's to find later
-    const guard = setTimeout(() => child.kill(), 60_000)
-    let text = ''
-    child.stdout.on('data', d => { text += d })
-    /** Frames drawn: each starts by homing the cursor */
-    const frames = () => text.split('\x1b[H').length - 1
-    const last = () => plain(text.split('\x1b[H').at(-1) ?? '')
-    const until = async (done: () => boolean) => { for (let t = 0; t < 300 && !done(); t++) await sleep(50) }
-    const minute = () => Math.floor(Date.now() / 60_000)
+    const f = live(home, tmux)
     try {
-      await until(() => frames() >= 1)
-      expect(frames()).toBe(1)
-      expect(last()).toContain('By provider')
+      await f.until(() => f.frames() >= 1)
+      expect(f.frames()).toBe(1)
+      expect(f.last()[0]).toContain('By provider')
       // Nothing changed for longer than the poll: nothing drawn (the minute turning draws the figures again: that wait proves nothing)
+      const minute = () => Math.floor(Date.now() / 60_000)
       const was = minute()
-      await sleep(2500)
-      if (minute() === was) expect(frames()).toBe(1)
+      await f.sleep(2500)
+      if (minute() === was) expect(f.frames()).toBe(1)
       // An agent's own word changes: drawn again
-      const before = frames()
+      const before = f.frames()
       tmux.seed('%1', '', { cwd: '/work/api', title: 'claude', agent: 'state=blocked:app=claude-code' })
-      await until(() => frames() > before)
-      expect(frames()).toBeGreaterThan(before)
-      expect(last().split('\n').some(l => l.includes('claude') && l.includes('blocked'))).toBe(true)
+      await f.until(() => f.frames() > before)
+      expect(f.frames()).toBeGreaterThan(before)
+      expect(f.last().some(l => l.includes('claude') && l.includes('blocked'))).toBe(true)
       // A host writes its feed again: drawn again
-      const between = frames()
+      const between = f.frames()
       write(join(home, feedFile('claude', 'c1')), { version: 1, host: 'claude', provider: 'claude', session: 'c1', terminal: '%1', cwd: '/work/api', at: now + 1000, snapshot: quotas(now, 30, 30), context: { tokens: 160_000, window: 200_000 } } satisfies PaceFeed)
-      await until(() => frames() > between)
-      expect(last()).toContain('ctx 80%')
+      await f.until(() => f.frames() > between)
+      expect(f.last().join('\n')).toContain('ctx 80%')
     } finally {
-      clearTimeout(guard)
-      child.kill()
+      f.stop()
+    }
+  })
+
+  test('the arrows move to an agent, enter focuses its pane: its window, the pane, the client', async () => {
+    const { home, tmux } = world()
+    const f = live(home, tmux)
+    try {
+      await f.until(() => f.frames() >= 1)
+      // The tabs have the focus to begin with; down goes to the first agent, Claude\'s (the provider with the most room)
+      await f.send(DOWN)
+      const marked = f.last().filter(l => l.startsWith('▸ '))
+      expect(marked.length).toBe(1)
+      expect(marked[0]).toContain('claude')
+      expect(focusCalls(tmux)).toEqual([])
+      await f.send(DOWN)
+      expect(f.last().find(l => l.startsWith('▸ '))).toContain('codex')
+      await f.send(ENTER)
+      await f.until(() => focusCalls(tmux).length >= 3)
+      expect(focusCalls(tmux)).toEqual(focusOf('%2'))
+    } finally {
+      f.stop()
+    }
+  })
+
+  test('keys that arrive together, as a paste or a key held down sends them, are each taken: down, down, space', async () => {
+    const { home, tmux } = world()
+    const f = live(home, tmux)
+    try {
+      await f.until(() => f.frames() >= 1)
+      f.write(`${DOWN}${DOWN} `)
+      await f.until(() => focusCalls(tmux).length >= 3)
+      expect(focusCalls(tmux)).toEqual(focusOf('%2'))
+    } finally {
+      f.stop()
+    }
+  })
+
+  test('right and enter on a tab shows that view', async () => {
+    const { home, tmux } = world()
+    const f = live(home, tmux)
+    try {
+      await f.until(() => f.frames() >= 1)
+      expect(f.last().some(l => l.includes('Blocked'))).toBe(false)
+      await f.send(RIGHT)
+      expect(f.last()[0]).toContain('[By repo]')
+      await f.send(RIGHT)
+      await f.send(ENTER)
+      expect(f.last().some(l => l.includes('Blocked'))).toBe(true)
+      expect(focusCalls(tmux)).toEqual([])
+    } finally {
+      f.stop()
+    }
+  })
+
+  test('a click on a tab shows that view, and a click on an agent focuses its pane', async () => {
+    const { home, tmux } = world()
+    const f = live(home, tmux)
+    try {
+      await f.until(() => f.frames() >= 1)
+      const at = f.last()[0]!.indexOf('By urgency')
+      expect(at).toBeGreaterThan(-1)
+      await f.send(`\x1b[<0;${at + 3};1M`)
+      expect(f.last().some(l => l.includes('Blocked'))).toBe(true)
+      // The blocked agent is Codex's, under its group's head
+      const row = f.last().findIndex(l => l.includes('codex') && l.includes('blocked'))
+      expect(row).toBeGreaterThan(-1)
+      await f.send(`\x1b[<0;6;${row + 1}M`)
+      await f.until(() => focusCalls(tmux).length >= 3)
+      expect(focusCalls(tmux)).toEqual(focusOf('%2'))
+      // The click put the focus there too: its marker is drawn
+      await f.until(() => f.last().some(l => l.startsWith('▸ ') && l.includes('codex')))
+      expect(f.last().some(l => l.startsWith('▸ ') && l.includes('codex'))).toBe(true)
+      // Not a left press, and a press on nothing: no pane focused
+      f.write(`\x1b[<2;6;${row + 1}M`)
+      f.write('\x1b[<0;6;2M')
+      await f.sleep(500)
+      expect(focusCalls(tmux).length).toBe(3)
+      // It is still there to be moved
+      await f.send(DOWN)
+      expect(f.exited()).toBe(false)
+    } finally {
+      f.stop()
+    }
+  })
+
+  test('with more agents than rows, moving down scrolls to the one in focus, and enter focuses that one', async () => {
+    const { home, tmux } = world()
+    for (let i = 0; i < 20; i++) tmux.seed(`%${30 + i}`, '', { cwd: `/work/crowd${i}`, title: 'codex', agent: 'state=idle:app=codex' })
+    const f = live(home, tmux, { LINES: '12' })
+    try {
+      await f.until(() => f.frames() >= 1)
+      // Twelve agents down from the tabs: Claude\'s first, then Codex\'s (the blocked one, then the crowd)
+      for (let i = 0; i < 12; i++) await f.send(DOWN)
+      const lines = f.last()
+      expect(lines.length).toBeLessThanOrEqual(12)
+      expect(lines[0]).toContain('By provider')
+      expect(lines.some(l => /^… \d+ lines above$/.test(l))).toBe(true)
+      const marked = lines.filter(l => l.startsWith('▸ '))
+      expect(marked.length).toBe(1)
+      // Twelve down: Claude's, Codex's blocked, then the tenth of the crowd, whose folder names it
+      expect(marked[0]).toContain('crowd9')
+      // One up, inside what is shown: the marker moves up a line and nothing scrolls
+      const above = () => lines2().find(l => /lines above/.test(l))
+      const lines2 = f.last
+      const was = above()
+      const row = lines2().findIndex(l => l.startsWith('▸ '))
+      await f.send('\x1b[A')
+      expect(lines2().findIndex(l => l.startsWith('▸ '))).toBe(row - 1)
+      expect(above()).toBe(was)
+      await f.send(DOWN)
+      await f.send(ENTER)
+      await f.until(() => focusCalls(tmux).length >= 3)
+      expect(focusCalls(tmux)).toEqual(focusOf('%39'))
+      // A click on another view's tab, with the list scrolled down: that view starts from its top
+      const at = f.last()[0]!.indexOf('By repo')
+      await f.send(`\x1b[<0;${at + 3};1M`)
+      expect(f.last()[0]).toContain('[By repo]')
+      expect(f.last().some(l => /lines above/.test(l))).toBe(false)
+    } finally {
+      f.stop()
+    }
+  })
+
+  test('q quits, and gives the terminal back', async () => {
+    const { home, tmux } = world()
+    const f = live(home, tmux)
+    try {
+      await f.until(() => f.frames() >= 1)
+      expect(f.text()).toContain('\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h')
+      f.write('q')
+      await f.until(() => f.exited())
+      expect(f.exited()).toBe(true)
+      expect(f.text().endsWith('\x1b[?1000l\x1b[?1006l\x1b[?25h\x1b[?1049l')).toBe(true)
+    } finally {
+      f.stop()
     }
   })
 })
