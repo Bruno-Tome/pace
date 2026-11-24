@@ -97,6 +97,10 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       `/pace status`, the plan's timeline and the closing report say each check's last result and what is running;
       `/pace auto` and `/pace ultra`'s answers name every check they will run
   (the existing rule, now for all of them). Red in the driver, ACP, pi and Claude suites.
+- [ ] **Docs for group A.**
+      `README.json` (the seven tools, `pace_check`, the Check as data, who ends an ultra run), `.agents/ultra-pace.md` (the goal check section: pace starts it on the last tick,
+      `pace_goal` means "run it now"), `CHANGELOG.md` *Unreleased* (a titled entry for each of the five steps since ADR 0028, and the summary's line), then `node scripts/readme.ts`
+  and every check under *Checks*. Steps that follow add their own lines; the last docs step reads them all once more rather than writing them all.
 - [ ] **A live run ends on pace's own pass** *(you)*.
       In a scratch repo, a three-step plan with a `Check:` line: `/pace ultra plan.md 50`. Expected: the last tick
       starts the Check by itself, no `pace_goal`
@@ -151,9 +155,23 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       `core/run.ts` takes steps, the policy and the checks from `plan.json`; the tick effect writes `run.json` (a
       Markdown plan still edits the Markdown, as today); `step(state, event, room)` keeps its shape and `RunHost`
   gains the read and the write behind its port. Red: `testing/run-contract.ts` run on a JSON plan and on a Markdown plan, against every host.
+- [ ] **The Check's counters come from the plan.**
+      `checksAt` in `core/run.ts` reads the plan's revision, the count of ticks (a step ticked, reopened or dropped) and whether every step is done from the plan and `run.json`, in
+      place of the Markdown run's constants (`ticks: 0`, `allDone: true`); a `CheckRun` records the ticks it started on, so a step ticked after a pass makes it stale, as ADR 0028 says. Red: a pass,
+  then a tick, then `checkOf` says stale; a reopened step makes `done` false; the Markdown run's tests stay green.
+- [ ] **Hosts run a Check as data.**
+      `RunPorts.runCheck` takes a `Check` and not a shell string: an argv is spawned with no shell, a shell line through `sh -c`, in `cwd` (inside the worktree, refused if it
+      leaves it), with only the environment names it lists, stopped at its timeout, and judged by its `pass` (an exit and, when given, a word the output must hold; `checkEnd` takes the rule).
+  Claude Code (`$.process.spawn`) and the Node hosts (`adapters/run-host.ts`) both; the result keeps `exit`. Red: an argv with a quote in it is one word; a `cwd` outside the worktree is refused;
+  a pass that needs a word is a fail without it; an env name not listed is not seen. No test runs anything but a scratch command.
+- [ ] **Every check runs, not only the goal's.**
+      The run asks `checkOf` about all of the plan's checks: `each-step` and `review` checks start when their moment comes, several at once; `Run.check` (one marker) gives way to
+      `checks[id].running`, and the `check` effect and `check.finished` carry the check's id; a failing `each-step` or `review` check goes to the next prompt with its tail like the goal's
+  (and parks after `checkFailLimit`); `pace_check(check)` and a wait on a check name any of them. The goal check's behaviour stays as step A4 has it. Red: two checks running at once; a `manual`
+  check never starts alone; the contract suite on every host.
 - [ ] **The plan's policy drives the run.**
       The `run` block (subagents allowed, how many and on which model, model and effort bounds, `reviewEvery`,
-      `checkFailLimit`, burst, weeks ignored, git commit policy) is read where the flags and defaults are today; a
+      `checkFailLimit`, `finish` (a flag to ask for `'model'`, which has no flag until then), burst, weeks ignored, git commit policy) is read where the flags and defaults are today; a
       flag overrides it and the override is logged.
   Red: one test per field, each reading the wrong value the old default gives.
 - [ ] **The plan changes only through a tool.**
@@ -169,7 +187,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       deprecation note in the README and CHANGELOG. The contract suite passes on every adapter.
 - [ ] **The tools' schemas come from TypeBox.**
       `core/tools.ts` builds its inputs from TypeBox; the JSON Schema it produces equals the pinned one (the existing
-      pin test stays unchanged and must stay green). `pace_replan`'s patch and `pace_check` are added.
+      pin test stays unchanged and must stay green). `pace_replan`'s patch is added (`pace_check` is the seventh tool already, from PACE_API 3, and is built the same way).
 - [ ] **A live run on a JSON plan** *(you)*.
       In a scratch repo, convert a small plan, run auto mode on `.pace/plan.json`, try a sub-step, a `pace_replan`, a
       direct edit the hook refuses, a compaction and an interrupt. Say what you saw in the log.
@@ -247,7 +265,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       whose pane has gone is `gone` and holds nothing; a worktree is never removed while it has changes (it is left
       and a task says so).
 - [ ] **Docs: the four files, the tools, the fleet and the board.**
-      `README.json` (the files and where they live, `.pace/`, the tools, checks, the fleet file and its two layers,
+      Group A's docs are in already; this step writes the rest and reads all of them once more. `README.json` (the files and where they live, `.pace/`, the tools, checks, the fleet file and its two layers,
       the board and its trust rule, spawning and the harness's mode, the command table), `CHANGELOG.md` *Unreleased*
       (titled entries and the summary's lines),
   the ADRs indexed, `.agents/` docs, the *what pace stores* section; `node scripts/readme.ts`, then every check under *Checks*.- [ ] **A live trial with two real agents** *(you)*.
@@ -268,3 +286,4 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
 - 2026-11-24 · the plan written from `.agents/drafts/plan-json.md` and the user's answers (TypeBox, a tool-only plan, `.pace/`, a board per repo, spawn following the harness, depth 1, sub-steps, a human channel, pace-owned checks, in the order checks, plan, fleet and board, spawning).
 - 2026-11-24 · plan turn: read the goal against the steps; every *Done when* line has a step and the order stands (checks, plan, fleet and board, spawning). Three changes: (1) `run.finish` before `plan.json` exists is a start option, and the autopilot and ultrapilot suites that expect the model's `pace_goal` start with `finish: 'model'` (it would otherwise break the "stay green unchanged" step); (2) the render step now names `node scripts/plan.ts --check`, which `scripts/goal-data-check.sh` runs, and what it checks; (3) the seams test grows first, in the hosts step, instead of last in the docs step. Noted, not changed: `core/tools.ts` has six tools today, so `pace_check` is the seventh, and `pace_replan` and `pace_step_done` exist and only gain; `checkFailLimit` replaces the constant `CHECK_FAILS = 3` in `core/run.ts`; `scripts/goal-data-check.sh` is untracked and checks the files and tools by name, the suites it runs carry the behavior. No production code written.
 - 2026-11-24 · integrated the fan-out of `core/fleetfile.ts` and `core/board.ts` (reports `.pace/fanout/1.md` and `2.md`): 12 and 19 tests, the engine suite (1295, 22 of them these), the core suite (1044), the Node-only suite (286), `tsc` and `oxlint` green. Both ran before group B, so TypeBox and `core/schema.ts` do not exist: the Fleet schema was not written and `readBoard` is a 40-line hand checker. Both steps ticked for what they hold (the board's first line now says "transitions and their invariants", reworded before it was ticked, as its schema moved); the schema is a new step, "The Fleet and Board schemas on TypeBox", ahead of the board store, and runs after `core/schema.ts`. Left open by the reports: spawn approval, denial and start are not board transitions (`resolveSpawn` is for the spawn steps); a task a gone agent held reopens for that agent's role.
+- 2026-11-24 · review after five steps (ADR 0028, `checkOf`, the `Check:` line, `run.finish`, `pace_check`; `fleetfile` and `board` ran ahead). Defects in what was built: none found by reading it again; the code is covered by the tests each step added. Gaps in the plan, three: (1) the Goal says a Check is data with an argv, a `cwd`, env names, a pass rule and a `when`, but nothing yet runs one but the goal's shell line, so two steps are added in group B, "Hosts run a Check as data" and "Every check runs, not only the goal's" (that also retires `Run.check`, one marker, for `checks[id].running`); (2) the Markdown run's `checksAt` fixes `ticks: 0` and `allDone: true`, so a tick after a pass does not make it stale yet: a step "The Check's counters come from the plan" is added in B, after the run reads the plan; (3) the docs would all be left to the last step, and README.json, `.agents/ultra-pace.md` and the CHANGELOG already say what is no longer true (six tools, the model claims the goal): a step "Docs for group A" is added before the live run, and the last docs step now reads rather than writes. Also: the plan's policy step names `finish` (a run has no flag for `'model'` until then), and the TypeBox tools step no longer says `pace_check` is added. Nothing dropped or reordered.
