@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { liveAgentsOf, QL_FEEDS_DIR, qlFeedOf, type LiveAgent, type QlSession } from '../core/fleet.ts'
+import { liveAgentsOf, QL_FEEDS_DIR, qlFeedOf, type LiveAgent, type QlSession } from '../core/api.ts'
 import { FEEDS_DIR, type PaceFeed } from '../core/host.ts'
 import { LOG_DIR, logDay } from '../core/log.ts'
 import { listPanesCommand, parsePanes } from '../core/tmux.ts'

@@ -11,7 +11,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { chipKey, type Chip } from '../core/chips.ts'
-import { fleetModel, fleetScreen, type FleetScreen, type FleetTab } from '../core/fleet.ts'
+import { fleetModel, fleetScreen, type FleetScreen, type FleetTab } from '../core/api.ts'
 import { SEND_VIEW } from '../core/send.ts'
 import { click, toAnsi } from '../core/view.ts'
 import { FleetReader } from '../adapters/fleet.ts'

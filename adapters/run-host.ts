@@ -6,10 +6,9 @@ import { execFile, spawn } from 'node:child_process'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-import { fanoutPrompt, type RunHost } from '../core/api.ts'
+import { CHECK_TAIL_CHARS, checkEnd, engineRunHost, fanoutPrompt, newHostState, type HostState, type RunEngine, type RunHost, type RunPorts } from '../core/api.ts'
 import { checkArgv, checkStart } from '../core/checkrun.ts'
 import { isJsonPlan } from '../core/paths.ts'
-import { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type HostState, type RunEngine, type RunPorts } from '../core/run-host.ts'
 
 /** What a host hands in: its prompt (after a clear when asked), its voice, and, where it can, a subagent; `cwd` is where the plan and the commands are */
 export type NodeHostOptions = {

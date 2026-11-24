@@ -59,10 +59,12 @@ describe('the driver and the meter', () => {
 })
 
 describe('the hosts and the driver', () => {
+  /** What the plan, the run's reader, store and host, the fleet and the board are made of: the hosts reach them by core/api.ts too (ADR 0030) */
+  const BEHIND_PLAN = ['plan', 'planread', 'runstore', 'run-host', 'fleet', 'board'].map(m => `core/${m}.ts`)
   /** What a host reaches the driver by: core/api.ts, the one surface of ADR 0018. The gear policy and on pace mode are the driver's too */
-  const BEHIND_API = [...DRIVER, 'core/onpace.ts']
+  const BEHIND_API = [...DRIVER, 'core/onpace.ts', ...BEHIND_PLAN]
 
-  test('no host imports the run, auto mode, ultra pace, the gear policy, the tools or the waits except through core/api.ts', () => {
+  test('no host imports the run, auto mode, ultra pace, the gear policy, the tools, the waits, the plan, the fleet or the board, nor the run\'s reader, store or host, except through core/api.ts', () => {
     const hosts = ['hooks', 'adapters', 'bin'].flatMap(sources).filter(f => !/\.(node-)?test\.tsx?$/.test(f))
     const found = hosts.flatMap(f => importsOf(f).filter(i => BEHIND_API.includes(i)).map(i => `${f} imports ${i}`))
     expect(found).toEqual([])

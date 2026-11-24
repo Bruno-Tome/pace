@@ -7,7 +7,7 @@
 
 import { homedir } from 'node:os'
 
-import { fleetModel } from '../core/fleet.ts'
+import { fleetModel } from '../core/api.ts'
 import { NEW_SEND, sendForm, sendKey, sendPress, sendScreen, type SendForm, type SendRequest, type SendState } from '../core/send.ts'
 import { click, toAnsi } from '../core/view.ts'
 import { FleetReader } from '../adapters/fleet.ts'

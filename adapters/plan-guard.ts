@@ -7,7 +7,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 import { isJsonPlan } from '../core/paths.ts'
-import { guardPlanText, planEditDenied } from '../core/planread.ts'
+import { guardPlanText, planEditDenied } from '../core/api.ts'
 
 export type PlanGuard = {
   /** A turn begins: the plan file as it stands is what a person left it (nothing for a plan that is not a plan file) */

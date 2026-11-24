@@ -6,8 +6,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 
-import type { Step } from '../core/plan.ts'
-import { planState, underway } from '../core/planread.ts'
+import { planState, underway, type Step } from '../core/api.ts'
 import { FRAME_MS, followOffset, keyOf, planFrame, scrollBy, type PlanFeed } from '../core/timeline.ts'
 import { pairWidth, planLines, sideBySide, toAnsi, type Seg } from '../core/view.ts'
 

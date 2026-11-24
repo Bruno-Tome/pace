@@ -187,6 +187,8 @@ vendor/typebox/     TypeBox, the one library pace loads (ADR 0029): one bundled 
 - **The meter never imports the driver.** Quotas, rate and room (`core/quota`, `rate`, `spend`, `cache`, `estimate`, `alerts`, `model`,
   `throttle`, `meter`) know nothing of auto mode, ultra pace or the run (`core/auto`, `ultra`, `gearing`, `run`, `tools`, `waits`), directly
   or through what they import: `testing/seams.node-test.ts` reads every file's imports and fails on it. [ADR 0027](decisions/0027-meter-driver-tools.md).
+- **A host reaches the run, the plan, the fleet and the board through `core/api.ts`.** No file of `hooks/`, `adapters/` or `bin/` imports `core/run`, `auto`, `ultra`, `gearing`, `tools`, `waits`,
+  `onpace`, `plan`, `planread`, `runstore`, `run-host`, `fleet` or `board` directly: it takes what it needs from the API, which exports them (additively), and the same test fails on an import that goes round it.
 - **A pure core and thin adapters.** `core/` is pure, and so are `hooks/usage.ts`, `adapters/codex/rollout.ts`,
   `adapters/pi/feed.ts` and `adapters/pi/commands.ts`. Of the rest, only `register.tsx` touches `$`; the hook, the bins and the
   scripts do the I/O around pure functions. In the core: values in, values out, no `$`, no

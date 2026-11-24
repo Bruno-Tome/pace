@@ -3,8 +3,7 @@
 
 import { existsSync, readFileSync } from 'node:fs'
 
-import type { Step } from '../core/plan.ts'
-import { planState } from '../core/planread.ts'
+import { planState, type Step } from '../core/api.ts'
 
 /** A path's text, '' when it is not there: the reader a plan is read through here */
 export const diskReader = {
