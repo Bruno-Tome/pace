@@ -139,7 +139,18 @@ export function validate<T extends Schema>(schema: T, value: unknown): Checked<S
   const problems = collapse(faults).flatMap(problemsOf)
   const seen = new Set<string>()
   const unique = problems.filter(p => { const k = p.path + '\n' + p.message; return seen.has(k) ? false : (seen.add(k), true) })
-  return { ok: false, problems: unique.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.message < b.message ? -1 : a.message > b.message ? 1 : 0)) }
+  return { ok: false, problems: sortProblems(unique) }
+}
+
+/** Where a path falls: its text with each number padded, so item 2 comes before item 10 */
+const placeOf = (path: string): string => path.replace(/\d+/g, n => n.padStart(8, '0'))
+
+/** Problems in the order of their paths, numbers as numbers, then by what is said: the same for the same faults, whatever order they were found in */
+export function sortProblems(problems: readonly Problem[]): Problem[] {
+  return [...problems].sort((a, b) => {
+    const [pa, pb] = [placeOf(a.path), placeOf(b.path)]
+    return pa < pb ? -1 : pa > pb ? 1 : a.message < b.message ? -1 : a.message > b.message ? 1 : 0
+  })
 }
 
 /** Text parsed as JSON and checked: text that is no JSON is one problem at the root */

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { Type, openObjects, problemsText, readStrict, strict, validate, type Problem } from '../core/schema.ts'
+import { Type, openObjects, problemsText, readStrict, sortProblems, strict, validate, type Problem } from '../core/schema.ts'
 
 // What a plan, a run, a fleet, a board or a tool's input must be to be read at all: every object closed, and every fault named by where it is (ADR 0029).
 
@@ -164,6 +164,14 @@ describe('readStrict', () => {
       expect(p[0]!.path).toBe('$')
       expect(p[0]!.message).toContain('is not JSON')
     }
+  })
+})
+
+describe('problems, in order', () => {
+  test('by path, with the numbers in it as numbers: item 2 before item 10', () => {
+    const p = (path: string, message = 'x'): Problem => ({ path, message })
+    expect(sortProblems([p('$.a[10]'), p('$.b'), p('$.a[2]'), p('$.a[2].z', 'b'), p('$.a[2].z', 'a')]))
+      .toEqual([p('$.a[2]'), p('$.a[2].z', 'a'), p('$.a[2].z', 'b'), p('$.a[10]'), p('$.b')])
   })
 })
 

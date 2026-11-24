@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { CLAUDE_LADDER, gearOf, ladderFor } from '../core/gears.ts'
+import { CLAUDE_LADDER, gearOf, ladderFor, rankIn } from '../core/gears.ts'
+
+describe('where a model stands among a ladder\'s families', () => {
+  test('by the first family its name holds, lightest first, and -1 for a name that holds none', () => {
+    expect(rankIn(CLAUDE_LADDER.models, 'haiku')).toBe(0)
+    expect(rankIn(CLAUDE_LADDER.models, 'Claude-Sonnet-5-5')).toBe(1)
+    expect(rankIn(CLAUDE_LADDER.models, 'claude-opus-5-5')).toBe(2)
+    expect(rankIn(CLAUDE_LADDER.models, 'llama')).toBe(-1)
+  })
+})
 
 describe('a provider\'s ladder', () => {
   test('ranks the models a host offers, lightest first, by the provider\'s families; one it does not know stays last in its order', () => {

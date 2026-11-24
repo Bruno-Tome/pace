@@ -23,13 +23,16 @@ const EFFORTS: Record<PaceProvider, readonly string[]> = {
   antigravity: ['low', 'medium', 'high'],
 }
 
+/** Where a model stands among a ladder's families, lightest first, by the first family its name holds; -1 when it holds none */
+export const rankIn = (families: readonly string[], model: string): number => families.findIndex(f => model.toLowerCase().includes(f))
+
 /** Claude's ladder, by family: the one ultra pace has always climbed */
 export const CLAUDE_LADDER: Ladder = { models: FAMILIES.claude, efforts: EFFORTS.claude, sub: { light: 'haiku', mid: 'sonnet' }, push: 'xhigh' }
 
 /** A provider's ladder from what its host offers: models ranked by family (one of none last, as offered), its levels */
 export function ladderFor(provider: PaceProvider, models: readonly string[], efforts: readonly string[]): Ladder {
   const families = FAMILIES[provider]
-  const rank = (m: string) => { const i = families.findIndex(f => m.toLowerCase().includes(f)); return i < 0 ? families.length : i }
+  const rank = (m: string) => { const i = rankIn(families, m); return i < 0 ? families.length : i }
   const ranked = models.map((m, i) => ({ m, i })).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i).map(x => x.m)
   return { models: ranked, efforts: efforts.length ? efforts : EFFORTS[provider], ...(provider === 'claude' ? { sub: CLAUDE_LADDER.sub!, push: 'xhigh' } : {}) }
 }
