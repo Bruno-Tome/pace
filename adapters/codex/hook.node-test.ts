@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../../testing/node.ts'
 import { feedFile, feedOf } from '../../core/host.ts'
 import { logFile } from '../../core/log.ts'
+import { fakeTmux } from '../../testing/fake-tmux.ts'
 import { readFeeds } from '../log.ts'
 import { hookInput, tokenCount, tokenCountNoInfo } from './fixtures.ts'
 
@@ -133,6 +134,22 @@ describe('the Codex hook', () => {
     expect(readFileSync(calls, 'utf8')).toBe(
       'do pane.focus {"terminal":"t4"}\ndo pane.split {"direction":"down","mod":"pace","props":{"view":"band","terminal":"t4"}}\n')
     expect(feedIn(home).snapshot.prompts).toEqual([])
+  })
+
+  test('/pace in tmux opens the charts in a split marked with the session\'s key, finds it again, and opens it anew once it is closed', () => {
+    const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
+    const tmux = fakeTmux(home)
+    const env = { ...tmux.env, TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%4' }
+    const answer = () => JSON.parse(run(home, prompt('/pace'), env).stdout)
+    const splits = () => tmux.calls().filter(c => c[0] === 'split-window').length
+    expect(answer()).toMatchObject({ decision: 'block', reason: 'Pace opened in a tmux split; q there closes it' })
+    expect(tmux.panes()).toEqual([['%20', `pane:${SESSION}`]])
+    expect(answer().reason).toBe('Pace is already open in a tmux split')
+    expect(splits()).toBe(1)
+    expect(tmux.calls().map(c => c.join(' '))).toContain('select-pane -t %20')
+    tmux.close('%20')
+    expect(answer().reason).toBe('Pace opened in a tmux split; q there closes it')
+    expect(tmux.panes()).toEqual([['%21', `pane:${SESSION}`]])
   })
 
   test('/pace outside Herdr and tmux stops the prompt and draws the charts into the answer, opening nothing', () => {

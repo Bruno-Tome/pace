@@ -65,7 +65,8 @@ The same core paces Codex CLI and pi too, and draws every agent side by side in 
 - **A band above the prompt:** the 5-hour and weekly bars, each with its pace status and the rate against it,
   then the prompt cache's countdown and what the next prompt costs.
 - **A status-line entry,** or with `placement: status`, a full row your status line prints.
-- **`/pace`:** the whole mod in one view. Inside tmux it opens full-screen in a split beside Claude: a command bar
+- **`/pace`:** the whole mod in one view. Inside tmux it opens full-screen in a split beside Claude, marked so that `/pace` again
+  finds it (even after Claude restarts) and focuses it instead of opening another, and opens a fresh one once it is closed: a command bar
   under the title, then the run under way (its plan, turn, gear, goal, phase and check), burn-up charts for every
   quota (two columns on wide splits), the plans' timelines (the roadmap beside an ultra run's own plan), the
   prompting rate, the cache and the suggestions. What does not fit scrolls under the bar (↑ ↓, PgUp PgDn, the

@@ -1,5 +1,5 @@
 // A view opened for a Node adapter where core/api.ts routed it: in Herdr (its fallback when Herdr fails), a tmux
-// split or a terminal window running bin/band.ts, else drawn as text for the answer. Shared by the bridges that run
+// split (adapters/tmux.ts: found again, not opened twice) or a terminal window running bin/band.ts, else drawn as text for the answer. Shared by the bridges that run
 // the core for a host (bin/pace-acp.ts, bin/pace-hermes.ts); the live feeds the fleet reads, too.
 
 import { execFileSync } from 'node:child_process'
@@ -8,8 +8,10 @@ import { dirname, join } from 'node:path'
 
 import { liveOf, plainText, plansFor, viewLines, type PaceAction } from '../core/api.ts'
 import { FEED_STALE, type PaceFeed } from '../core/host.ts'
+import { splitKeyOf } from '../core/viewspec.ts'
 import { readFeeds } from './log.ts'
 import { openInHerdr } from './codex/open.ts'
+import { showInSplit } from './tmux.ts'
 
 const TEXT_COLS = 90
 
@@ -39,8 +41,7 @@ export function openView(c: ViewContext, a: Extract<PaceAction, { kind: 'open' }
   const live = run ? [process.execPath, join(import.meta.dirname, '..', run.bin), ...run.args].map(p => `'${p}'`).join(' ') : ''
   try {
     if (a.surface === 'split' && a.view !== 'plan') {
-      execFileSync('tmux', ['split-window', '-h', '-d', '-l', '64', live], { stdio: 'ignore', timeout: 5000 })
-      return `${note}Pace opened in a tmux split; q there closes it`
+      return showInSplit(splitKeyOf(a.view, feed.session), live) === 'opened' ? `${note}Pace opened in a tmux split; q there closes it` : `${note}Pace is already open in a tmux split`
     }
     if (a.surface === 'window' && a.view !== 'plan') {
       const script = join(c.home, `.local/state/pace/views/${feed.host}-${feed.session.replace(/[^A-Za-z0-9_-]/g, '_')}.command`)

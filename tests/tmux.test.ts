@@ -3,7 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import type { PaceFeed } from '../core/host.ts'
 import {
   agentOptionOf, agentStatusOf, commandLine, paneOfEnv, focusCommands, listPanesCommand, PANE_FORMAT, paneExistsCommand, killPaneCommand, parsePanes,
-  readOptionCommand, setOptionCommand, shellQuote, splitCommand, windowCommand,
+  readOptionCommand, setOptionCommand, shellQuote, splitCommand, viewPaneOf, VIEW_OPTION, windowCommand,
 } from '../core/tmux.ts'
 
 const NOW = 1_000_000_000_000
@@ -18,6 +18,25 @@ describe('the pane a session runs in', () => {
     expect(paneOfEnv('')).toBeUndefined()
     expect(paneOfEnv('t5')).toBeUndefined()
     expect(paneOfEnv('%3; rm -rf x')).toBeUndefined()
+  })
+})
+
+describe('a view found again', () => {
+  // The claude pane, the viewer pace opened for it, and the activity view, as `list-panes` lists them
+  const panes = parsePanes([line('%1', '/r/a', 'claude'), line('%7', '/r/a', 'pace', '', 'pane:s1'), line('%8', '/r/a', 'pace', '', 'activity')].join('\n'))
+
+  test('is the pane whose @pace_view is the view\'s key', () => {
+    expect(VIEW_OPTION).toBe('@pace_view')
+    expect(viewPaneOf(panes, 'pane:s1')?.id).toBe('%7')
+    expect(viewPaneOf(panes, 'activity')?.id).toBe('%8')
+  })
+
+  test('is none when no pane carries the key, a key that is only a prefix of another\'s, or none at all', () => {
+    expect(viewPaneOf(panes, 'pane:s2')).toBeUndefined()
+    expect(viewPaneOf(panes, 'pane:s')).toBeUndefined()
+    // %1 has no view option: an empty key must not find it
+    expect(viewPaneOf(panes, '')).toBeUndefined()
+    expect(viewPaneOf([], 'activity')).toBeUndefined()
   })
 })
 

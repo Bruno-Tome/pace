@@ -486,7 +486,7 @@ test('the split\'s timeline button opens the plan\'s timeline in a second split 
 })
 
 test('t again closes the timeline pane, and quitting the split closes it too', async ($, on) => {
-  const { clock, files, runs } = world(on, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%3' })
+  const { clock, files, runs, panes } = world(on, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%3' })
   files['/tmp/ROADMAP.md'] = '# Roadmap\n\n- [ ] Write CI\n'
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
   await $.command.run({ command: 'pace', args: 'split' } as any)
@@ -505,6 +505,8 @@ test('t again closes the timeline pane, and quitting the split closes it too', a
   // Open again, then the viewer quits: its timeline pane goes with it, and /pace opens a fresh split
   await key('timeline')
   const splits = runs.filter(r => r[1] === 'split-window').length
+  // The viewer quits: its process ends and tmux closes its pane (the view is found by tmux's own listing, not by what pace remembers)
+  panes.delete('%7')
   await key('close')
   expect(kills()).toBe(2)
   await $.command.run({ command: 'pace', args: 'split' } as any)

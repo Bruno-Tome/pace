@@ -8,7 +8,6 @@
 // session in ~/.local/state/pace/pi/<provider>.json. It never gets in pi's way: an error writing or drawing is
 // dropped, and the next event tries again.
 
-import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -24,11 +23,13 @@ import { snapshotOf } from '../../core/model.ts'
 import { revisionsOf, stepsOf } from '../../core/plan.ts'
 import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line } from '../../core/view.ts'
 import { openInHerdr } from '../codex/open.ts'
+import { showInSplit } from '../tmux.ts'
 import { HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
 import { nodeRunHost } from '../run-host.ts'
 import { PI_THINKING, thinkingFor } from './commands.ts'
 import { roomOf } from '../../core/throttle.ts'
 import { paneOfEnv } from '../../core/tmux.ts'
+import { splitKeyOf } from '../../core/viewspec.ts'
 import { emailOfJwt, soleAccount } from '../../core/account.ts'
 import { accountFor } from '../account.ts'
 import { appendLog, pruneLog, readFeeds, sessionFeeds, writeFeed } from '../log.ts'
@@ -259,9 +260,10 @@ export default function pace(pi: Pi): void {
           const command = !run
             ? `node '${join(ROOT, 'bin/plan-viewer.ts')}' '${planFeed(home, ctx.cwd, action.files ?? [])}'`
             : ['node', join(ROOT, run.bin), ...run.args].map(p => (p === 'node' ? p : `'${p}'`)).join(' ')
+          const what = action.view === 'plan' ? 'plan timeline' : 'view'
           try {
-            execFileSync('tmux', ['split-window', '-h', '-d', '-l', '64', command], { stdio: 'ignore', timeout: 5000 })
-            return say(`Pace ${action.view === 'plan' ? 'plan timeline' : 'view'} opened in a tmux split; q there closes it`)
+            const where = showInSplit(splitKeyOf(action.view, prev?.session ?? 'pi'), command)
+            return say(where === 'opened' ? `Pace ${what} opened in a tmux split; q there closes it` : `Pace ${what} is already open in a tmux split`)
           } catch {
             return say('Could not open a tmux split')
           }

@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../../testing/node.ts'
 import { feedFile, feedOf } from '../../core/host.ts'
 import { logFile } from '../../core/log.ts'
+import { fakeTmux } from '../../testing/fake-tmux.ts'
 import { readFeeds } from '../log.ts'
 import extension from './extension.ts'
 
@@ -227,6 +228,35 @@ describe('the pi extension', () => {
     await pace('faster')
     expect(drawn.notes.at(-1)).toContain('Unknown argument "faster"')
     await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('/pace split in tmux opens the charts in a split marked with the session\'s key, finds it again, and opens it anew once it is closed', async () => {
+    home(true)
+    const tmux = fakeTmux()
+    Object.assign(process.env, tmux.env, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%9' })
+    try {
+      const { pi, fire, drawn, pace } = fakePi()
+      extension(pi)
+      await fire('session_start', { reason: 'startup' })
+      await fire('input', { source: 'interactive' })
+      const splits = () => tmux.calls().filter(c => c[0] === 'split-window').length
+      await pace('split')
+      expect(drawn.notes.at(-1)).toBe('Pace view opened in a tmux split; q there closes it')
+      expect(tmux.panes()).toEqual([['%20', 'pane:p1']])
+      await pace('split')
+      expect(drawn.notes.at(-1)).toBe('Pace view is already open in a tmux split')
+      expect(splits()).toBe(1)
+      expect(tmux.calls().map(c => c.join(' '))).toContain('select-pane -t %20')
+      tmux.close('%20')
+      await pace('split')
+      expect(tmux.panes()).toEqual([['%21', 'pane:p1']])
+      await fire('session_shutdown', { reason: 'quit' })
+    } finally {
+      process.env.PATH = PATH
+      delete process.env.FAKE_TMUX_DIR
+      delete process.env.TMUX
+      delete process.env.TMUX_PANE
+    }
   })
 
   test('the feed names the model the session runs on', async () => {

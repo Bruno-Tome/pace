@@ -124,6 +124,7 @@ adapters/hermes/    events.ts: Hermes's providers, windows and its two modes as 
 adapters/log.ts     the log on disk for the Node hosts: appended, read on from where it was left, feeds read hydrated
                     and written slim, pruned by whole files
 adapters/views.ts   a view opened where the core routed it, for the Node bridges
+adapters/tmux.ts    a view in a tmux split, marked `@pace_view` and found again, for the Node hosts (core/tmux.ts builds the commands)
 adapters/codex/     rollout.ts: Codex's rollout and hook input, pure; hook.ts: the hook that writes the feed;
                     open.ts: /pace's views opened in Herdr; pace.md and skill/: /prompts:pace and $pace
 adapters/herdr/     main.ts: the Herdr mod, three views; draw.ts: segments as the theme's colors, which view, pure;
@@ -139,7 +140,8 @@ bin/activity.ts     activity full screen in any terminal, from the log: chips on
 bin/pace-hermes.ts  the Hermes bridge: the plugin's events in, the core run on them, replies and prompts out
 bin/pace-acp.ts     pace as an ACP proxy: `pace-acp -- <agent>`; meters, answers /pace, runs auto mode
 testing/            expect.ts: the matchers, host-neutral; node.ts and register.ts: the suite on node:test;
-                    herdr.ts: the suite inside Herdr; load.ts: feeds the size real use makes
+                    herdr.ts: the suite inside Herdr; load.ts: feeds the size real use makes;
+                    fake-tmux.ts: a tmux of a Node test's own, on the PATH, that records its calls and lists the panes it made
 scripts/herdr.ts    builds the Herdr mod and the check-only core suite; installs or checks them
 scripts/codex.ts    installs /prompts:pace and the pace skill into ~/.codex
 scripts/hermes.ts   installs the Hermes plugin into ~/.hermes/plugins and enables it

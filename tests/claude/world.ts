@@ -62,8 +62,30 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
   const failing = new Set<string>()
   /** Milliseconds the clock moves while tmux opens a split: real time, in which timers fire */
   const slow = { split: 0 }
+  /** The panes tmux lists, each with the `@pace_view` it carries: made by `split-window` (%7, %8, …), marked by `set-option`, gone by `kill-pane` or a test deleting one */
+  const panes = new Map<string, string>()
+  let nextPane = 7
   /** What the probes of a wait read: ps's exit code (0 while the process runs, 1 once it is gone), and gh's exit and JSON */
   const probe = { ps: 0, gh: { code: 0, stdout: '[]' } }
+  /** What tmux answers: the pane a split made (when it is asked to print it), the listing, whether a pane is there */
+  const tmux = (argv: string[]) => {
+    const ok = (stdout = '') => ({ exitCode: 0, stdout, stderr: '' })
+    const target = argv[argv.indexOf('-t') + 1] ?? ''
+    switch (argv[1]) {
+      case 'split-window': {
+        const id = `%${nextPane++}`
+        panes.set(id, '')
+        return ok(argv.includes('-P') ? `${id}\n` : '')
+      }
+      case 'set-option':
+        if (panes.has(target) && argv.at(-2) === '@pace_view') panes.set(target, argv.at(-1)!)
+        return ok()
+      case 'list-panes': return ok([...panes].map(([id, view]) => [id, '/tmp', '', '', view, '@1', 'main'].join('\t')).join('\n'))
+      case 'display-message': return panes.has(target) ? ok(`${target}\n`) : { exitCode: 1, stdout: '', stderr: "can't find pane" }
+      case 'kill-pane': panes.delete(target); return ok()
+      default: return ok()
+    }
+  }
   on('process.run', async (_$: unknown, e: { argv: string[] }) => {
     runs.push(e.argv)
     if (e.argv[0] === 'ps') return { value: { exitCode: probe.ps, stdout: '', stderr: '' } }
@@ -73,8 +95,8 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
     // The branch checked out: what `git symbolic-ref --short HEAD` answers in a repository
     if (e.argv[0] === 'git' && e.argv.includes('symbolic-ref')) return { value: git.commonDir ? { exitCode: 0, stdout: `${git.branch}\n`, stderr: '' } : { exitCode: 128, stdout: '', stderr: 'not a git repository' } }
     if (e.argv[0] === 'git') return { value: git.commonDir ? { exitCode: 0, stdout: `${git.commonDir}\n`, stderr: '' } : { exitCode: 128, stdout: '', stderr: 'not a git repository' } }
-    const stdout = e.argv[0] === '/usr/bin/which' ? '/opt/node/bin/node\n' : e.argv[1] === 'split-window' ? '%7\n' : ''
-    return { value: { exitCode: 0, stdout, stderr: '' } }
+    if (e.argv[0] === 'tmux') return { value: tmux(e.argv) }
+    return { value: { exitCode: 0, stdout: e.argv[0] === '/usr/bin/which' ? '/opt/node/bin/node\n' : '', stderr: '' } }
   })
   on('process.spawn', async function* (_$: unknown, e: { argv: string[] }) {
     runs.push(e.argv)
@@ -122,7 +144,7 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
   on('ui.open', (_$: unknown, e: unknown) => { opens.push(e); return { value: { isPlaced: true } } })
   on('ui.close', () => ({ value: undefined }))
   on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Box', props: { key: 'native' }, children: [] }) as any)
-  return { probe, registeredTools, stored, status, clock, files, opens, runs, failing, shell, git, slow, spawns, commands, forks, toasts, registered, notices, submitted, fetches: () => fetches }
+  return { probe, registeredTools, stored, status, clock, files, opens, runs, failing, shell, git, slow, panes, spawns, commands, forks, toasts, registered, notices, submitted, fetches: () => fetches }
 }
 
 /** Every string in a drawn tree, joined: what the terminal shows, without the styling */

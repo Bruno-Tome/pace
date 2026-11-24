@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { paceViewOf, viewKey } from '../core/viewspec.ts'
+import { paceViewOf, splitKeyOf, viewKey } from '../core/viewspec.ts'
 
 describe('what /pace opens', () => {
   test('the harness\'s charts alone; its band, or the fleet, by name', () => {
@@ -29,5 +29,24 @@ describe('a view that may already be open', () => {
     expect(viewKey({ view: 'band', terminal: 't8' })).toBe('band:t8')
     expect(viewKey({ view: 'panel' })).toBe('panel')
     expect(viewKey({ view: 'activity' })).toBe('activity')
+  })
+})
+
+describe('the key a tmux split carries while it shows a view', () => {
+  test('the fleet and activity are one for every session: one open serves them all', () => {
+    expect(splitKeyOf('fleet', 's1')).toBe('panel')
+    expect(splitKeyOf('fleet', 's2')).toBe('panel')
+    expect(splitKeyOf('activity', 's1')).toBe('activity')
+  })
+
+  test('the charts, the band and the plan are one session\'s: another session\'s is not found for this one', () => {
+    expect(splitKeyOf('pane', 's1')).toBe('pane:s1')
+    expect(splitKeyOf('band', 's1')).toBe('band:s1')
+    expect(splitKeyOf('plan', 's1')).toBe('plan:s1')
+    expect(splitKeyOf('pane', 's2')).not.toBe(splitKeyOf('pane', 's1'))
+  })
+
+  test('a session id with a space, a tab or a colon is made safe: the listing is tab-separated', () => {
+    expect(splitKeyOf('pane', 'a b\tc:d')).toBe('pane:a_b_c_d')
   })
 })

@@ -33,6 +33,8 @@ import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../log.ts'
 import { diskFiles } from '../mcp/disk.ts'
 import { inboxFrom, readRunFile, runPath, type RunFile } from '../mcp/state.ts'
 import { paneOfEnv } from '../../core/tmux.ts'
+import { splitKeyOf } from '../../core/viewspec.ts'
+import { showInSplit } from '../tmux.ts'
 import { openInHerdr } from './open.ts'
 import { carry, dueEvents, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
 import { codexMetered, hookInputOf, nextFeed, rolloutOf, type HookInput, type RolloutLast } from './rollout.ts'
@@ -179,8 +181,6 @@ function viewText(home: string, feed: PaceFeed, view: PaceView, files: readonly 
   return plainText(viewLines(view, { feed, others: view === 'fleet' ? feedsOf(home, feed.session, now).others : [], plans, now, cols: TEXT_COLS }))
 }
 
-const tmux = (command: string) => execFileSync('tmux', ['split-window', '-h', '-d', '-l', '64', command], { stdio: 'ignore', timeout: 5000 })
-
 /** The command that shows `view` live, in a split or a window */
 function liveCommand(home: string, feed: PaceFeed, view: PaceView, files?: readonly string[]): string {
   const feedPath = join(home, feedFile('codex', feed.session))
@@ -211,8 +211,8 @@ function show(home: string, feed: PaceFeed, a: Extract<PaceAction, { kind: 'open
   }
   if (a.surface === 'split') {
     try {
-      tmux(liveCommand(home, feed, a.view, a.files))
-      return `${note}Pace opened in a tmux split; q there closes it`
+      const where = showInSplit(splitKeyOf(a.view, feed.session), liveCommand(home, feed, a.view, a.files))
+      return note + (where === 'opened' ? 'Pace opened in a tmux split; q there closes it' : 'Pace is already open in a tmux split')
     } catch {
       return note + viewText(home, feed, a.view, a.files)
     }

@@ -26,8 +26,8 @@ import { checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, Hi
 import { pooled } from '../core/meter.ts'
 import { repoOfGitDir } from '../core/dims.ts'
 import { herdrOpen, herdrReuse, registryIn, sharedFile } from '../adapters/herdr/open.ts'
-import { ALREADY_OPEN, paceViewOf } from '../core/viewspec.ts'
-import { paneOfEnv } from '../core/tmux.ts'
+import { ALREADY_OPEN, paceViewOf, splitKeyOf } from '../core/viewspec.ts'
+import { focusCommands, listPanesCommand, paneOfEnv, parsePanes, setOptionCommand, splitCommand, VIEW_OPTION, viewPaneOf } from '../core/tmux.ts'
 import { ACCOUNTS_FILE, KEY_FILE, keysFile, planFeedFile, ROW_FILE, stateFile, viewFile } from './files.ts'
 import { isSessionKey, isStale, prefsFrom, sessionKey, sessionOf, sharedOf } from '../core/prefs.ts'
 import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../core/cache.ts'
@@ -594,16 +594,41 @@ let splitPane: string | undefined
 /** Whether Claude runs inside tmux, which can split its window */
 const inTmux = async ($: Engine) => !!(await $.env.get('TMUX'))
 
-/** Opens the viewer in a tmux split beside Claude, or finds the one open; false outside tmux or where that fails */
+/** The tmux pane already showing the view with `key`, found by its `@pace_view`; none where there is none or tmux cannot say */
+async function viewPane($: Engine, key: string): Promise<string | undefined> {
+  const r = await $.process.run(listPanesCommand()).catch(() => null)
+  return r?.exitCode === 0 ? viewPaneOf(parsePanes(r.stdout), key)?.id : undefined
+}
+
+/** A pane brought to the front: its window, the pane and the client, each tried and none required */
+async function focusPane($: Engine, pane: string): Promise<void> {
+  for (const argv of focusCommands(pane)) await $.process.run(argv).catch(() => null)
+}
+
+/** A split of the view `key`, its new pane marked with the key so the next /pace finds it; the pane's id, or null where tmux refused the split */
+async function openMarked($: Engine, key: string, split: Parameters<typeof splitCommand>[0]): Promise<string | null> {
+  const r = await $.process.run(splitCommand({ ...split, print: true }))
+  if (r.exitCode !== 0) return null
+  const pane = r.stdout.trim()
+  if (pane) await $.process.run(setOptionCommand(pane, VIEW_OPTION, key)).catch(() => null)
+  return pane
+}
+
+/** Opens the viewer in a tmux split beside Claude, or finds the one open and focuses it; false outside tmux or where that fails */
 async function openSplit($: Engine): Promise<'opened' | 'open' | false> {
   if (!(await inTmux($))) return false
-  if (splitPane && (await $.process.run(['tmux', 'display-message', '-p', '-t', splitPane, '#{pane_id}'])).exitCode === 0) return 'open'
+  const key = splitKeyOf('pane', spendId)
+  const open = await viewPane($, key)
+  if (open) {
+    splitPane = open
+    await focusPane($, open)
+    return 'open'
+  }
   const script = await viewerScript($)
   if (!script) return false
-  const beside = await $.env.get('TMUX_PANE')
-  const r = await $.process.run(['tmux', 'split-window', '-h', '-d', '-l', '45%', ...(beside ? ['-t', beside] : []), '-P', '-F', '#{pane_id}', script])
-  if (r.exitCode !== 0) return false
-  splitPane = r.stdout.trim() || undefined
+  const pane = await openMarked($, key, { direction: 'right', detached: true, size: '45%', beside: await $.env.get('TMUX_PANE'), run: script })
+  if (pane === null) return false
+  splitPane = pane || undefined
   return 'opened'
 }
 
@@ -1189,30 +1214,38 @@ async function writePlanFeed($: Engine): Promise<void> {
   await $.fs.write(`${home}/${planFeedFile(spendId)}`, JSON.stringify(feed))
 }
 
-/** Opens the plan sidebar in a narrow tmux split on the right, or finds the one open; false outside tmux or where that fails */
-async function openPlanSplit($: Engine, inside = false): Promise<boolean> {
+/**
+ * Opens the plan sidebar in a narrow tmux split on the right, or finds the one open (and focuses it when `focus` asks: a command typed for it, not a run's start);
+ * false outside tmux or where that fails
+ */
+async function openPlanSplit($: Engine, o: { inside?: boolean; focus?: boolean } = {}): Promise<boolean> {
   if (!(await inTmux($))) return false
   const home = await homeOf($)
   if (!home) return false
   await writePlanFeed($)
-  if (planSplit && (await $.process.run(['tmux', 'display-message', '-p', '-t', planSplit, '#{pane_id}'])).exitCode === 0) return true
+  const key = splitKeyOf('plan', spendId)
+  const open = await viewPane($, key)
+  if (open) {
+    planSplit = open
+    if (o.focus) await focusPane($, open)
+    return true
+  }
   const node = await nodeOf($)
   if (!node) return false
   const run = `exec ${shellQuote(node)} ${shellQuote(`${$.plugin.root}/bin/plan-viewer.ts`)} ${shellQuote(`${home}/${planFeedFile(spendId)}`)}`
   // Under the Pace split, half its height; else beside Claude, two plans side by side taking twice the width
-  const under = inside && !!splitPane
+  const under = !!o.inside && !!splitPane
   const beside = under ? splitPane : await $.env.get('TMUX_PANE')
   const width = (await shownPlans($)).length > 1 ? SIDEBAR_COLUMNS * 2 + 3 : SIDEBAR_COLUMNS
-  const size = under ? ['-v', '-d', '-l', '50%'] : ['-h', '-d', '-l', String(width)]
-  const r = await $.process.run(['tmux', 'split-window', ...size, ...(beside ? ['-t', beside] : []), '-P', '-F', '#{pane_id}', run])
-  if (r.exitCode !== 0) return false
-  planSplit = r.stdout.trim() || undefined
+  const pane = await openMarked($, key, { direction: under ? 'down' : 'right', detached: true, size: under ? '50%' : String(width), beside, run })
+  if (pane === null) return false
+  planSplit = pane || undefined
   return true
 }
 
-/** Opens the plan's timeline as a sidebar: a tmux split inside tmux, else a pane, docked beside a fullscreen transcript */
-async function openPlan($: Engine): Promise<'split' | 'pane'> {
-  if (await openPlanSplit($).catch(() => false)) return 'split'
+/** Opens the plan's timeline as a sidebar: a tmux split inside tmux (focused when it was open and `focus` asks), else a pane, docked beside a fullscreen transcript */
+async function openPlan($: Engine, focus = false): Promise<'split' | 'pane'> {
+  if (await openPlanSplit($, { focus }).catch(() => false)) return 'split'
   await $.ui.open({ id: PLAN_PANE, title: 'Pace · plan', rows: 24, columns: 72, closeOnEscape: true })
   // Open on the step under way, not the top of a long plan
   try {
@@ -1583,7 +1616,7 @@ async function claudeHost($: Engine): Promise<Host> {
 
 async function planCommand($: Engine, files: readonly string[]): Promise<string> {
   planShown = files.join(' ') || null
-  const where = await openPlan($)
+  const where = await openPlan($, true)
   return `Plan timeline opened ${where === 'split' ? 'in a tmux sidebar' : 'in a pane'}: ${(await shownPlans($)).map(p => p.plan).join(' beside ')}`
 }
 
@@ -1593,7 +1626,7 @@ async function timelineCommand($: Engine): Promise<string> {
     await killPanes($, [planSplit])
     return 'Plan timeline closed'
   }
-  if (splitPane && (await openPlanSplit($, true).catch(() => false))) return `Plan timeline opened under the Pace split: ${(await shownPlans($)).map(p => p.plan).join(' beside ')}`
+  if (splitPane && (await openPlanSplit($, { inside: true }).catch(() => false))) return `Plan timeline opened under the Pace split: ${(await shownPlans($)).map(p => p.plan).join(' beside ')}`
   return planCommand($, [])
 }
 
@@ -1628,19 +1661,25 @@ async function openAt($: Engine, a: Extract<PaceAction, { kind: 'open' }>, colum
 
 /** Activity or the fleet, live (liveOf), in a tmux split beside Claude or a terminal window of its own; what to say */
 async function openLive($: Engine, view: 'activity' | 'fleet', where: 'split' | 'window'): Promise<string> {
+  const name = view === 'activity' ? 'Activity' : 'Fleet'
+  const key = splitKeyOf(view, spendId)
+  const split = where === 'split' && (await inTmux($))
+  const open = split ? await viewPane($, key) : undefined
+  if (open) {
+    await focusPane($, open)
+    return `${name} is already open in a tmux split`
+  }
   const node = await nodeOf($)
   const home = await homeOf($)
   const failed = view === 'activity' ? ACTIVITY_WHERE : 'Could not open the fleet: run `node bin/band.ts --fleet` in a terminal'
   if (!node || !home) return failed
-  const name = view === 'activity' ? 'Activity' : 'Fleet'
   const run = liveOf(view, '')
   const script = `${home}/.claude/pace-${view}.command`
   await $.fs.write(script, `#!/bin/sh\nprintf '\\033]0;Pace ${view}\\007'\nexec ${[node, `${$.plugin.root}/${run.bin}`, ...run.args].map(shellQuote).join(' ')}\n`)
   await $.process.run(['chmod', '755', script])
-  if (where === 'split' && (await inTmux($))) {
-    const beside = await $.env.get('TMUX_PANE')
-    const r = await $.process.run(['tmux', 'split-window', '-h', '-d', '-l', view === 'activity' ? '55%' : '45%', ...(beside ? ['-t', beside] : []), script])
-    if (r.exitCode === 0) return `${name} opened in a tmux split; q there closes it`
+  if (split) {
+    const pane = await openMarked($, key, { direction: 'right', detached: true, size: view === 'activity' ? '55%' : '45%', beside: await $.env.get('TMUX_PANE'), run: script })
+    if (pane !== null) return `${name} opened in a tmux split; q there closes it`
   }
   const r = await $.process.run(['open', '-a', terminalApp, script])
   return r.exitCode === 0 ? `${name} opened in a terminal window; q closes it` : failed

@@ -13,6 +13,7 @@ import { DEFAULT_PLAN, type PaceCommand, type ViewWhere } from './command.ts'
 import { agentOf, fleetOf, snapshotFor, type PaceFeed } from './host.ts'
 import { stepsOf } from './plan.ts'
 import { agentLine, bandLines, fleetLines, paneLayout, paneLines, planLines, type Line } from './view.ts'
+import type { PaceView } from './viewspec.ts'
 
 /**
  * The version of this surface; it only grows, and a change to it is additive.
@@ -51,8 +52,7 @@ export type Host = {
   keeps?: readonly (keyof HostPrefs)[]
 }
 
-/** A view pace draws: the charts, the band, the fleet, the plan's timeline */
-export type PaceView = 'pane' | 'band' | 'fleet' | 'plan' | 'activity'
+export type { PaceView }
 
 /** A host's preferences for pace, by surface and mode */
 export type HostPrefs = { band: boolean; line: boolean; onPace: boolean; warm: PaceWarmMode }

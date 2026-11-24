@@ -3,6 +3,9 @@
 
 import type { PaceProvider } from './host.ts'
 
+/** A view pace draws: the charts, the band, the fleet, the plan's timeline, activity (`core/api.ts` carries it to the hosts) */
+export type PaceView = 'pane' | 'band' | 'fleet' | 'plan' | 'activity'
+
 /** A view of pace, as the props of its pane: a harness's charts (its provider, and its account when known), one agent's band, the fleet, or activity */
 export type ViewSpec = { view: 'pane'; provider: PaceProvider; account?: string } | { view: 'band'; terminal: string } | { view: 'panel' } | { view: 'activity' }
 
@@ -23,6 +26,16 @@ export function viewKey(view: ViewSpec): string {
   if (view.view === 'pane') return `pane:${view.provider}${view.account ? `:${view.account}` : ''}`
   if (view.view === 'band') return `band:${view.terminal}`
   return view.view
+}
+
+/**
+ * The key a tmux split carries in `@pace_view` while it shows `view` for a session. The fleet and activity read every session, so one open serves them all; the
+ * charts, the band and the plan draw one session's, so another session's is never found for this one. The session is made safe for tmux's tab-separated listing.
+ */
+export function splitKeyOf(view: PaceView, session: string): string {
+  if (view === 'fleet') return viewKey({ view: 'panel' })
+  if (view === 'activity') return viewKey({ view: 'activity' })
+  return `${view}:${session.replace(/[^A-Za-z0-9_.-]/g, '_')}`
 }
 
 /** What an opener answers when the view was already open and is focused */

@@ -465,7 +465,7 @@ pace holds the run's state.
       hosts what they know (Codex's rollout, pi's session, ACP's `session/new` answer, Hermes's events, Antigravity's
       status); the views pass it as `Snapshot.model`. Red: `tests/host.test.ts` for the field's read-back,
       `tests/view.test.ts` for a feed's band by model, and each host's feed test.
-- [ ] **A view found again.** `/pace` sets `@pace_view` on the pane it opens and, next time, finds it with
+- [x] **A view found again.** `/pace` sets `@pace_view` on the pane it opens and, next time, finds it with
       `list-panes -a` and focuses it instead of opening another; a pane that is gone is opened again. Red: for Claude
       Code a `tests/claude/` test through the world's process fakes (as `tests/claude/band.test.ts` fakes tmux); for
       the Node hosts (`adapters/views.ts`) a Node test with a fake `tmux` on the `PATH` that records its calls.
