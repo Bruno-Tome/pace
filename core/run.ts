@@ -53,11 +53,11 @@ const doneOf = (steps: readonly Step[]): number => steps.filter(x => x.state ===
 /** Where the plan stands: how many steps are done, of how many, and the first that is not (none when all are) */
 const progressOf = (steps: readonly Step[]): Pick<Run, 'done' | 'total' | 'step'> => {
   const next = steps.find(x => x.state !== 'done')
-  return { done: doneOf(steps), total: steps.length, ...(next ? { step: next.text } : {}) }
+  return { done: doneOf(steps), ...(steps.length ? { total: steps.length } : {}), ...(next ? { step: next.text } : {}) }
 }
 
-/** The run with the plan's progress as it is now: a step under way that is no longer one is dropped, not left */
-const withProgress = (s: Run, p: Pick<Run, 'done' | 'total' | 'step'>): Run => ({ ...drop(s, 'step'), ...p })
+/** The run with the plan's progress as it is now: a step under way that is no longer one is dropped, not left, and a plan with no steps has no total */
+const withProgress = (s: Run, p: Pick<Run, 'done' | 'total' | 'step'>): Run => ({ ...drop(s, 'step', 'total'), ...p })
 
 /** Starts a Check: its effect, and the run noting it under way and since when; `probe`: the model asked for it (`pace_check`), so its end only wakes the session */
 function startCheck(s: Run, fx: Effect[], check: Check, revision: number, ticks: number, at: number, probe = false): Run {
@@ -287,7 +287,7 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       if (!next && s.mode === 'auto') {
         fx.push({ kind: 'disarm', timer: 'all' }, toast('Plan done: ' + s.plan))
         if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
-        return { ...counted(s), phase: 'done', done, wait: null }
+        return withProgress({ ...counted(s), phase: 'done', wait: null }, after)
       }
       // The last tick is pace's cue: it starts the goal's Check on its own timer, and the pass ends the run
       const ticked = withProgress({ ...tickedTurn(counted(s)), stalls: 0 }, after)

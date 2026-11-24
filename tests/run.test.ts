@@ -1340,6 +1340,13 @@ describe('where the plan stands, as the run keeps it', () => {
     expect([reopened.done, reopened.total, reopened.step]).toEqual([2, 3, 'Step 2'])
   })
 
+  test('a plan with no steps has no total: there is nothing to be done of', () => {
+    const s = play([U_START, PACE_TURN, { ...END, steps: [] }]).state
+    expect(s.done).toBe(0)
+    expect('total' in s).toBe(false)
+    expect('step' in s).toBe(false)
+  })
+
   test('a claim, and a Check the model asks for, read the plan as it is: the count and the step under way', () => {
     const stale = play([U_START, PACE_TURN, { ...END, steps: ST('next', 'next', 'next') }]).state
     expect(stale.step).toBe('Step 1')
