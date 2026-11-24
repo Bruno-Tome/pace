@@ -69,7 +69,7 @@ function ultraOf(v: unknown): PaceUltra | null {
 
 const RUN_PHASES: readonly PaceRun['phase'][] = ['idle', 'running', 'waiting', 'held', 'parked', 'paused', 'done']
 /** The kinds of a wait's items (core/waits.ts), which this module may not import: tests/prefs.test.ts holds the two lists equal */
-export const STORED_WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell', 'check'] as const
+export const STORED_WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell', 'check', 'message', 'delegated', 'agent'] as const
 
 const isId = (x: unknown): x is string => typeof x === 'string' && x !== ''
 const isCount = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
@@ -87,6 +87,9 @@ function waitItemOf(v: unknown): PaceRun['wait'] extends infer W ? (W extends { 
     case 'subagent': return isId(v.agent) ? { kind: 'subagent', agent: v.agent, max } : null
     case 'shell': return isId(v.shell) ? { kind: 'shell', shell: v.shell, max } : null
     case 'check': return v.check === undefined ? { kind: 'check', max } : isId(v.check) ? { kind: 'check', check: v.check, max } : null
+    case 'message': return v.from === undefined ? { kind: 'message', max } : isId(v.from) ? { kind: 'message', from: v.from, max } : null
+    case 'delegated': return isId(v.task) ? { kind: 'delegated', task: v.task, max } : null
+    case 'agent': return isId(v.agent) ? { kind: 'agent', agent: v.agent, max } : null
   }
   return null
 }

@@ -35,6 +35,9 @@ const WaitItem = Type.Union([
   Type.Object({ kind: Type.Literal('subagent'), agent: Name, max: Max }),
   Type.Object({ kind: Type.Literal('shell'), shell: Name, max: Max }),
   Type.Object({ kind: Type.Literal('check'), check: Type.Optional(Name), max: Max }),
+  Type.Object({ kind: Type.Literal('message'), from: Type.Optional(Name), max: Max }),
+  Type.Object({ kind: Type.Literal('delegated'), task: Name, max: Max }),
+  Type.Object({ kind: Type.Literal('agent'), agent: Name, max: Max }),
 ])
 
 const CheckRun = Type.Object({ result: oneOf('pass', 'fail', 'timeout', 'unstarted'), revision: Count, ticks: Count, attempt: Count, at: Type.Number(), output: Text })

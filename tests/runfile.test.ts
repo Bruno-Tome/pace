@@ -120,7 +120,7 @@ describe('the run file, and the run that maps onto it', () => {
   test('every part of a run that is kept: a wait, a block, a hold, the checks, the reviews owed, the flags and the gear', () => {
     const run: Run = {
       ...RUN, phase: 'waiting', waitSeq: 3, stalls: 2, ticked: true, parallel: ['Step code'], model: 'opus', effort: 'high', closing: true, verify: true, burst: true, ignore: ['fable'], neverAnswer: ['pricing'],
-      wait: { id: 'w3', items: [{ kind: 'pr', pr: 7, repo: 'a/b', max: 600 }, { kind: 'check', max: 60 }], any: true, cleared: { 1: 'the Check goal finished (passed)' }, at: 9 }, wake: ['x', 'y'],
+      wait: { id: 'w3', items: [{ kind: 'pr', pr: 7, repo: 'a/b', max: 600 }, { kind: 'check', max: 60 }, { kind: 'message', from: 'a-codex-2', max: 60 }, { kind: 'message', max: 60 }, { kind: 'delegated', task: 't4', max: 60 }, { kind: 'agent', agent: 'a-codex-2', max: 60 }], any: true, cleared: { 1: 'the Check goal finished (passed)' }, at: 9 }, wake: ['x', 'y'],
       block: { task: 't1', why: 'needs you' }, hold: { until: 99, why: 'Pacing' }, until: 77, why: 'Waiting on x', check: { revision: 2, probe: true },
       checks: { goal: { last: { result: 'fail', revision: 2, ticks: 1, attempt: 1, at: 5, output: 'FAIL' }, running: { startedAt: 6, revision: 2, ticks: 1 }, runs: 3, streak: 2 } },
       reviews: 2, due: { reason: 'the check failed', tail: 'FAIL' },

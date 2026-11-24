@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { idle, runner, type Run, type RunEvent, type ToolResult } from '../core/api.ts'
+import type { BoardReading } from '../core/waits.ts'
 import type { Room } from '../core/throttle.ts'
 import { lineCheck, type Check } from '../core/checks.ts'
 import { checkEnd, engineRunHost, newHostState, type RunEngine, type RunPorts } from '../core/run-host.ts'
@@ -153,6 +154,28 @@ describe('Claude Code\'s run host: timers', () => {
     s.host.disarm('all')
     await s.advance(60_000)
     expect(s.events.length).toBe(1)
+  })
+})
+
+describe('Claude Code\'s run host: a wait on the board', () => {
+  const reading = (unread: { id: string; from: string | null }[]): BoardReading => ({ me: 'a-claude-1', unread, delegated: {}, agents: {} })
+
+  test('is read through the engine every 15 seconds, and its item is cleared when the board says so', async () => {
+    const s = setup()
+    const readings: (BoardReading | null)[] = [reading([]), reading([{ id: 'm4', from: 'a-codex-2' }])]
+    s.eng.board = async () => readings.shift() ?? null
+    s.host.poll('w6', [{ kind: 'message', max: 600 }])
+    await s.advance(0)
+    expect(s.events).toEqual([])
+    await s.advance(15_000)
+    expect(s.events).toEqual([{ at: 1_015_000, kind: 'wait.item', id: 'w6', index: 0, text: 'a message from a-codex-2 is waiting on the board' }])
+  })
+
+  test('is cleared at once, saying so, when the engine cannot read the board', async () => {
+    const s = setup()
+    s.host.poll('w7', [{ kind: 'agent', agent: 'a-codex-2', max: 600 }])
+    await s.advance(0)
+    expect(s.events).toEqual([{ at: 1_000_000, kind: 'wait.item', id: 'w7', index: 0, text: 'could not read the board' }])
   })
 })
 

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import { openObjects, validate } from '../core/schema.ts'
 import { idle, step, type Effect, type RunEvent } from '../core/run.ts'
 import type { Room } from '../core/throttle.ts'
-import { callOf, INPUTS, jsonSchemaOf, replanResult, TOOLS } from '../core/tools.ts'
+import { BOARD_INPUTS, BOARD_TOOLS, boardCallOf, callOf, INPUTS, jsonSchemaOf, replanResult, TOOLS } from '../core/tools.ts'
 
 const refusal = (name: string, input: unknown): string => {
   const r = callOf(name, input)
@@ -25,7 +25,7 @@ describe('each tool\'s input is a TypeBox schema', () => {
     const step = TOOLS.find(t => t.name === 'pace_step_done')!.input.properties!.step!
     expect(step.type).toEqual(['string', 'integer'])
     const wait = TOOLS.find(t => t.name === 'pace_wait')!.input.properties!.items!.items!
-    expect(wait.oneOf!.length).toBe(8)
+    expect(wait.oneOf!.length).toBe(11)
     const patch = TOOLS.find(t => t.name === 'pace_replan')!.input.properties!.patch!
     expect(patch.items!.oneOf!.map(b => b.properties!.kind!.const)).toEqual(['add', 'remove', 'move', 'edit'])
   })
@@ -39,6 +39,8 @@ describe('each tool\'s input is a TypeBox schema', () => {
       ['pace_wait', { items: [{ kind: 'time', max: 60 }] }], ['pace_wait', { items: [{ kind: 'time', max: 5 }] }], ['pace_wait', { items: [] }], ['pace_wait', { items: [{ kind: 'nope', max: 60 }] }],
       ['pace_wait', { items: [{ kind: 'pr', pr: 3, repo: 'a b', max: 60 }] }], ['pace_wait', { items: [{ kind: 'pr', pr: 3, repo: 'a/b', max: 60 }], any: true }], ['pace_wait', { items: [{ kind: 'check', max: 60 }] }],
       ['pace_wait', { items: [{ kind: 'check', check: 'lint', max: 60 }], any: 'yes' }],
+      ['pace_wait', { items: [{ kind: 'message', max: 60 }] }], ['pace_wait', { items: [{ kind: 'message', from: 'a-codex-2', max: 60 }] }], ['pace_wait', { items: [{ kind: 'message', from: 'codex', max: 60 }] }],
+      ['pace_wait', { items: [{ kind: 'delegated', task: 't4', max: 60 }] }], ['pace_wait', { items: [{ kind: 'delegated', max: 60 }] }], ['pace_wait', { items: [{ kind: 'agent', agent: 'a-codex-2', max: 60 }] }], ['pace_wait', { items: [{ kind: 'agent', agent: 'zz', max: 60 }] }],
       ['pace_block', { task: 't', why: 'x' }], ['pace_block', { task: 't' }], ['pace_goal', { summary: 'x' }], ['pace_goal', {}],
       ['pace_check', {}], ['pace_check', { check: 'lint' }], ['pace_check', { check: '' }], ['pace_check', { check: 3 }],
       ['pace_replan', { why: 'x', patch: [{ kind: 'remove', id: 'a-step' }] }], ['pace_replan', { why: 'x', patch: [] }], ['pace_replan', { why: 'x', patch: [{ kind: 'nope' }] }],
@@ -46,6 +48,29 @@ describe('each tool\'s input is a TypeBox schema', () => {
       ['pace_replan', { why: 'x', patch: [{ kind: 'add', title: 'x', agent: { where: 'cloud' } }] }], ['pace_replan', { why: 'x', patch: [{ kind: 'add', title: 'x', agent: { where: 'fleet', host: 'codex', effort: 'max' } }] }],
     ]
     for (const [name, input] of CASES) expect([name, JSON.stringify(input), validate(INPUTS[name as keyof typeof INPUTS], input).ok]).toEqual([name, JSON.stringify(input), 'call' in callOf(name, input)])
+  })
+})
+
+describe('the board\'s tools\' inputs are TypeBox schemas too', () => {
+  test('one for each tool, in the tools\' order, every object closed, and the JSON Schema a host is given is what it makes', () => {
+    expect(Object.keys(BOARD_INPUTS)).toEqual(BOARD_TOOLS.map(t => t.name))
+    for (const [name, schema] of Object.entries(BOARD_INPUTS)) expect([name, openObjects(schema)]).toEqual([name, []])
+    for (const t of BOARD_TOOLS) expect(t.input).toEqual(jsonSchemaOf(BOARD_INPUTS[t.name]))
+  })
+
+  test('what TypeBox takes, a board call is read from, and what it refuses, a call is refused for, over inputs of every board tool', () => {
+    const CASES: [string, unknown][] = [
+      ['pace_say', { to: 'all', body: 'x' }], ['pace_say', { to: 'role:implementer', body: 'x', kind: 'alert' }], ['pace_say', { to: 'a-codex-2', body: 'x', replyTo: 'm3', task: 't4' }], ['pace_say', { to: 'a-codex-2', body: 'x', task: 'four' }],
+      ['pace_say', { to: 'nobody', body: 'x' }], ['pace_say', { to: 'all', body: '' }], ['pace_say', { to: 'all', body: 'x'.repeat(8001) }], ['pace_say', { to: 'all', body: 'x', kind: 'shout' }], ['pace_say', { to: 'all', body: 'x', more: 1 }], ['pace_say', { body: 'x' }],
+      ['pace_inbox', {}], ['pace_inbox', { all: true }], ['pace_board', {}], ['pace_board', { x: 1 }],
+      ['pace_delegate', { title: 't', brief: 'b', to: 'a-codex-2' }], ['pace_delegate', { title: 't', brief: 'b', role: 'implementer', needs: ['t1'], files: ['core/'], budget: { turns: 3, minutes: 10 } }], ['pace_delegate', { title: 't', brief: 'b', role: 'Implementer' }],
+      ['pace_delegate', { title: 't', brief: 'b', to: 'codex' }], ['pace_delegate', { title: '', brief: 'b', to: 'a-codex-2' }], ['pace_delegate', { title: 't', brief: 'b', to: 'a-codex-2', needs: ['one'] }], ['pace_delegate', { title: 't', brief: 'b', to: 'a-codex-2', budget: { turns: -1, minutes: 1 } }],
+      ['pace_delegate', { title: 't', brief: 'b', to: 'a-codex-2', budget: { turns: 1 } }], ['pace_delegate', { title: 't', brief: 'b', to: 'a-codex-2', files: [''] }],
+      ['pace_claim', { task: 't3' }], ['pace_claim', { task: 'x' }], ['pace_claim', {}],
+      ['pace_report', { task: 't3', state: 'running' }], ['pace_report', { task: 't3', state: 'done', summary: 's', evidence: 'e', commit: 'abc', artifacts: ['a.md'] }], ['pace_report', { task: 't3', state: 'finished' }], ['pace_report', { task: 't3' }],
+      ['pace_report', { task: 't3', state: 'done', artifacts: [1] }], ['pace_report', { task: 't3', state: 'done', summary: '' }],
+    ]
+    for (const [name, input] of CASES) expect([name, JSON.stringify(input), validate(BOARD_INPUTS[name as keyof typeof BOARD_INPUTS], input).ok]).toEqual([name, JSON.stringify(input), 'call' in boardCallOf(name, input)])
   })
 })
 

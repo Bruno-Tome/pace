@@ -95,7 +95,7 @@ core/ultra.ts       ultra pace's words: its prompts, the gear note, the subagent
 core/run-host.ts     the RunHost over a narrow engine: Claude Code's, and the Node hosts' by adapters/run-host.ts
 core/run.ts         the run as a state machine, step(state, event, room) → { state, effects }: auto mode's and ultra pace's rules, pure
 core/tools.ts       the seven tools a run is driven by, and beside them the six of the board: names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
-core/waits.ts       what a run can wait on, as data: each kind's probe, its reading parsed, what clears it by an event
+core/waits.ts       what a run can wait on, as data: each kind's probe, its reading parsed, what clears it by an event; a wait on the board (a message, a task delegated, an agent) is read off a BoardReading
 core/schema.ts      strict validation of the JSON pace reads on the vendored TypeBox: every object closed, every fault named by its path, no coercion (ADR 0029)
 core/runfile.ts     the run file's schema (the plan it follows, each step by its id, the waits, the checks, a log of 500) and how a run maps onto it and back: the durable part, not a turn under way, and how the file follows a plan a person edited (`reseedRun`, `readRunFileOn`)
 core/planfile.ts    the plan file's schema (goal, checks, the run's policy, steps with their needs, groups, sub-steps and agents) and `planProblems`: what a schema cannot say
@@ -111,7 +111,7 @@ core/policy.ts     a plan file's policy read where the flags and defaults are: w
 core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (start, stop, a stale pass, a fail's tail, parked, done), pure
 core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused
 core/board.ts       the board agents talk and hand work through: its shape, a strict read, and the pure transitions (say, delegate, claim, report, cancel)
-core/boardtools.ts  the board's six tools as a session uses them: the caller registered on its first call, one call as one change of the board through a port a host gives, the answers, the protocol text and the lint for keys
+core/boardtools.ts  the board's six tools as a session uses them: the caller registered on its first call, one call as one change of the board through a port a host gives, the answers, the protocol text, the lint for keys, what a waiting session reads of the board, and when a message wakes it
 core/alerts.ts      warnings, keyed so each is said once per window
 core/api.ts         the one surface hosts call, the driver and RunHost/runEffects too (ADRs 0018, 0022): a host declares its surfaces and what it can do
                     to its agent; route() turns a /pace command into what it does there, stepOf() auto mode's

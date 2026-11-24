@@ -98,6 +98,12 @@ export const PlanPatch = strict(Type.Array(Type.Union([
 ]), { minItems: 1, maxItems: 40, description: 'Optional: the edit of the plan you propose, as ops over steps by their ids' }))
 export type PlanPatch = Static<typeof PlanPatch>
 
+/** The ids of the board: an agent's (a-codex-2) and a task's (t4) */
+const AGENT_ID = '^a-[a-z0-9]+-\\d+$'
+const TASK_ID = '^t\\d+$'
+const agentRef = (description: string) => Type.String({ pattern: AGENT_ID, description })
+const taskRef = (description: string) => Type.String({ pattern: TASK_ID, description })
+
 /** Each tool's input, a TypeBox schema (ADR 0029): what is taken is written here once, and the JSON Schema a host is given is made from it */
 const closedInputs = <T extends Record<string, TypeSchema>>(inputs: T): T => Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, strict(v)])) as T
 export const INPUTS = closedInputs({
@@ -118,6 +124,9 @@ export const INPUTS = closedInputs({
       item('subagent', { agent: id("The subagent's id; it clears when it reports, whatever it reports") }, 'A subagent, reported'),
       item('shell', { shell: id("The background shell's id; it clears when it finishes") }, 'A background shell, finished'),
       item('check', { check: optional(id('Optional: the id of the check; it clears when that Check ends. Any check when left out')) }, 'A Check, ended'),
+      item('message', { from: optional(agentRef('Optional: only a message from this agent, by id. From anyone when left out')) }, 'A message for you on the board, unread'),
+      item('delegated', { task: taskRef('The id of a task you delegated; it clears when it is done, failed, cancelled or in review') }, 'A task you delegated, ended'),
+      item('agent', { agent: agentRef('The id of a board agent; it clears when that agent is idle, blocked or gone') }, 'A board agent, no longer working'),
     ]), { minItems: 1, maxItems: 8, description: 'What to wait on' }),
     any: optional(Type.Boolean({ description: 'Wake when any item clears, not all of them (default: all)' })),
   }),
@@ -125,11 +134,6 @@ export const INPUTS = closedInputs({
   pace_goal: Type.Object({ summary: text(4000, 'What holds, and how you know') }),
   pace_check: Type.Object({ check: optional(id("Optional: the id of the check to run; the goal's when left out")) }),
 })
-
-const AGENT_ID = '^a-[a-z0-9]+-\\d+$'
-const TASK_ID = '^t\\d+$'
-const agentRef = (description: string) => Type.String({ pattern: AGENT_ID, description })
-const taskRef = (description: string) => Type.String({ pattern: TASK_ID, description })
 
 /** Each board tool's input, as `INPUTS` is the run tools' */
 export const BOARD_INPUTS = closedInputs({
@@ -197,7 +201,7 @@ export const TOOLS: readonly ToolDef[] = [
     'Ask what the quotas leave this run: the headroom (push, cruise, ease or hold), the gear, how many subagents may run at once, a hold and for how long, how full the context is. Call it before you fan out subagents or start a long job. It changes nothing.'),
   tool('pace_wait',
     'Wait for something outside this conversation, and end your turn: it returns at once, and pace wakes you with what cleared or timed out. ' +
-      "Use it instead of a script's sleep or a polling loop, which it replaces. Name what to wait on in 'items' (a process, a PR's checks, a file, a time, a task, a subagent, a background shell, a Check), each with a 'max' in seconds after which it is given up. " +
+      "Use it instead of a script's sleep or a polling loop, which it replaces. Name what to wait on in 'items' (a process, a PR's checks, a file, a time, a task, a subagent, a background shell, a Check, a message for you on the board, a task you delegated, a board agent), each with a 'max' in seconds after which it is given up. " +
       "It clears when all the items do, or when any does with 'any'. One wait at a time: a new call replaces the one set."),
   tool('pace_block',
     'Say you cannot go on until the user acts: a task you asked them is open. Pace sends no prompt while the run is parked on it; the answer, or the next thing the user writes, lifts it. Then end your turn.'),

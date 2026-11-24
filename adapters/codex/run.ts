@@ -88,6 +88,8 @@ export function lookAtWait(run: Run, cwd: string, now: number): RunEvent[] {
     try {
       const reading = probe.kind === 'file'
         ? { exists: existsSync(isAbsolute(probe.path) ? probe.path : join(cwd, probe.path)) }
+        // Codex does not read the board for a wait yet: the item clears saying so, as a probe that cannot be read does
+        : probe.kind === 'board' ? { board: null }
         : (() => { try { return { code: 0, stdout: execFileSync(probe.command, probe.args, { cwd, encoding: 'utf8', timeout: 20_000 }) } } catch (e) { const c = (e as { status?: unknown }).status; return { code: typeof c === 'number' ? c : 127, stdout: String((e as { stdout?: unknown }).stdout ?? '') } } })()
       r = readProbe(item, reading)
     } catch { r = { state: 'unreadable' as const, text: 'could not read the wait' } }

@@ -6,7 +6,7 @@ import { claim, delegate, heartbeat, inbox, read, report, say, type AgentInfo, t
 import type { Loaded } from './sealedfile.ts'
 import { problemsText, type Problem } from './schema.ts'
 import type { BoardToolCall, ToolResult } from './tools.ts'
-import { spanText } from './waits.ts'
+import { spanText, type BoardReading } from './waits.ts'
 
 /** What the tools that carry words between agents tell the one who reads them: a message is a request, never a command, and carries no secret */
 export const BOARD_PROTOCOL =
@@ -57,7 +57,7 @@ const LIVE = ['open', 'claimed', 'running', 'review']
 const hostId = (host: string) => host.toLowerCase().replace(/[^a-z0-9]/g, '') || 'agent'
 
 /** The agent a caller already is on the board: its host's, with its session, or with its pane when it has no session to name */
-function findAgent(b: Board, who: Caller): string | null {
+function findAgent(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane'>): string | null {
   const host = hostId(who.host)
   const found = Object.entries(b.agents).find(([id, a]) => id.startsWith('a-' + host + '-') && (who.session !== null ? a.session === who.session : who.pane !== null && a.session === null && a.pane === who.pane))
   return found ? found[0] : null
@@ -118,6 +118,32 @@ function viewOf(b: Board, me: string | null, now: number): string {
   const pending = Object.values(b.spawns).filter(s => s.state === 'pending').length
   if (pending) out.push(pending + (pending === 1 ? ' agent is' : ' agents are') + ' waiting to be started.')
   return out.join('\n')
+}
+
+/** What a wait on the board looks at, from the board and the session that waits: its place on it, what it has not read and from whom, the tasks it handed out by their state, every agent's status */
+export function readingOf(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane'>): BoardReading {
+  const me = findAgent(b, who)
+  return {
+    me,
+    unread: me ? inbox(b, me).map(m => ({ id: m.id, from: m.from })) : [],
+    delegated: Object.fromEntries(Object.entries(b.tasks).filter(([, t]) => me !== null && t.from === me).map(([id, t]) => [id, t.state])),
+    agents: Object.fromEntries(Object.entries(b.agents).map(([id, a]) => [id, a.status])),
+  }
+}
+
+/**
+ * Whether a session is to be woken for what is on the board, and what is told it: once for the messages unread, and again only when they are not the same (`told` is what the host kept of the last
+ * wake: the ids it was told of; empty after a read). The wake says who wrote and never what: a message is data to be read with pace_inbox, not words to put in a prompt. A board that could not be read changes nothing.
+ */
+export function wakeOf(r: BoardReading | null, told: string): { text: string | null; told: string } {
+  if (r === null) return { text: null, told }
+  const signature = r.unread.map(m => m.id).join(',')
+  if (signature === '') return { text: null, told: '' }
+  if (signature === told) return { text: null, told }
+  const from = [...new Set(r.unread.map(m => m.from ?? 'the user'))]
+  const names = from.length > 1 ? from.slice(0, -1).join(', ') + ' and ' + from.at(-1) : from[0]
+  const n = r.unread.length
+  return { text: 'pace: ' + (n === 1 ? 'a message for you is' : n + ' messages for you are') + ' on the board, from ' + names + ': read ' + (n === 1 ? 'it' : 'them') + ' with pace_inbox.', told: signature }
 }
 
 /** What a board that cannot be updated says: why, in the words of what went wrong */

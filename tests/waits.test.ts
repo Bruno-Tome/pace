@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { clearedBy, describeItem, endsAtMax, probeOf, readProbe, type WaitItem } from '../core/waits.ts'
+import { clearedBy, describeItem, endsAtMax, probeOf, readProbe, type BoardReading, type WaitItem } from '../core/waits.ts'
 
 const proc: WaitItem = { kind: 'process', pid: 4242, max: 600 }
 const file: WaitItem = { kind: 'file', path: 'out/build.done', max: 120 }
@@ -121,5 +121,52 @@ describe('a wait on a check, as data', () => {
     expect(clearedBy(lint, { kind: 'check', check: 'lint', status: 'failed' })).toBe('the Check lint finished (failed)')
     expect(clearedBy(lint, { kind: 'check', check: 'goal', status: 'passed' })).toBe(null)
     expect(clearedBy(proc, { kind: 'check', check: 'goal', status: 'passed' })).toBe(null)
+  })
+})
+
+describe('a wait on the board', () => {
+  const message: WaitItem = { kind: 'message', max: 600 }
+  const fromAgent: WaitItem = { kind: 'message', from: 'a-codex-2', max: 600 }
+  const delegated: WaitItem = { kind: 'delegated', task: 't4', max: 3600 }
+  const agent: WaitItem = { kind: 'agent', agent: 'a-codex-2', max: 3600 }
+  const board = (over: Partial<BoardReading> = {}): { board: BoardReading } => ({ board: { me: 'a-claude-1', unread: [], delegated: {}, agents: {}, ...over } })
+
+  test('is a read of the board, every 15 seconds, for each of the three kinds', () => {
+    for (const item of [message, fromAgent, delegated, agent]) expect(probeOf(item)).toEqual({ kind: 'board', every: 15_000 })
+    expect([message, fromAgent, delegated, agent].some(endsAtMax)).toBe(false)
+  })
+
+  test('a message clears when one is unread for the waiter, from anyone or from the agent named, and a waiter not on the board waits', () => {
+    expect(readProbe(message, board())).toEqual({ state: 'waiting' })
+    const unread = [{ id: 'm5', from: 'a-codex-2' }, { id: 'm6', from: null }, { id: 'm7', from: 'a-pi-3' }]
+    expect(readProbe(message, board({ unread: [unread[0]!] }))).toEqual({ state: 'cleared', text: 'a message from a-codex-2 is waiting on the board' })
+    expect(readProbe(message, board({ unread }))).toEqual({ state: 'cleared', text: '3 messages are waiting on the board (from a-codex-2, the user, a-pi-3)' })
+    expect(readProbe(fromAgent, board({ unread: [unread[1]!, unread[2]!] }))).toEqual({ state: 'waiting' })
+    expect(readProbe(fromAgent, board({ unread }))).toEqual({ state: 'cleared', text: 'a message from a-codex-2 is waiting on the board' })
+    expect(readProbe(message, board({ me: null, unread }))).toEqual({ state: 'waiting' })
+  })
+
+  test('a delegated task clears when it has ended or waits for review, and not before; a task that is not the waiter\'s clears saying so', () => {
+    for (const state of ['open', 'claimed', 'running']) expect(readProbe(delegated, board({ delegated: { t4: state } }))).toEqual({ state: 'waiting' })
+    for (const state of ['done', 'failed', 'cancelled']) expect(readProbe(delegated, board({ delegated: { t4: state } }))).toEqual({ state: 'cleared', text: 'task t4 is ' + state })
+    expect(readProbe(delegated, board({ delegated: { t4: 'review' } }))).toEqual({ state: 'cleared', text: 'task t4 is in review: its result waits for you' })
+    expect(readProbe(delegated, board({ delegated: { t9: 'done' } }))).toEqual({ state: 'cleared', text: 'task t4 is not a task you delegated' })
+  })
+
+  test('an agent clears when it is idle, blocked or gone, and waits while it works; one that is not on the board clears saying so', () => {
+    expect(readProbe(agent, board({ agents: { 'a-codex-2': 'working' } }))).toEqual({ state: 'waiting' })
+    for (const status of ['idle', 'blocked', 'gone']) expect(readProbe(agent, board({ agents: { 'a-codex-2': status } }))).toEqual({ state: 'cleared', text: 'a-codex-2 is ' + status })
+    expect(readProbe(agent, board())).toEqual({ state: 'cleared', text: 'a-codex-2 is not on the board' })
+  })
+
+  test('a board that cannot be read is said, so that the run is not left waiting on it', () => {
+    for (const item of [message, delegated, agent]) expect(readProbe(item, { board: null })).toEqual({ state: 'unreadable', text: 'could not read the board' })
+  })
+
+  test('are in words: what the wait is on', () => {
+    expect(describeItem(message)).toBe('a message')
+    expect(describeItem(fromAgent)).toBe('a message from a-codex-2')
+    expect(describeItem(delegated)).toBe('task t4 you delegated')
+    expect(describeItem(agent)).toBe('agent a-codex-2')
   })
 })

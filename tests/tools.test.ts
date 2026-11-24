@@ -484,3 +484,25 @@ describe('sub-steps, ticked by pace_step_done', () => {
     expect(was.text).toContain('Sub-step 2 of 3 of step 2 is already ticked: nothing was changed')
   })
 })
+
+describe('pace_wait on the board', () => {
+  test('takes a message (from anyone or from one agent), a task delegated and an agent, each with its maximum', () => {
+    expect(ok('pace_wait', { items: [{ kind: 'message', max: 600 }] })).toEqual({ call: { tool: 'pace_wait', items: [{ kind: 'message', max: 600 }], any: false } })
+    expect(ok('pace_wait', { items: [{ kind: 'message', from: 'a-codex-2', max: 600 }] })).toEqual({ call: { tool: 'pace_wait', items: [{ kind: 'message', from: 'a-codex-2', max: 600 }], any: false } })
+    expect(ok('pace_wait', { items: [{ kind: 'delegated', task: 't4', max: 3600 }, { kind: 'agent', agent: 'a-codex-2', max: 3600 }], any: true })).toEqual({ call: { tool: 'pace_wait', items: [{ kind: 'delegated', task: 't4', max: 3600 }, { kind: 'agent', agent: 'a-codex-2', max: 3600 }], any: true } })
+  })
+
+  test('refuses what is no id of the board, by its field, and an item with no maximum', () => {
+    expect(refusal('pace_wait', { items: [{ kind: 'message', from: 'codex', max: 600 }] })).toContain('from must match')
+    expect(refusal('pace_wait', { items: [{ kind: 'delegated', task: 'four', max: 600 }] })).toContain('task must match')
+    expect(refusal('pace_wait', { items: [{ kind: 'agent', agent: 'a-codex', max: 600 }] })).toContain('agent must match')
+    expect(refusal('pace_wait', { items: [{ kind: 'agent', agent: 'a-codex-2' }] })).toContain('max is required')
+  })
+
+  test('says in its description what it can wait on of the board, and that a message wakes the session by itself', () => {
+    const d = tool('pace_wait').description
+    expect(d).toContain('a message')
+    expect(d).toContain('a task you delegated')
+    expect(d).toContain('a board agent')
+  })
+})

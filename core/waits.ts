@@ -12,15 +12,19 @@ export const WAIT_MAX_S = 24 * 60 * 60
 /** What an item waits on, each with a maximum, `max`, after which it is given up (a time: after which it is over); the type is part of the stored run, in types/ */
 export type WaitItem = PaceWaitItem
 
-export const WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell', 'check'] as const
+export const WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell', 'check', 'message', 'delegated', 'agent'] as const
 
-/** How a host looks: run `command` with `args` (no shell) and read its exit code and output, or look for `path`; again after `every` ms */
+/** What a wait on the board looks at, as data: who the waiting session is on the board (none before its first board call), what it has not read and from whom, the tasks it delegated by their state, and every agent's status */
+export type BoardReading = { me: string | null; unread: { id: string; from: string | null }[]; delegated: Record<string, string>; agents: Record<string, string> }
+
+/** How a host looks: run `command` with `args` (no shell) and read its exit code and output, look for `path`, or read the board; again after `every` ms */
 export type Probe =
   | { kind: 'command'; command: string; args: string[]; every: number }
   | { kind: 'file'; path: string; every: number }
+  | { kind: 'board'; every: number }
 
-/** What a host saw: a command's exit code and output, or whether the file is there */
-export type Reading = { code: number; stdout: string } | { exists: boolean }
+/** What a host saw: a command's exit code and output, whether the file is there, or the board (none when it could not be read) */
+export type Reading = { code: number; stdout: string } | { exists: boolean } | { board: BoardReading | null }
 
 /** What a reading says: still waiting, the item cleared (and what happened), or the probe could not be read (a host tells the run) */
 export type Cleared = { state: 'waiting' } | { state: 'cleared'; text: string } | { state: 'unreadable'; text: string }
@@ -45,6 +49,7 @@ export function probeOf(item: WaitItem): Probe | null {
     case 'process': return { kind: 'command', command: 'ps', args: ['-p', String(item.pid)], every: POLL_FAST }
     case 'file': return { kind: 'file', path: item.path, every: POLL_FAST }
     case 'pr': return { kind: 'command', command: 'gh', args: ['pr', 'checks', String(item.pr), ...(item.repo ? ['--repo', item.repo] : []), '--json', 'bucket,name,state'], every: POLL_PR }
+    case 'message': case 'delegated': case 'agent': return { kind: 'board', every: POLL_FAST }
     case 'time': case 'task': case 'subagent': case 'shell': case 'check': return null
   }
 }
@@ -67,6 +72,9 @@ export function describeItem(item: WaitItem): string {
     case 'subagent': return 'subagent ' + item.agent
     case 'shell': return 'shell ' + item.shell
     case 'check': return item.check ? 'the Check ' + item.check : 'the Check'
+    case 'message': return item.from ? 'a message from ' + item.from : 'a message'
+    case 'delegated': return 'task ' + item.task + ' you delegated'
+    case 'agent': return 'agent ' + item.agent
   }
 }
 
@@ -85,6 +93,7 @@ function checksOf(stdout: string): Check[] | null {
  * same, so the JSON is what is read, not the exit; ps exits 1 when the process is gone. A PR with no checks yet waits.
  */
 export function readProbe(item: WaitItem, reading: Reading): Cleared {
+  if (item.kind === 'message' || item.kind === 'delegated' || item.kind === 'agent') return readBoard(item, 'board' in reading ? reading.board : null)
   if (item.kind === 'file' && 'exists' in reading) return reading.exists ? { state: 'cleared', text: item.path + ' is there' } : { state: 'waiting' }
   if (!('code' in reading)) return { state: 'unreadable', text: 'could not read ' + describeItem(item) }
   if (item.kind === 'process') {
@@ -103,6 +112,30 @@ export function readProbe(item: WaitItem, reading: Reading): Cleared {
     return { state: 'cleared', text: 'PR #' + item.pr + "'s checks finished: " + parts.join(', ') }
   }
   return { state: 'unreadable', text: describeItem(item) + ' has no probe' }
+}
+
+/** What the board says of an item that waits on it: a message unread for the waiter, a task it delegated that has ended (or waits for its review), an agent that is no longer working; what is not on the board clears, saying so, rather than waiting for a maximum */
+function readBoard(item: Extract<WaitItem, { kind: 'message' | 'delegated' | 'agent' }>, r: BoardReading | null): Cleared {
+  if (!r) return { state: 'unreadable', text: 'could not read the board' }
+  switch (item.kind) {
+    case 'message': {
+      const mine = r.me === null ? [] : item.from === undefined ? r.unread : r.unread.filter(m => m.from === item.from)
+      if (!mine.length) return { state: 'waiting' }
+      const names = [...new Set(mine.map(m => m.from ?? 'the user'))]
+      return { state: 'cleared', text: mine.length === 1 ? 'a message from ' + names[0] + ' is waiting on the board' : mine.length + ' messages are waiting on the board (from ' + names.join(', ') + ')' }
+    }
+    case 'delegated': {
+      const state = r.delegated[item.task]
+      if (state === undefined) return { state: 'cleared', text: 'task ' + item.task + ' is not a task you delegated' }
+      if (state === 'review') return { state: 'cleared', text: 'task ' + item.task + ' is in review: its result waits for you' }
+      return state === 'done' || state === 'failed' || state === 'cancelled' ? { state: 'cleared', text: 'task ' + item.task + ' is ' + state } : { state: 'waiting' }
+    }
+    case 'agent': {
+      const status = r.agents[item.agent]
+      if (status === undefined) return { state: 'cleared', text: item.agent + ' is not on the board' }
+      return status === 'idle' || status === 'blocked' || status === 'gone' ? { state: 'cleared', text: item.agent + ' is ' + status } : { state: 'waiting' }
+    }
+  }
 }
 
 /** What an event says of an item it clears, or null when it is not that item's: only a subagent, a task, a shell or a Check is cleared by one */

@@ -290,3 +290,6 @@ export type PaceWaitItem =
   | { kind: 'subagent'; agent: string; max: number }
   | { kind: 'shell'; shell: string; max: number }
   | { kind: 'check'; check?: string; max: number }
+  | { kind: 'message'; from?: string; max: number }
+  | { kind: 'delegated'; task: string; max: number }
+  | { kind: 'agent'; agent: string; max: number }

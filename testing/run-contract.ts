@@ -63,6 +63,7 @@ const waitCall = (items: WaitItem[], any = false) => call({ tool: 'pace_wait', i
 const ITEMS: Record<string, WaitItem> = {
   process: { kind: 'process', pid: 9, max: 600 }, pr: { kind: 'pr', pr: 3, max: 600 }, file: { kind: 'file', path: 'done.txt', max: 600 },
   time: { kind: 'time', max: 60 }, task: { kind: 'task', task: 't1', max: 600 }, subagent: { kind: 'subagent', agent: 'a1', max: 600 }, shell: { kind: 'shell', shell: 'b1', max: 600 },
+  message: { kind: 'message', max: 600 }, delegated: { kind: 'delegated', task: 't4', max: 600 }, agent: { kind: 'agent', agent: 'a-codex-2', max: 600 },
 }
 
 /**

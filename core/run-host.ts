@@ -2,7 +2,7 @@
 // uses, so it is tested with fakes and the hooks pass the real one. A prompt goes out once the hook that asked has returned, one at a time (a newer one replaces it
 // and a recall takes it back); a timer, a probe or the Check that finishes comes back as an event through `dispatch`. No Node here: the engine's clock does the timing.
 
-import type { Effect, Run, RunEvent, RunHost, Timer, ToolResult, WaitItem } from '../core/api.ts'
+import type { BoardReading, Effect, Run, RunEvent, RunHost, Timer, ToolResult, WaitItem } from '../core/api.ts'
 import { checkOfRun, describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
 import type { Check } from '../core/checks.ts'
 import { isJsonPlan } from '../core/paths.ts'
@@ -43,6 +43,8 @@ export type RunEngine = {
   writeFile(path: string, text: string): Promise<void>
   exists(path: string): Promise<boolean>
   run(argv: string[]): Promise<{ exitCode: number; stdout: string }>
+  /** The board as a wait on it reads it, for the session that waits (adapters/board-port.ts's readingOf over the store, or the same through the engine's files); none: the host cannot read the board, and a wait on it is cleared, saying so */
+  board?(): Promise<BoardReading | null>
   spawnAgent(o: { prompt: string; description: string; model: string }): Promise<{ agentId?: string; deny?: unknown } | null>
 }
 
@@ -101,7 +103,7 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
         if (off.v) return
         let reading: Reading
         try {
-          reading = probe.kind === 'file' ? { exists: await eng.exists(probe.path) } : await eng.run([probe.command, ...probe.args]).then(r => ({ code: r.exitCode, stdout: r.stdout }))
+          reading = probe.kind === 'file' ? { exists: await eng.exists(probe.path) } : probe.kind === 'board' ? { board: (await eng.board?.()) ?? null } : await eng.run([probe.command, ...probe.args]).then(r => ({ code: r.exitCode, stdout: r.stdout }))
         } catch { reading = { code: 127, stdout: '' } }
         if (off.v) return
         const r = readProbe(item, reading)

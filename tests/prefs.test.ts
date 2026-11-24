@@ -222,6 +222,17 @@ test('a wait on a check and a check run by pace_check read back whole', () => {
   expect(prefsFrom({}, { at: 0, auto: JSON.parse(JSON.stringify({ ...RUN, run: plain })) }).auto).toEqual({ ...RUN, run: plain })
 })
 
+test('a wait on the board reads back whole, and one whose fields are no ids is left out', () => {
+  const good = RUN_STATE()
+  const items = [{ kind: 'message', max: 600 }, { kind: 'message', from: 'a-codex-2', max: 600 }, { kind: 'delegated', task: 't4', max: 3600 }, { kind: 'agent', agent: 'a-codex-2', max: 3600 }]
+  const run = { ...good, wait: { ...good.wait!, items } }
+  expect(prefsFrom({}, { at: 0, auto: JSON.parse(JSON.stringify({ ...RUN, run })) }).auto).toEqual({ ...RUN, run })
+  for (const bad of [{ kind: 'message', from: 4, max: 60 }, { kind: 'delegated', max: 60 }, { kind: 'agent', agent: '', max: 60 }]) {
+    const broken = { ...good, wait: { ...good.wait!, items: [bad] } }
+    expect(prefsFrom({}, { at: 0, auto: JSON.parse(JSON.stringify({ ...RUN, run: broken })) }).auto).toEqual({ ...RUN, run: { ...good, wait: null } })
+  }
+})
+
 test('a wait that does not parse is left out, the rest of the run kept', () => {
   const good = RUN_STATE()
   const { wait: _, ...noWait } = good
