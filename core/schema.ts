@@ -143,6 +143,8 @@ function problemsOf(f: Fault): Problem[] {
 
 /** A value checked against a schema: the very value when it holds, else every problem it has, by path, in the order of the paths. Nothing is changed in it */
 export function validate<T extends Schema>(schema: T, value: unknown): Checked<Static<T>> {
+  // The check says whether it holds, far quicker than listing faults: a value that holds, which nearly every read is, is not listed
+  if (Value.Check(schema, value)) return { ok: true, value: value as Static<T> }
   const found = Value.Errors(schema, value) as Fault[]
   if (!found.length) return { ok: true, value: value as Static<T> }
   // A closed object says an unknown key twice: as its own fault, and as the key failing the schema `false` that stands for any other
