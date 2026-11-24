@@ -110,7 +110,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
 
 ### B. TypeBox, and the plan as data
 
-- [ ] **ADR 0029: TypeBox is the one validator.**
+- [x] **ADR 0029: TypeBox is the one validator.**
       No code. `.agents/decisions/0029-typebox.md`: why it (schemas are JSON Schema, which the tools already speak;
       strict by `additionalProperties: false`; inferred types),
   the exception it makes to "no new dependencies" (one vendored file, its version, licence and hash recorded), what was weighed (Zod, Valibot, a hand-written one). Amend the rule in `.agents/README.md`.

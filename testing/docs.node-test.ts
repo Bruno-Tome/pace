@@ -69,3 +69,23 @@ describe('the docs of the checks and the tools say what the code does', () => {
     expect(unreleased).toContain('**The checks are seen.**')
   })
 })
+
+describe('the decisions', () => {
+  test('every decision is in the index', () => {
+    const index = read('.agents/decisions/README.md')
+    const files = tracked('.agents/decisions/*.md').map(f => basename(f)).filter(f => /^\d{4}-/.test(f))
+    expect(files.filter(f => !index.includes(f))).toEqual([])
+  })
+
+  test('the rule on dependencies says its one exception, TypeBox, and links the decision that makes it', () => {
+    const rules = read('.agents/README.md')
+    const lines = rules.split('\n')
+    const at = lines.findIndex(l => l.includes('**No new dependencies.**'))
+    // The rule is the bullet, with its wrapped lines
+    const rule = lines.slice(at, at + 1 + lines.slice(at + 1).findIndex(l => !l.startsWith('  '))).join(' ')
+    expect(rule).toContain('TypeBox')
+    expect(rule).toContain('vendor/typebox')
+    expect(rule).toContain('decisions/0029-typebox.md')
+    expect(read('.agents/decisions/0029-typebox.md')).toContain('# 29. TypeBox is the one validator')
+  })
+})

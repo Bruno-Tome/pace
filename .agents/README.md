@@ -220,7 +220,8 @@ Write code that reads like the code around it.
   outside the engine boundary in `register.tsx`.
 - **No new dependencies.** pace runs on the engine and Node's standard library: `package.json` lists dev tools only
   (`@types/node`, `typescript`, `oxlint`), never something pace loads. Adding a package needs a strong reason and
-  the user's agreement.
+  the user's agreement. The one exception is TypeBox, vendored as a single file in `vendor/typebox/` with its version, licence and
+  hash ([ADR 0029](decisions/0029-typebox.md)); `package.json` still lists dev tools only.
 - **UI text is short and plain.** Sentence case, no jargon, numbers with their unit (`26 of 17%/h`, `out in
   1h04m`). Red and flashing are for the one thing that needs action now; everything else is calm.
 - **Docs move with the code.** A change the user can see updates the README and the changelog in the same
