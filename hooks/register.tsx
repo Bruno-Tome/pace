@@ -35,11 +35,11 @@ import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
 import { namedChecks, type Check } from '../core/checks.ts'
 import { resolvePlan } from '../core/plan.ts'
-import { isJsonPlan, PLAN_FILE } from '../core/paths.ts'
+import { isJsonPlan, PLAN_FILE, resolveFrom } from '../core/paths.ts'
 import { checkArgv, checkStart, confinedArgv } from '../core/checkrun.ts'
 import { clampGear, policyStart, type PolicyStart } from '../core/policy.ts'
 import { recallRun } from '../core/runstore.ts'
-import { lacksOf, planFacts, planMoved, planState, underway, type PlanState } from '../core/planread.ts'
+import { lacksOf, planEditDenied, planFacts, planMoved, planPutBack, planState, underway, type PlanState } from '../core/planread.ts'
 import { coldAt, roomOf, type Room } from '../core/throttle.ts'
 import { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type RunEngine } from '../core/run-host.ts'
 import { statusText } from '../core/status.ts'
@@ -924,6 +924,8 @@ let lastEffort: PaceGear['effort'] = 'high'
 let planMark: PlanState | null = null
 /** The refusal of the plan file last said, so that it is said once until it changes or is put right */
 let refusedSaid: string | null = null
+/** The plan file's text as pace last knew it: when a turn began, and after pace wrote it (pace_replan). What the file holds at the turn's end that this does not is the model's own edit */
+let planBaseline: { path: string; text: string } | null = null
 /** The branch checked out when the last turn began or ended, which tells a checkout from a model's edit of the plan; null outside git or before one was read */
 let branchMark: string | null = null
 /** Subagents at work that the Agent tool started, by id: ultra pace's gear caps how many */
@@ -1009,7 +1011,11 @@ function engineOf($: Engine): RunEngine {
     toast: text => { if (!muted) void tell($, text) },
     later: () => inCommand,
     readFile: path => fileText($, path).catch(() => ''),
-    writeFile: async (path, text) => { await $.fs.write(absPath(path), text) },
+    writeFile: async (path, text) => {
+      await $.fs.write(absPath(path), text)
+      // What pace writes (a patch to the plan) is what pace knows: no one's edit
+      if (planBaseline && resolveFrom(cwd, path) === resolveFrom(cwd, planBaseline.path)) planBaseline = { ...planBaseline, text }
+    },
     exists: path => $.fs.exists(absPath(path)),
     run: async argv => { const r = await $.process.run(argv); return { exitCode: r.exitCode, stdout: r.stdout } },
     spawnAgent: o => $.agent.spawn(o).catch(() => null),
@@ -1320,6 +1326,8 @@ async function endHold($: Engine): Promise<void> {
 async function turnStarted($: Engine): Promise<void> {
   const auto = await storedAutoOf($)
   if (!auto) return
+  // A plan file as it stands as the turn begins is what a person left it: an edit between turns is theirs, accepted
+  if (isJsonPlan(auto.plan)) planBaseline = { path: auto.plan, text: await fileText($, auto.plan).catch(() => '') }
   // A branch checked out since the last turn replaced the plan with another's: what it holds is the new baseline, no one's edit
   if (auto.ultra) {
     const branch = await branchOf($)
@@ -1331,11 +1339,28 @@ async function turnStarted($: Engine): Promise<void> {
 }
 
 /** After a turn of the main loop: the run's next move, else on pace mode's upkeep */
+/**
+ * A plan file the model changed during the turn by anything but pace_replan (a shell command: the Edit tools are refused as they are called) is put back as the turn began, the edit kept beside it,
+ * and said. What pace wrote itself moved the baseline, and a person's edit between turns was taken as the baseline when the turn began. The message for the review, or undefined when nothing was changed.
+ */
+async function guardPlan($: Engine, plan: string): Promise<string | undefined> {
+  const base = planBaseline
+  if (!base || base.path !== plan || !isJsonPlan(plan)) return undefined
+  const now = await fileText($, plan).catch(() => '')
+  if (now === base.text) return undefined
+  await $.fs.write(absPath(plan + '.rejected'), now)
+  await $.fs.write(absPath(plan), base.text)
+  const said = planPutBack(plan)
+  $.ui.toast('pace: ' + said)
+  return said
+}
+
 async function afterTurn($: Engine, answer: string, aborted: boolean, inFlight?: string): Promise<void> {
   const prefs = (await read($, prefsA)) ?? DEFAULT_PREFS
   await refreshLine($)
   const auto = prefs.auto
   if (auto && !auto.paused) {
+    const edited = await guardPlan($, auto.plan)
     if (auto.heldUntil != null) return
     const now = await planState(planIO($), auto.plan)
     // A plan file that is not valid is said once, with its paths (a run file that is refused is said by the store, when it cannot keep the run)
@@ -1354,7 +1379,7 @@ async function afterTurn($: Engine, answer: string, aborted: boolean, inFlight?:
     const model = await modelOf($)
     const events = markerEvents(answer, {
       at: await $.clock.now(), steps: now.steps, mode: auto.ultra ? 'ultra' : 'auto', why: aborted ? 'interrupt' : 'answer', revision: now.revision, ticks: now.ticks,
-      ...(moved ? { progressed: true } : {}), ticked: turnMoved.ticked, ...(inFlight ? { running: true } : {}),
+      ...(moved ? { progressed: true } : {}), ticked: turnMoved.ticked, ...(inFlight ? { running: true } : {}), ...(edited ? { edited } : {}),
       lock: auto.ultra && !checkedOut ? turnMoved.lock : [],
     })
     for (const e of events) await r.dispatch(e.kind === 'turn.end' ? { ...e, ...(model ? { model } : {}), effort: lastEffort } : e)
@@ -1894,6 +1919,16 @@ export const register: Register = (on, options) => {
   })
 
   // No one is at the keyboard in auto mode: take the recommended answer
+  // The plan file changes only through pace_replan while a run follows it: a model's Edit, Write or NotebookEdit of it is refused (a shell command is seen when the turn ends, guardPlan)
+  for (const tool of ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']) {
+    on('tool.call', { tool } as never, ((async ($: Engine, e: Record<string, unknown>, next: (e: unknown) => unknown) => {
+      const auto = ((await read($, prefsA)) ?? DEFAULT_PREFS).auto
+      const target = e.file_path ?? e.notebook_path
+      if (auto && !auto.paused && isJsonPlan(auto.plan) && typeof target === 'string' && resolveFrom(cwd, target) === resolveFrom(cwd, auto.plan)) return { deny: planEditDenied(auto.plan) }
+      return next(e)
+    }) as never))
+  }
+
   on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
     const auto = ((await read($, prefsA)) ?? DEFAULT_PREFS).auto
     if (!auto || auto.paused) return next(e)

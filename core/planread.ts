@@ -136,6 +136,14 @@ export function lacksOf(kind: 'auto' | 'ultra', facts: PlanFacts, plan: string):
   return facts.steps.some(s => s.state !== 'done') ? null : `${plan} has no step left to do: auto mode works through a plan with steps not yet done`
 }
 
+/** What a model's Edit, Write or NotebookEdit of the plan file is answered with: the plan changes only through pace_replan */
+export const planEditDenied = (plan: string): string =>
+  `${plan} changes only through pace_replan: say what is missing, wrong or too big, with a patch of ops over the steps (add, remove, move, edit), and pace applies it and logs the revision. Nothing was changed.`
+
+/** What pace says, and the review says, when a turn ends with the plan file changed by anything but pace_replan: it was put back as the turn began, and the edit is kept beside it */
+export const planPutBack = (plan: string): string =>
+  `${plan} was edited during the turn and pace put it back as the turn began, keeping the edit in ${plan}.rejected: the plan changes only through pace_replan, not by hand`
+
 /** What a patch to the plan file came to: the revision it made and what it did, or why nothing was changed */
 export async function patchPlan(io: PlanIO, plan: string, patch: PlanPatch, o: { why: string; at: number }): Promise<{ ok: true; revision: number; summary: string } | { ok: false; why: string }> {
   if (!isJsonPlan(plan)) return { ok: false, why: `${plan} is a Markdown plan: a patch applies to a plan file (.pace/plan.json), so change the steps in the review and log it under Revisions` }

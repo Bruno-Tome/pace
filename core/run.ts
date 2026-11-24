@@ -135,8 +135,8 @@ export type RunEvent = { at: number } & (
   | { kind: 'tool'; call: ToolCall; steps: readonly Step[]; revision?: number; ticks?: number; refused?: string }
   | { kind: 'turn.start'; owner: TurnOwner }
   /** `running`: a script, a shell, a subagent or a monitor still running; `progressed`: the plan or the handoff file changed */
-  /** `ticked`: the turn ticked a step in the plan (a model that edits the file itself); `lock`: ticked steps it changed with no revision logged; `waitingOn`: what a script or shell it left running is for */
-  | { kind: 'turn.end'; why: 'answer' | 'error' | 'interrupt'; running: boolean; progressed?: boolean; ticked?: boolean; lock?: readonly string[]; waitingOn?: string; model?: string; effort?: PaceGear['effort']; steps?: readonly Step[]; revision?: number; ticks?: number }
+  /** `ticked`: the turn ticked a step in the plan (a model that edits the file itself); `lock`: ticked steps it changed with no revision logged; `edited`: a plan file changed in the turn by anything but pace_replan, which the host put back (what it says, for the review); `waitingOn`: what a script or shell it left running is for */
+  | { kind: 'turn.end'; why: 'answer' | 'error' | 'interrupt'; running: boolean; progressed?: boolean; ticked?: boolean; lock?: readonly string[]; edited?: string; waitingOn?: string; model?: string; effort?: PaceGear['effort']; steps?: readonly Step[]; revision?: number; ticks?: number }
   /** Subagents sent out on a fan-out, and one reporting */
   /** `started`: the steps whose subagents started (one that came back with no id, a remote one, is still out; the check-in covers it); absent: those with an id */
   | { kind: 'agents'; ids: string[]; started?: string[] }
@@ -423,13 +423,13 @@ const MARKED = /^PACE: (NEXT|DONE|BLOCKED|WAITING|GOAL|REPLAN)\b/m
  * `REPLAN` owes a review in ultra pace (auto mode reads it as `NEXT`); no marker is a turn that made no pace call. A turn that ended on an error or an
  * interrupt is that, whatever it said. Deprecated, like the markers: the tools are the way.
  */
-export function markerEvents(answer: string, o: { at: number; steps: readonly Step[]; mode: Run['mode']; why?: 'answer' | 'error' | 'interrupt'; revision?: number; ticks?: number; progressed?: boolean; ticked?: boolean; lock?: readonly string[]; running?: boolean }): RunEvent[] {
+export function markerEvents(answer: string, o: { at: number; steps: readonly Step[]; mode: Run['mode']; why?: 'answer' | 'error' | 'interrupt'; revision?: number; ticks?: number; progressed?: boolean; ticked?: boolean; lock?: readonly string[]; edited?: string; running?: boolean }): RunEvent[] {
   const { at, steps } = o
   if (o.why && o.why !== 'answer') return [{ at, kind: 'turn.end', why: o.why, running: false }]
   const m = markerOf(answer)
   const end = (extra: { running?: boolean; progressed?: boolean; waitingOn?: string } = {}): RunEvent => ({
     at, kind: 'turn.end', why: 'answer', running: extra.running ?? o.running ?? false, steps,
-    ...(extra.progressed || o.progressed ? { progressed: true } : {}), ...(o.ticked ? { ticked: true } : {}), ...(o.revision !== undefined ? { revision: o.revision } : {}), ...(o.ticks !== undefined ? { ticks: o.ticks } : {}), ...(o.lock?.length ? { lock: o.lock } : {}), ...(extra.waitingOn ? { waitingOn: extra.waitingOn } : {}),
+    ...(extra.progressed || o.progressed ? { progressed: true } : {}), ...(o.ticked ? { ticked: true } : {}), ...(o.revision !== undefined ? { revision: o.revision } : {}), ...(o.ticks !== undefined ? { ticks: o.ticks } : {}), ...(o.lock?.length ? { lock: o.lock } : {}), ...(o.edited ? { edited: o.edited } : {}), ...(extra.waitingOn ? { waitingOn: extra.waitingOn } : {}),
   })
   const tool = (call: ToolCall): RunEvent => ({ at, kind: 'tool', call, steps, ...(o.revision !== undefined ? { revision: o.revision } : {}), ...(o.ticks !== undefined ? { ticks: o.ticks } : {}) })
   const marked = MARKED.test(answer)
@@ -679,6 +679,8 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       const u = n.ultra
       const m0: Run = {
         ...(e.steps ? withProgress(n, progressOf(e.steps)) : n), stalls, ticked, ...(e.steps ? { seen: { revision: e.revision ?? n.seen?.revision ?? 0, ticks: e.ticks ?? doneOf(e.steps) } } : {}), ...(e.lock?.length ? { reviews: n.reviews + 1, due: { reason: 'ticked steps changed with no revision logged (' + e.lock.join('; ') + '): restore them, or log why under ## Revisions' } } : {}),
+        // A plan file the model edited by hand was put back by the host: the review says so, and where the change goes
+        ...(e.edited ? { reviews: n.reviews + 1, due: { reason: e.edited } } : {}),
         ...(e.steps ? { parallel: e.steps.filter(x => x.state !== 'done' && x.parallel).map(x => x.text) } : {}),
         ...(e.model ? { model: e.model } : {}), ...(e.effort ? { effort: e.effort } : {}),
         ...(u ? { ultra: { ...u, quietReviews: ticked ? 0 : u.quietReviews, sinceReview: u.sinceReview + (u.phase === 'work' ? 1 : 0) } } : {}),

@@ -6,3 +6,4 @@ node_modules/
 .pace/handoff.md
 .pace/fanout/
 .pace/*.tmp
+.pace/*.rejected

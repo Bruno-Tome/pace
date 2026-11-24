@@ -120,6 +120,71 @@ test('a plan file that breaks mid-run is refused by name: pace_step_done answers
   expect(said()).toBe(1)
 })
 
+const raw = ($: any, tool: string, input: object) => $.tool.call({ tool, tool_use_id: 'u1', ...input } as any)
+const turnStarts = ($: any) => $.turn.start({ turnId: `t${Math.random()}`, prompt: 'go' } as any)
+const PLAN_FILE = '/tmp/.pace/plan.json'
+
+test('an Edit, Write, MultiEdit or NotebookEdit of the plan file is refused while a run follows it, with pace_replan to use, and no other file is', async ($, on) => {
+  const w = jsonWorld(on)
+  // What the engine does with a tool call no plugin refuses: it goes ahead
+  on('tool.call', (() => ({ result: 'allowed' })) as any)
+  await start($)
+  expect((await raw($, 'Edit', { file_path: PLAN_FILE, old_string: 'a', new_string: 'b' }))?.deny).toBeUndefined()
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  const refused: [string, object][] = [
+    ['Edit', { file_path: PLAN_FILE, old_string: 'a', new_string: 'b' }], ['Write', { file_path: PLAN_FILE, content: '{}' }], ['MultiEdit', { file_path: PLAN_FILE, edits: [] }],
+    ['NotebookEdit', { notebook_path: PLAN_FILE, new_source: '' }], ['Edit', { file_path: '/tmp/.pace/../.pace/plan.json', old_string: 'a', new_string: 'b' }],
+  ]
+  for (const [tool, input] of refused) {
+    const r: any = await raw($, tool, input)
+    expect(r?.deny).toContain('.pace/plan.json changes only through pace_replan')
+  }
+  for (const [tool, input] of [['Edit', { file_path: '/tmp/notes.md', old_string: 'a', new_string: 'b' }], ['Write', { file_path: '/tmp/.pace/run.json', content: '{}' }], ['Edit', { file_path: '/tmp/other/plan.json', old_string: 'a', new_string: 'b' }]] as [string, object][]) {
+    expect(((await raw($, tool, input)) as any)?.deny).toBeUndefined()
+  }
+})
+
+test('a plan file a shell command rewrote during a turn is put back as the turn began, the edit is kept beside it, and the review says to use pace_replan', async ($, on) => {
+  const w = jsonWorld(on)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  await turnStarts($)
+  const rewritten = PLAN_TEXT.replace('Add the test.', 'Add all the tests.')
+  w.files[PLAN_FILE] = rewritten
+  await turnEnds($, 'Done.')
+  await w.clock.advance(1)
+  expect(w.files[PLAN_FILE]).toBe(PLAN_TEXT)
+  expect(w.files[PLAN_FILE + '.rejected']).toBe(rewritten)
+  expect(w.toasts.some(t => t.includes('pace put it back'))).toBe(true)
+  expect(w.submitted.at(-1)).toContain('pace_replan')
+  expect(w.submitted.at(-1)).toContain('Review the plan')
+})
+
+test('a person\'s edit between turns is accepted, and what pace_replan writes in a turn is no direct edit', async ($, on) => {
+  const w = jsonWorld(on)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  await turnStarts($)
+  await turnEnds($, 'Done.')
+  await w.clock.advance(1)
+  // between turns: a person adds a step
+  const edited = JSON.parse(PLAN_TEXT)
+  edited.steps.push({ id: 'ship-it', title: 'Ship it', detail: '', owner: 'model', kind: 'work', needs: [], parallel: null, substeps: [], agent: null, verify: null, tags: [] })
+  const theirs = JSON.stringify(edited, null, 2) + '\n'
+  w.files[PLAN_FILE] = theirs
+  await turnStarts($)
+  await call($, 'pace_replan', { why: 'a step is missing', patch: [{ kind: 'add', title: 'Document it' }] })
+  await turnEnds($, 'Noted.')
+  await w.clock.advance(1)
+  const now = JSON.parse(w.files[PLAN_FILE]!)
+  expect(now.steps.map((s: any) => s.id)).toEqual([...ids, 'ship-it', 'document-it'])
+  expect(w.files[PLAN_FILE + '.rejected']).toBeUndefined()
+  expect(w.toasts.some(t => t.includes('pace put it back'))).toBe(false)
+})
+
 test('the steps of the run come from both files: /pace status counts what run.json says is done', async ($, on) => {
   const w = jsonWorld(on, 1)
   await start($)
