@@ -131,6 +131,23 @@ describe('the run file, and the run that maps onto it', () => {
     expect(fromRunFile(JSON.parse(JSON.stringify(file)), ORDER)).toEqual({ ...run, turn: null, sent: false })
   })
 
+  test('the plan\'s policy goes into the file and comes back, and a run with none leaves no trace of it', () => {
+    const policy = { reviewEvery: 3, checkFailLimit: 2, subagents: { allowed: true, max: 4, model: null }, effort: { floor: 'low', ceiling: 'high' }, git: { commit: 'per-step' as const, push: 'never' as const }, overrides: ['max turns: the plan says 300, the command 50'] }
+    const run: Run = { ...RUN, policy }
+    const json = JSON.parse(JSON.stringify(toRunFile(run, ctxOf(ALL_TODO))))
+    expect(json.policy).toEqual(policy)
+    expect(validate(RunFile, json).ok).toBe(true)
+    expect(fromRunFile(json, ORDER)).toEqual({ ...run, turn: null, sent: false })
+    const { overrides: _o, ...bare } = policy
+    const none: Run = { ...RUN, policy: bare }
+    const bareJson = JSON.parse(JSON.stringify(toRunFile(none, ctxOf(ALL_TODO))))
+    expect('overrides' in bareJson.policy).toBe(false)
+    expect(fromRunFile(bareJson, ORDER)).toEqual({ ...none, turn: null, sent: false })
+    const plain = toRunFile(RUN, ctxOf(ALL_TODO))
+    expect('policy' in plain).toBe(false)
+    expect(fromRunFile(plain, ORDER)).toEqual({ ...RUN, turn: null, sent: false })
+  })
+
   test('the plan\'s checks, what the run last saw of the plan and a probing check go into the file and come back, and a run with none leaves no trace of them', () => {
     const goal = PLAN.checks[0]!
     const run: Run = {
@@ -293,6 +310,25 @@ describe('the run file, its plan checks', () => {
     const kept = toRunFile({ ...RUN, planChecks: [goal] }, ctxOf(ALL_TODO))
     expect(kept.sum).not.toBe(file.sum)
     expect(kept.sum).toBe(sumOf(kept))
+  })
+})
+
+describe('the run file, its policy', () => {
+  const policy = { reviewEvery: 3, checkFailLimit: 2, subagents: { allowed: true, max: 4, model: null }, effort: { floor: 'low', ceiling: 'high' }, git: { commit: 'per-step', push: 'never' }, overrides: ['a'] }
+
+  test('holds in its shape, and a file with none is as it was', () => {
+    expect(problems({ ...GOOD(), policy })).toEqual([])
+    expect('policy' in GOOD()).toBe(false)
+  })
+
+  test('a wrong shape is rejected with its path', () => {
+    expect(problems({ ...GOOD(), policy: { ...policy, reviewEvery: 0 } }).map(p => p.path)).toEqual(['$.policy.reviewEvery'])
+    expect(problems({ ...GOOD(), policy: { ...policy, subagents: { ...policy.subagents, max: 9 } } }).map(p => p.path)).toEqual(['$.policy.subagents.max'])
+    expect(problems({ ...GOOD(), policy: { ...policy, effort: { floor: '', ceiling: 'high' } } }).map(p => p.path)).toEqual(['$.policy.effort.floor'])
+    expect(problems({ ...GOOD(), policy: { ...policy, git: { commit: 'always', push: 'never' } } }).map(p => p.path)).toEqual(['$.policy.git.commit'])
+    expect(problems({ ...GOOD(), policy: { ...policy, git: { commit: 'none', push: 'always' } } }).map(p => p.path)).toEqual(['$.policy.git.push'])
+    expect(problems({ ...GOOD(), policy: { ...policy, overrides: [1] } }).map(p => p.path)).toEqual(['$.policy.overrides[0]'])
+    expect(problems({ ...GOOD(), policy: { ...policy, extra: 1 } }).map(p => p.path)).toEqual(['$.policy.extra'])
   })
 })
 

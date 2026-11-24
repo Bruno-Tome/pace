@@ -50,7 +50,12 @@ export async function keepRun(io: PlanIO, plan: string, run: PaceRun, at: number
       steps: read.value.steps.map(s => ({ id: s.id, ...base.steps[s.id]! })),
       ...(base.ticks !== undefined ? { ticks: base.ticks } : {}),
       lease: base.lease, sessions: base.sessions,
-      log: base.phase !== run.phase ? [...base.log, { at, event: 'phase', step: null, detail: `${base.phase} to ${run.phase}` }].slice(-500) : base.log,
+      log: base.phase !== run.phase
+        ? [
+          ...base.log, { at, event: 'phase', step: null, detail: `${base.phase} to ${run.phase}` },
+          ...(base.phase === 'idle' ? (run.policy?.overrides ?? []).map(detail => ({ at, event: 'override', step: null, detail })) : []),
+        ].slice(-500)
+        : base.log,
     })
   }
   if (loaded.state === 'ok' && make(loaded.value.rev, loaded.value).sum === loaded.value.sum) return { ok: true, wrote: false }

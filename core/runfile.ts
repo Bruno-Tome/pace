@@ -97,6 +97,15 @@ export const RunFile = strict(Type.Object({
   planChecks: Type.Optional(Type.Array(CheckFile)),
   /** the plan's revision and ticks as the run last saw them */
   seen: Type.Optional(Type.Object({ revision: Count, ticks: Count })),
+  /** the plan's policy as captured at the start */
+  policy: Type.Optional(Type.Object({
+    reviewEvery: Type.Integer({ minimum: 1 }),
+    checkFailLimit: Type.Integer({ minimum: 1 }),
+    subagents: Type.Object({ allowed: Type.Boolean(), max: Type.Integer({ minimum: 0, maximum: 8 }), model: nullable(Type.String()) }),
+    effort: Type.Object({ floor: Type.String({ minLength: 1 }), ceiling: Type.String({ minLength: 1 }) }),
+    git: Type.Object({ commit: oneOf('none', 'per-step', 'per-group'), push: Type.Literal('never') }),
+    overrides: Type.Optional(Type.Array(Type.String())),
+  })),
   reviews: Type.Object({ count: Count, due: nullable(Type.Object({ reason: Text, tail: Type.Optional(Text) })) }),
   parallel: Type.Optional(Type.Array(Text)),
   model: Type.Optional(Name),
@@ -155,6 +164,7 @@ export function toRunFile(run: PaceRun, ctx: RunContext): RunFile {
     ...(run.checks ? { checks: run.checks } : {}),
     ...(run.planChecks ? { planChecks: run.planChecks } : {}),
     ...(run.seen ? { seen: run.seen } : {}),
+    ...(run.policy ? { policy: run.policy } : {}),
     reviews: { count: run.reviews, due: run.due ?? null },
     ...(run.parallel ? { parallel: run.parallel } : {}),
     ...(run.model !== undefined ? { model: run.model } : {}),
@@ -205,6 +215,7 @@ export function fromRunFile(file: RunFile, order: readonly { id: string; title: 
     ...(file.checks ? { checks: file.checks } : {}),
     ...(file.planChecks ? { planChecks: file.planChecks } : {}),
     ...(file.seen ? { seen: file.seen } : {}),
+    ...(file.policy ? { policy: file.policy } : {}),
     reviews: file.reviews.count,
     ...(file.reviews.due ? { due: file.reviews.due } : {}),
     done: order.filter(s => finished(own(file.steps, s.id)?.state)).length,

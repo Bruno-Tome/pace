@@ -2,7 +2,7 @@
 // same in every session. The modes a session runs in (warm mode, on pace mode, auto mode's run) are its own, kept
 // under its id: `claude --resume` finds them again, and no other session ever acts on them. Pure; times in ms.
 
-import type { PaceAuto, PaceCheckData, PaceCheckState, PaceGear, PaceGears, PacePrefs, PaceRun, PaceUltra, PaceWarmMode } from '../types'
+import type { PaceAuto, PaceCheckData, PaceCheckState, PaceGear, PaceGears, PacePolicy, PacePrefs, PaceRun, PaceUltra, PaceWarmMode } from '../types'
 import { CHECK_MAX_MINUTES } from './plan.ts'
 
 const DAY = 24 * 60 * 60_000
@@ -133,6 +133,27 @@ function seenOf(v: unknown): PaceRun['seen'] | null {
   return isObject(v) && hasOnly(v, ['revision', 'ticks']) && isWhole(v.revision) && isWhole(v.ticks) ? { revision: v.revision, ticks: v.ticks } : null
 }
 
+const COMMITS: readonly unknown[] = ['none', 'per-step', 'per-group']
+
+/** The plan's policy a run carries, or null where it does not parse (a run stored before it has none) */
+function policyOf(v: unknown): PacePolicy | null {
+  if (!isObject(v) || !hasOnly(v, ['reviewEvery', 'checkFailLimit', 'subagents', 'effort', 'git', 'overrides'])) return null
+  const { subagents: s, effort: e, git: g } = v
+  const positive = (x: unknown): x is number => isWhole(x) && x > 0
+  if (!positive(v.reviewEvery) || !positive(v.checkFailLimit)) return null
+  if (!isObject(s) || !hasOnly(s, ['allowed', 'max', 'model']) || typeof s.allowed !== 'boolean' || !isWhole(s.max) || s.max > 8 || !(s.model === null || typeof s.model === 'string')) return null
+  if (!isObject(e) || !hasOnly(e, ['floor', 'ceiling']) || !isText(e.floor) || !isText(e.ceiling)) return null
+  if (!isObject(g) || !hasOnly(g, ['commit', 'push']) || !COMMITS.includes(g.commit) || g.push !== 'never') return null
+  if (v.overrides !== undefined && !isStrings(v.overrides)) return null
+  return {
+    reviewEvery: v.reviewEvery, checkFailLimit: v.checkFailLimit,
+    subagents: { allowed: s.allowed, max: s.max, model: s.model },
+    effort: { floor: e.floor, ceiling: e.ceiling },
+    git: { commit: g.commit as PacePolicy['git']['commit'], push: 'never' },
+    ...(v.overrides !== undefined ? { overrides: v.overrides } : {}),
+  }
+}
+
 /** The Checks' stored states by id, or null where any of them does not parse (a run stored before them has none) */
 function checkStatesOf(v: unknown): Record<string, PaceCheckState> | null {
   if (!isObject(v)) return null
@@ -175,6 +196,7 @@ export function runOf(v: unknown): PaceRun | null {
   const checks = checkStatesOf(v.checks)
   const planChecks = planChecksOf(v.planChecks)
   const seen = seenOf(v.seen)
+  const policy = policyOf(v.policy)
   return {
     v: 1, mode: v.mode, plan: v.plan, phase: v.phase as PaceRun['phase'], turns: v.turns, max: v.max, sent: v.sent, ticked: v.ticked, stalls: v.stalls, waitSeq: v.waitSeq, reviews: v.reviews, done: v.done,
     turn: t === null ? null : { owner: t.owner as 'pace' | 'user' | 'other', calls: t.calls as number, progressed: t.progressed as boolean, ...(t.ticked === true ? { ticked: true as const } : {}) },
@@ -183,6 +205,7 @@ export function runOf(v: unknown): PaceRun | null {
     ...(checks ? { checks } : {}),
     ...(planChecks ? { planChecks } : {}),
     ...(seen ? { seen } : {}),
+    ...(policy ? { policy } : {}),
     ...(isStrings(v.parallel) ? { parallel: v.parallel } : {}),
     ...(typeof v.model === 'string' ? { model: v.model } : {}),
     ...(EFFORTS.includes(v.effort as PaceGear['effort']) ? { effort: v.effort as PaceGear['effort'] } : {}),

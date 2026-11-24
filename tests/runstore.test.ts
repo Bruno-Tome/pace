@@ -62,6 +62,20 @@ describe('keeping a run in run.json', () => {
     expect(fileOf(d).log.map((l: { detail: string }) => l.detail)).toEqual(['idle to running', 'running to paused'])
   })
 
+  test('a run that carries policy overrides logs each one, once, after the phase entry that starts it', async () => {
+    const policy = { reviewEvery: 3, checkFailLimit: 2, subagents: { allowed: true, max: 4, model: null }, effort: { floor: 'low', ceiling: 'high' }, git: { commit: 'none' as const, push: 'never' as const }, overrides: ['max turns: the plan says 300, the command 50', 'effort: the command says max'] }
+    const d = withPlan()
+    await keepRun(d.io, P, { ...RUN, policy }, NOW)
+    const phase = { at: NOW, event: 'phase', step: null, detail: 'idle to running' }
+    expect(fileOf(d).log).toEqual([phase, { at: NOW, event: 'override', step: null, detail: policy.overrides[0] }, { at: NOW, event: 'override', step: null, detail: policy.overrides[1] }])
+    await keepRun(d.io, P, { ...RUN, policy, turns: 4 }, NOW + 1)
+    expect(fileOf(d).log.length).toBe(3)
+    expect(fileOf(d).rev).toBe(2)
+    const e = withPlan()
+    await keepRun(e.io, P, { ...RUN, policy: { ...policy, overrides: undefined } }, NOW)
+    expect(fileOf(e).log).toEqual([phase])
+  })
+
   test('keeps what a tick wrote: the steps done, who finished them and the count of ticks are the file\'s, not the run\'s', async () => {
     const d = withPlan()
     await keepRun(d.io, P, RUN, NOW)

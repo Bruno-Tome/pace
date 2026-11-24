@@ -168,6 +168,32 @@ test('the plan\'s checks, what the run last saw of the plan and a probing check 
   expect(stored(plain)).toEqual({ ...RUN, run: plain })
 })
 
+const POLICY = { reviewEvery: 3, checkFailLimit: 2, subagents: { allowed: true, max: 4, model: null }, effort: { floor: 'low', ceiling: 'high' }, git: { commit: 'per-step', push: 'never' }, overrides: ['max turns: the plan says 300, the command 50'] }
+
+test('the plan\'s policy reads back whole; a run stored before it has none', () => {
+  const good = RUN_STATE()
+  const noOverrides = { reviewEvery: 1, checkFailLimit: 1, subagents: { allowed: false, max: 0, model: 'sonnet' }, effort: { floor: 'low', ceiling: 'max' }, git: { commit: 'none', push: 'never' } }
+  for (const policy of [POLICY, noOverrides, { ...POLICY, subagents: { allowed: true, max: 8, model: null }, git: { commit: 'per-group', push: 'never' } }]) {
+    const run = { ...good, policy }
+    expect(stored(run)).toEqual({ ...RUN, run })
+  }
+  expect(stored(good)).toEqual({ ...RUN, run: good })
+})
+
+test('a policy that does not parse is left out, the rest of the run kept', () => {
+  const good = RUN_STATE()
+  const sub = POLICY.subagents
+  const broken = [
+    'x', null, [], {}, { ...POLICY, reviewEvery: 0 }, { ...POLICY, reviewEvery: 1.5 }, { ...POLICY, reviewEvery: '3' }, { ...POLICY, checkFailLimit: 0 }, { ...POLICY, checkFailLimit: -1 },
+    { ...POLICY, subagents: { ...sub, allowed: 'yes' } }, { ...POLICY, subagents: { ...sub, max: 9 } }, { ...POLICY, subagents: { ...sub, max: -1 } }, { ...POLICY, subagents: { ...sub, max: 1.5 } },
+    { ...POLICY, subagents: { ...sub, model: 3 } }, { ...POLICY, subagents: { allowed: true, max: 1 } }, { ...POLICY, subagents: 'x' },
+    { ...POLICY, effort: { floor: '', ceiling: 'high' } }, { ...POLICY, effort: { floor: 'low', ceiling: 3 } }, { ...POLICY, effort: { floor: 'low' } },
+    { ...POLICY, git: { commit: 'always', push: 'never' } }, { ...POLICY, git: { commit: 'none', push: 'always' } }, { ...POLICY, git: { commit: 'none' } },
+    { ...POLICY, overrides: 'x' }, { ...POLICY, overrides: [1] },
+  ]
+  for (const policy of broken) expect(stored({ ...good, policy })).toEqual({ ...RUN, run: good })
+})
+
 test('plan checks, a seen pair or a probe that do not parse are left out, the rest of the run kept', () => {
   const good = RUN_STATE()
   const brokenChecks = [

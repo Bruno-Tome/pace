@@ -186,6 +186,19 @@ export type PaceCheckRun = { result: PaceCheckResult; revision: number; ticks: n
 /** A Check's state in a run: its last run, the one under way, the runs so far and how many in a row ended as the last did */
 export type PaceCheckState = { last: PaceCheckRun | null; running: { startedAt: number; revision: number; ticks: number; probe?: true } | null; runs: number; streak: number }
 
+/**
+ * What the plan file's policy (its `run` block) leaves for the run to read as it goes, captured at the start like the checks: how many steps between reviews, how many fails in a row park the run, what
+ * subagents may do, the bounds on effort, and the git policy the prompts state. `overrides`: what the command that started the run changed of the plan's policy, in words, for the log
+ */
+export type PacePolicy = {
+  reviewEvery: number
+  checkFailLimit: number
+  subagents: { allowed: boolean; max: number; model: string | null }
+  effort: { floor: string; ceiling: string }
+  git: { commit: 'none' | 'per-step' | 'per-group'; push: 'never' }
+  overrides?: string[]
+}
+
 /** A Check as data, as the plan file says it (core/checks.ts's `Check`, ADR 0028) and as a run carries it, captured at the start */
 export type PaceCheckData = {
   id: string
@@ -246,6 +259,8 @@ export type PaceRun = {
   checks?: Record<string, PaceCheckState>
   /** The plan file's checks as data, captured at the start like the `Check:` line (an edit of the plan changes nothing of what this run runs); a Markdown plan has none, and the goal's Check is its line */
   planChecks?: PaceCheckData[]
+  /** The plan file's policy as the run reads it as it goes, captured at the start; a Markdown plan has none, and the defaults stand */
+  policy?: PacePolicy
   /** The plan's revision and ticks as the run last saw them, for a check that starts where no event carries them (a review) */
   seen?: { revision: number; ticks: number }
   reviews: number
