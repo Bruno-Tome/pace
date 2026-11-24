@@ -66,10 +66,4 @@ describe('bin/band.ts', () => {
     expect(out).toContain('codex · api · t7')
     expect(out).toContain('resets in')
   })
-
-  test('--fleet draws every provider with its agents', () => {
-    const out = plain(run(home([codex(Date.now())]), ['--fleet']).stdout)
-    expect(out).toContain('Codex · ')
-    expect(out).toContain('  codex · api · t7')
-  })
 })

@@ -2,8 +2,7 @@
 // strips the types:
 //
 //   node bin/band.ts [feed file]       that feed's band; without one, the newest live feed's
-//   node bin/band.ts --terminal <id>   the band of the agent in that Herdr terminal (HC_TERMINAL_ID)
-//   node bin/band.ts --fleet           every provider's quotas, the one with the most room first, with its agents
+//   node bin/band.ts --terminal <pane> the band of the agent in that tmux pane ($TMUX_PANE, as its feed names it)
 //   --pane                             the feed's charts, as /pace's pane draws them, for a host with no pane (Codex)
 //   --once                             draws once and exits, for a script or a test
 //
@@ -14,13 +13,12 @@ import { existsSync, readFileSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { agentOf, FEEDS_DIR, feedFor, feedOf, fleetOf, snapshotFor, type PaceFeed } from '../core/host.ts'
+import { agentOf, FEEDS_DIR, feedFor, feedOf, snapshotFor, type PaceFeed } from '../core/host.ts'
 import { readFeeds, withHistory } from '../adapters/log.ts'
-import { agentLine, bandLines, fleetLines, paneLayout, paneLines, toAnsi, type Line } from '../core/view.ts'
+import { agentLine, bandLines, paneLayout, paneLines, toAnsi, type Line } from '../core/view.ts'
 
 const args = process.argv.slice(2)
 const once = args.includes('--once')
-const fleet = args.includes('--fleet')
 const pane = args.includes('--pane')
 const terminal = args.includes('--terminal') ? args[args.indexOf('--terminal') + 1] : undefined
 const file = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--terminal')
@@ -39,7 +37,6 @@ function feeds(now: number): PaceFeed[] {
 
 function frame(now: number, cols: number): Line[] {
   const all = feeds(now)
-  if (fleet) return fleetLines(fleetOf(all, now), now, cols)
   // A file given is drawn however old it is: it was asked for by name
   const feed = file ? (all[0] ?? null) : feedFor(all, now, terminal)
   if (!feed) return [[{ t: terminal ? `waiting for ${terminal}: no live feed from it yet` : 'waiting for an agent: no live feed yet', dim: true }]]

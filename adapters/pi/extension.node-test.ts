@@ -259,6 +259,27 @@ describe('the pi extension', () => {
     }
   })
 
+  test('/pace fleet in tmux opens bin/fleet.ts in a split marked as the fleet', async () => {
+    home(true)
+    const tmux = fakeTmux()
+    Object.assign(process.env, tmux.env, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%9' })
+    try {
+      const { pi, fire, pace } = fakePi()
+      extension(pi)
+      await fire('session_start', { reason: 'startup' })
+      await fire('input', { source: 'interactive' })
+      await pace('fleet')
+      expect(tmux.calls().find(c => c[0] === 'split-window')!.at(-1)).toContain('bin/fleet.ts')
+      expect(tmux.panes()).toEqual([['%20', 'panel']])
+      await fire('session_shutdown', { reason: 'quit' })
+    } finally {
+      process.env.PATH = PATH
+      delete process.env.FAKE_TMUX_DIR
+      delete process.env.TMUX
+      delete process.env.TMUX_PANE
+    }
+  })
+
   test('the feed names the model the session runs on', async () => {
     const dir = home()
     const { pi, fire } = fakePi()

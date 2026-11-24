@@ -80,9 +80,12 @@ describe('a view a Node bridge opens in a tmux split', () => {
     expect(focused(tmux)).toEqual(['%30', '%31'])
   })
 
-  test('opened for the fleet, it carries the fleet\'s key', () => {
+  test('opened for the fleet, it runs bin/fleet.ts and carries the fleet\'s key', () => {
     const tmux = fakeTmux()
     opener('h1', tmux)('fleet')
     expect(tmux.panes()).toEqual([['%20', 'panel']])
+    const split = tmux.calls().find(c => c[0] === 'split-window')!
+    expect(split.at(-1)).toContain('bin/fleet.ts')
+    expect(split.at(-1)).not.toContain('--fleet')
   })
 })

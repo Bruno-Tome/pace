@@ -152,6 +152,17 @@ describe('the Codex hook', () => {
     expect(tmux.panes()).toEqual([['%21', `pane:${SESSION}`]])
   })
 
+  test('/pace fleet in tmux opens bin/fleet.ts in a split, marked as the fleet, and finds it again', () => {
+    const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
+    const tmux = fakeTmux(home)
+    const env = { ...tmux.env, TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%4' }
+    expect(JSON.parse(run(home, prompt('/pace fleet'), env).stdout).reason).toBe('Pace opened in a tmux split; q there closes it')
+    const split = tmux.calls().find(c => c[0] === 'split-window')!
+    expect(split.at(-1)).toContain('bin/fleet.ts')
+    expect(tmux.panes()).toEqual([['%20', 'panel']])
+    expect(JSON.parse(run(home, prompt('/pace fleet'), env).stdout).reason).toBe('Pace is already open in a tmux split')
+  })
+
   test('/pace outside Herdr and tmux stops the prompt and draws the charts into the answer, opening nothing', () => {
     const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
     const calls = fakeHerdr(home)

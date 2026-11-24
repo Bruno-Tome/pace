@@ -208,7 +208,7 @@ describe('a view drawn live in a terminal', () => {
     expect(liveOf('activity', '/h/f.json')).toEqual({ bin: 'bin/activity.ts', args: [] })
     expect(liveOf('pane', '/h/f.json')).toEqual({ bin: 'bin/band.ts', args: ['--pane', '/h/f.json'] })
     expect(liveOf('band', '/h/f.json')).toEqual({ bin: 'bin/band.ts', args: ['/h/f.json'] })
-    expect(liveOf('fleet', '/h/f.json')).toEqual({ bin: 'bin/band.ts', args: ['--fleet'] })
+    expect(liveOf('fleet', '/h/f.json')).toEqual({ bin: 'bin/fleet.ts', args: [] })
   })
 })
 

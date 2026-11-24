@@ -329,7 +329,7 @@ gassed out. The onboarding pane says so before the first run.
 | `/pace` | The charts, the modes and the plan's timeline in a tmux split beside Claude, or a pane outside tmux (the split itself, with buttons, in the desktop app) |
 | `/pace pane` | The charts in a pane |
 | `/pace window` | The charts in a macOS terminal window of their own |
-| `/pace fleet` | Every harness's quotas, side by side: in a tmux split beside Claude, as `/pace split` opens the charts (`bin/band.ts --fleet`) |
+| `/pace fleet` | Every harness's quotas, side by side: in a tmux split beside Claude, as `/pace split` opens the charts (`bin/fleet.ts`: the tabs and agents by key or click, enter or a click goes to an agent's pane) |
 | `/pace refresh` | Reads every source again |
 | `/pace status` | Where the run is, in a toast: mode, plan, step, turn, gear, and the command to resume or stop it; with no run, how to start one |
 | `/pace on`, `/pace off` | On pace mode |
@@ -474,9 +474,9 @@ command it does not know, so `node scripts/codex.ts install` adds two that send 
 `/prompts:pace` and the skill `$pace`, each with `band` or `fleet` after it if you like. The hook catches either
 with no model turn; if the hook is not trusted yet, the skill runs `node adapters/codex/open.ts` itself.
 
-**The band in any terminal.** `node bin/band.ts` draws the newest live feed's band, live; `--terminal <id>` draws
-the agent in that Herdr terminal; a feed file's path draws that feed; `--fleet` draws the fleet. Put it in a pane
-beside Codex.
+**The band in any terminal.** `node bin/band.ts` draws the newest live feed's band, live; `--terminal <pane>` draws
+the agent in that tmux pane; a feed file's path draws that feed. Put it in a pane
+beside Codex. The fleet is `node bin/fleet.ts`.
 
 **Herdr.** `node scripts/herdr.ts install` builds the mod into `~/.config/herdr-app/mods/pace/` and checks it. Open
 it with `herdr-app do pane.split --direction right --mod pace`. Its panel shows the **fleet**: every harness's quotas

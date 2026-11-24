@@ -83,7 +83,7 @@ Terminal window running `bin/band.ts`.
 | --- | --- |
 | `/pace`, `split`, `pane`, `window` | the charts: in Herdr, else a Terminal window (`bin/band.ts --pane <feed>`) |
 | `band` | the band: in Herdr, else a Terminal window |
-| `fleet` | the fleet: in Herdr, else a Terminal window (`bin/band.ts --fleet`) |
+| `fleet` | the fleet: in Herdr, else a Terminal window (`bin/fleet.ts`) |
 | `refresh` | the readings asked for again, the feed written |
 | `hide`, `show`, `line on/off` | says Antigravity has no band or status line of pace's, and that `/pace band` opens one |
 | `on`, `off`, `warm …` | says they are not in Antigravity: its hooks cannot change the model, and it reports no cache |

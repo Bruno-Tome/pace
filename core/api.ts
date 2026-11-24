@@ -96,11 +96,11 @@ function open(view: PaceView, surface: Surface | null, h: Host, extra: { files?:
 
 /**
  * What draws a view live in a terminal (a tmux split, a window), relative to pace's root: activity is
- * bin/activity.ts, reading the log; the charts, the band and the fleet are bin/band.ts on the session's feed
+ * bin/activity.ts, reading the log, and the fleet bin/fleet.ts, reading every feed and tmux's panes; the charts and the band are bin/band.ts on the session's feed
  */
 export function liveOf(view: Exclude<PaceView, 'plan'>, feed: string): { bin: string; args: string[] } {
   if (view === 'activity') return { bin: 'bin/activity.ts', args: [] }
-  if (view === 'fleet') return { bin: 'bin/band.ts', args: ['--fleet'] }
+  if (view === 'fleet') return { bin: 'bin/fleet.ts', args: [] }
   return { bin: 'bin/band.ts', args: view === 'band' ? [feed] : ['--pane', feed] }
 }
 

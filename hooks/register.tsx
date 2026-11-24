@@ -1634,7 +1634,7 @@ async function timelineCommand($: Engine): Promise<string> {
 async function openAt($: Engine, a: Extract<PaceAction, { kind: 'open' }>, columns: number): Promise<string> {
   // Activity runs bin/activity.ts in a split or a window (ADR 0025); in Herdr it is the pace mod's own split
   if (a.view === 'activity' && a.surface !== 'herdr') return openLive($, 'activity', a.surface === 'split' ? 'split' : 'window')
-  // The fleet in tmux is bin/band.ts --fleet in a split, as /pace split is the viewer in one
+  // The fleet in tmux is bin/fleet.ts in a split, as /pace split is the viewer in one
   if (a.view === 'fleet' && a.surface === 'split') return openLive($, 'fleet', 'split')
   switch (a.surface) {
     case 'herdr': {
@@ -1671,7 +1671,7 @@ async function openLive($: Engine, view: 'activity' | 'fleet', where: 'split' | 
   }
   const node = await nodeOf($)
   const home = await homeOf($)
-  const failed = view === 'activity' ? ACTIVITY_WHERE : 'Could not open the fleet: run `node bin/band.ts --fleet` in a terminal'
+  const failed = view === 'activity' ? ACTIVITY_WHERE : 'Could not open the fleet: run `node bin/fleet.ts` in a terminal'
   if (!node || !home) return failed
   const run = liveOf(view, '')
   const script = `${home}/.claude/pace-${view}.command`
