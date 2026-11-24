@@ -1,0 +1,70 @@
+// The board for a Node host (adapters/board-port.ts), in a scratch repo: a board tool called from a folder is answered on the board of its repo, as the caller that folder, host and session make. Run by Node:
+// `node --test adapters/board-port.node-test.ts`.
+
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { describe, expect, test } from '../testing/node.ts'
+import { boardCallOf, type BoardToolCall } from '../core/api.ts'
+import { callBoard, whereIs } from './board-port.ts'
+
+const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
+function repo(): string {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'pace-port-')))
+  git(root, 'init', '-q', '-b', 'trunk')
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'x')
+  return root
+}
+const call = (name: string, input: unknown): BoardToolCall => {
+  const r = boardCallOf(name, input)
+  if (!('call' in r)) throw new Error(r.result.text)
+  return r.call
+}
+const WHO = { host: 'codex', provider: 'codex', session: 's-1', pane: '%4' }
+
+describe('where a folder is', () => {
+  test('is the top of its worktree and its branch, and nothing outside a repo; a detached head has no branch', () => {
+    const root = repo()
+    mkdirSync(join(root, 'sub'))
+    expect(whereIs(join(root, 'sub'))).toEqual({ worktree: root, branch: 'trunk' })
+    git(root, 'checkout', '-q', '--detach')
+    expect(whereIs(root)).toEqual({ worktree: root, branch: null })
+    expect(whereIs(realpathSync(tmpdir()))).toBe(null)
+  })
+})
+
+describe('a board tool called from a folder', () => {
+  test('is answered on the board of its repo, as the caller its host, session, pane and folder make', async () => {
+    const root = repo()
+    const said = await callBoard(call('pace_say', { to: 'all', body: 'hello' }), WHO, root, 1000)
+    expect(said.ok).toBe(true)
+    const board = await callBoard(call('pace_board', {}), WHO, root, 2000)
+    expect(board.text).toContain('You are a-codex-1 (main)')
+    expect(board.text).toContain('hello')
+    expect(existsSync(join(root, '.git', 'pace', 'board.json'))).toBe(true)
+    const other = await callBoard(call('pace_inbox', {}), { ...WHO, session: 's-2' }, root, 3000)
+    expect(other.text).toContain('hello')
+  })
+
+  test('is answered in a linked worktree on the one board of the repo, with that worktree as where the caller is', async () => {
+    const root = repo()
+    const linked = join(realpathSync(mkdtempSync(join(tmpdir(), 'pace-port-'))), 'wt')
+    git(root, 'worktree', 'add', '-q', '-b', 'side', linked)
+    await callBoard(call('pace_say', { to: 'all', body: 'from main' }), WHO, root, 1000)
+    const seen = await callBoard(call('pace_inbox', {}), { host: 'pi', provider: 'pi', session: 'p-1', pane: null }, realpathSync(linked), 2000)
+    expect(seen.text).toContain('from main')
+    const view = await callBoard(call('pace_board', {}), { host: 'pi', provider: 'pi', session: 'p-1', pane: null }, linked, 3000)
+    expect(view.text).toContain('a-pi-2 main pi')
+  })
+
+  test('says there is no board outside a git repo, and makes nothing', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pace-port-')))
+    const r = await callBoard(call('pace_say', { to: 'all', body: 'x' }), WHO, dir, 1000)
+    expect(r).toEqual({ ok: false, text: 'There is no board here: not in a git repository: the board is kept in its common directory. Nothing was changed.' })
+    const v = await callBoard(call('pace_board', {}), WHO, dir, 1000)
+    expect(v.ok).toBe(true)
+    expect(v.text).toContain('The board is empty')
+  })
+})
