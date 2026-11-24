@@ -15,6 +15,7 @@ import { readFeeds } from '../log.ts'
 import { sha256Hex } from '../../core/account.ts'
 import { convertMarkdown, planText, seedRun } from '../../core/planconvert.ts'
 import { readRunFile } from '../../core/runfile.ts'
+import { sealed } from '../../core/seal.ts'
 import { hookInput, tokenCount, tokenCountNoInfo } from './fixtures.ts'
 
 const SESSION = '01a1aa40-0781-75c2-a5ae-6367b424026e'
@@ -505,6 +506,25 @@ describe('a patch to a plan file, in Codex', () => {
     expect(readFileSync(join(dir, '.pace/plan.json'), 'utf8')).toBe(planBefore)
     expect(JSON.parse(readFileSync(join(dir, '.pace/run.json'), 'utf8')).steps).toEqual(stepsBefore)
     expect(stopped.reason).toContain('Send it again, corrected')
+  })
+})
+
+describe('the plan state\'s ticks, in Codex', () => {
+  test('are what the run counts from: the run file\'s own count, which is not the steps done once a step was reopened or dropped', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-ticks-'))
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const text = planText(plan)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    const { sum: _sum, ...seed } = seedRun(plan, done, 1, 1, sha256Hex(text))
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(sealed({ ...seed, ticks: 5 }), null, 2) + '\n')
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    // The file the MCP server answers from says the plan state's count (the steps done alone, none, would say none), so the events it queues carry it and the run counts from it
+    expect(JSON.parse(readFileSync(join(mcpDir(home), 'codex.run.json'), 'utf8')).ticks).toBe(5)
+    expect(mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did it' }).content[0].text).toContain('Ticked step 1')
+    run(home, stopAt(dir, 'Done with one.'))
+    expect(JSON.parse(readFileSync(join(mcpDir(home), 'codex.run.json'), 'utf8')).ticks).toBe(6)
   })
 })
 

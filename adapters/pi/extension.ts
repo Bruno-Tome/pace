@@ -394,7 +394,7 @@ export default function pace(pi: Pi): void {
     const plan = await planState(planIO(ctx.cwd), r.state().plan)
     if (plan.refused && plan.refused !== refusedSaid) ctx.ui.notify(`pace: ${plan.refused}`, 'info')
     refusedSaid = plan.refused
-    for (const e of markerEvents(said, { at: now, steps: plan.steps, mode: r.state().mode, why: interrupted ? 'interrupt' : 'answer', revision: plan.revision })) await r.dispatch(e)
+    for (const e of markerEvents(said, { at: now, steps: plan.steps, mode: r.state().mode, why: interrupted ? 'interrupt' : 'answer', revision: plan.revision, ticks: plan.ticks })) await r.dispatch(e)
     applyGear(ctx)
   }
 
@@ -408,7 +408,7 @@ export default function pace(pi: Pi): void {
         if (!rn || !prev?.snapshot.auto) throw new Error(NO_RUN.text)
         const plan = await planState(planIO(last?.cwd ?? ''), rn.state().plan)
         if (plan.refused) throw new Error(plan.refused)
-        const effects = await rn.dispatch({ at: Date.now(), kind: 'tool', call: read.call, steps: plan.steps, revision: plan.revision })
+        const effects = await rn.dispatch({ at: Date.now(), kind: 'tool', call: read.call, steps: plan.steps, revision: plan.revision, ticks: plan.ticks })
         const answer = effects.find(x => x.kind === 'answer')
         if (!answer || answer.kind !== 'answer') return { content: [{ type: 'text', text: '' }], details: {} }
         if (!answer.result.ok) throw new Error(answer.result.text)

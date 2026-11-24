@@ -10,8 +10,8 @@ import type { Room } from '../../core/throttle.ts'
 
 export type Files = { read(path: string): string | undefined; write(path: string, text: string): void; append(path: string, text: string): void }
 
-/** `refused`: why the host's plan is refused (a plan file that is not valid), when it is: a step done is answered with it */
-export type RunFile = { run: Run; room: Room; steps: Step[]; applied: number; refused?: string }
+/** `refused`: why the host's plan is refused (a plan file that is not valid), when it is: a step done is answered with it; `ticks`: the plan state's count of ticks, which the events the server queues carry (absent: the steps done stand in) */
+export type RunFile = { run: Run; room: Room; steps: Step[]; applied: number; refused?: string; ticks?: number }
 
 const safe = (key: string) => key.replace(/[^A-Za-z0-9_-]/g, '_')
 export const runPath = (dir: string, key: string) => `${dir}/${safe(key)}.run.json`
@@ -25,7 +25,7 @@ export function readRunFile(files: Files, dir: string, key: string): RunFile | u
   const raw = files.read(runPath(dir, key))
   const v = raw === undefined ? undefined : (json(raw) as Partial<RunFile> | undefined)
   if (!v || typeof v !== 'object' || !v.run || !v.room || !Array.isArray(v.steps)) return undefined
-  return { run: v.run, room: v.room, steps: v.steps, applied: typeof v.applied === 'number' ? v.applied : 0, ...(typeof v.refused === 'string' ? { refused: v.refused } : {}) }
+  return { run: v.run, room: v.room, steps: v.steps, applied: typeof v.applied === 'number' ? v.applied : 0, ...(typeof v.refused === 'string' ? { refused: v.refused } : {}), ...(typeof v.ticks === 'number' ? { ticks: v.ticks } : {}) }
 }
 
 /** The inbox's events from the `from`th on; a line that does not read is skipped */
@@ -34,7 +34,7 @@ export function inboxFrom(files: Files, dir: string, key: string, from = 0): Run
 }
 
 /** The run as the server sees it now: the run file with the inbox's unapplied events stepped over it; undefined while no run is on */
-export function seenRun(files: Files, dir: string, key: string): { run: Run; room: Room; steps: Step[]; refused?: string } | undefined {
+export function seenRun(files: Files, dir: string, key: string): { run: Run; room: Room; steps: Step[]; refused?: string; ticks?: number } | undefined {
   const f = readRunFile(files, dir, key)
   if (!f || f.run.phase === 'idle') return undefined
   let run = f.run
@@ -45,17 +45,26 @@ export function seenRun(files: Files, dir: string, key: string): { run: Run; roo
     run = out.state
     for (const fx of out.effects) if (fx.kind === 'tick') steps = steps.map((s, i) => (i === fx.index ? { ...s, state: 'done' as const } : s))
   }
-  return { run, room: f.room, steps, ...(f.refused ? { refused: f.refused } : {}) }
+  return { run, room: f.room, steps, ...(f.refused ? { refused: f.refused } : {}), ...(f.ticks !== undefined ? { ticks: f.ticks } : {}) }
 }
 
 export const enqueue = (files: Files, dir: string, key: string, e: RunEvent): void => files.append(inboxPath(dir, key), JSON.stringify(e) + '\n')
 
-/** A port that keeps the run file as the run is stored, then passes every call on to `inner` (the host's own port) */
-export function fileHost(files: Files, dir: string, key: string, inner: RunHost, now: { room: () => Room; steps: () => Step[]; applied: () => number }): RunHost {
+/**
+ * A port that keeps the run file as the run is stored, then passes every call on to `inner` (the host's own port). `refused` and `ticks` are what the host reads of its plan (a plan file that is not valid, the
+ * plan state's count of ticks): they go into the file when it says them. `refile` writes the file again with what the host reads now and stores nothing, for a host that sees its plan change between stores.
+ */
+export function fileHost(files: Files, dir: string, key: string, inner: RunHost, now: { room: () => Room; steps: () => Step[]; applied: () => number; refused?: () => string | null; ticks?: () => number }): RunHost & { refile(run: Run): void } {
+  const refile = (run: Run): void => {
+    const refused = now.refused?.()
+    const ticks = now.ticks?.()
+    files.write(runPath(dir, key), JSON.stringify({ run, room: now.room(), steps: now.steps(), applied: now.applied(), ...(refused ? { refused } : {}), ...(ticks !== undefined ? { ticks } : {}) } satisfies RunFile))
+  }
   return {
     ...inner,
+    refile,
     store: async s => {
-      files.write(runPath(dir, key), JSON.stringify({ run: s, room: now.room(), steps: now.steps(), applied: now.applied() } satisfies RunFile))
+      refile(s)
       await inner.store(s)
     },
   }

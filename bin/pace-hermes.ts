@@ -31,7 +31,7 @@ import { liveFeeds, openView } from '../adapters/views.ts'
 
 type Mode = 'session' | 'bot'
 /** A Hermes session: where it runs, the quota it spends now, and its feed on each quota it has spent, so a move between Claude and ChatGPT keeps both */
-type Session = { cwd: string; mode: Mode; key?: string; provider?: PaceProvider; feed: PaceFeed | null; feeds: Map<PaceProvider, PaceFeed>; prompted: number; run?: { runner: Runner; applied: { n: number }; protocol: boolean; kept: ReturnType<typeof keepSteps> } }
+type Session = { cwd: string; mode: Mode; key?: string; provider?: PaceProvider; feed: PaceFeed | null; feeds: Map<PaceProvider, PaceFeed>; prompted: number; run?: { runner: Runner; applied: { n: number }; protocol: boolean; kept: ReturnType<typeof keepSteps>; filed: ReturnType<typeof fileHost> } }
 
 const home = homedir()
 const sessions = new Map<string, Session>()
@@ -127,7 +127,7 @@ function runOf(id: string, from?: Run): NonNullable<Session['run']> {
   const s = sessionOf(id)
   if (s.run && !from) return s.run
   const applied = { n: 0 }
-  const entry = { runner: undefined as unknown as Runner, applied, protocol: false, kept: keepSteps() }
+  const entry = { runner: undefined as unknown as Runner, applied, protocol: false, kept: keepSteps(), filed: undefined as unknown as ReturnType<typeof fileHost> }
   const room = () => roomOf(snapshotOf(s.feed?.snapshot ?? ({} as PaceFeed['snapshot']), Date.now()), undefined, s.feed?.snapshot.auto ? roomRunOf(s.feed.snapshot.auto) : {})
   const inner = nodeRunHost({
     cwd: s.cwd || process.cwd(),
@@ -141,7 +141,8 @@ function runOf(id: string, from?: Run): NonNullable<Session['run']> {
     answer: () => {},
   })
   // The plan read by its kind (a Markdown plan, or a plan file with its run file's ticks): the last reading is what the run file keeps, read again before each store
-  const filed = fileHost(files, MCP_DIR, MCP_KEY, inner, { room, steps: entry.kept.steps, applied: () => applied.n })
+  const filed = fileHost(files, MCP_DIR, MCP_KEY, inner, { room, steps: entry.kept.steps, applied: () => applied.n, refused: entry.kept.refused, ticks: entry.kept.ticks })
+  entry.filed = filed
   const host = { ...filed, store: (st: Run) => entry.kept.store(planPath(s, st.plan), () => filed.store(st)) }
   entry.runner = runner(host, room, from ?? (s.feed?.snapshot.auto ? runOfAuto(s.feed.snapshot.auto) : idle()))
   s.run = entry
@@ -152,7 +153,14 @@ function runOf(id: string, from?: Run): NonNullable<Session['run']> {
 setInterval(() => {
   const s = runSession ? sessions.get(runSession) : undefined
   const e = s?.run
-  if (s && e) void e.kept.refresh(planPath(s, e.runner.state().plan)).then(() => pump(files, MCP_DIR, MCP_KEY, e.runner, e.applied)).catch(() => 0)
+  if (s && e) {
+    // The plan moved between stores (a plan file that broke, a count of ticks that went up): the file the tools' server answers from says so now, not at the next store
+    void e.kept.refresh(planPath(s, e.runner.state().plan)).then(changed => {
+      const phase = e.runner.state().phase
+      if (changed && phase !== 'idle' && phase !== 'done') e.filed.refile(e.runner.state())
+      return pump(files, MCP_DIR, MCP_KEY, e.runner, e.applied)
+    }).catch(() => 0)
+  }
 }, 300).unref()
 
 /** `/pace <args>` in a session, carried out; what to say back */
@@ -197,7 +205,7 @@ async function afterTurn(id: string, answer: string): Promise<void> {
   const r = e.runner
   if (!r.state().turn) await r.dispatch({ at: now, kind: 'turn.start', owner: 'other' })
   const read = await readSteps(planPath(s, r.state().plan))
-  for (const ev of markerEvents(answer, { at: now, steps: read.steps, mode: r.state().mode, why: 'answer', revision: read.revision })) await r.dispatch(ev)
+  for (const ev of markerEvents(answer, { at: now, steps: read.steps, mode: r.state().mode, why: 'answer', revision: read.revision, ...(read.ticks !== undefined ? { ticks: read.ticks } : {}) })) await r.dispatch(ev)
 }
 
 createInterface({ input: process.stdin }).on('line', line => {

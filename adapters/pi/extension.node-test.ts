@@ -13,6 +13,7 @@ import { shellWords } from '../../testing/shell.ts'
 import { sha256Hex } from '../../core/account.ts'
 import { convertMarkdown, planText, seedRun } from '../../core/planconvert.ts'
 import { readRunFile } from '../../core/runfile.ts'
+import { sealed } from '../../core/seal.ts'
 import { readFeeds } from '../log.ts'
 import extension from './extension.ts'
 
@@ -703,6 +704,24 @@ describe('a plan file in pi', () => {
     expect(Object.keys(kept.steps)).toEqual(['one', 'two', 'three'])
     await settle(fire, reply({ text: 'Noted.' }))
     expect(drawn.sent.at(-1)).toContain('Your patch was applied: added three')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('the plan state\'s ticks are what the run counts from: the run file\'s own count, which is not the steps done once a step was reopened or dropped', async () => {
+    home()
+    const { cwd } = planFolder()
+    const { sum: _sum, ...seed } = JSON.parse(readFileSync(join(cwd, '.pace/run.json'), 'utf8'))
+    writeFileSync(join(cwd, '.pace/run.json'), JSON.stringify(sealed({ ...seed, ticks: 5 }), null, 2) + '\n')
+    const { pi, fire, pace, tools } = fakePi({ cwd })
+    extension(pi)
+    await pace('auto .pace/plan.json')
+    await fire('input', { source: 'extension' })
+    const r = await tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'did it' })
+    expect(r.content[0]!.text).toContain('Ticked step 1')
+    // five before, and this one: the steps done alone (none before) would say one
+    const seen = () => JSON.parse(readFileSync(join(cwd, '.pace/run.json'), 'utf8')).seen?.ticks
+    for (let t = 0; t < 100 && seen() !== 6; t++) await new Promise(res => setTimeout(res, 20))
+    expect(seen()).toBe(6)
     await fire('session_shutdown', { reason: 'quit' })
   })
 

@@ -10,6 +10,7 @@ import { describe, expect, test } from '../testing/node.ts'
 import { feedOf } from '../core/host.ts'
 import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
 import { readRunFile } from '../core/runfile.ts'
+import { sealed } from '../core/seal.ts'
 import { sha256Hex } from '../core/account.ts'
 import { logFile } from '../core/log.ts'
 import { fakeTmux } from '../testing/fake-tmux.ts'
@@ -282,5 +283,76 @@ describe('pace between an ACP client and an agent', () => {
     await session(dir, ['--host', 'antigravity', '--provider', 'antigravity'], START, 300)
     expect(readFileSync(join(dir, 'env.log'), 'utf8').trim()).toMatch(/^[0-9a-f]{32,}$/)
     expect(existsSync(join(dir, '.local/state/pace/feeds/antigravity-s1.json'))).toBe(true)
+  })
+})
+
+describe('a plan file in ACP, past its first read', () => {
+  /** The proxy on a plan file (two steps) whose run file has its own count of ticks; the pace tools' server is started as the agent would, and a call on it answered */
+  async function planRun(ticks: number) {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    const { plan } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const text = planText(plan)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    const { sum: _sum, ...seed } = seedRun(plan, [], 1, 1, sha256Hex(text))
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(sealed({ ...seed, ticks }), null, 2) + '\n')
+    const child = spawn(process.execPath, [BIN, '--host', 'codex', '--provider', 'codex', '--', process.execPath, fakeAgent(dir)], { env: { ...process.env, HOME: dir } })
+    let out = ''
+    child.stdout.on('data', d => { out += d })
+    const send = (m: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
+    const until = async (f: () => boolean, tries = 100) => { for (let t = 0; t < tries && !f(); t++) await new Promise(r => setTimeout(r, 50)) }
+    const kids: { kill(): void }[] = [child]
+    send(START[0]!); send({ id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } })
+    await until(() => out.includes('"id":2,'))
+    const servers = JSON.parse(readFileSync(join(dir, 'agent.log'), 'utf8').split('\n').find(l => l.startsWith('session/new'))!.slice('session/new '.length))
+    const pace = servers.find((s: any) => s.name === 'pace')
+    const env = Object.fromEntries(pace.env.map((e: any) => [e.name, e.value]))
+    send(ask(3, '/pace auto .pace/plan.json'))
+    await until(() => out.includes('"id":3,'))
+    let n = 100
+    /** A call on the tools' server, as the agent makes it: what it answers */
+    const call = async (name: string, args: object): Promise<string> => {
+      const mcp = spawn(process.execPath, pace.args, { env: { ...process.env, ...env } })
+      kids.push(mcp)
+      let reply = ''
+      mcp.stdout.on('data', d => { reply += d })
+      const id = ++n
+      mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }) + '\n')
+      await until(() => reply.includes(`"id":${id},`))
+      mcp.kill()
+      return reply
+    }
+    // A file being written reads as nothing for a moment: that is no file yet, and the next look finds it
+    const runFile = (): any => { try { return JSON.parse(readFileSync(join(dir, '.pace/run.json'), 'utf8')) } catch { return { rev: 0, steps: {} } } }
+    return { dir, plan, text, until, call, runFile, stop: () => { kids.forEach(k => k.kill()); child.stdin.end() } }
+  }
+
+  test('the plan state\'s ticks are what the run counts from: the run file\'s own count, which is not the steps done once a step was reopened or dropped', async () => {
+    const r = await planRun(5)
+    try {
+      await r.until(() => r.runFile().rev > 1)
+      expect(await r.call('pace_step_done', { step: 1, evidence: 'did it' })).toContain('Ticked step 1')
+      await r.until(() => r.runFile().steps['read-the-feed'].state === 'done')
+      // five before, and this one: the steps done alone (none before) would say one
+      await r.until(() => r.runFile().seen?.ticks === 6)
+      expect(r.runFile().seen?.ticks).toBe(6)
+    } finally { r.stop() }
+  })
+
+  test('a plan file that breaks mid-run is refused by name: a step done is answered with why, and nothing is ticked', async () => {
+    const r = await planRun(0)
+    try {
+      await r.until(() => r.runFile().rev > 1)
+      const before = readFileSync(join(r.dir, '.pace/run.json'), 'utf8')
+      writeFileSync(join(r.dir, '.pace/plan.json'), r.text.replace('"v": 1', '"v": 2'))
+      let reply = ''
+      for (let t = 0; t < 40 && !reply.includes('is refused'); t++) { reply = await r.call('pace_step_done', { step: 1, evidence: 'did it' }); if (!reply.includes('is refused')) await new Promise(res => setTimeout(res, 100)) }
+      expect(reply).toContain('.pace/plan.json is refused')
+      expect(reply).toContain('$.v')
+      expect(reply).not.toContain('Ticked')
+      // The run file is as it was but for what the run itself stores: no step is done
+      expect(JSON.parse(before).steps['read-the-feed'].state).toBe('todo')
+      expect(r.runFile().steps['read-the-feed'].state).toBe('todo')
+    } finally { r.stop() }
   })
 })

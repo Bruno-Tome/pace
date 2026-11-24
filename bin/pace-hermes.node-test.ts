@@ -11,6 +11,7 @@ import { runBridge, type BridgeEvent } from '../testing/bridge.ts'
 import { feedOf } from '../core/host.ts'
 import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
 import { readRunFile } from '../core/runfile.ts'
+import { sealed } from '../core/seal.ts'
 import { logFile } from '../core/log.ts'
 import { readFeeds } from '../adapters/log.ts'
 import { accountId, sha256Hex } from '../core/account.ts'
@@ -244,5 +245,63 @@ describe('pace for Hermes', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
     await bridge(dir, [start(), { ...usage, params: { ...usage.params, provider: 'openrouter' } }])
     expect(existsSync(join(dir, '.local/state/pace/feeds/hermes-h1-codex.json'))).toBe(false)
+  })
+})
+
+describe('a plan file in Hermes, past its first read', () => {
+  const startIn = (cwd: string) => ({ method: 'session/new', params: { session: 'h1', cwd, mode: 'session' } })
+  const cmd = (id: number, args: string) => ({ id, method: '_pace/command', params: { session: 'h1', args } })
+  /** A folder with a plan file (two steps) whose run file has its own count of ticks */
+  function folder(ticks: number) {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const { plan } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const planned = planText(plan)
+    const cwd = mkdtempSync(join(tmpdir(), 'pace-work-'))
+    mkdirSync(join(cwd, '.pace'))
+    writeFileSync(join(cwd, '.pace/plan.json'), planned)
+    const { sum: _sum, ...seed } = seedRun(plan, [], 1, 1, sha256Hex(planned))
+    writeFileSync(join(cwd, '.pace/run.json'), JSON.stringify(sealed({ ...seed, ticks }), null, 2) + '\n')
+    // A file being written reads as nothing for a moment: that is no file yet, and the next look finds it
+    const runFile = (): any => { try { return JSON.parse(readFileSync(join(cwd, '.pace/run.json'), 'utf8')) } catch { return { rev: 0, steps: {} } } }
+    const mcp = (name: string, args: object): string => {
+      const line = JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } }) + '\n'
+      const r = spawnSync(process.execPath, [join(import.meta.dirname, 'pace-mcp.ts')], { input: line, encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: dir, PACE_MCP_DIR: join(dir, '.local/state/pace/mcp'), PACE_MCP_KEY: 'hermes' } })
+      return JSON.parse(r.stdout.trim().split('\n').at(-1)!).result.content[0].text
+    }
+    const until = async (f: () => boolean) => { for (let t = 0; t < 100 && !f(); t++) await new Promise(r => setTimeout(r, 50)) }
+    return { dir, cwd, planned, runFile, mcp, until }
+  }
+
+  test('the plan state\'s ticks are what the run counts from: the run file\'s own count, which is not the steps done once a step was reopened or dropped', async () => {
+    const f = folder(5)
+    await bridge(f.dir, [
+      startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json'),
+      async () => {
+        await f.until(() => f.runFile().rev > 1)
+        for (let t = 0; t < 100; t++) { if (f.mcp('pace_step_done', { step: 1, evidence: 'did it' }).includes('Ticked step 1')) break; await new Promise(r => setTimeout(r, 50)) }
+        await f.until(() => f.runFile().seen?.ticks === 6)
+      },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Done with one.' } },
+    ], {}, injected(2))
+    // five before, and this one: the steps done alone (none before) would say one
+    expect(f.runFile().seen?.ticks).toBe(6)
+  })
+
+  test('a plan file that breaks mid-run is refused by name: a step done is answered with why, and nothing is ticked', async () => {
+    const f = folder(0)
+    let reply = ''
+    await bridge(f.dir, [
+      startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json'),
+      async () => {
+        await f.until(() => f.runFile().rev > 1)
+        writeFileSync(join(f.cwd, '.pace/plan.json'), f.planned.replace('"v": 1', '"v": 2'))
+        for (let t = 0; t < 60 && !reply.includes('is refused'); t++) { reply = f.mcp('pace_step_done', { step: 1, evidence: 'did it' }); if (!reply.includes('is refused')) await new Promise(r => setTimeout(r, 100)) }
+      },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Done with one.' } },
+    ], {}, injected(2))
+    expect(reply).toContain('.pace/plan.json is refused')
+    expect(reply).toContain('$.v')
+    expect(reply).not.toContain('Ticked')
+    expect(f.runFile().steps['read-the-feed'].state).toBe('todo')
   })
 })

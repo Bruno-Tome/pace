@@ -19,7 +19,7 @@ export function callTool(files: Files, dir: string, key: string, name: string, i
   if ('result' in c) return c.result
   const seen = seenRun(files, dir, key)
   if (!seen) return NO_RUN
-  const event: RunEvent = { at: now, kind: 'tool', call: c.call, steps: seen.steps, ...(seen.refused ? { refused: seen.refused } : {}) }
+  const event: RunEvent = { at: now, kind: 'tool', call: c.call, steps: seen.steps, ...(seen.ticks !== undefined ? { ticks: seen.ticks } : {}), ...(seen.refused ? { refused: seen.refused } : {}) }
   const out = step(seen.run, event, seen.room)
   enqueue(files, dir, key, event)
   const answer = out.effects.find(e => e.kind === 'answer')

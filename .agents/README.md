@@ -148,7 +148,7 @@ adapters/hermes/    events.ts: Hermes's providers, windows and its two modes as 
 adapters/log.ts     the log on disk for the Node hosts: appended, read on from where it was left, feeds read hydrated
                     and written slim, pruned by whole files
 adapters/filestore.ts a file only pace writes, on disk: atomic write, strict read, the last good copy as .prev, and a file that fails refused (ADR 0030)
-adapters/plan-steps.ts the steps and revision of a plan as ACP and Hermes need them where a call cannot wait: the last reading of a plan by its kind, refreshed and stored in the order the calls came, kept when a plan file is briefly unreadable
+adapters/plan-steps.ts the steps and revision of a plan as ACP and Hermes need them where a call cannot wait: the last reading of a plan by its kind, refreshed and stored in the order the calls came, kept when a plan file is briefly unreadable, with the plan state's ticks and why a read failed, and whether a refresh changed it
 adapters/views.ts   a view opened where the core routed it, for the Node bridges
 adapters/tmux.ts    a view in a tmux split, marked `@pace_view` and found again, for the Node hosts (core/tmux.ts builds the commands)
 adapters/codex/     rollout.ts: Codex's rollout and hook input, pure; hook.ts: the hook that writes the feed;

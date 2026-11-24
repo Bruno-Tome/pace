@@ -146,6 +146,42 @@ describe('a plan that the host says is refused', () => {
   })
 })
 
+describe('the plan state\'s ticks, in the run file', () => {
+  test('are the ones the host stored, and the event the server queues for the host carries them', () => {
+    const f = memory()
+    f.write(runPath(D, K), JSON.stringify({ run: started(), room: ROOM, steps: STEPS, applied: 0, ticks: 5 }))
+    expect(readRunFile(f, D, K)!.ticks).toBe(5)
+    tool(f, 'pace_step_done', { step: 2, evidence: 'x' })
+    expect(inboxFrom(f, D, K)[0]).toMatchObject({ kind: 'tool', ticks: 5 })
+  })
+
+  test('a file with none gives the event none: the steps done stand in', () => {
+    const f = memory()
+    put(f, started())
+    expect('ticks' in readRunFile(f, D, K)!).toBe(false)
+    tool(f, 'pace_step_done', { step: 2, evidence: 'x' })
+    expect('ticks' in inboxFrom(f, D, K)[0]!).toBe(false)
+  })
+
+  test('are written with the refusal when the host says them, and rewritten without storing the run by refile', async () => {
+    const f = memory()
+    const { host, calls } = recorder()
+    let refused: string | null = null
+    let ticks = 2
+    const filed = fileHost(f, D, K, host, { room: () => ROOM, steps: () => STEPS, applied: () => 0, refused: () => refused, ticks: () => ticks })
+    const r = runner(filed, () => ROOM, idle())
+    await r.dispatch({ at: T, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null })
+    expect(readRunFile(f, D, K)).toMatchObject({ ticks: 2 })
+    expect('refused' in readRunFile(f, D, K)!).toBe(false)
+    refused = '.pace/plan.json is refused: $.v is not 1'
+    ticks = 7
+    const stores = calls.all.filter(c => c.startsWith('store')).length
+    filed.refile(r.state())
+    expect(readRunFile(f, D, K)).toMatchObject({ ticks: 7, refused })
+    expect(calls.all.filter(c => c.startsWith('store')).length).toBe(stores)
+  })
+})
+
 describe('what the host has applied', () => {
   test('is not stepped again: an event at or below the file\'s count leaves the steps as the host stored them', () => {
     const f = memory()
