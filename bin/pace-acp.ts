@@ -27,6 +27,7 @@ import { diskFiles as files } from '../adapters/mcp/disk.ts'
 import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
 import { keepSteps, readSteps } from '../adapters/plan-steps.ts'
+import { planGuard, type PlanGuard } from '../adapters/plan-guard.ts'
 import { readingNow } from '../adapters/antigravity/server.ts'
 import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../adapters/log.ts'
 import { liveFeeds, openView } from '../adapters/views.ts'
@@ -138,7 +139,7 @@ function prompt(session: string, text: string): void {
   void record(session, { prompted: true })
 }
 
-const sessionsRun = new Map<string, { runner: Runner; applied: { n: number }; protocol: boolean; kept: ReturnType<typeof keepSteps>; filed: ReturnType<typeof fileHost> }>()
+const sessionsRun = new Map<string, { runner: Runner; applied: { n: number }; protocol: boolean; kept: ReturnType<typeof keepSteps>; filed: ReturnType<typeof fileHost>; guard: PlanGuard }>()
 
 /** pace's tools' server (bin/pace-mcp.ts), as the agent starts it: one run at a time per proxy shares its files with it */
 const MCP_DIR = join(home, '.local/state/pace/mcp')
@@ -150,13 +151,20 @@ const textOf = (path: string): string => { try { return readFileSync(path, 'utf8
 const absolute = (session: string, p: string) => (p.startsWith('/') ? p : join(sessions.get(session)?.cwd ?? '', p))
 const modelOf = (session: string) => state.options[session]?.model?.current
 
+/** A turn begins on a live run: the plan file as it stands is what a person left it, noted before the prompt reaches the agent */
+function beginTurn(session: string): void {
+  const e = sessionsRun.get(session)
+  const run = e?.runner.state()
+  if (e && run && run.phase !== 'idle' && run.phase !== 'done') e.guard.begin(run.plan)
+}
+
 /** The run a session has: built from what its feed stores, or from nothing when `fresh`; its host is the Node host over this proxy's ways of sending and storing */
 function runnerOf(session: string, from?: Run): { runner: Runner; applied: { n: number }; protocol: boolean } {
   const have = sessionsRun.get(session)
   if (have && !from) return have
   const stored = sessions.get(session)?.feed?.snapshot.auto
   const applied = { n: 0 }
-  const entry = { runner: undefined as unknown as Runner, applied, protocol: false, kept: keepSteps(), filed: undefined as unknown as ReturnType<typeof fileHost> }
+  const entry = { runner: undefined as unknown as Runner, applied, protocol: false, kept: keepSteps(), filed: undefined as unknown as ReturnType<typeof fileHost>, guard: planGuard(sessions.get(session)?.cwd ?? process.cwd()) }
   const room = () => {
     const feed = sessions.get(session)?.feed
     const auto = feed?.snapshot.auto
@@ -165,8 +173,10 @@ function runnerOf(session: string, from?: Run): { runner: Runner; applied: { n: 
   const inner = nodeRunHost({
     cwd: sessions.get(session)?.cwd ?? process.cwd(),
     // A prompt goes after the command's answer: the client's `/pace` turn ends first
-    send: async text => { setTimeout(() => { const first = entry.protocol; entry.protocol = false; prompt(session, first ? `${entry.runner.state().ultra ? ultraProtocol() : protocol()}\n\n${text}` : text); void entry.runner.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' }).catch(() => {}) }, 0) },
+    send: async text => { setTimeout(() => { const first = entry.protocol; entry.protocol = false; beginTurn(session); prompt(session, first ? `${entry.runner.state().ultra ? ultraProtocol() : protocol()}\n\n${text}` : text); void entry.runner.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' }).catch(() => {}) }, 0) },
     say: () => {},
+    // A plan pace itself writes (a pace_replan carried out) is no one's edit: the turn's baseline moves with it
+    wrote: (p, t) => entry.guard.wrote(p, t),
   }, {
     run: () => entry.runner.state(),
     save: async r => { setAuto(session, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
@@ -245,11 +255,13 @@ async function afterTurn(session: string, answer: string, stopReason: string): P
   const r = e?.runner
   if (!e || !r || r.state().phase === 'idle' || r.state().phase === 'done') return
   await pump(files, MCP_DIR, MCP_KEY, r, e.applied).catch(() => 0)
+  // After the tools' calls: a pace_replan carried out in the turn has moved the baseline. The proxy answers no permission request, so a plan file the model rewrote is put back only now
+  const edited = await e.guard.end(r.state().plan)
   const now = Date.now()
   if (!r.state().turn) await r.dispatch({ at: now, kind: 'turn.start', owner: 'other' })
   const read = await readSteps(absolute(session, r.state().plan))
   const why = stopReason === 'cancelled' ? 'interrupt' : stopReason === 'error' ? 'error' : 'answer'
-  for (const ev of markerEvents(answer, { at: now, steps: read.steps, mode: r.state().mode, why, revision: read.revision, ...(read.ticks !== undefined ? { ticks: read.ticks } : {}) })) await r.dispatch(ev)
+  for (const ev of markerEvents(answer, { at: now, steps: read.steps, mode: r.state().mode, why, revision: read.revision, ...(read.ticks !== undefined ? { ticks: read.ticks } : {}), ...(edited ? { edited } : {}) })) await r.dispatch(ev)
   applyGear(session)
 }
 
@@ -258,6 +270,8 @@ createInterface({ input: process.stdin }).on('line', line => {
   try { m = JSON.parse(line) } catch { return }
   const [next, out] = fromClient(state, m, mcp)
   state = next
+  // The plan file's baseline is taken before the person's prompt reaches the agent
+  for (const e of out.meter) if (e.kind === 'prompt') beginTurn(e.session)
   out.toAgent.forEach(toAgent)
   for (const e of out.meter) {
     if (e.kind !== 'prompt') continue

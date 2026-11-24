@@ -272,6 +272,77 @@ describe('a plan file in Hermes, past its first read', () => {
     return { dir, cwd, planned, runFile, mcp, until }
   }
 
+  const rewritten = (f: { planned: string }) => f.planned.replace('Draw the band.', 'Draw the band twice.')
+  const plan = (f: { cwd: string }, p = '.pace/plan.json') => readFileSync(join(f.cwd, p), 'utf8')
+  const rejected = (f: { cwd: string }) => existsSync(join(f.cwd, '.pace/plan.json.rejected'))
+
+  test('a plan file the model rewrote in pace\'s own turn is put back byte for byte, kept in plan.json.rejected, and the review it owes names it', async () => {
+    const f = folder(0)
+    const got = await bridge(f.dir, [
+      startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json'),
+      async ({ until }) => { await until(injected(1)); writeFileSync(join(f.cwd, '.pace/plan.json'), rewritten(f)) },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Done.\nPACE: NEXT' } },
+    ], {}, injected(2))
+    expect(plan(f)).toBe(f.planned)
+    expect(plan(f, '.pace/plan.json.rejected')).toBe(rewritten(f))
+    const sent = got.filter(m => m.method === '_pace/inject').map(m => m.params.text)
+    expect(sent.at(-1)).toContain('.pace/plan.json was edited during the turn and pace put it back')
+    expect(sent.at(-1)).toContain('pace_replan')
+  })
+
+  test('a plan file the model rewrote in the person\'s turn is put back too', async () => {
+    const f = folder(0)
+    await bridge(f.dir, [
+      startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json'),
+      async ({ until }) => { await until(injected(1)) },
+      // The run's own turn ends waiting, so that nothing of pace's own is sent before the person's
+      { method: 'turn_end', params: { session: 'h1', answer: 'Waiting.\nPACE: WAITING for the build' } },
+      // The turn's end is carried out before the next event: they come one after another, as the agent's turns do
+      () => new Promise(r => setTimeout(r, 500)),
+      { method: 'session/prompt', params: { session: 'h1' } },
+      () => new Promise(r => setTimeout(r, 200)),
+      () => writeFileSync(join(f.cwd, '.pace/plan.json'), rewritten(f)),
+      { method: 'turn_end', params: { session: 'h1', answer: 'Waiting.\nPACE: WAITING for the build' } },
+    ], {}, undefined)
+    expect(plan(f)).toBe(f.planned)
+    expect(plan(f, '.pace/plan.json.rejected')).toBe(rewritten(f))
+  })
+
+  test('what a pace_replan carried out in the turn wrote is no edit: the plan keeps the patch', async () => {
+    const f = folder(0)
+    const got = await bridge(f.dir, [
+      startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json'),
+      async ({ until }) => {
+        await until(injected(1))
+        expect(f.mcp('pace_replan', { why: 'a step is missing', patch: [{ kind: 'add', title: 'Ship it' }] })).toContain('a review of the plan is owed')
+        await f.until(() => plan(f).includes('ship-it'))
+      },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Noted.' } },
+    ], {}, injected(2))
+    expect(plan(f)).toContain('ship-it')
+    expect(rejected(f)).toBe(false)
+    expect(got.filter(m => m.method === '_pace/inject').at(-1).params.text).toContain('Your patch was applied')
+  })
+
+  test('a person\'s edit made before their prompt is accepted', async () => {
+    const f = folder(0)
+    const edited = JSON.parse(f.planned)
+    edited.steps.push({ id: 'ship-it', title: 'Ship it', detail: '', owner: 'model', kind: 'work', needs: [], parallel: null, substeps: [], agent: null, verify: null, tags: [] })
+    const theirs = JSON.stringify(edited, null, 2) + '\n'
+    await bridge(f.dir, [
+      startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json'),
+      async ({ until }) => { await until(injected(1)) },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Waiting.\nPACE: WAITING for the build' } },
+      // The turn's end is carried out before the next event: they come one after another, as the agent's turns do
+      () => new Promise(r => setTimeout(r, 500)),
+      () => writeFileSync(join(f.cwd, '.pace/plan.json'), theirs),
+      { method: 'session/prompt', params: { session: 'h1' } },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Waiting.\nPACE: WAITING for the build' } },
+    ], {}, undefined)
+    expect(plan(f)).toBe(theirs)
+    expect(rejected(f)).toBe(false)
+  })
+
   test('the plan state\'s ticks are what the run counts from: the run file\'s own count, which is not the steps done once a step was reopened or dropped', async () => {
     const f = folder(5)
     await bridge(f.dir, [

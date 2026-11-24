@@ -27,11 +27,14 @@ delete process.env.TMUX_PANE
 function fakeAgent(dir: string): string {
   const path = join(dir, 'agent.mjs')
   writeFileSync(path, `
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 const send = m => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
 appendFileSync(${JSON.stringify(join(dir, 'env.log'))}, String(process.env.ANTIGRAVITY_CSRF_TOKEN ?? '') + '\\n')
-createInterface({ input: process.stdin }).on('line', line => {
+// FAKE_EDIT: a model that rewrites a file once, on the first prompt that has the text on in it; FAKE_HOLD: a turn that lasts until that file exists
+let edited = false
+process.stdin.on('end', () => process.exit())
+createInterface({ input: process.stdin }).on('line', async line => {
   const m = JSON.parse(line)
   appendFileSync(${JSON.stringify(join(dir, 'agent.log'))}, (m.method ?? 'response') + ' ' + JSON.stringify(m.params?.prompt ?? m.params?.mcpServers ?? '') + '\\n')
   if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: 1 } })
@@ -40,8 +43,11 @@ createInterface({ input: process.stdin }).on('line', line => {
     { id: 'thought_level', category: 'thought_level', type: 'select', currentValue: 'medium', options: [{ value: 'low' }, { value: 'medium' }, { value: 'high' }] },
   ] : undefined } })
   if (m.method === 'session/prompt') {
+    const edit = process.env.FAKE_EDIT ? JSON.parse(process.env.FAKE_EDIT) : null
+    if (edit && !edited && JSON.stringify(m.params.prompt).includes(edit.on)) { edited = true; writeFileSync(edit.path, edit.text) }
+    while (process.env.FAKE_HOLD && !existsSync(process.env.FAKE_HOLD)) await new Promise(r => setTimeout(r, 20))
     send({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'usage_update', used: 1000, size: 10000, cost: { amount: 0.5, currency: 'USD' } } } })
-    send({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'ok' } } } })
+    send({ method: 'session/update', params: { sessionId: 's1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: process.env.FAKE_ANSWER ?? 'ok' } } } })
     send({ id: m.id, result: { stopReason: 'end_turn' } })
   }
 })
@@ -288,7 +294,7 @@ describe('pace between an ACP client and an agent', () => {
 
 describe('a plan file in ACP, past its first read', () => {
   /** The proxy on a plan file (two steps) whose run file has its own count of ticks; the pace tools' server is started as the agent would, and a call on it answered */
-  async function planRun(ticks: number) {
+  async function planRun(ticks: number, agentEnv: (dir: string, text: string) => Record<string, string> = () => ({})) {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
     const { plan } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
     const text = planText(plan)
@@ -296,7 +302,7 @@ describe('a plan file in ACP, past its first read', () => {
     writeFileSync(join(dir, '.pace/plan.json'), text)
     const { sum: _sum, ...seed } = seedRun(plan, [], 1, 1, sha256Hex(text))
     writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(sealed({ ...seed, ticks }), null, 2) + '\n')
-    const child = spawn(process.execPath, [BIN, '--host', 'codex', '--provider', 'codex', '--', process.execPath, fakeAgent(dir)], { env: { ...process.env, HOME: dir } })
+    const child = spawn(process.execPath, [BIN, '--host', 'codex', '--provider', 'codex', '--', process.execPath, fakeAgent(dir)], { env: { ...process.env, HOME: dir, ...agentEnv(dir, text) } })
     let out = ''
     child.stdout.on('data', d => { out += d })
     const send = (m: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
@@ -324,8 +330,69 @@ describe('a plan file in ACP, past its first read', () => {
     }
     // A file being written reads as nothing for a moment: that is no file yet, and the next look finds it
     const runFile = (): any => { try { return JSON.parse(readFileSync(join(dir, '.pace/run.json'), 'utf8')) } catch { return { rev: 0, steps: {} } } }
-    return { dir, plan, text, until, call, runFile, stop: () => { kids.forEach(k => k.kill()); child.stdin.end() } }
+    return { dir, plan, text, until, call, runFile, send, stop: () => { kids.forEach(k => k.kill()); child.stdin.end() } }
   }
+
+  const agentLog = (dir: string) => { try { return readFileSync(join(dir, 'agent.log'), 'utf8') } catch { return '' } }
+  const exists = (dir: string, p: string) => existsSync(join(dir, p))
+
+  test('a plan file the model rewrote in pace\'s own turn is put back byte for byte, kept in plan.json.rejected, and the review it owes names it', async () => {
+    const r = await planRun(0, (dir, text) => ({ FAKE_EDIT: JSON.stringify({ path: join(dir, '.pace/plan.json'), text: text.replace('Draw the band.', 'Draw the band twice.'), on: '' }), FAKE_ANSWER: 'Done.\nPACE: NEXT' }))
+    try {
+      await r.until(() => exists(r.dir, '.pace/plan.json.rejected'), 150)
+      expect(readFileSync(join(r.dir, '.pace/plan.json'), 'utf8')).toBe(r.text)
+      expect(readFileSync(join(r.dir, '.pace/plan.json.rejected'), 'utf8')).toBe(r.text.replace('Draw the band.', 'Draw the band twice.'))
+      await r.until(() => agentLog(r.dir).includes('pace put it back'), 150)
+      expect(agentLog(r.dir)).toContain('.pace/plan.json was edited during the turn and pace put it back')
+      expect(agentLog(r.dir)).toContain('pace_replan')
+    } finally { r.stop() }
+  })
+
+  test('a plan file the model rewrote in the person\'s turn is put back too', async () => {
+    const r = await planRun(0, (dir, text) => ({ FAKE_EDIT: JSON.stringify({ path: join(dir, '.pace/plan.json'), text: text.replace('Draw the band.', 'Draw the band twice.'), on: 'zebra-edit' }) }))
+    try {
+      // The run's own turns first, so that the rewrite is the person's turn's
+      let size = -1
+      for (let t = 0; t < 60 && size !== agentLog(r.dir).length; t++) { size = agentLog(r.dir).length; await new Promise(res => setTimeout(res, 300)) }
+      expect(exists(r.dir, '.pace/plan.json.rejected')).toBe(false)
+      r.send(ask(4, 'zebra-edit now'))
+      await r.until(() => exists(r.dir, '.pace/plan.json.rejected'), 150)
+      expect(readFileSync(join(r.dir, '.pace/plan.json'), 'utf8')).toBe(r.text)
+      expect(readFileSync(join(r.dir, '.pace/plan.json.rejected'), 'utf8')).toBe(r.text.replace('Draw the band.', 'Draw the band twice.'))
+    } finally { r.stop() }
+  })
+
+  test('what a pace_replan carried out in the turn wrote is no edit: the plan keeps the patch', async () => {
+    const r = await planRun(0, dir => ({ FAKE_HOLD: join(dir, 'release') }))
+    try {
+      await r.until(() => agentLog(r.dir).includes('session/prompt'))
+      expect(await r.call('pace_replan', { why: 'a step is missing', patch: [{ kind: 'add', title: 'Ship it' }] })).toContain('a review of the plan is owed')
+      await r.until(() => readFileSync(join(r.dir, '.pace/plan.json'), 'utf8').includes('ship-it'), 150)
+      writeFileSync(join(r.dir, 'release'), '')
+      // The turn ends, and the review it owes says what came of the patch, not that the plan was edited
+      await r.until(() => agentLog(r.dir).includes('Your patch was applied'), 150)
+      expect(readFileSync(join(r.dir, '.pace/plan.json'), 'utf8')).toContain('ship-it')
+      expect(exists(r.dir, '.pace/plan.json.rejected')).toBe(false)
+      expect(agentLog(r.dir)).not.toContain('pace put it back')
+    } finally { r.stop() }
+  })
+
+  test('a person\'s edit made before their prompt is accepted', async () => {
+    const r = await planRun(0)
+    try {
+      let size = -1
+      for (let t = 0; t < 60 && size !== agentLog(r.dir).length; t++) { size = agentLog(r.dir).length; await new Promise(res => setTimeout(res, 300)) }
+      const edited = JSON.parse(r.text)
+      edited.steps.push({ id: 'ship-it', title: 'Ship it', detail: '', owner: 'model', kind: 'work', needs: [], parallel: null, substeps: [], agent: null, verify: null, tags: [] })
+      const theirs = JSON.stringify(edited, null, 2) + '\n'
+      writeFileSync(join(r.dir, '.pace/plan.json'), theirs)
+      r.send(ask(4, 'carry on'))
+      await r.until(() => agentLog(r.dir).includes('carry on'))
+      await new Promise(res => setTimeout(res, 1200))
+      expect(readFileSync(join(r.dir, '.pace/plan.json'), 'utf8')).toBe(theirs)
+      expect(exists(r.dir, '.pace/plan.json.rejected')).toBe(false)
+    } finally { r.stop() }
+  })
 
   test('the plan state\'s ticks are what the run counts from: the run file\'s own count, which is not the steps done once a step was reopened or dropped', async () => {
     const r = await planRun(5)

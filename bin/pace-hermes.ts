@@ -27,11 +27,12 @@ import { diskFiles as files } from '../adapters/mcp/disk.ts'
 import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
 import { keepSteps, readSteps } from '../adapters/plan-steps.ts'
+import { planGuard, type PlanGuard } from '../adapters/plan-guard.ts'
 import { liveFeeds, openView } from '../adapters/views.ts'
 
 type Mode = 'session' | 'bot'
 /** A Hermes session: where it runs, the quota it spends now, and its feed on each quota it has spent, so a move between Claude and ChatGPT keeps both */
-type Session = { cwd: string; mode: Mode; key?: string; provider?: PaceProvider; feed: PaceFeed | null; feeds: Map<PaceProvider, PaceFeed>; prompted: number; run?: { runner: Runner; applied: { n: number }; protocol: boolean; kept: ReturnType<typeof keepSteps>; filed: ReturnType<typeof fileHost> } }
+type Session = { cwd: string; mode: Mode; key?: string; provider?: PaceProvider; feed: PaceFeed | null; feeds: Map<PaceProvider, PaceFeed>; prompted: number; run?: { runner: Runner; applied: { n: number }; protocol: boolean; kept: ReturnType<typeof keepSteps>; filed: ReturnType<typeof fileHost>; guard: PlanGuard } }
 
 const home = homedir()
 const sessions = new Map<string, Session>()
@@ -122,18 +123,27 @@ let runSession: string | null = null
 const textOf = (path: string): string => { try { return readFileSync(path, 'utf8') } catch { return '' } }
 const planPath = (s: Session, plan: string) => (plan.startsWith('/') ? plan : join(s.cwd, plan))
 
+/** A turn begins on a live run: the plan file as it stands is what a person left it, noted before the prompt reaches the agent */
+function beginTurn(id: string): void {
+  const e = sessions.get(id)?.run
+  const run = e?.runner.state()
+  if (e && run && run.phase !== 'idle' && run.phase !== 'done') e.guard.begin(run.plan)
+}
+
 /** A session's run: core/run.ts's machine on the Node host, its prompts injected into the session or the chat, stored in the feed; rebuilt `from` a run, else from the feed */
 function runOf(id: string, from?: Run): NonNullable<Session['run']> {
   const s = sessionOf(id)
   if (s.run && !from) return s.run
   const applied = { n: 0 }
-  const entry = { runner: undefined as unknown as Runner, applied, protocol: false, kept: keepSteps(), filed: undefined as unknown as ReturnType<typeof fileHost> }
+  const entry = { runner: undefined as unknown as Runner, applied, protocol: false, kept: keepSteps(), filed: undefined as unknown as ReturnType<typeof fileHost>, guard: planGuard(s.cwd || process.cwd()) }
   const room = () => roomOf(snapshotOf(s.feed?.snapshot ?? ({} as PaceFeed['snapshot']), Date.now()), undefined, s.feed?.snapshot.auto ? roomRunOf(s.feed.snapshot.auto) : {})
   const inner = nodeRunHost({
     cwd: s.cwd || process.cwd(),
     // A prompt goes after the command's answer
-    send: async text => { setTimeout(() => { const first = entry.protocol; entry.protocol = false; inject(id, first ? `${protocol()}\n\n${text}` : text); void entry.runner.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' }).catch(() => {}) }, 0) },
+    send: async text => { setTimeout(() => { const first = entry.protocol; entry.protocol = false; beginTurn(id); inject(id, first ? `${protocol()}\n\n${text}` : text); void entry.runner.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' }).catch(() => {}) }, 0) },
     say: () => {},
+    // A plan pace itself writes (a pace_replan carried out) is no one's edit: the turn's baseline moves with it
+    wrote: (p, t) => entry.guard.wrote(p, t),
   }, {
     run: () => entry.runner.state(),
     save: async r => { setAuto(id, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
@@ -201,11 +211,13 @@ async function afterTurn(id: string, answer: string): Promise<void> {
   const e = s.run
   if (!e || e.runner.state().phase === 'idle' || e.runner.state().phase === 'done') return
   await pump(files, MCP_DIR, MCP_KEY, e.runner, e.applied).catch(() => 0)
+  // After the tools' calls: a pace_replan carried out in the turn has moved the baseline. The bridge answers no permission request, so a plan file the model rewrote is put back only now
+  const edited = await e.guard.end(e.runner.state().plan)
   const now = Date.now()
   const r = e.runner
   if (!r.state().turn) await r.dispatch({ at: now, kind: 'turn.start', owner: 'other' })
   const read = await readSteps(planPath(s, r.state().plan))
-  for (const ev of markerEvents(answer, { at: now, steps: read.steps, mode: r.state().mode, why: 'answer', revision: read.revision, ...(read.ticks !== undefined ? { ticks: read.ticks } : {}) })) await r.dispatch(ev)
+  for (const ev of markerEvents(answer, { at: now, steps: read.steps, mode: r.state().mode, why: 'answer', revision: read.revision, ...(read.ticks !== undefined ? { ticks: read.ticks } : {}), ...(edited ? { edited } : {}) })) await r.dispatch(ev)
 }
 
 createInterface({ input: process.stdin }).on('line', line => {
@@ -225,6 +237,8 @@ createInterface({ input: process.stdin }).on('line', line => {
       case 'session/prompt': {
         const s = sessionOf(id)
         s.prompted += 1
+        // Before the agent's turn on it begins
+        beginTurn(id)
         if (s.provider) record(id)
         break
       }
