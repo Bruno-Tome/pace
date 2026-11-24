@@ -97,4 +97,27 @@ describe('the decisions', () => {
     expect(rule).toContain('decisions/0029-typebox.md')
     expect(read('.agents/decisions/0029-typebox.md')).toContain('# 29. TypeBox is the one validator')
   })
+
+  test('every link in a decision lands on a file', () => {
+    const broken: string[] = []
+    for (const file of tracked('.agents/decisions/*.md')) {
+      for (const match of read(file).matchAll(/\]\(([^)\s]+)\)/g)) {
+        const target = match[1]!
+        const path = target.split('#')[0]!
+        if (path && !/^[a-z]+:/.test(path) && !existsSync(join(ROOT, dirname(file), path))) broken.push(file + ' -> ' + target)
+      }
+    }
+    expect(broken).toEqual([])
+  })
+
+  test('the decision on the four files says where each lives, who writes it, and how a hand edit of the run or the board is told', () => {
+    const adr = read('.agents/decisions/0030-pace-files.md')
+    expect(adr).toContain('# 30. Four files, one truth per fact')
+    // Where each file lives: the worktree's folder, the machine's layer, the repo's common directory
+    for (const where of ['.pace/plan.json', '.pace/run.json', '.pace/fleet.json', '.pace/handoff.md', '~/.config/pace/fleet.json', '<git-common-dir>/pace/board.json']) expect(adr).toContain(where)
+    // A hand edit that is valid is told by the seal, and a refused file leaves the last good one
+    for (const word of ['`rev`', '`sum`', 'canonical JSON', 'board.json.prev', 'run.json.prev']) expect(adr).toContain(word)
+    expect(adr).toContain('only `run.json` says a step is done')
+    expect(read('.agents/decisions/README.md')).toContain('(0030-pace-files.md)')
+  })
 })

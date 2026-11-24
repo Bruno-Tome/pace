@@ -46,3 +46,4 @@ Number a new one after the last, and never rewrite an accepted one: supersede it
 - [27. The meter and the driver, and runs driven by tools](0027-meter-driver-tools.md)
 - [28. Checks are data, and pace decides when the run stops](0028-checks-first-class.md)
 - [29. TypeBox is the one validator](0029-typebox.md)
+- [30. Four files, one truth per fact](0030-pace-files.md)

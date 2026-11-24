@@ -1,0 +1,83 @@
+# 30. Four files, one truth per fact
+
+Status: accepted, 2026-11-24 (the user's decisions). Builds on [28](0028-checks-first-class.md), where a Check is data pace runs, and [29](0029-typebox.md), where every JSON pace reads is validated strictly. ADR 31 (the fleet file and the board) takes two of the four further.
+
+## Context
+
+A run's state has been spread over places that each know a part of it: the roadmap's Markdown (the steps, and a tick as `[x]` that the model edits by hand), `PaceRun` in the session's preferences (the phase, the waits, the checks), and the pace feed (a summary for the views). That has three costs:
+
+- **A tick rewrites the plan.** The plan's text moves on every step, so it cannot be held still, reviewed or shared while a run goes on, and `core/run.ts` locks the plan to its branch to tell a checkout from the model's own edit.
+- **A run belongs to a session, not to a worktree.** A new session or a second host cannot pick it up, and nothing says who drives it.
+- **Agents have nowhere to talk.** One reaches another only through its terminal.
+
+Putting each fact in a file makes it a field. The risk is the same fact in two files, written by two writers, disagreeing. This decision says which file owns which fact, where each lives, and how pace tells its own write from someone else's.
+
+## Decision
+
+**Four files, four jobs.**
+
+| File | Says | Lives | Written by |
+| --- | --- | --- | --- |
+| `plan.json` | what to do, and how the run may do it: the goal, the checks, the run's policy, the steps with their sub-steps, needs and groups, the revisions | `.pace/plan.json` in the worktree, committed | a person, or the model through `pace_replan` |
+| `run.json` | where the run stands: each step's state, who finished it and how, the waits, the checks' results, the log | `.pace/run.json` in the worktree, not committed | pace's driver, only |
+| `fleet.json` | who may be started and how many: hosts, templates, limits, the spawn policy | the machine's layer `~/.config/pace/fleet.json`, and the repo's `.pace/fleet.json`, committed, which can only tighten the machine's | a person |
+| `board.json` | who is doing what, what they said, what was asked of whom | `<git-common-dir>/pace/board.json`: one per repo, shared by every worktree of it, never committed | pace, on the agents' tool calls |
+
+`.pace/handoff.md` is the one other file in the folder: not data, the note a session leaves for the next. It has no schema, and it is not committed.
+
+### One truth per fact
+
+A fact has one home. Anywhere else it is a reference that is checked when it is read, or a rendering.
+
+| Fact | Its home | Elsewhere it is |
+| --- | --- | --- |
+| what the steps are, their order, their needs and groups, the policy, the checks' definitions | `plan.json` | `run.json` names the plan it follows by path, sha256 and revision, and holds no step text |
+| a step is done: when, with what evidence and commit, by whom | `run.json` | the roadmap's `[x]` is rendered from it; the feed's `run?` and `/pace status` read it |
+| why the plan changed | `plan.json`'s `revisions`, which only grow | `run.json` holds the revision it follows, so a plan that moved is seen |
+| a check's last result, the waits, the holds, the log | `run.json` | the views read them |
+| who may be started, and how many | `fleet.json` (the two layers, merged on read, never written back) | the board's spawns record what was decided |
+| who is working on what, a message, a claim on a path | `board.json` | the fleet view shows it |
+
+Four consequences:
+
+- **A tick goes to `run.json`, never to `plan.json`:** only `run.json` says a step is done, so the plan's text is whole when the run ends, and the lock that told a checkout from a model's edit is not needed for a JSON plan.
+- **The plan changes on purpose.** A person edits it, and an edit that is valid is accepted between turns and refused, with its paths, when it is not. The model changes it only through `pace_replan` with a validated patch; a direct edit of it is refused where the host has a hook before a tool runs and detected where it has none (the step that adds the tool).
+- **The fleet file holds no state and the board holds no policy.** What was started is on the board; what may be started is in the fleet file. How a plan step that goes to the fleet is tied to its task is ADR 31's.
+- **The feed is not a fifth file.** It stays the quota's live state (ADR 6, 24) and gains a summary of the run read from `run.json`; nothing is written to the feed that a reader cannot rebuild.
+
+What is volatile stays in memory and is rebuilt as `rearm` does: a turn under way, the prompt sent and the last one, a timer that is armed.
+
+### How a hand edit is told
+
+`plan.json` and `fleet.json` are a person's: a hand edit is how they are written, and the strict read (ADR 29) is the whole guard, with the plan's sha256 and revision in `run.json` to say it moved. `run.json` and `board.json` are pace's, and an edit by hand is refused even when it is valid, which a schema cannot see. Each carries two fields that pace writes:
+
+- `rev`: an integer, 1 at the first write and one more at each write after it. It only grows.
+- `sum`: the sha256, in hex, of the file's canonical JSON without `sum` (keys sorted at every level, no whitespace, UTF-8). The hash is the pure one in `core/account.ts`.
+
+A write is atomic: the new file is written beside the old one and renamed over it. Before it replaces a file that verifies, pace keeps that file as `run.json.prev` or `board.json.prev`.
+
+A read checks the schema, then `rev` and `sum`. A file that fails either is **refused**, and the last good file stands:
+
+- pace answers from the `.prev` file when it verifies, and says which file it refused and why: the paths of the schema's faults, or that the `sum` does not match, so the file was edited by hand. It says so where the host says things (a toast, a pane), not in the conversation (ADR 5).
+- The next write by pace puts the good state back. An edit that was meant goes through the tool for it (`pace_step_done`, `pace_replan`, `/pace say`, `/pace task`).
+- A file that does not verify and has no `.prev` is never written over: pace says so, and the run or the board does not start from it.
+
+A `sum` is no secret. Anyone can work it out again, so it tells a casual edit from pace's own write, and it is no defence against someone who means to forge it. It does not claim to be.
+
+## Weighed
+
+- **One file for the plan and the run, a tick in the plan.** It is what the Markdown plan does. The plan moves on every tick, which is what the branch lock exists to untangle, and a plan cannot be shared while a run changes it.
+- **The run kept in the session's preferences, as now.** It cannot follow the worktree to a new session or another host, and nothing says who drives it.
+- **`run.json` committed.** It is one run's state, would conflict between branches, and carries sessions' ids into history. What is shared is the plan and the fleet.
+- **A board for each worktree.** Delegation across worktrees is the point, so they must share one. The git common directory is shared by every worktree of a repo and by no other repo, and it is never committed.
+- **A signature (an HMAC) in place of `sum`.** It needs a secret kept on a machine where the person who edits the file and the process that writes it are the same user, so it would claim more than it gives.
+- **A database.** The engine has none, and a file a person can read and diff is the point.
+- **The schema alone telling a hand edit.** An edit that is valid passes it. Only a seal says the file was not pace's.
+
+## Consequences
+
+- `core/paths.ts` names the files and `adapters/filestore.ts` writes them atomically and reads them strictly, with `.prev`; `RunFile` gains `rev` and `sum` there. No run file has been written yet, so its `v` stays 1.
+- The board's store (group C) takes a lock and compares `rev` before the rename; ADR 31 says how, with the fleet file's two layers.
+- `.gitignore` stops ignoring `.pace/` as a whole: the plan and the fleet are shared, `run.json` and `handoff.md` are not. The README's *what pace stores* section names the paths, and its test ties it to them.
+- A Markdown plan keeps working for a release, with its tick in the Markdown: the one place a tick still edits a plan, and a path the README and the changelog mark as on its way out.
+- This decision has no code of its own. The steps that follow add their lines to the changelog.
