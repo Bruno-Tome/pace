@@ -107,6 +107,31 @@ function nested(files: Record<string, string>, more: Partial<DriverCtx> = {}): D
   }
 }
 
+describe('a run command on a plan file whose models are the host\'s own ids', () => {
+  const own = structuredClone(JSON_PLAN)
+  own.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
+  const ownText = planText(own)
+  const files = { '.pace/plan.json': ownText, '.pace/run.json': JSON.stringify(seedRun(own, [], 1, 1, sha256Hex(ownText)), null, 2) + '\n' }
+
+  test('is refused at the start under Claude\'s ladder, by the path of the model', async () => {
+    const r = (await drive({ kind: 'auto', plan: '.pace/plan.json', max: 40 }, nested(files)))!
+    expect(r.events).toEqual([])
+    expect(r.say).toContain('$.run.models.main')
+  })
+
+  test('starts where the host ranks no model (ladder: null), auto mode and ultra pace, and resumes', async () => {
+    const auto = (await drive({ kind: 'auto', plan: '.pace/plan.json', max: 40 }, nested(files, { ladder: null })))!
+    expect(auto.events).toMatchObject([{ kind: 'start', plan: '.pace/plan.json' }])
+    const ultra = (await drive({ kind: 'ultra', plan: '.pace/plan.json', max: 80 }, nested(files, { ladder: null })))!
+    expect(ultra.events).toMatchObject([{ kind: 'start', plan: '.pace/plan.json' }])
+    const resumed = (await drive({ kind: 'resume' }, nested(files, { ladder: null, stored: AUTO({ plan: '.pace/plan.json' }) })))!
+    expect(resumed.events).toMatchObject([{ kind: 'resume', lacks: null }])
+    const refused = (await drive({ kind: 'resume' }, nested(files, { stored: AUTO({ plan: '.pace/plan.json' }) })))!
+    expect(refused.events).toEqual([])
+    expect(refused.say).toContain('$.run.models.main')
+  })
+})
+
 describe('a run command on a plan file', () => {
   test('starts by the plan file\'s name, capturing what the plan never answers, and says so', async () => {
     // The turns are the plan file's (a converted plan says 80), as the command named none

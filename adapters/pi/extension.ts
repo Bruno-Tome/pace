@@ -360,6 +360,8 @@ export default function pace(pi: Pi): void {
     const stored = prev?.snapshot.auto ?? null
     const d = await drive(action, {
       cwd: ctx.cwd, now: Date.now(), stored, ...(ctx.model?.id ? { model: ctx.model.id } : {}), effort: pi.getThinkingLevel(),
+      // pi ranks no model: the models a plan file names are pi's own ids, taken as given
+      ladder: null,
       list: async dir => { try { return readdirSync(dir) } catch { return [] } },
       read: async p => { try { return readFileSync(p, 'utf8') } catch { return '' } },
     })

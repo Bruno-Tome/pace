@@ -667,6 +667,38 @@ function planFolder() {
   return { cwd, text, plan: mine }
 }
 
+describe('a plan file whose models are pi\'s own ids, in pi', () => {
+  /** A folder with a plan file whose run names the models pi offers, and its run file */
+  function ownFolder() {
+    const cwd = mkdtempSync(join(tmpdir(), 'pace-planfile-own-'))
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const own = structuredClone(plan)
+    own.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
+    const text = planText(own)
+    mkdirSync(join(cwd, '.pace'))
+    writeFileSync(join(cwd, '.pace/plan.json'), text)
+    writeFileSync(join(cwd, '.pace/run.json'), JSON.stringify(seedRun(own, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    return { cwd, plan: own }
+  }
+
+  test('/pace auto and /pace ultra start on it: pi ranks no model, and a step done is ticked in run.json', async () => {
+    home()
+    const { cwd, plan } = ownFolder()
+    const { pi, fire, drawn, pace, tools } = fakePi({ cwd })
+    extension(pi)
+    await pace('auto .pace/plan.json')
+    expect(drawn.notes.some(n => n.includes('Auto mode on: .pace/plan.json'))).toBe(true)
+    await fire('input', { source: 'extension' })
+    expect((await tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'did it' })).content[0]!.text).toContain('Ticked step 1')
+    const now = readRunFile(readFileSync(join(cwd, '.pace/run.json'), 'utf8'), plan)
+    expect(now.ok && now.value.steps['one']!.state).toBe('done')
+    await pace('auto off')
+    await pace('ultra .pace/plan.json')
+    expect(drawn.notes.some(n => n.includes('Ultra pace on: .pace/plan.json'))).toBe(true)
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+})
+
 describe('a plan file in pi', () => {
   test('/pace auto on .pace/plan.json: a step ticked by the tool lands in run.json, and plan.json is not written', async () => {
     home()

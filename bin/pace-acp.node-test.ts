@@ -294,9 +294,11 @@ describe('pace between an ACP client and an agent', () => {
 
 describe('a plan file in ACP, past its first read', () => {
   /** The proxy on a plan file (two steps) whose run file has its own count of ticks; the pace tools' server is started as the agent would, and a call on it answered */
-  async function planRun(ticks: number, agentEnv: (dir: string, text: string) => Record<string, string> = () => ({})) {
+  async function planRun(ticks: number, agentEnv: (dir: string, text: string) => Record<string, string> = () => ({}), own = false) {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
     const { plan } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    // The models the agent behind the proxy offers are its own ids, which a plan may name
+    if (own) plan.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
     const text = planText(plan)
     mkdirSync(join(dir, '.pace'))
     writeFileSync(join(dir, '.pace/plan.json'), text)
@@ -335,6 +337,14 @@ describe('a plan file in ACP, past its first read', () => {
 
   const agentLog = (dir: string) => { try { return readFileSync(join(dir, 'agent.log'), 'utf8') } catch { return '' } }
   const exists = (dir: string, p: string) => existsSync(join(dir, p))
+
+  test('a plan file whose models are the agent\'s own ids starts a run: the proxy ranks no model, and its first prompt reaches the agent', async () => {
+    const r = await planRun(0, undefined, true)
+    try {
+      await r.until(() => agentLog(r.dir).includes('Work through the plan in .pace/plan.json'), 150)
+      expect(agentLog(r.dir)).toContain('Work through the plan in .pace/plan.json')
+    } finally { r.stop() }
+  })
 
   test('a plan file the model rewrote in pace\'s own turn is put back byte for byte, kept in plan.json.rejected, and the review it owes names it', async () => {
     const r = await planRun(0, (dir, text) => ({ FAKE_EDIT: JSON.stringify({ path: join(dir, '.pace/plan.json'), text: text.replace('Draw the band.', 'Draw the band twice.'), on: '' }), FAKE_ANSWER: 'Done.\nPACE: NEXT' }))

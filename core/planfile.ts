@@ -89,8 +89,8 @@ export type PlanCheck = Plan['checks'][number]
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never
 export const CHECK_IS_THE_CHECKS_MODULES: Same<PlanCheck, Check> = true
 
-/** What `planProblems` knows beyond the plan: the fleet's templates (when it is known) and the ladder the models are ranked on (Claude's by default) */
-export type PlanContext = { templates?: readonly string[]; ladder?: Ladder }
+/** What `planProblems` knows beyond the plan: the fleet's templates (when it is known) and the ladder the models are ranked on: Claude's by default, a host's own, or `null` where nothing is ranked (a reader of the plan, a host with no ladder) */
+export type PlanContext = { templates?: readonly string[]; ladder?: Ladder | null }
 
 /** The names an id could be that every object already has */
 const RESERVED = new Set(['constructor'])
@@ -99,7 +99,7 @@ const RESERVED = new Set(['constructor'])
 export function planProblems(plan: Plan, o: PlanContext = {}): Problem[] {
   const out: Problem[] = []
   const add = (path: string, message: string) => out.push({ path, message })
-  const ladder = o.ladder ?? CLAUDE_LADDER
+  const ladder = o.ladder === undefined ? CLAUDE_LADDER : o.ladder
 
   // Ids are unique across steps and sub-steps (pace_step_done names either), and across checks
   const ids = new Map<string, string>()
@@ -154,17 +154,19 @@ export function planProblems(plan: Plan, o: PlanContext = {}): Problem[] {
   // A verify names a check of the plan
   plan.steps.forEach((s, i) => { if (s.verify !== null && !checkIds.has(s.verify)) add('$.steps[' + i + '].verify', 'names no check') })
 
-  // The run's models go up the ladder, and so do its efforts
-  const { floor, main, ceiling } = plan.run.models
-  const ranks = { floor: rankIn(ladder.models, floor), main: rankIn(ladder.models, main), ceiling: rankIn(ladder.models, ceiling) }
-  for (const key of ['floor', 'main', 'ceiling'] as const) if (ranks[key] < 0) add('$.run.models.' + key, 'is not on the ladder')
-  if (ranks.floor >= 0 && ranks.main >= 0 && ranks.floor > ranks.main) add('$.run.models.floor', 'is above main (' + main + ') on the ladder')
-  if (ranks.main >= 0 && ranks.ceiling >= 0 && ranks.main > ranks.ceiling) add('$.run.models.main', 'is above ceiling (' + ceiling + ') on the ladder')
-  const efforts = plan.run.effort
-  const [low, high] = [ladder.efforts.indexOf(efforts.floor), ladder.efforts.indexOf(efforts.ceiling)]
-  if (low < 0) add('$.run.effort.floor', 'is not on the ladder')
-  if (high < 0) add('$.run.effort.ceiling', 'is not on the ladder')
-  if (low >= 0 && high >= 0 && low > high) add('$.run.effort.floor', 'is above ceiling (' + efforts.ceiling + ') on the ladder')
+  // The run's models go up the ladder, and so do its efforts; a host that has no ladder asks for none (`ladder: null`) and its models are its own
+  if (ladder) {
+    const { floor, main, ceiling } = plan.run.models
+    const ranks = { floor: rankIn(ladder.models, floor), main: rankIn(ladder.models, main), ceiling: rankIn(ladder.models, ceiling) }
+    for (const key of ['floor', 'main', 'ceiling'] as const) if (ranks[key] < 0) add('$.run.models.' + key, 'is not on the ladder')
+    if (ranks.floor >= 0 && ranks.main >= 0 && ranks.floor > ranks.main) add('$.run.models.floor', 'is above main (' + main + ') on the ladder')
+    if (ranks.main >= 0 && ranks.ceiling >= 0 && ranks.main > ranks.ceiling) add('$.run.models.main', 'is above ceiling (' + ceiling + ') on the ladder')
+    const efforts = plan.run.effort
+    const [low, high] = [ladder.efforts.indexOf(efforts.floor), ladder.efforts.indexOf(efforts.ceiling)]
+    if (low < 0) add('$.run.effort.floor', 'is not on the ladder')
+    if (high < 0) add('$.run.effort.ceiling', 'is not on the ladder')
+    if (low >= 0 && high >= 0 && low > high) add('$.run.effort.floor', 'is above ceiling (' + efforts.ceiling + ') on the ladder')
+  }
 
   // An ultra plan has a goal to check
   if (plan.run.mode === 'ultra' && !plan.checks.some(c => c.gate === 'goal')) add('$.checks', 'an ultra plan needs a check that gates the goal')

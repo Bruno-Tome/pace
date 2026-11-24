@@ -252,9 +252,11 @@ describe('a plan file in Hermes, past its first read', () => {
   const startIn = (cwd: string) => ({ method: 'session/new', params: { session: 'h1', cwd, mode: 'session' } })
   const cmd = (id: number, args: string) => ({ id, method: '_pace/command', params: { session: 'h1', args } })
   /** A folder with a plan file (two steps) whose run file has its own count of ticks */
-  function folder(ticks: number) {
+  function folder(ticks: number, own = false) {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
     const { plan } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    // The models Hermes offers are its own ids, which a plan may name
+    if (own) plan.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
     const planned = planText(plan)
     const cwd = mkdtempSync(join(tmpdir(), 'pace-work-'))
     mkdirSync(join(cwd, '.pace'))
@@ -275,6 +277,12 @@ describe('a plan file in Hermes, past its first read', () => {
   const rewritten = (f: { planned: string }) => f.planned.replace('Draw the band.', 'Draw the band twice.')
   const plan = (f: { cwd: string }, p = '.pace/plan.json') => readFileSync(join(f.cwd, p), 'utf8')
   const rejected = (f: { cwd: string }) => existsSync(join(f.cwd, '.pace/plan.json.rejected'))
+
+  test('a plan file whose models are Hermes\'s own ids starts a run: the bridge ranks no model, and its first prompt is injected', async () => {
+    const f = folder(0, true)
+    const got = await bridge(f.dir, [startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json')], {}, injected(1))
+    expect(got.filter(m => m.method === '_pace/inject').map(m => m.params.text).join('\n')).toContain('.pace/plan.json')
+  })
 
   test('a plan file the model rewrote in pace\'s own turn is put back byte for byte, kept in plan.json.rejected, and the review it owes names it', async () => {
     const f = folder(0)

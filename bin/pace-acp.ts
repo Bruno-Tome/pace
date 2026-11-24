@@ -232,6 +232,8 @@ async function paceCommand(session: string, args: string): Promise<string> {
       const cwd = sessions.get(session)?.cwd ?? process.cwd()
       const d = await drive(a, {
         cwd, now: Date.now(), stored: feed.snapshot.auto ?? null, ...(modelOf(session) ? { model: modelOf(session) } : {}),
+        // The agent behind the proxy has its own models, which pace does not rank: a plan file's are taken as given
+        ladder: null,
         list: async dir => { try { return readdirSync(dir) } catch { return [] } },
         read: async p => textOf(p),
       })

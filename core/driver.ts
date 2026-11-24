@@ -7,6 +7,7 @@ import type { PaceAuto, PaceUltra } from '../types'
 import type { PaceAction } from './api.ts'
 import { ignoreText } from './auto.ts'
 import { startingGear } from './gearing.ts'
+import type { Ladder } from './gears.ts'
 import { clampGear, policyStart } from './policy.ts'
 import { namedChecks } from './checks.ts'
 import { resolvePlan } from './plan.ts'
@@ -31,6 +32,8 @@ export type DriverCtx = {
   effort?: string
   /** A turn is under way as the run starts: the run sends nothing on top of it */
   turnUnderway?: boolean
+  /** The ladder the plan file's models are ranked on at a start: Claude's when the host names none, its own, or `null` for a host that ranks no model (a plan's models are then its own ids, taken as given) */
+  ladder?: Ladder | null
 }
 
 /** What a command comes to: what to say to the user, the events for the run in order, and, for a resume, the plan's name on disk (the run keeps it from here) */
@@ -62,7 +65,7 @@ export async function drive(a: PaceAction, c: DriverCtx): Promise<Driven | null>
       const mode = stored.ultra ? 'ultra' : 'auto'
       const found = await resolvePlan(listed, c.cwd, stored.plan)
       if ('error' in found) return { say: `${found.error}. /pace ${mode} <plan file> starts a run on another file, /pace ${mode} off ends this one`, events: [] }
-      const read = await planFacts(io, found.plan)
+      const read = await planFacts(io, found.plan, c.ladder === undefined ? undefined : { ladder: c.ladder })
       if (!read.ok) return { say: `${read.error}. Fix the plan and /pace ${mode} resume, or /pace ${mode} off ends this run`, events: [] }
       const lacks = lacksOf(mode, read.facts, found.plan)
       if (lacks) return { say: `${lacks}. Fix the plan and /pace ${mode} resume, or /pace ${mode} off ends this run`, events: [] }
@@ -72,7 +75,7 @@ export async function drive(a: PaceAction, c: DriverCtx): Promise<Driven | null>
       const ultra = a.kind === 'ultra'
       const found = await resolvePlan(listed, c.cwd, a.plan)
       if ('error' in found) return { say: found.error, events: [] }
-      const read = await planFacts(io, found.plan)
+      const read = await planFacts(io, found.plan, c.ladder === undefined ? undefined : { ladder: c.ladder })
       if (!read.ok) return { say: read.error, events: [] }
       const facts = read.facts
       const lacks = lacksOf(ultra ? 'ultra' : 'auto', facts, found.plan)

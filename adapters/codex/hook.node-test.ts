@@ -494,6 +494,22 @@ describe('sub-steps, in Codex', () => {
   })
 })
 
+describe('a plan file whose models are Codex\'s own ids, in Codex', () => {
+  test('/pace auto starts a run on it: Codex ranks no model, and the first prompt goes on', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-own-'))
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const own = structuredClone(plan)
+    own.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
+    const text = planText(own)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(own, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    const started = JSON.stringify(out(run(homeWith(), promptAt(dir, '/pace auto .pace/plan.json'))))
+    expect(started).toContain('Work through the plan in .pace/plan.json')
+    expect(started).not.toContain('$.run.models')
+  })
+})
+
 describe('a patch to a plan file, in Codex', () => {
   /** A folder with a plan file (two steps) and its run file */
   function workJson(): { dir: string } {

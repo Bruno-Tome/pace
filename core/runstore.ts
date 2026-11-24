@@ -34,7 +34,7 @@ export type Kept = { ok: true; wrote: boolean } | { ok: false; why: string }
 export async function keepRun(io: PlanIO, plan: string, run: PaceRun, at: number): Promise<Kept> {
   if (!isJsonPlan(plan)) return { ok: false, why: `${plan} is not a plan file: a Markdown plan has no run file` }
   const text = await io.read(plan)
-  const read = readPlan(text)
+  const read = readPlan(text, { ladder: null })
   if (!read.ok) return { ok: false, why: `${plan} is not a valid plan file: ${said(read.problems)}` }
   const path = runFileOf(plan)
   const sha = sha256Hex(text)
@@ -72,7 +72,7 @@ export type Recalled = { kind: 'none' } | { kind: 'ok'; run: PaceRun } | { kind:
 /** The run kept for the plan file `plan`, read from its run file alone */
 export async function recallRun(io: Pick<PlanIO, 'read' | 'exists'>, plan: string): Promise<Recalled> {
   if (!isJsonPlan(plan)) return { kind: 'none' }
-  const read = readPlan(await io.read(plan))
+  const read = readPlan(await io.read(plan), { ladder: null })
   if (!read.ok) return { kind: 'refused', why: `${plan} is not a valid plan file: ${said(read.problems)}` }
   const path = runFileOf(plan)
   const planText = await io.read(plan)

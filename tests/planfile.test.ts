@@ -174,6 +174,16 @@ describe('the plan file, what a schema cannot say', () => {
     expect(efforts('max', 'xhigh')).toEqual([{ path: '$.run.effort.floor', message: 'is not on the ladder' }])
   })
 
+  test('a ladder of null ranks no model: a plan whose models are another host\'s own ids has no problem there, and Claude\'s ladder, the default, refuses them with their paths', () => {
+    const own: PlanFile = { ...PLAN, run: { ...PLAN.run, models: { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' } } }
+    expect(problems(own).map(p => p.path).sort()).toEqual(['$.run.models.ceiling', '$.run.models.floor', '$.run.models.main'])
+    expect(problems(own, { ladder: null })).toEqual([])
+    const bad: PlanFile = { ...own, run: { ...own.run, effort: { floor: 'whatever' as never, ceiling: 'else' as never } } }
+    expect(problems(bad, { ladder: null })).toEqual([])
+    expect(readPlan(JSON.stringify(own)).ok).toBe(false)
+    expect(readPlan(JSON.stringify(own), { ladder: null }).ok).toBe(true)
+  })
+
   test('an ultra plan has a check that gates the goal, and an auto plan may have none', () => {
     const ultra = { ...PLAN, checks: [check('unit')] }
     expect(problems(ultra)).toEqual([{ path: '$.checks', message: 'an ultra plan needs a check that gates the goal' }])

@@ -189,6 +189,8 @@ async function command(id: string, args: string): Promise<string> {
       const stored = feed.snapshot.auto ?? null
       const d = await drive(a, {
         cwd: s.cwd || process.cwd(), now: Date.now(), stored,
+        // Hermes has its own models, which pace does not rank: a plan file's are taken as given
+        ladder: null,
         list: async dir => { try { return readdirSync(dir) } catch { return [] } },
         read: async p => textOf(p),
       })

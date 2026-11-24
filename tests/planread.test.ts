@@ -5,7 +5,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../core/account.ts'
 import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
-import { guardPlanText, isJsonPlan, planFacts, lacksOf, planMoved, planPutBack, planState, runFileOf, tickPlan, goalOfPlan, stepsOfPlan, underway, type PlanIO } from '../core/planread.ts'
+import { patchPlan, guardPlanText, isJsonPlan, planFacts, lacksOf, planMoved, planPutBack, planState, runFileOf, tickPlan, goalOfPlan, stepsOfPlan, underway, type PlanIO } from '../core/planread.ts'
 import { readRunFile } from '../core/runfile.ts'
 import { stepsOf } from '../core/plan.ts'
 import { readPlan } from '../core/planfile.ts'
@@ -452,5 +452,42 @@ describe('sub-steps of a plan file', () => {
     const text = await tickPlan(md.io, 'PLAN.md', 1, TICK, 'part-a')
     expect(!text.ok && text.why).toContain('no sub-steps')
     expect(md.files['PLAN.md']).toBe(TOY)
+  })
+})
+
+describe('a plan file whose models are another host\'s own ids', () => {
+  const P = '.pace/plan.json'
+  const TICK = { at: 7_000, evidence: 'ran it', by: BY }
+  const own = structuredClone(plan)
+  own.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
+  const OWN_TEXT = planText(own)
+  const runOf = (ids: string[]) => JSON.stringify(seedRun(own, ids, 1, 1, sha256Hex(OWN_TEXT)), null, 2) + '\n'
+
+  test('reads its steps and its run as any plan file does: a reader asks nothing of the ladder', async () => {
+    const m = memory({ [P]: OWN_TEXT, '.pace/run.json': runOf(['write-the-adr']) })
+    const state = await planState(m.io, P)
+    expect(state.refused).toBeNull()
+    expect(state.steps.map(s => s.state)).toEqual(['done', 'next', 'next', 'next'])
+  })
+
+  test('is ticked and patched, and the files it writes read back', async () => {
+    const m = memory({ [P]: OWN_TEXT, '.pace/run.json': runOf(['write-the-adr']) })
+    expect(await tickPlan(m.io, P, 1, TICK)).toEqual({ ok: true })
+    const patched = await patchPlan(m.io, P, [{ kind: 'add', title: 'Three' }], { why: 'a step is missing', at: 8_000 })
+    expect(patched.ok).toBe(true)
+    const state = await planState(m.io, P)
+    expect(state.refused).toBeNull()
+    expect(state.steps.length).toBe(5)
+    expect(state.steps[1]!.state).toBe('done')
+  })
+
+  test('is refused at a start under Claude\'s ladder, by the path of the model, and starts where the host ranks none', async () => {
+    const m = memory({ [P]: OWN_TEXT })
+    const claude = await planFacts(m.io, P)
+    expect(claude.ok).toBe(false)
+    expect(!claude.ok && claude.error).toContain('$.run.models.main')
+    const host = await planFacts(m.io, P, { ladder: null })
+    expect(host.ok).toBe(true)
+    expect(host.ok && host.facts.policy?.models.main).toBe('gpt-5.6-sol')
   })
 })

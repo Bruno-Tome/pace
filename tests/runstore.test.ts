@@ -35,6 +35,19 @@ const disk = (files: Record<string, string>): { io: PlanIO; files: Record<string
 const withPlan = (extra: Record<string, string> = {}) => disk({ [P]: JSON_TEXT, ...extra })
 const fileOf = (d: { files: Record<string, string> }) => JSON.parse(d.files[RUN_FILE]!)
 
+describe('a run kept for a plan file whose models are another host\'s own ids', () => {
+  const own = structuredClone(plan)
+  own.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
+  const text = planText(own)
+
+  test('is kept and recalled as any run is: the store asks nothing of the ladder', async () => {
+    const d = disk({ [P]: text })
+    expect(await keepRun(d.io, P, RUN, NOW)).toMatchObject({ ok: true, wrote: true })
+    const back = await recallRun(d.io, P)
+    expect(back.kind).toBe('ok')
+  })
+})
+
 describe('keeping a run in run.json', () => {
   test('the first save makes the file: rev 1, the steps as the plan has them with none done, and the run\'s own phase, turns and limit; read back whole it is the run', async () => {
     const d = withPlan()

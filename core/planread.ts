@@ -9,7 +9,10 @@ import { isJsonPlan, PREV_SUFFIX } from './paths.ts'
 import { checksOf, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, revisionsOf, stepsOf, tickStep, type Goal, type Step } from './plan.ts'
 import { planText, seedRun } from './planconvert.ts'
 import { applyPatch } from './planpatch.ts'
-import { planProblems, readPlan, type Plan } from './planfile.ts'
+import { planProblems, readPlan, type Plan, type PlanContext } from './planfile.ts'
+
+/** What reading a plan file asks of the models' ladder: nothing. A plan file whose models are another host's own ids is a valid plan; the start of a run asks the host's ladder (`planFacts`) */
+const NO_LADDER: PlanContext = { ladder: null }
 import { readRunFile, readRunFileOn, reseedRun, type RunFile } from './runfile.ts'
 import { sealed } from './seal.ts'
 import { loadSealedVia, saveSealedVia, sealedState, sealedText, type Loaded, type SealedIO } from './sealedfile.ts'
@@ -79,7 +82,7 @@ async function runOf(io: PlanReader, plan: string, valid: Plan, planText: string
 export async function planState(io: PlanReader, plan: string): Promise<PlanState> {
   const text = await io.read(plan)
   if (!isJsonPlan(plan)) { const steps = stepsOf(text, false); return { kind: 'markdown', steps, revision: revisionsOf(text), ticks: doneCount(steps), mark: text, text, refused: null } }
-  const read = readPlan(text)
+  const read = readPlan(text, NO_LADDER)
   if (!read.ok) return { kind: 'json', steps: [], revision: 0, ticks: 0, mark: `${text}\0${await io.read(runFileOf(plan))}`, text: '', refused: `${plan} is refused: ${said(read.problems)}` }
   const { text: runText, loaded } = await runOf(io, plan, read.value, text)
   const run = loaded.state === 'ok' || loaded.state === 'prev' ? loaded.value : null
@@ -115,15 +118,16 @@ export function planMoved(before: PlanState | null, now: PlanState): { ticked: b
 export type PlanFacts = { kind: 'markdown' | 'json'; steps: Step[]; revision: number; goal: Goal | null; checks: Check[]; neverAnswer: string[]; text: string; policy: Plan['run'] | null }
 
 /** The facts of a plan, or why they cannot be had: a JSON plan that is not there, not valid, or whose run file is refused (edited by hand), with the paths */
-export async function planFacts(io: PlanReader, plan: string): Promise<{ ok: true; facts: PlanFacts } | { ok: false; error: string }> {
+export async function planFacts(io: PlanReader, plan: string, ctx?: PlanContext): Promise<{ ok: true; facts: PlanFacts } | { ok: false; error: string }> {
   const text = await io.read(plan)
   if (!isJsonPlan(plan)) {
     return { ok: true, facts: { kind: 'markdown', steps: stepsOf(text, false), revision: revisionsOf(text), goal: goalOf(text), checks: checksOf(text), neverAnswer: neverAutoAnswerOf(text), text, policy: null } }
   }
   if (!text) return { ok: false, error: `${plan} is not there` }
-  const read = readPlan(text)
+  const read = readPlan(text, NO_LADDER)
   if (!read.ok) return { ok: false, error: `${plan} is not a valid plan file: ${said(read.problems)}` }
-  const broken = planProblems(read.value)
+  // A reader asks nothing of the ladder; the start asks the host's: Claude's when it names none, none when it says it ranks none
+  const broken = planProblems(read.value, ctx)
   if (broken.length) return { ok: false, error: `${plan} is not a valid plan file: ${said(broken)}` }
   const { loaded } = await runOf(io, plan, read.value, text)
   const refused = refusal(runFileOf(plan), loaded)
@@ -164,14 +168,14 @@ export async function guardPlanText(io: Pick<PlanIO, 'read' | 'write'>, plan: st
 export async function patchPlan(io: PlanIO, plan: string, patch: PlanPatch, o: { why: string; at: number }): Promise<{ ok: true; revision: number; summary: string } | { ok: false; why: string }> {
   if (!isJsonPlan(plan)) return { ok: false, why: `${plan} is a Markdown plan: a patch applies to a plan file (.pace/plan.json), so change the steps in the review and log it under Revisions` }
   const text = await io.read(plan)
-  const read = readPlan(text)
+  const read = readPlan(text, NO_LADDER)
   if (!read.ok) return { ok: false, why: `${plan} is not a valid plan file: ${said(read.problems)}` }
   const path = runFileOf(plan)
   const loaded = await loadSealedVia(io, path, t => readRunFileOn(t, read.value, { sha256: sha256Hex(text), at: o.at }))
   const refused = refusal(path, loaded)
   if (refused) return { ok: false, why: refused }
   const was = loaded.state === 'ok' ? loaded.value : null
-  const patched = applyPatch(read.value, patch, was, o)
+  const patched = applyPatch(read.value, patch, was, { ...o, ctx: NO_LADDER })
   if (!patched.ok) return { ok: false, why: said(patched.problems) }
   const next = planText(patched.plan)
   await io.write(plan, next)
@@ -221,7 +225,7 @@ export async function tickPlan(io: PlanIO, plan: string, index: number, o: Ticke
     return { ok: true }
   }
   const text = await io.read(plan)
-  const read = readPlan(text)
+  const read = readPlan(text, NO_LADDER)
   if (!read.ok) return { ok: false, why: `${plan} is not a valid plan file: ${said(read.problems)}` }
   const step = read.value.steps[index]
   if (!step) return { ok: false, why: `${plan} has no step ${index + 1}` }

@@ -356,6 +356,8 @@ async function command(home: string, feed: PaceFeed, args: string, cwd: string):
     default: {
       const d = await drive(a, {
         cwd, now: Date.now(), stored: feed.snapshot.auto ?? null,
+        // Codex ranks no model: the models a plan file names are Codex's own ids, taken as given
+        ladder: null,
         list: async dir => { try { return readdirSync(dir) } catch { return [] } },
         read: async p => { try { return readFileSync(p, 'utf8') } catch { return '' } },
       })
