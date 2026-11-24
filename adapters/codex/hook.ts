@@ -302,7 +302,11 @@ class Session {
     const gone = r.phase === 'idle' || (r.phase === 'done' && !r.closing)
     this.feed = withAuto(this.home, this.feed, gone ? null : autoOfRun(r))
     if (!gone) {
-      const file: RunFile = { run: r, room: roomFor(this.feed, Date.now()), steps: (await this.plan()).steps, applied: this.applied }
+      const plan = await this.plan()
+      // A plan file that is not valid is said once in the session, and the server is told, so a step done is answered with why (a run file that is refused is said below, where it cannot be kept)
+      const refused = plan.refused && plan.refused.startsWith(r.plan) ? plan.refused : undefined
+      if (refused) this.refuse(`pace: ${refused}`)
+      const file: RunFile = { run: r, room: roomFor(this.feed, Date.now()), steps: plan.steps, applied: this.applied, ...(refused ? { refused } : {}) }
       diskFiles.write(runPath(join(this.home, MCP_DIR), MCP_KEY), JSON.stringify(file))
       // A run on a plan file is kept in its run file too; a run file that cannot be kept is said once in the session (the run goes on in the feed)
       if (isJsonPlan(r.plan)) {

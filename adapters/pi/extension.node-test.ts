@@ -706,6 +706,22 @@ describe('a plan file in pi', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
+  test('a plan file that breaks mid-run is refused by name: pace_step_done answers with its paths, and nothing is ticked', async () => {
+    home()
+    const { cwd, text } = planFolder()
+    const { pi, fire, pace, tools } = fakePi({ cwd })
+    extension(pi)
+    await pace('auto .pace/plan.json')
+    await fire('input', { source: 'extension' })
+    writeFileSync(join(cwd, '.pace/plan.json'), text.replace('"maxTurns"', '"maxTurnz"'))
+    const before = readFileSync(join(cwd, '.pace/run.json'), 'utf8')
+    let error = ''
+    try { await tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'did it' }) } catch (e) { error = String(e) }
+    expect(error).toContain('.pace/plan.json is refused')
+    expect(readFileSync(join(cwd, '.pace/run.json'), 'utf8')).toBe(before)
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
   test('a plan file that is not valid is refused with the path of what is wrong, and no run starts', async () => {
     home()
     const { cwd, text } = planFolder()

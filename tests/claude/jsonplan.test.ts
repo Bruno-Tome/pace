@@ -87,6 +87,39 @@ test('pace_replan with a patch edits plan.json and run.json at once, and the rev
   expect(w.submitted.at(-1)).toContain('Your patch was applied: added ship-it')
 })
 
+test('a plan file edited by hand between turns is followed: the step added is one pace_step_done ticks, and run.json goes on for the new plan', async ($, on) => {
+  const w = jsonWorld(on)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  const edited = JSON.parse(PLAN_TEXT)
+  edited.steps.push({ id: 'ship-it', title: 'Ship it', detail: '', owner: 'model', kind: 'work', needs: [], parallel: null, substeps: [], agent: null, verify: null, tags: [] })
+  w.files['/tmp/.pace/plan.json'] = JSON.stringify(edited, null, 2) + '\n'
+  const r: any = await call($, 'pace_step_done', { step: 4, evidence: 'shipped' })
+  expect(r.deny).toBeUndefined()
+  const run = JSON.parse(w.files['/tmp/.pace/run.json']!)
+  expect(Object.keys(run.steps)).toEqual([...ids, 'ship-it'])
+  expect(run.steps['ship-it'].state).toBe('done')
+})
+
+test('a plan file that breaks mid-run is refused by name: pace_step_done answers with its paths, and the end of a turn says it once', async ($, on) => {
+  const w = jsonWorld(on)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  w.files['/tmp/.pace/plan.json'] = PLAN_TEXT.replace('"v": 1', '"v": 2')
+  const r: any = await call($, 'pace_step_done', { step: 1, evidence: 'x' })
+  expect(r.deny).toContain('.pace/plan.json is refused')
+  expect(r.deny).toContain('$.v')
+  const said = () => w.toasts.filter(t => t.includes('.pace/plan.json is refused')).length
+  await turnEnds($, 'Done.')
+  await w.clock.advance(1)
+  expect(said()).toBe(1)
+  await turnEnds($, 'Again.')
+  await w.clock.advance(1)
+  expect(said()).toBe(1)
+})
+
 test('the steps of the run come from both files: /pace status counts what run.json says is done', async ($, on) => {
   const w = jsonWorld(on, 1)
   await start($)

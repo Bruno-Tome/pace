@@ -126,6 +126,26 @@ describe('the MCP server', () => {
 })
 
 // The contract on the server's port: the run stored in the file the server reads, and read back equal
+describe('a plan that the host says is refused', () => {
+  const REFUSED = '.pace/plan.json is refused: $.v is not 1'
+  test('answers a step done with why, and the event queued for the host carries it', () => {
+    const f = memory()
+    f.write(runPath(D, K), JSON.stringify({ run: started(), room: ROOM, steps: [], applied: 0, refused: REFUSED }))
+    const r = tool(f, 'pace_step_done', { step: 1, evidence: 'x' })
+    expect(r.isError).toBe(true)
+    expect(text(r)).toContain(REFUSED)
+    expect(inboxFrom(f, D, K)[0]).toMatchObject({ kind: 'tool', refused: REFUSED })
+  })
+
+  test('is in the run file as the host wrote it, and a file with none says none', () => {
+    const f = memory()
+    f.write(runPath(D, K), JSON.stringify({ run: started(), room: ROOM, steps: [], applied: 0, refused: REFUSED }))
+    expect(readRunFile(f, D, K)!.refused).toBe(REFUSED)
+    put(f, started())
+    expect('refused' in readRunFile(f, D, K)!).toBe(false)
+  })
+})
+
 describe('what the host has applied', () => {
   test('is not stepped again: an event at or below the file\'s count leaves the steps as the host stored them', () => {
     const f = memory()

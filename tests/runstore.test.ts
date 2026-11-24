@@ -137,7 +137,7 @@ describe('recalling a run from run.json', () => {
     expect(r.kind === 'ok' && [r.run.phase, r.run.done, r.run.total, r.run.step]).toEqual(['idle', 1, 3, 'Add the test.'])
   })
 
-  test('is refused, saying which file and why, for a file edited by hand, one cut short, and one the plan contradicts; a .prev that stands in for it is not read as the run', async () => {
+  test('is refused, saying which file and why, for a file edited by hand and one cut short; a .prev that stands in for it is not read as the run', async () => {
     const good = withPlan()
     await keepRun(good.io, P, RUN, NOW)
     await keepRun(good.io, P, { ...RUN, turns: 4 }, NOW + 1)
@@ -146,9 +146,17 @@ describe('recalling a run from run.json', () => {
     expect(r.kind === 'refused' && r.why).toContain(RUN_FILE + ' is refused')
     const cut = withPlan({ [RUN_FILE]: '' })
     expect((await recallRun(cut.io, P)).kind).toBe('refused')
+  })
+
+  // This test used to say a run file the plan contradicts is refused, with a step dropped from the plan as its example. A plan a person edits is no contradiction (ADR 0030, the step "The two files
+  // move together"): the run file is followed to it, so it is read back with the plan's steps; the refusals that are left are a file edited by hand and one cut short, above.
+  test('follows a plan a person edited: a step dropped from it is dropped from the run read back', async () => {
+    const good = withPlan()
+    await keepRun(good.io, P, RUN, NOW)
     const other = { ...plan, steps: plan.steps.slice(0, 2) }
-    const contradicted = disk({ [P]: planText(other), [RUN_FILE]: good.files[RUN_FILE]! })
-    expect((await recallRun(contradicted.io, P)).kind).toBe('refused')
+    const followed = disk({ [P]: planText(other), [RUN_FILE]: good.files[RUN_FILE]! })
+    const r = await recallRun(followed.io, P)
+    expect(r.kind === 'ok' && r.run.total).toBe(2)
   })
 })
 

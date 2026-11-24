@@ -131,7 +131,8 @@ export type RunEvent = { at: number } & (
   | { kind: 'stop' }
   | { kind: 'resume'; lacks: string | null }
   /** A tool call that passed its schema, with the plan's steps as they are now and its revision (the count of lines under ## Revisions) */
-  | { kind: 'tool'; call: ToolCall; steps: readonly Step[]; revision?: number; ticks?: number }
+  /** `refused`: why the plan file or its run file is refused, when it is (core/planread.ts `PlanState.refused`): a step cannot be ticked in a plan that is not there to tick */
+  | { kind: 'tool'; call: ToolCall; steps: readonly Step[]; revision?: number; ticks?: number; refused?: string }
   | { kind: 'turn.start'; owner: TurnOwner }
   /** `running`: a script, a shell, a subagent or a monitor still running; `progressed`: the plan or the handoff file changed */
   /** `ticked`: the turn ticked a step in the plan (a model that edits the file itself); `lock`: ticked steps it changed with no revision logged; `waitingOn`: what a script or shell it left running is for */
@@ -323,13 +324,15 @@ function ultraSend(s: Run, room: Room, at: number, fx: Effect[]): Run {
   return review ? startExtras(out, fx, at, { ...seenOf(s), allDone: false, reviewing: true }) : out
 }
 
-function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: number, fx: Effect[], revision = 0, ticks = doneOf(steps)): Run {
+function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: number, fx: Effect[], revision = 0, ticks = doneOf(steps), refused?: string): Run {
   if (!live(s)) { fx.push({ kind: 'answer', result: NO_RUN }); return s }
   const refuse = (text: string) => { fx.push({ kind: 'answer', result: { ok: false, text: text + ' Nothing was changed.' } }); return s }
   // A pace call is made in a turn: one that was not heard to start (a host that missed it) is taken to be pace's own
   const counted = (n: Run): Run => ({ ...n, sent: false, turn: { owner: n.turn?.owner ?? 'pace', calls: (n.turn?.calls ?? 0) + 1, progressed: true, ...(n.turn?.ticked ? { ticked: true as const } : {}) } })
   switch (call.tool) {
     case 'pace_step_done': {
+      // A plan that is refused has no step to tick: the answer says why, and not that the plan has no steps
+      if (refused) return refuse(refused + '.')
       const r = resolveStep(steps, call.step)
       if ('refusal' in r) return refuse(r.refusal + '.')
       const was = steps[r.index]!.state === 'done'
@@ -642,7 +645,7 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       if (woke.turn || woke.sent || woke.block) return { ...woke, turns: s.turns, phase: woke.block ? 'parked' : 'running' }
       return proceed({ ...woke, turns: s.turns }, room, at, fx)
     }
-    case 'tool': return tool(s, e.call, e.steps, room, at, fx, e.revision, e.ticks)
+    case 'tool': return tool(s, e.call, e.steps, room, at, fx, e.revision, e.ticks, e.refused)
     case 'turn.start': {
       // The answer to a task parked on arrives as a turn of the user's or the engine's: either lifts the block
       const lifted = e.owner !== 'pace' && s.block

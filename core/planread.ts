@@ -10,7 +10,7 @@ import { checksOf, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks
 import { planText, seedRun } from './planconvert.ts'
 import { applyPatch } from './planpatch.ts'
 import { planProblems, readPlan, type Plan } from './planfile.ts'
-import { readRunFile, reseedRun, type RunFile } from './runfile.ts'
+import { readRunFile, readRunFileOn, reseedRun, type RunFile } from './runfile.ts'
 import { sealed } from './seal.ts'
 import { loadSealedVia, saveSealedVia, sealedState, sealedText, type Loaded, type SealedIO } from './sealedfile.ts'
 import type { Problem } from './schema.ts'
@@ -62,10 +62,11 @@ export const refusal = (path: string, loaded: Loaded<RunFile>): string | null =>
   loaded.state === 'prev' ? `${path} is refused: ${said(loaded.refused)}` : loaded.state === 'refused' ? `${path} is refused: ${said(loaded.problems)}` : null
 
 /** The run file for a plan, as read: its text, and the file it comes to (the `.prev` when that one stands in for a refused file, looked at only then) */
-async function runOf(io: PlanReader, plan: string, valid: Plan): Promise<{ text: string; loaded: Loaded<RunFile> }> {
+async function runOf(io: PlanReader, plan: string, valid: Plan, planText: string): Promise<{ text: string; loaded: Loaded<RunFile> }> {
   const path = runFileOf(plan)
   const text = await sealedText(io, path)
-  const reader = (t: string) => readRunFile(t, valid)
+  // A run file the plan has moved from, by a person's edit, is read as followed to the plan (nothing is written by a read)
+  const reader = (t: string) => readRunFileOn(t, valid, { sha256: sha256Hex(planText) })
   const first = sealedState(text, null, reader)
   return { text: text ?? '', loaded: first.state === 'refused' ? sealedState(text, await sealedText(io, path + PREV_SUFFIX), reader) : first }
 }
@@ -75,8 +76,8 @@ export async function planState(io: PlanReader, plan: string): Promise<PlanState
   const text = await io.read(plan)
   if (!isJsonPlan(plan)) { const steps = stepsOf(text, false); return { kind: 'markdown', steps, revision: revisionsOf(text), ticks: doneCount(steps), mark: text, text, refused: null } }
   const read = readPlan(text)
-  if (!read.ok) return { kind: 'json', steps: [], revision: 0, ticks: 0, mark: `${text}\0${await io.read(runFileOf(plan))}`, text: '', refused: null }
-  const { text: runText, loaded } = await runOf(io, plan, read.value)
+  if (!read.ok) return { kind: 'json', steps: [], revision: 0, ticks: 0, mark: `${text}\0${await io.read(runFileOf(plan))}`, text: '', refused: `${plan} is refused: ${said(read.problems)}` }
+  const { text: runText, loaded } = await runOf(io, plan, read.value, text)
   const run = loaded.state === 'ok' || loaded.state === 'prev' ? loaded.value : null
   const steps = stepsOfPlan(read.value, run)
   return { kind: 'json', steps, revision: read.value.revisions.length, ticks: run?.ticks ?? doneCount(steps), mark: `${text}\0${runText}`, text: '', refused: refusal(runFileOf(plan), loaded) }
@@ -120,7 +121,7 @@ export async function planFacts(io: PlanReader, plan: string): Promise<{ ok: tru
   if (!read.ok) return { ok: false, error: `${plan} is not a valid plan file: ${said(read.problems)}` }
   const broken = planProblems(read.value)
   if (broken.length) return { ok: false, error: `${plan} is not a valid plan file: ${said(broken)}` }
-  const { loaded } = await runOf(io, plan, read.value)
+  const { loaded } = await runOf(io, plan, read.value, text)
   const refused = refusal(runFileOf(plan), loaded)
   if (refused) return { ok: false, error: refused }
   const run = loaded.state === 'ok' ? loaded.value : null
@@ -142,7 +143,7 @@ export async function patchPlan(io: PlanIO, plan: string, patch: PlanPatch, o: {
   const read = readPlan(text)
   if (!read.ok) return { ok: false, why: `${plan} is not a valid plan file: ${said(read.problems)}` }
   const path = runFileOf(plan)
-  const loaded = await loadSealedVia(io, path, t => readRunFile(t, read.value))
+  const loaded = await loadSealedVia(io, path, t => readRunFileOn(t, read.value, { sha256: sha256Hex(text), at: o.at }))
   const refused = refusal(path, loaded)
   if (refused) return { ok: false, why: refused }
   const was = loaded.state === 'ok' ? loaded.value : null
@@ -152,9 +153,8 @@ export async function patchPlan(io: PlanIO, plan: string, patch: PlanPatch, o: {
   await io.write(plan, next)
   // With no run file there is nothing to keep in step: the first tick starts one from the plan as it is
   if (was) {
-    // The file that is there is the old plan's and the one that is written the new plan's: the revision tells them apart, so a file that holds either is read
-    const either = (t: string) => { const now = readRunFile(t, patched.plan); return now.ok ? now : readRunFile(t, read.value) }
-    const saved = await saveSealedVia(io, path, either, rev => reseedRun(was, patched.plan, { at: o.at, sha256: sha256Hex(next), rev })).catch(e => ({ ok: false as const, problems: [{ path, message: String(e) }] }))
+    // The file that is there is read on the old plan (followed to it when a person moved it) and the one that is written must be the new plan's, exactly
+    const saved = await saveSealedVia(io, path, t => readRunFileOn(t, read.value, { sha256: sha256Hex(text), at: o.at }), rev => reseedRun(was, patched.plan, { at: o.at, sha256: sha256Hex(next), rev }), t => readRunFile(t, patched.plan)).catch(e => ({ ok: false as const, problems: [{ path, message: String(e) }] }))
     if (!saved.ok) {
       // Both files or neither: the plan goes back as it was
       await io.write(plan, text).catch(() => {})
@@ -194,11 +194,11 @@ export async function tickPlan(io: PlanIO, plan: string, index: number, o: Ticke
   const step = read.value.steps[index]
   if (!step) return { ok: false, why: `${plan} has no step ${index + 1}` }
   const path = runFileOf(plan)
-  const reader = (t: string) => readRunFile(t, read.value)
+  const reader = (t: string) => readRunFileOn(t, read.value, { sha256: sha256Hex(text), at: o.at })
   const loaded = await loadSealedVia(io, path, reader)
   const refused = refusal(path, loaded)
   if (refused) return { ok: false, why: refused }
   if (loaded.state === 'ok' && finished(loaded.value, step.id)) return { ok: false, why: `${step.title} is already done` }
-  const saved = await saveSealedVia(io, path, reader, (rev, was) => ticked(read.value, was, step.id, o, rev, sha256Hex(text)))
+  const saved = await saveSealedVia(io, path, reader, (rev, was) => ticked(read.value, was, step.id, o, rev, sha256Hex(text)), t => readRunFile(t, read.value))
   return saved.ok ? { ok: true } : { ok: false, why: `${path} could not be written: ${said(saved.problems)}` }
 }

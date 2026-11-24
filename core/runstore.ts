@@ -8,8 +8,8 @@ import { isJsonPlan } from './paths.ts'
 import { seedRun } from './planconvert.ts'
 import { readPlan, type Plan } from './planfile.ts'
 import { refusal, runFileOf, said, type PlanIO } from './planread.ts'
-import { fromRunFile, readRunFile, toRunFile, type RunFile } from './runfile.ts'
-import { loadSealedVia, saveSealedVia } from './sealedfile.ts'
+import { fromRunFile, readRunFile, readRunFileOn, toRunFile, type RunFile } from './runfile.ts'
+import { loadSealedVia, saveSealedVia, sealedText } from './sealedfile.ts'
 
 /** The name the run gives the plan's goal check (core/checks.ts `lineCheck`): a plan may call its own check anything */
 const RUN_GOAL = 'goal'
@@ -38,10 +38,13 @@ export async function keepRun(io: PlanIO, plan: string, run: PaceRun, at: number
   if (!read.ok) return { ok: false, why: `${plan} is not a valid plan file: ${said(read.problems)}` }
   const path = runFileOf(plan)
   const sha = sha256Hex(text)
-  const reader = (t: string) => readRunFile(t, read.value)
+  const reader = (t: string) => readRunFileOn(t, read.value, { sha256: sha, at })
   const loaded = await loadSealedVia(io, path, reader)
   const refused = refusal(path, loaded)
   if (refused) return { ok: false, why: refused }
+  // A file the plan has moved from (a person's edit) is read as followed to it, and is written so: it is not "nothing changed"
+  const current = await sealedText(io, path)
+  const moved = loaded.state === 'ok' && current !== null && !readRunFile(current, read.value).ok
   const goal = goalIdOf(read.value)
   const make = (rev: number, was: RunFile | null): RunFile => {
     const base = was ?? seedRun(read.value, [], at, rev, sha)
@@ -58,8 +61,8 @@ export async function keepRun(io: PlanIO, plan: string, run: PaceRun, at: number
         : base.log,
     })
   }
-  if (loaded.state === 'ok' && make(loaded.value.rev, loaded.value).sum === loaded.value.sum) return { ok: true, wrote: false }
-  const saved = await saveSealedVia(io, path, reader, make)
+  if (loaded.state === 'ok' && !moved && make(loaded.value.rev, loaded.value).sum === loaded.value.sum) return { ok: true, wrote: false }
+  const saved = await saveSealedVia(io, path, reader, make, t => readRunFile(t, read.value))
   return saved.ok ? { ok: true, wrote: true } : { ok: false, why: `${path} could not be written: ${said(saved.problems)}` }
 }
 
@@ -72,7 +75,8 @@ export async function recallRun(io: Pick<PlanIO, 'read' | 'exists'>, plan: strin
   const read = readPlan(await io.read(plan))
   if (!read.ok) return { kind: 'refused', why: `${plan} is not a valid plan file: ${said(read.problems)}` }
   const path = runFileOf(plan)
-  const loaded = await loadSealedVia({ write: async () => {}, ...io }, path, t => readRunFile(t, read.value))
+  const planText = await io.read(plan)
+  const loaded = await loadSealedVia({ write: async () => {}, ...io }, path, t => readRunFileOn(t, read.value, { sha256: sha256Hex(planText) }))
   if (loaded.state === 'none') return { kind: 'none' }
   const refused = refusal(path, loaded)
   if (refused || loaded.state !== 'ok') return { kind: 'refused', why: refused ?? `${path} is refused` }

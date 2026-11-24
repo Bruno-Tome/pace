@@ -508,6 +508,33 @@ describe('a patch to a plan file, in Codex', () => {
   })
 })
 
+describe('a plan file that breaks mid-run, in Codex', () => {
+  function brokenJson(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-broken-'))
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const text = planText(plan)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(plan, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    return dir
+  }
+  const breakPlan = (dir: string) => writeFileSync(join(dir, '.pace/plan.json'), readFileSync(join(dir, '.pace/plan.json'), 'utf8').replace('"v": 1', '"v": 2'))
+
+  test('is said at the Stop that meets it, once, with its paths, and a step done after it is answered with why where it used to say the plan has no steps', () => {
+    const dir = brokenJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    breakPlan(dir)
+    const first = JSON.stringify(out(run(home, stopAt(dir, 'Done with one.'))))
+    expect(first).toContain('.pace/plan.json is refused')
+    expect(first).toContain('$.v')
+    const answer = mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did it' })
+    expect(answer.isError).toBe(true)
+    expect(answer.content[0].text).toContain('.pace/plan.json is refused')
+    expect(JSON.stringify(out(run(home, stopAt(dir, 'Still going.'))))).not.toContain('.pace/plan.json is refused')
+  })
+})
+
 describe('a run file that is refused, in Codex', () => {
   /** A plan file whose run file is then hand-edited into something the reader refuses */
   function refusedJson(): string {

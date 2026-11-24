@@ -922,6 +922,8 @@ const overriddenText = (p: PolicyStart | null): string => (p?.policy.overrides ?
 let lastEffort: PaceGear['effort'] = 'high'
 /** The plan as the last turn left it, for ultra pace's ticks and lock; null before one was read */
 let planMark: PlanState | null = null
+/** The refusal of the plan file last said, so that it is said once until it changes or is put right */
+let refusedSaid: string | null = null
 /** The branch checked out when the last turn began or ended, which tells a checkout from a model's edit of the plan; null outside git or before one was read */
 let branchMark: string | null = null
 /** Subagents at work that the Agent tool started, by id: ultra pace's gear caps how many */
@@ -1117,7 +1119,7 @@ async function paceTool($: Engine, name: string, e: Record<string, unknown>): Pr
   if (!auto) return { deny: NO_RUN.text }
   const now = await planState(planIO($), auto.plan)
   const r = await runnerOf($)
-  const effects = await r.dispatch({ at: await $.clock.now(), kind: 'tool', call: read.call, steps: now.steps, revision: now.revision, ticks: now.ticks })
+  const effects = await r.dispatch({ at: await $.clock.now(), kind: 'tool', call: read.call, steps: now.steps, revision: now.revision, ticks: now.ticks, ...(now.refused ? { refused: now.refused } : {}) })
   // A subagent that reported before the wait was set has nothing more to say
   const set = r.state().wait
   if (read.call.tool === 'pace_wait' && set) {
@@ -1336,6 +1338,9 @@ async function afterTurn($: Engine, answer: string, aborted: boolean, inFlight?:
   if (auto && !auto.paused) {
     if (auto.heldUntil != null) return
     const now = await planState(planIO($), auto.plan)
+    // A plan file that is not valid is said once, with its paths (a run file that is refused is said by the store, when it cannot keep the run)
+    if (now.refused && now.refused.startsWith(auto.plan) && now.refused !== refusedSaid) $.ui.toast('pace: ' + now.refused)
+    refusedSaid = now.refused
     const before = planMark ?? now
     planMark = now
     // A branch checked out during the turn rewrote the plan: that is no one's edit of a ticked step, so the lock stays out of it

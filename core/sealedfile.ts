@@ -29,16 +29,17 @@ export function sealedState<T extends { rev: number }>(current: string | null, p
 export type Save<T> = { ok: true; value: T; text: string; keepAsPrev: string | null; dropPrev: boolean } | { ok: false; problems: Problem[] }
 
 /**
- * The next save: `make(rev, was)` builds the file for the rev one above the last good one (1 for the first), with the file it replaces (null for the first), and the reader must accept it (what pace
- * writes always matches what it reads). A file that fails with no `.prev` is not written over: the problems come back instead.
+ * The next save: `make(rev, was)` builds the file for the rev one above the last good one (1 for the first), with the file it replaces (null for the first), and `check` (the reader by default) must accept it
+ * (what pace writes always matches what it reads: a reader that follows a plan that moved reads the file that is there, and `check` is the strict one for the file that is written). A file that fails with no `.prev`
+ * is not written over: the problems come back instead.
  */
-export function sealedSave<T extends { rev: number }>(current: string | null, prev: string | null, read: Reader<T>, make: (rev: number, was: T | null) => T): Save<T> {
+export function sealedSave<T extends { rev: number }>(current: string | null, prev: string | null, read: Reader<T>, make: (rev: number, was: T | null) => T, check: Reader<T> = read): Save<T> {
   const loaded = sealedState(current, prev, read)
   if (loaded.state === 'refused') return { ok: false, problems: loaded.problems }
   const was = loaded.state === 'none' ? null : loaded.value
   const value = make((was?.rev ?? 0) + 1, was)
   const text = `${JSON.stringify(value, null, 2)}\n`
-  const checked = read(text)
+  const checked = check(text)
   if (!checked.ok) return { ok: false, problems: checked.problems }
   // A new run has nothing of an old one to fall back on
   return { ok: true, value, text, keepAsPrev: loaded.state === 'ok' ? current : null, dropPrev: loaded.state === 'none' }
@@ -63,10 +64,10 @@ export async function loadSealedVia<T extends { rev: number }>(io: SealedIO, pat
 }
 
 /** Saves the next file through a port: the `.prev` first, then the file whole. A port that cannot remove empties the old run's `.prev`, and only when there is one */
-export async function saveSealedVia<T extends { rev: number }>(io: SealedIO, path: string, read: Reader<T>, make: (rev: number, was: T | null) => T): Promise<{ ok: true; value: T } | { ok: false; problems: Problem[] }> {
+export async function saveSealedVia<T extends { rev: number }>(io: SealedIO, path: string, read: Reader<T>, make: (rev: number, was: T | null) => T, check: Reader<T> = read): Promise<{ ok: true; value: T } | { ok: false; problems: Problem[] }> {
   const prevPath = path + PREV_SUFFIX
   const prev = await sealedText(io, prevPath)
-  const next = sealedSave(await sealedText(io, path), prev, read, make)
+  const next = sealedSave(await sealedText(io, path), prev, read, make, check)
   if (!next.ok) return next
   if (next.keepAsPrev !== null) await io.write(prevPath, next.keepAsPrev)
   else if (next.dropPrev && prev !== null) await (io.remove ? io.remove(prevPath) : io.write(prevPath, ''))

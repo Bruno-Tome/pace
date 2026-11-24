@@ -10,7 +10,8 @@ import type { Room } from '../../core/throttle.ts'
 
 export type Files = { read(path: string): string | undefined; write(path: string, text: string): void; append(path: string, text: string): void }
 
-export type RunFile = { run: Run; room: Room; steps: Step[]; applied: number }
+/** `refused`: why the host's plan is refused (a plan file that is not valid), when it is: a step done is answered with it */
+export type RunFile = { run: Run; room: Room; steps: Step[]; applied: number; refused?: string }
 
 const safe = (key: string) => key.replace(/[^A-Za-z0-9_-]/g, '_')
 export const runPath = (dir: string, key: string) => `${dir}/${safe(key)}.run.json`
@@ -24,7 +25,7 @@ export function readRunFile(files: Files, dir: string, key: string): RunFile | u
   const raw = files.read(runPath(dir, key))
   const v = raw === undefined ? undefined : (json(raw) as Partial<RunFile> | undefined)
   if (!v || typeof v !== 'object' || !v.run || !v.room || !Array.isArray(v.steps)) return undefined
-  return { run: v.run, room: v.room, steps: v.steps, applied: typeof v.applied === 'number' ? v.applied : 0 }
+  return { run: v.run, room: v.room, steps: v.steps, applied: typeof v.applied === 'number' ? v.applied : 0, ...(typeof v.refused === 'string' ? { refused: v.refused } : {}) }
 }
 
 /** The inbox's events from the `from`th on; a line that does not read is skipped */
@@ -33,7 +34,7 @@ export function inboxFrom(files: Files, dir: string, key: string, from = 0): Run
 }
 
 /** The run as the server sees it now: the run file with the inbox's unapplied events stepped over it; undefined while no run is on */
-export function seenRun(files: Files, dir: string, key: string): { run: Run; room: Room; steps: Step[] } | undefined {
+export function seenRun(files: Files, dir: string, key: string): { run: Run; room: Room; steps: Step[]; refused?: string } | undefined {
   const f = readRunFile(files, dir, key)
   if (!f || f.run.phase === 'idle') return undefined
   let run = f.run
@@ -44,7 +45,7 @@ export function seenRun(files: Files, dir: string, key: string): { run: Run; roo
     run = out.state
     for (const fx of out.effects) if (fx.kind === 'tick') steps = steps.map((s, i) => (i === fx.index ? { ...s, state: 'done' as const } : s))
   }
-  return { run, room: f.room, steps }
+  return { run, room: f.room, steps, ...(f.refused ? { refused: f.refused } : {}) }
 }
 
 export const enqueue = (files: Files, dir: string, key: string, e: RunEvent): void => files.append(inboxPath(dir, key), JSON.stringify(e) + '\n')
