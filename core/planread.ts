@@ -7,13 +7,15 @@ import { sha256Hex } from './account.ts'
 import type { Check } from './checks.ts'
 import { isJsonPlan, PREV_SUFFIX } from './paths.ts'
 import { checksOf, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, revisionsOf, stepsOf, tickStep, type Goal, type Step } from './plan.ts'
-import { seedRun } from './planconvert.ts'
+import { planText, seedRun } from './planconvert.ts'
+import { applyPatch } from './planpatch.ts'
 import { planProblems, readPlan, type Plan } from './planfile.ts'
-import { readRunFile, type RunFile } from './runfile.ts'
+import { readRunFile, reseedRun, type RunFile } from './runfile.ts'
 import { sealed } from './seal.ts'
 import { loadSealedVia, saveSealedVia, sealedState, sealedText, type Loaded, type SealedIO } from './sealedfile.ts'
 import type { Problem } from './schema.ts'
 import { shellWord } from './tmux.ts'
+import type { PlanPatch } from './tools.ts'
 
 /** What a run asks of files: a path's text ('' when it is not there), a whole-file write, and, when the host can, a removal and whether a path is there (see SealedIO) */
 export type PlanIO = SealedIO
@@ -131,6 +133,35 @@ export function lacksOf(kind: 'auto' | 'ultra', facts: PlanFacts, plan: string):
   if (facts.kind === 'markdown') return planLacks(kind, facts.text, plan)
   if (kind === 'ultra') return null
   return facts.steps.some(s => s.state !== 'done') ? null : `${plan} has no step left to do: auto mode works through a plan with steps not yet done`
+}
+
+/** What a patch to the plan file came to: the revision it made and what it did, or why nothing was changed */
+export async function patchPlan(io: PlanIO, plan: string, patch: PlanPatch, o: { why: string; at: number }): Promise<{ ok: true; revision: number; summary: string } | { ok: false; why: string }> {
+  if (!isJsonPlan(plan)) return { ok: false, why: `${plan} is a Markdown plan: a patch applies to a plan file (.pace/plan.json), so change the steps in the review and log it under Revisions` }
+  const text = await io.read(plan)
+  const read = readPlan(text)
+  if (!read.ok) return { ok: false, why: `${plan} is not a valid plan file: ${said(read.problems)}` }
+  const path = runFileOf(plan)
+  const loaded = await loadSealedVia(io, path, t => readRunFile(t, read.value))
+  const refused = refusal(path, loaded)
+  if (refused) return { ok: false, why: refused }
+  const was = loaded.state === 'ok' ? loaded.value : null
+  const patched = applyPatch(read.value, patch, was, o)
+  if (!patched.ok) return { ok: false, why: said(patched.problems) }
+  const next = planText(patched.plan)
+  await io.write(plan, next)
+  // With no run file there is nothing to keep in step: the first tick starts one from the plan as it is
+  if (was) {
+    // The file that is there is the old plan's and the one that is written the new plan's: the revision tells them apart, so a file that holds either is read
+    const either = (t: string) => { const now = readRunFile(t, patched.plan); return now.ok ? now : readRunFile(t, read.value) }
+    const saved = await saveSealedVia(io, path, either, rev => reseedRun(was, patched.plan, { at: o.at, sha256: sha256Hex(next), rev })).catch(e => ({ ok: false as const, problems: [{ path, message: String(e) }] }))
+    if (!saved.ok) {
+      // Both files or neither: the plan goes back as it was
+      await io.write(plan, text).catch(() => {})
+      return { ok: false, why: `${path} could not be written, so the plan was left as it was: ${said(saved.problems)}` }
+    }
+  }
+  return { ok: true, revision: patched.plan.revisions.length, summary: patched.summary }
 }
 
 /** Who ticked and how they know: when, the evidence, and the session, host and model */

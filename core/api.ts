@@ -6,6 +6,7 @@
 import type { PaceCacheInfo, PaceSnapshot, PaceWarmMode } from '../types'
 import { idle, step, type Effect, type Run, type RunEvent } from './run.ts'
 import type { Room } from './throttle.ts'
+import type { PlanPatch } from './tools.ts'
 import type { WaitItem } from './waits.ts'
 import { warmModeFor } from './onpace.ts'
 import { warmAction } from './cache.ts'
@@ -254,6 +255,8 @@ export type RunHost = {
   recall(): void | Promise<void>
   /** Tick the step at `index`; `evidence` is how the model knows it is done */
   tick(index: number, evidence?: string): void | Promise<void>
+  /** Apply the model's patch to the plan file; what came of it comes back as a `plan.patched` event */
+  replan(why: string, patch: PlanPatch): void | Promise<void>
   answer(result: { ok: boolean; text: string }): void | Promise<void>
   arm(timer: 'hold' | 'stall' | 'retry', at: number): void | Promise<void>
   disarm(timer: 'hold' | 'stall' | 'retry' | 'all'): void | Promise<void>
@@ -295,6 +298,7 @@ export async function runEffects(state: Run, effects: readonly Effect[], host: R
       case 'send': await host.send(e.prompt, e.clear); break
       case 'recall': await host.recall(); break
       case 'tick': await host.tick(e.index, e.evidence); break
+      case 'replan': await host.replan(e.why, e.patch); break
       case 'answer': await host.answer(e.result); break
       case 'arm': await host.arm(e.timer, e.at); break
       case 'disarm': await host.disarm(e.timer); break

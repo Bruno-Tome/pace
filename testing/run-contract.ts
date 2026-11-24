@@ -30,6 +30,7 @@ export function recorder(): { host: RunHost; calls: Calls } {
     send: (prompt, clear) => { calls.sends.push(prompt); note('send' + (clear ? ' clear' : '')) },
     recall: () => note('recall'),
     tick: i => note('tick ' + i),
+    replan: (why, patch) => note('replan ' + patch.length + ' ' + why),
     answer: r => note('answer ' + (r.ok ? 'ok' : 'refused') + ': ' + r.text),
     arm: (t, at) => note('arm ' + t + ' ' + (at - T)),
     disarm: t => note('disarm ' + t),
@@ -49,7 +50,7 @@ export function tee(a: RunHost, b: RunHost): RunHost {
     await (a[k] as (...x: unknown[]) => unknown)(...args)
     await (b[k] as (...x: unknown[]) => unknown)(...args)
   }) as RunHost[K]
-  return { store: both('store'), send: both('send'), recall: both('recall'), tick: both('tick'), answer: both('answer'), arm: both('arm'), disarm: both('disarm'), poll: both('poll'), unpoll: both('unpoll'), check: both('check'), killCheck: both('killCheck'), fanout: both('fanout'), toast: both('toast') }
+  return { store: both('store'), send: both('send'), recall: both('recall'), tick: both('tick'), replan: both('replan'), answer: both('answer'), arm: both('arm'), disarm: both('disarm'), poll: both('poll'), unpoll: both('unpoll'), check: both('check'), killCheck: both('killCheck'), fanout: both('fanout'), toast: both('toast') }
 }
 
 const BASE_START: RunEvent = { at: T, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null }
@@ -108,6 +109,13 @@ export function runContract(host: string, make: (port: RunHost) => Runner, plan?
     test('a replan owes a review, which the next prompt carries', async () => {
       const { calls } = await scene(START, PACE_TURN, call({ tool: 'pace_replan', why: 'a step is missing' }), END)
       expect(calls.sends[calls.sends.length - 1]).toContain('Review the plan')
+    })
+
+    test('a replan with a patch is applied before it is answered, asked of the host once with its why and its patch, and still owes the review', async () => {
+      const { run, calls } = await scene(START, PACE_TURN, call({ tool: 'pace_replan', why: 'a step is missing', patch: [{ kind: 'add', title: 'Five' }] }))
+      expect(calls.all.filter(c => c.startsWith('replan '))).toEqual(['replan 1 a step is missing'])
+      expect(calls.all.findIndex(c => c.startsWith('replan '))).toBeLessThan(calls.all.findIndex(c => c.startsWith('answer ')))
+      expect(run.state().reviews).toBe(1)
     })
 
     // A wait on a Check needs one running, which its own scene below sets up

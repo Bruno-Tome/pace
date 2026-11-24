@@ -15,7 +15,7 @@ import { checkMinutes, type Step } from './plan.ts'
 import { attemptOf, checkOf, lineCheck, recordRun, seenChecks, streakText, type Check, type CheckRun, type ChecksState, type Owed } from './checks.ts'
 import type { Room } from './throttle.ts'
 import {
-  blockResult, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, roomResult, stepDoneResult, waitResult, type ToolCall, type ToolResult,
+  blockResult, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, roomResult, stepDoneResult, waitResult, type PlanPatch, type ToolCall, type ToolResult,
 } from './tools.ts'
 import {
   closingPrompt, gearNote, integratePrompt, planPrompt, reviewPrompt, REVIEW_EVERY, verifyPrompt, workPrompt,
@@ -145,6 +145,11 @@ export type RunEvent = { at: number } & (
   | { kind: 'wait.item'; id: string; index: number; text: string; timedOut?: boolean; quiet?: true }
   /** `check`: the id of the Check that ended, the goal's when absent */
   | { kind: 'check.finished'; check?: string; result: 'pass' | 'fail' | 'timeout' | 'unstarted'; revision: number; current: number; allTicked: boolean; ticks?: number; exit?: number | null; output?: string }
+  /**
+   * What came of a patch the host was asked to apply (the `replan` effect): the revision it made and what it did, or why nothing was changed. The review that is owed says it.
+   */
+  | { kind: 'plan.patched'; ok: true; revision: number; summary: string }
+  | { kind: 'plan.patched'; ok: false; why: string }
   | { kind: 'compaction' }
   /** The run is over: the plan is done (the marker fallback's `DONE` in auto mode); `why` is what is said */
   | { kind: 'done'; why?: string }
@@ -166,6 +171,8 @@ export type Effect =
   | { kind: 'recall' }
   /** Tick the step at `index`; `evidence`: how the model knows it is done, for a host that keeps it */
   | { kind: 'tick'; index: number; evidence?: string }
+  /** Apply the model's patch to the plan file (core/planread.ts `patchPlan`); what came of it returns as a `plan.patched` event */
+  | { kind: 'replan'; why: string; patch: PlanPatch }
   /** What a tool call answers the model */
   | { kind: 'answer'; result: ToolResult }
   | { kind: 'arm'; timer: Timer; at: number }
@@ -349,9 +356,10 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       return startExtras(goal, fx, at, { revision, ticks: ticksNow, allDone: !next })
     }
     case 'pace_replan':
+      // The patch is applied before the model is told it is; what came of it returns as an event and goes into the review this call owes
+      if (call.patch) fx.push({ kind: 'replan', why: call.why, patch: call.patch })
       fx.push({ kind: 'answer', result: replanResult(call.patch !== undefined) })
-      // A patch is not applied yet: the review it owes carries it, as the model proposed it
-      return counted({ ...s, reviews: s.reviews + 1, due: { reason: call.patch ? call.why + '. The patch you proposed, which pace has not applied: ' + JSON.stringify(call.patch) : call.why } })
+      return counted({ ...s, reviews: s.reviews + 1, due: { reason: call.why } })
     case 'pace_room':
       fx.push({ kind: 'answer', result: roomResult(room, at) })
       return counted(s)
@@ -747,6 +755,12 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       const f = s.ultra?.fanout
       if (!s.ultra || !f || !f.agentIds.includes(e.agentId) || f.reported?.includes(e.agentId)) return s
       return proceed({ ...s, ultra: { ...s.ultra, fanout: { ...f, reported: [...(f.reported ?? []), e.agentId] } } }, room, at, fx)
+    }
+    case 'plan.patched': {
+      // The review owed is the model's replan: what came of its patch is said there, and where no review is owed there is nothing to say it in
+      if (!live(s) || !s.due) return s
+      const said = e.ok ? 'Your patch was applied: ' + e.summary + '; the plan is at revision ' + e.revision : 'Your patch was refused and nothing was changed: ' + e.why + '. Send it again, corrected'
+      return { ...s, due: { ...s.due, reason: s.due.reason + '. ' + said } }
     }
     case 'compaction': return s
     case 'done': {

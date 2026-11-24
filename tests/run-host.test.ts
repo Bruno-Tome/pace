@@ -7,6 +7,7 @@ import { checkEnd, engineRunHost, newHostState, type RunEngine, type RunPorts } 
 import { runContract, tee } from '../testing/run-contract.ts'
 import { sha256Hex } from '../core/account.ts'
 import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
+import { readPlan } from '../core/planfile.ts'
 import { readRunFile } from '../core/runfile.ts'
 
 const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }
@@ -282,6 +283,47 @@ describe('Claude Code\'s run host: a JSON plan', () => {
     await some.host.check(1)
     await some.advance(0)
     expect(some.events[0]).toMatchObject({ kind: 'check.finished', allTicked: false })
+  })
+})
+
+describe('Claude Code\'s run host: a patch to a JSON plan', () => {
+  const jsonRun = () => ({ ...idle(), plan: '.pace/plan.json', phase: 'running' as const })
+  const planOf = (files: Record<string, string>) => { const r = readPlan(files['.pace/plan.json']!); if (!r.ok) throw new Error(JSON.stringify(r.problems)); return r.value }
+
+  test('is applied to the plan file and then the run file, and the host says what came of it as an event the review carries', async () => {
+    const s = setup({}, jsonFiles())
+    s.setRun(jsonRun())
+    await s.host.replan('a step is missing', [{ kind: 'add', title: 'Five' }, { kind: 'remove', id: 'ship-it' }])
+    const plan = planOf(s.files)
+    expect(plan.steps.map(x => x.id)).toEqual(['read-the-feed', 'draw-the-band', 'five'])
+    expect(plan.revisions.length).toBe(JSON_PLAN.revisions.length + 1)
+    const run = readRunFile(s.files['.pace/run.json']!, plan)
+    expect(run.ok && [run.value.rev, run.value.steps['read-the-feed']!.state, Object.keys(run.value.steps)]).toEqual([2, 'done', ['read-the-feed', 'draw-the-band', 'five']])
+    await s.advance(0)
+    expect(s.events).toEqual([{ at: 1_000_000, kind: 'plan.patched', ok: true, revision: 2, summary: 'added five, dropped ship-it' }])
+  })
+
+  test('that is refused changes no file, says why in a toast and in the event: a step that is done is never changed', async () => {
+    const files = jsonFiles()
+    const before = { ...files }
+    const s = setup({}, files)
+    s.setRun(jsonRun())
+    await s.host.replan('a step is wrong', [{ kind: 'edit', id: 'read-the-feed', title: 'Read it' }])
+    expect(s.files).toEqual(before)
+    await s.advance(0)
+    expect(s.events.length).toBe(1)
+    expect(s.events[0]).toMatchObject({ kind: 'plan.patched', ok: false })
+    expect(JSON.stringify(s.events[0])).toContain('$[0].id is a step that is done')
+    expect(s.log.some(l => l.startsWith('toast pace: the plan was not patched: ') && l.includes('a step that is done'))).toBe(true)
+  })
+
+  test('on a Markdown plan is refused with a word that says so, and the plan is left as it was', async () => {
+    const s = setup({}, { 'PLAN.md': PLAN })
+    s.setRun({ ...idle(), plan: 'PLAN.md', phase: 'running' as const })
+    await s.host.replan('a step is missing', [{ kind: 'add', title: 'Five' }])
+    expect(s.files['PLAN.md']).toBe(PLAN)
+    await s.advance(0)
+    expect(JSON.stringify(s.events[0])).toContain('Markdown plan')
   })
 })
 

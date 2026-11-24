@@ -70,7 +70,7 @@ describe('pace_replan takes a patch', () => {
   })
 })
 
-describe('a patch goes in front of the review', () => {
+describe('a patch is applied, and the review follows', () => {
   const T = Date.UTC(2026, 10, 23, 12)
   const room: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }
   const STEPS = [{ text: 'One', state: 'next' as const, section: 'A' }, { text: 'Two', state: 'next' as const, section: 'A' }]
@@ -87,11 +87,14 @@ describe('a patch goes in front of the review', () => {
     return { answer, prompt }
   }
 
-  test('the answer says it is not applied yet, and the review prompt carries the ops the model proposed', () => {
+  // Until the step "A patch is applied" a patch was "not applied yet" and its ops went into the review's text. Pace now applies it (the host's replan effect, tests/run-replan.test.ts), so the
+  // answer says it is applied at once and the ops are in the plan's revision: the review carries the model's why, and what came of the patch once the host says it.
+  test('the answer says it is applied at once, and the review prompt carries the model\'s why and not the ops it proposed', () => {
     const r = run({ tool: 'pace_replan', why: 'a step is missing', patch: [{ kind: 'remove', id: 'old-step' }] })
-    expect(r.answer).toContain('not applied yet')
+    expect(r.answer).toContain('applied at once')
+    expect(r.answer).not.toContain('not applied yet')
     expect(r.prompt).toContain('a step is missing')
-    expect(r.prompt).toContain('"id":"old-step"')
+    expect(r.prompt).not.toContain('old-step')
   })
 
   test('a replan with no patch answers and prompts as it did', () => {

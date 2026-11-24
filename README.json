@@ -317,7 +317,7 @@
             ],
             [
               "`pace_replan`",
-              "Says the plan no longer fits; a review of it is owed once the turn is over"
+              "Says the plan no longer fits; a review of it is owed once the turn is over. It may carry a patch (add, remove, move or edit steps that are not done, by their ids), which pace applies to the plan file at once and logs as a revision"
             ],
             [
               "`pace_room`",

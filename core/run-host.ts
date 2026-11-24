@@ -6,7 +6,7 @@ import type { Effect, Run, RunEvent, RunHost, Timer, ToolResult, WaitItem } from
 import { checkOfRun, describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
 import type { Check } from '../core/checks.ts'
 import { isJsonPlan } from '../core/paths.ts'
-import { planState, runFileOf, tickPlan, type PlanIO, type Ticker } from '../core/planread.ts'
+import { patchPlan, planState, runFileOf, tickPlan, type PlanIO, type Ticker } from '../core/planread.ts'
 import { keepRun } from '../core/runstore.ts'
 
 /** How many lines of a Check's output a review is handed, and how many characters of it are kept while it runs */
@@ -138,6 +138,12 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       if (!r.ok) { eng.toast(`pace: step ${index + 1} was not ticked: ${r.why}`); return }
       const now = p.run()
       if (isJsonPlan(plan) && now.phase === 'done') await keep(now, plan, false)
+    },
+    async replan(why, patch) {
+      const r = await patchPlan(io, p.run().plan, patch, { why, at: await eng.now() }).catch(e => ({ ok: false as const, why: String(e) }))
+      if (!r.ok) eng.toast(`pace: the plan was not patched: ${r.why}`)
+      // Not awaited: the event comes back through the run's queue, which is waiting on this effect
+      void emit((at): RunEvent => (r.ok ? { at, kind: 'plan.patched', ok: true, revision: r.revision, summary: r.summary } : { at, kind: 'plan.patched', ok: false, why: r.why }))
     },
     answer: r => p.answer(r),
     async arm(timer, at) {

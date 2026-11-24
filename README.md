@@ -257,7 +257,7 @@ refused with how to start one.
 | Tool | What it does |
 | --- | --- |
 | `pace_step_done` | Marks a step of the plan done (by its number or first line); pace ticks it in the file |
-| `pace_replan` | Says the plan no longer fits; a review of it is owed once the turn is over |
+| `pace_replan` | Says the plan no longer fits; a review of it is owed once the turn is over. It may carry a patch (add, remove, move or edit steps that are not done, by their ids), which pace applies to the plan file at once and logs as a revision |
 | `pace_room` | Says what the quotas leave: the headroom, the gear, the subagents allowed, a hold, the context's fill |
 | `pace_wait` | Waits on a process, a PR's checks, a file, a task, a subagent, a shell, a check or a time, each with a maximum; never blocks |
 | `pace_block` | Parks the run on a task for you until you answer |

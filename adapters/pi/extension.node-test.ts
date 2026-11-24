@@ -687,6 +687,25 @@ describe('a plan file in pi', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
+  test('pace_replan with a patch edits plan.json and run.json at once, answers that it is applied, and the review it owes says what came of it', async () => {
+    home()
+    const { cwd } = planFolder()
+    const { pi, fire, drawn, pace, tools } = fakePi({ cwd })
+    extension(pi)
+    await pace('auto .pace/plan.json')
+    await fire('input', { source: 'extension' })
+    const r = await tools.get('pace_replan')!.execute('1', { why: 'a step is missing', patch: [{ kind: 'add', title: 'Three' }] })
+    expect(r.content[0]!.text).toContain('applied at once')
+    const next = JSON.parse(readFileSync(join(cwd, '.pace/plan.json'), 'utf8'))
+    expect(next.steps.map((s: { id: string }) => s.id)).toEqual(['one', 'two', 'three'])
+    expect(next.revisions.length).toBe(1)
+    const kept = JSON.parse(readFileSync(join(cwd, '.pace/run.json'), 'utf8'))
+    expect(Object.keys(kept.steps)).toEqual(['one', 'two', 'three'])
+    await settle(fire, reply({ text: 'Noted.' }))
+    expect(drawn.sent.at(-1)).toContain('Your patch was applied: added three')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
   test('a plan file that is not valid is refused with the path of what is wrong, and no run starts', async () => {
     home()
     const { cwd, text } = planFolder()

@@ -10,7 +10,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 
 import { idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem } from '../../core/api.ts'
 import { isJsonPlan } from '../../core/paths.ts'
-import { tickPlan, type PlanIO, type Ticker } from '../../core/planread.ts'
+import { patchPlan, tickPlan, type PlanIO, type Ticker } from '../../core/planread.ts'
 import type { PaceFeed } from '../../core/host.ts'
 import { snapshotOf } from '../../core/model.ts'
 import { roomOf, type Room } from '../../core/throttle.ts'
@@ -46,7 +46,9 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
   const prompts: string[] = []
   const says: string[] = []
   const refused: string[] = []
-  for (const e of events) {
+  // A patch's outcome is the next event, stepped before the ones that follow it
+  const queue: RunEvent[] = [...events]
+  for (let e = queue.shift(); e; e = queue.shift()) {
     const out = step(run, e, room)
     run = out.state
     for (const fx of out.effects as Effect[]) {
@@ -54,6 +56,12 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
         case 'send': prompts.push(fx.prompt); break
         case 'recall': prompts.pop(); break
         case 'toast': says.push(fx.text); break
+        case 'replan': {
+          const r = await patchPlan(io, run.plan, fx.patch, { why: fx.why, at: Date.now() }).catch(err => ({ ok: false as const, why: String(err) }))
+          if (!r.ok) says.push(`pace: the plan was not patched: ${r.why}`)
+          queue.unshift(r.ok ? { at: Date.now(), kind: 'plan.patched', ok: true, revision: r.revision, summary: r.summary } : { at: Date.now(), kind: 'plan.patched', ok: false, why: r.why })
+          break
+        }
         case 'tick': {
           const r = await tickPlan(io, run.plan, fx.index, { at: Date.now(), evidence: fx.evidence ?? 'ticked by pace', by: who }).catch(e => ({ ok: false as const, why: String(e) }))
           if (!r.ok && isJsonPlan(run.plan)) refused.push(`pace: step ${fx.index + 1} was not ticked: ${r.why}`)

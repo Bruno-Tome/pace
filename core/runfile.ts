@@ -271,6 +271,25 @@ export function runProblems(file: RunFile, plan: Plan): Problem[] {
   return sortProblems(out)
 }
 
+/** The run file after the plan changed under it: the records follow the plan's steps by id (a step the plan still has keeps its record, a new one starts open, a dropped one's goes to the log), the plan's hash and revision are the new ones */
+export function reseedRun(run: RunFile, plan: Plan, o: { at: number; sha256: string; rev: number }): RunFile {
+  const { sum: _sum, ...body } = run
+  const steps = Object.fromEntries(plan.steps.map(s => {
+    const was = own(run.steps, s.id)
+    const substeps = Object.fromEntries(s.substeps.map(x => [x.id, was?.substeps[x.id] ?? ('todo' as const)]))
+    return [s.id, was ? { ...was, substeps } : { state: 'todo' as const, substeps, attempts: 0, done: null, assignee: null }]
+  }))
+  const revision = plan.revisions.length
+  const dropped = Object.keys(run.steps).filter(id => !plan.steps.some(s => s.id === id))
+  const log = [...run.log, ...dropped.map(id => ({ at: o.at, event: 'step dropped', step: id, detail: 'dropped from the plan at revision ' + revision }))].slice(-500)
+  const open = plan.steps.some(s => !finished(steps[s.id]!.state))
+  return sealed<Omit<RunFile, 'sum'>>({
+    ...body, rev: o.rev, plan: { ...run.plan, sha256: o.sha256, revision }, steps, log,
+    ...(run.ticks !== undefined ? { ticks: run.ticks + dropped.length } : {}),
+    ...(run.phase === 'done' && open ? { phase: 'idle' as const } : {}),
+  })
+}
+
 /** A run file read from text: its shape first, then the plan, and only a file that holds both is held to its seal: one edited by hand, even into a valid one, is refused */
 export function readRunFile(text: string, plan: Plan): Checked<RunFile> {
   const read = readStrict(RunFile, text)

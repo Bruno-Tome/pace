@@ -225,6 +225,7 @@ describe('a step\'s effects, carried out through the host\'s port', () => {
       send: (prompt, clear) => { calls.push('send ' + (clear ? 'clear ' : '') + prompt.slice(0, 8)) },
       recall: () => { calls.push('recall') },
       tick: i => { calls.push('tick ' + i) },
+      replan: (why, patch) => { calls.push('replan ' + patch.length + ' ' + why) },
       answer: r => { calls.push('answer ' + r.ok) },
       arm: (t, at) => { calls.push('arm ' + t + ' ' + at) },
       disarm: t => { calls.push('disarm ' + t) },

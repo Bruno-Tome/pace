@@ -466,6 +466,48 @@ describe('a run in Codex, on a plan file', () => {
   })
 })
 
+describe('a patch to a plan file, in Codex', () => {
+  /** A folder with a plan file (two steps) and its run file */
+  function workJson(): { dir: string } {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-patch-'))
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const text = planText(plan)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(plan, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    return { dir }
+  }
+
+  test('a replan with a patch is applied to the plan file and the run file at the Stop that carries it, and the review that follows says what came of it', () => {
+    const { dir } = workJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    mcpCall(home, 'pace_replan', { why: 'a step is missing', patch: [{ kind: 'add', title: 'Ship it' }] })
+    const stopped = out(run(home, stopAt(dir, 'Noted.')))
+    const next = JSON.parse(readFileSync(join(dir, '.pace/plan.json'), 'utf8'))
+    expect(next.steps.map((s: { id: string }) => s.id)).toEqual(['read-the-feed', 'draw-the-band', 'ship-it'])
+    expect(next.revisions.length).toBe(1)
+    const kept = JSON.parse(readFileSync(join(dir, '.pace/run.json'), 'utf8'))
+    expect(Object.keys(kept.steps)).toEqual(['read-the-feed', 'draw-the-band', 'ship-it'])
+    expect(kept.plan.revision).toBe(1)
+    expect(stopped.reason).toContain('Your patch was applied: added ship-it')
+  })
+
+  test('a patch that is refused changes neither file, and the review says to send it again', () => {
+    const { dir } = workJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    const planBefore = readFileSync(join(dir, '.pace/plan.json'), 'utf8')
+    const stepsBefore = JSON.parse(readFileSync(join(dir, '.pace/run.json'), 'utf8')).steps
+    mcpCall(home, 'pace_replan', { why: 'a step is wrong', patch: [{ kind: 'remove', id: 'no-such-step' }] })
+    const stopped = out(run(home, stopAt(dir, 'Noted.')))
+    // The run file is kept on each event (its turns and phase move), what a patch would change is the plan and the steps
+    expect(readFileSync(join(dir, '.pace/plan.json'), 'utf8')).toBe(planBefore)
+    expect(JSON.parse(readFileSync(join(dir, '.pace/run.json'), 'utf8')).steps).toEqual(stepsBefore)
+    expect(stopped.reason).toContain('Send it again, corrected')
+  })
+})
+
 describe('a run file that is refused, in Codex', () => {
   /** A plan file whose run file is then hand-edited into something the reader refuses */
   function refusedJson(): string {

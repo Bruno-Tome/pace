@@ -69,6 +69,24 @@ test('pace_step_done ticks run.json, who and with what evidence, and leaves plan
   expect(run.steps[ids[1]!].state).not.toBe('done')
 })
 
+test('pace_replan with a patch edits plan.json and run.json at once, and the review it owes says what came of it', async ($, on) => {
+  const w = jsonWorld(on)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  const r: any = await call($, 'pace_replan', { why: 'a step is missing', patch: [{ kind: 'add', title: 'Ship it' }] })
+  expect(r.deny).toBeUndefined()
+  const next = JSON.parse(w.files['/tmp/.pace/plan.json']!)
+  expect(next.steps.map((s: any) => s.id)).toEqual([...ids, 'ship-it'])
+  expect(next.revisions.at(-1)).toMatchObject({ by: 'model' })
+  const run = JSON.parse(w.files['/tmp/.pace/run.json']!)
+  expect(Object.keys(run.steps)).toEqual([...ids, 'ship-it'])
+  expect(run.plan.revision).toBe(next.revisions.length)
+  await turnEnds($, 'Noted.')
+  await w.clock.advance(1)
+  expect(w.submitted.at(-1)).toContain('Your patch was applied: added ship-it')
+})
+
 test('the steps of the run come from both files: /pace status counts what run.json says is done', async ($, on) => {
   const w = jsonWorld(on, 1)
   await start($)

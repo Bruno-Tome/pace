@@ -70,7 +70,7 @@ const AGENT = Type.Object({
   effort: optional(Type.Union(['low', 'medium', 'high', 'xhigh', 'max'].map(e => Type.Literal(e)), { description: 'Optional: the effort' })),
   host: optional(Type.Union(['claude', 'codex', 'pi', 'acp', 'hermes'].map(h => Type.Literal(h)), { description: 'Optional: the host' })),
 }, { description: 'Who does the step, when it is not the main thread' })
-const op = (kind: string, fields: Record<string, TypeSchema>, description: string) => Type.Object({ kind: Type.Literal(kind), ...fields }, { description })
+const op = <K extends string, F extends Record<string, TypeSchema>>(kind: K, fields: F, description: string) => Type.Object({ kind: Type.Literal(kind), ...fields }, { description })
 const NEEDS = optional(Type.Array(stepId('The id of an earlier step'), { maxItems: 20, description: 'Optional: the steps it runs after, each before it in the plan' }))
 
 /** An edit of the plan: ops over steps that are not done, each by the id of the step (a step that is done is never changed) */
@@ -138,7 +138,7 @@ export const TOOLS: readonly ToolDef[] = [
       'A step already ticked answers that and changes nothing.'),
   tool('pace_replan',
     'Say the plan no longer fits what you found: a step is missing, wrong or too big. A review of the plan is owed when this turn is over; edit the plan then, and carry on with the step in hand until it. One line of why. ' +
-      "You may add 'patch', the edit you propose as ops over steps by their ids (add, remove, move, edit: never a step that is done); pace does not apply it yet, and puts it in front of the review."),
+      "You may add 'patch', the edit you propose as ops over steps by their ids (add, remove, move, edit: never a step that is done); pace applies it at once if it is valid and logs a revision (a step you add takes an id from its title), and the review says what came of it; a patch that is refused changes nothing."),
   tool('pace_room',
     'Ask what the quotas leave this run: the headroom (push, cruise, ease or hold), the gear, how many subagents may run at once, a hold and for how long, how full the context is. Call it before you fan out subagents or start a long job. It changes nothing.'),
   tool('pace_wait',
@@ -259,7 +259,7 @@ export function stepDoneResult(steps: readonly Step[], index: number, wasDone: b
 }
 
 export const replanResult = (patch = false): ToolResult =>
-  ok('Noted: a review of the plan is owed. It starts when this turn is over and no wait is set; until then, carry on with the step in hand.' + (patch ? ' Your patch is not applied yet: pace puts it in front of the review, and the edit is made then.' : ''))
+  ok('Noted: a review of the plan is owed. It starts when this turn is over and no wait is set; until then, carry on with the step in hand.' + (patch ? ' Your patch is applied at once if it is valid, and the review says what came of it: a patch that is refused changes nothing.' : ''))
 
 export function waitResult(waitId: string, items: readonly WaitItem[], any: boolean): ToolResult {
   const on = items.map(i => (i.kind === 'time' ? 'in ' + describeItem(i) : describeItem(i) + ' (up to ' + spanText(i.max) + ')')).join(', ')

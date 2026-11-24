@@ -34,13 +34,19 @@ function slug(title: string): string {
   return s || 'step'
 }
 
-/** The ids of a list of titles, each unique: a title seen again takes -2, -3, and so on, kept inside 48 characters */
+/** The id a title takes among the ids `taken`: its slug, or the slug with -2, -3, and so on once it is seen, kept inside 48 characters */
+export function idFor(title: string, taken: ReadonlySet<string>): string {
+  const base = slug(title)
+  let id = base
+  for (let n = 2; taken.has(id); n++) id = `${base.slice(0, 48 - String(n).length - 1).replace(/-+$/, '')}-${n}`
+  return id
+}
+
+/** The ids of a list of titles, each unique */
 function uniqueIds(titles: readonly string[]): string[] {
   const seen = new Set<string>()
   return titles.map(title => {
-    const base = slug(title)
-    let id = base
-    for (let n = 2; seen.has(id); n++) id = `${base.slice(0, 48 - String(n).length - 1).replace(/-+$/, '')}-${n}`
+    const id = idFor(title, seen)
     seen.add(id)
     return id
   })
