@@ -1,7 +1,8 @@
 // The pi extension end to end: pi's events in, the session's feed and the band out, in a scratch home. pi is faked
 // by what the extension uses of it. Run by Node: `node --test adapters/pi/extension.node-test.ts`.
 
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -14,6 +15,7 @@ import { sha256Hex } from '../../core/account.ts'
 import { convertMarkdown, planText, seedRun } from '../../core/planconvert.ts'
 import { readRunFile } from '../../core/runfile.ts'
 import { sealed } from '../../core/seal.ts'
+import { readBoardStore } from '../board-store.ts'
 import { readFeeds } from '../log.ts'
 import extension from './extension.ts'
 
@@ -485,12 +487,12 @@ describe('auto mode in pi', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
-  test('the seven tools are registered from the contract; a call ticks the plan and is answered, a bad one or one with no run is an error', async () => {
+  test('the thirteen tools (the seven and the board\'s six) are registered from the contract; a call ticks the plan and is answered, a bad one or one with no run is an error', async () => {
     home()
     const cwd = work()
     const { pi, fire, tools, pace } = fakePi({ cwd })
     extension(pi)
-    expect([...tools.keys()]).toEqual(['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal', 'pace_check'])
+    expect([...tools.keys()]).toEqual(['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal', 'pace_check', 'pace_say', 'pace_inbox', 'pace_delegate', 'pace_claim', 'pace_report', 'pace_board'])
     for (const t of tools.values()) expect(t.description.length).toBeGreaterThan(80)
     expect(await failure(tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'x' }))).toContain('No pace run is on')
     await pace('auto PLAN.md')
@@ -501,6 +503,22 @@ describe('auto mode in pi', () => {
     expect(await failure(tools.get('pace_step_done')!.execute('2', { step: 1 }))).toContain('evidence is required')
     // The machine's own refusal is an error too, and changes nothing
     expect(await failure(tools.get('pace_step_done')!.execute('3', { step: 9, evidence: 'x' }))).toContain('no step 9')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('a board tool is answered on the repo\'s board with no run on, as pi and its session; a call that fails its schema is an error', async () => {
+    home()
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'pace-pi-board-')))
+    for (const a of [['init', '-q', '-b', 'trunk'], ['commit', '-q', '--allow-empty', '-m', 'x']]) execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...a], { cwd: root, stdio: 'ignore' })
+    const { pi, fire, tools } = fakePi({ cwd: root })
+    extension(pi)
+    await fire('input', { source: 'extension' })
+    const said = await tools.get('pace_say')!.execute('1', { to: 'all', body: 'from pi' })
+    expect(said.content[0]!.text).not.toContain('No pace run')
+    const board = (await tools.get('pace_board')!.execute('2', {})).content[0]!.text
+    expect(board).toContain('pi')
+    expect(JSON.stringify(readBoardStore(root))).toContain('"session":"p1"')
+    expect(await failure(tools.get('pace_say')!.execute('3', { to: 'all' }))).toContain('body')
     await fire('session_shutdown', { reason: 'quit' })
   })
 

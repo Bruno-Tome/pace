@@ -141,10 +141,10 @@ function prompt(session: string, text: string): void {
 
 const sessionsRun = new Map<string, { runner: Runner; applied: { n: number }; protocol: boolean; kept: ReturnType<typeof keepSteps>; filed: ReturnType<typeof fileHost>; guard: PlanGuard }>()
 
-/** pace's tools' server (bin/pace-mcp.ts), as the agent starts it: one run at a time per proxy shares its files with it */
+/** pace's tools' server (bin/pace-mcp.ts), as the agent starts it: one run at a time per proxy shares its files with it; the host, provider and pane tell its board calls who calls (no session id: the agent's session does not exist yet when its servers are named) */
 const MCP_DIR = join(home, '.local/state/pace/mcp')
 const MCP_KEY = `acp-${process.pid}`
-const mcp: McpServer = { name: 'pace', command: process.execPath, args: [join(import.meta.dirname, 'pace-mcp.ts')], env: [{ name: 'PACE_MCP_DIR', value: MCP_DIR }, { name: 'PACE_MCP_KEY', value: MCP_KEY }] }
+const mcp: McpServer = { name: 'pace', command: process.execPath, args: [join(import.meta.dirname, 'pace-mcp.ts')], env: [{ name: 'PACE_MCP_DIR', value: MCP_DIR }, { name: 'PACE_MCP_KEY', value: MCP_KEY }, { name: 'PACE_HOST', value: host }, { name: 'PACE_PROVIDER', value: provider }, ...(process.env.TMUX_PANE ? [{ name: 'TMUX_PANE', value: process.env.TMUX_PANE }] : [])] }
 let runSession: string | null = null
 
 const textOf = (path: string): string => { try { return readFileSync(path, 'utf8') } catch { return '' } }

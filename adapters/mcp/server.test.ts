@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { idle, runner, step, TOOLS, type Run, type RunEvent } from '../../core/api.ts'
+import { BOARD_TOOLS, idle, runner, step, TOOLS, type Run, type RunEvent } from '../../core/api.ts'
 import type { Step } from '../../core/plan.ts'
 import type { Room } from '../../core/throttle.ts'
 import { recorder, runContract } from '../../testing/run-contract.ts'
-import { handle, MCP_VERSION } from './server.ts'
+import { handle, MCP_VERSION, serve, type BoardCall } from './server.ts'
 import { fileHost, inboxFrom, inboxPath, pump, readRunFile, runPath, seenRun, type Files } from './state.ts'
 
 const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }
@@ -37,13 +37,14 @@ describe('the MCP server', () => {
     expect((rpc(memory(), 'initialize', {})!.result as any).protocolVersion).toBe(MCP_VERSION)
   })
 
-  test('tools/list is the seven tools of core/tools.ts, schemas and descriptions as they are', () => {
+  test('tools/list is the seven tools of core/tools.ts and the board\'s six, schemas and descriptions as they are', () => {
     const r: any = rpc(memory(), 'tools/list')!.result
-    expect(r.tools.map((t: any) => t.name)).toEqual(TOOLS.map(t => t.name))
-    expect(r.tools.length).toBe(7)
+    const all = [...TOOLS, ...BOARD_TOOLS]
+    expect(r.tools.map((t: any) => t.name)).toEqual(all.map(t => t.name))
+    expect(r.tools.length).toBe(13)
     for (const [i, t] of r.tools.entries()) {
-      expect(t.inputSchema).toEqual(TOOLS[i]!.input)
-      expect(t.description).toBe(TOOLS[i]!.description)
+      expect(t.inputSchema).toEqual(all[i]!.input)
+      expect(t.description).toBe(all[i]!.description)
     }
   })
 
@@ -230,4 +231,35 @@ describe('the run file', () => {
 runContract('the MCP server\'s file port', port => {
   const f = memory()
   return runner(fileHost(f, D, K, port, { room: () => ROOM, steps: () => STEPS, applied: () => 0 }), () => ROOM, idle())
+})
+
+describe('serve: a board call goes to what answers the board, and nothing else does', () => {
+  const at = { session: { host: 'codex', provider: 'codex', session: null, pane: '%2' }, cwd: '/repo' }
+  const asked: unknown[] = []
+  const board: BoardCall = async (call, session, cwd, now) => {
+    asked.push([call, session, cwd, now])
+    return { ok: true, text: 'on the board' }
+  }
+  const line = (name: string, args: unknown, id: number | undefined = 1) => JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } })
+
+  test('is asked for a board tool with the call, who calls, the folder and the time, with no run file at all', async () => {
+    asked.length = 0
+    const r: any = await serve(memory(), D, K, line('pace_say', { to: 'all', body: 'hi' }), T, at, board)
+    expect(r.result.content[0].text).toBe('on the board')
+    expect(asked).toEqual([[{ tool: 'pace_say', to: 'all', body: 'hi', kind: 'note' }, at.session, '/repo', T]])
+  })
+
+  test('refuses a call that fails its schema without asking the board, and leaves a run tool and any other message to handle', async () => {
+    asked.length = 0
+    const bad: any = await serve(memory(), D, K, line('pace_say', { to: 'nobody', body: 'hi' }), T, at, board)
+    expect(bad.result.content[0].text).toContain('pace_say: to must match')
+    expect(asked).toEqual([])
+    const f = memory()
+    put(f, started())
+    const viaServe: any = await serve(f, D, K, line('pace_room', {}), T, at, board)
+    expect(viaServe).toEqual(rpc(f, 'tools/call', { name: 'pace_room', arguments: {} }))
+    expect(await serve(memory(), D, K, JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }), T, at, board)).toBe(undefined)
+    expect(((await serve(memory(), D, K, '{', T, at, board)) as any).error.code).toBe(-32700)
+    expect(asked).toEqual([])
+  })
 })

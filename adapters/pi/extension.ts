@@ -23,7 +23,8 @@ import { snapshotOf } from '../../core/model.ts'
 import { isJsonPlan } from '../../core/paths.ts'
 import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line } from '../../core/view.ts'
 import { showInSplit } from '../tmux.ts'
-import { stepsOf, planState, type PlanState, HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
+import { stepsOf, planState, type PlanState, HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
+import { callBoard } from '../board-port.ts'
 import { nodeRunHost } from '../run-host.ts'
 import { planGuard, type PlanGuard } from '../plan-guard.ts'
 import { PI_THINKING, thinkingFor } from './commands.ts'
@@ -407,11 +408,17 @@ export default function pace(pi: Pi): void {
     applyGear(ctx)
   }
 
-  /** pi's seven tools, built from core/tools.ts: a refusal is an error, an answer is the machine's */
-  for (const t of TOOLS) {
+  /** pi's thirteen tools, built from core/tools.ts: a refusal is an error, an answer is the machine's; a board tool is answered on the repo's board with no run on */
+  for (const t of [...TOOLS, ...BOARD_TOOLS]) {
     pi.registerTool?.({
       name: t.name, label: t.name, description: t.description, parameters: t.input,
       async execute(_id: string, params: unknown) {
+        if (isBoardTool(t.name)) {
+          const c = boardCallOf(t.name, params ?? {})
+          const said = 'result' in c ? c.result : await callBoard(c.call, { host: 'pi', provider: 'pi', session: last?.sessionManager.getSessionId() ?? null, pane: process.env.TMUX_PANE || null }, last?.cwd ?? process.cwd())
+          if (!said.ok) throw new Error(said.text)
+          return { content: [{ type: 'text', text: said.text }], details: {} }
+        }
         const read = callOf(t.name, params ?? {})
         if ('result' in read) throw new Error(read.result.text)
         if (!rn || !prev?.snapshot.auto) throw new Error(NO_RUN.text)

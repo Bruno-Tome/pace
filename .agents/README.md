@@ -140,8 +140,8 @@ core/plan.ts        the plan's checklist as steps on a timeline
 core/timeline.ts    the plan timeline's animation as frames, shared by the pane and the sidebar
 adapters/account.ts the account a Node adapter's session spends: pace's key made once, the email hashed, numbered
 adapters/acp/       proxy.ts: pace between an ACP client and agent, the traffic as metered events, pure
-adapters/mcp/       server.ts: the protocol over the seven tools; state.ts: the run file and inbox the server and the
-                    host's process share; disk.ts: those files on disk (bin/pace-mcp.ts runs it)
+adapters/mcp/       server.ts: the protocol over the seven tools and the board's six (a board call is answered with no run on, through what the bin gives it); session.ts: who calls, read
+                    from the environment; state.ts: the run file and inbox the server and the host's process share; disk.ts: those files on disk (bin/pace-mcp.ts runs it)
 adapters/antigravity/ status.ts: GetUserStatus read into readings, the server found, pure; feed.ts: the hook's input
                     and the shared history, pure; server.ts: the server asked on loopback; hook.ts: the hook
 adapters/hermes/    events.ts: Hermes's providers, windows and its two modes as hosts, pure; plugin/: the Hermes plugin
@@ -170,7 +170,7 @@ adapters/fleet.ts   what the fleet reads: tmux's panes each time, the feeds and 
 bin/activity.ts     activity full screen in any terminal, from the log: chips on top, the chart under them
 bin/pace-hermes.ts  the Hermes bridge: the plugin's events in, the core run on them, replies and prompts out
 bin/pace-acp.ts     pace as an ACP proxy: `pace-acp -- <agent>`; meters, answers /pace, runs auto mode
-bin/pace-mcp.ts     pace's tools as an MCP server on stdio, for the hosts that cannot register tools (ACP agents, Codex, Hermes)
+bin/pace-mcp.ts     pace's thirteen tools (the run's seven, the board's six) as an MCP server on stdio, for the hosts that cannot register tools (ACP agents, Codex, Hermes)
 testing/            expect.ts: the matchers, host-neutral; node.ts and register.ts: the suite on node:test;
                     load.ts: feeds the size real use makes; budget.ts: a step held to a time budget; bridge.ts: a bridge run
                     for a Node test, waiting for the output the test expects;

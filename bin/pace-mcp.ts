@@ -7,14 +7,16 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
-import { handle } from '../adapters/mcp/server.ts'
+import { callBoard } from '../adapters/board-port.ts'
+import { serve } from '../adapters/mcp/server.ts'
+import { atOf } from '../adapters/mcp/session.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
 
 const dir = process.env.PACE_MCP_DIR || join(homedir(), '.local/state/pace/mcp')
 const key = process.env.PACE_MCP_KEY || 'default'
+const at = atOf(process.env, process.cwd())
 
 createInterface({ input: process.stdin }).on('line', line => {
   if (!line.trim()) return
-  const out = handle(files, dir, key, line, Date.now())
-  if (out) process.stdout.write(JSON.stringify(out) + '\n')
+  void serve(files, dir, key, line, Date.now(), at, callBoard).then(out => { if (out) process.stdout.write(JSON.stringify(out) + '\n') })
 })
