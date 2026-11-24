@@ -137,7 +137,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
 - [x] **ADR 0030: four files, one truth per fact.**
       No code. `.agents/decisions/0030-pace-files.md`: the plan says what, the run what stands, the fleet who may be
       started, the board who is doing what; only `run.json` says a step is done; where each lives and why. It also says how a hand edit of `run.json` or the board is told, valid or not: each carries a `rev` that only grows and a `sum` (the sha256 of its canonical JSON without `sum`), written by pace, and a file whose `sum` does not match was edited by hand, is refused and the last good file kept as `.prev` (a `sum` is no secret: it tells a casual edit from pace's own write, not an attacker).
-- [ ] **`.pace/`: where the files are.**
+- [x] **`.pace/`: where the files are.**
       `core/paths.ts` (pure) names `.pace/plan.json`, `run.json`, `fleet.json`, `handoff.md` in the worktree,
       `<git-common-dir>/pace/` for the board, `~/.config/pace/fleet.json` for the machine; `adapters/filestore.ts`
       writes atomically

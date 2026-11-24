@@ -373,7 +373,7 @@ gassed out. The onboarding pane says so before the first run.
 
 ## What pace stores
 
-pace keeps its files under your home folder, apart from Claude Code's own per-session store and a project's `.pace/handoff.md` (the note a run's agent leaves for its next session). An account in them is a keyed hash, never an email.
+pace keeps its files under your home folder, apart from Claude Code's own per-session store, a project's `.pace/` folder and its git directory. An account in them is a keyed hash, never an email.
 
 | Where | What |
 | --- | --- |
@@ -382,6 +382,11 @@ pace keeps its files under your home folder, apart from Claude Code's own per-se
 | `~/.local/state/pace/key`, `~/.local/state/pace/accounts.json` | The key that hashes an account's email (made once, on this machine) and the accounts numbered as first seen: the hash is kept, never the email |
 | `~/.local/state/pace/mcp/` | The run file and inbox that pace's MCP server shares with the host's process (ACP agents, Codex, Hermes) |
 | `~/.local/state/pace/codex/`, `pi/`, `antigravity/`, `views/` | What a host keeps beside its feed: Codex's read offset and warnings, pi's learned capacities and preferences, Antigravity's shared history, the launcher of a terminal window |
+| `.pace/plan.json`, `.pace/fleet.json` | In the worktree and committed: the plan a run follows (what to do, and how the run may do it) and the repo's fleet limits, which can only tighten the machine's |
+| `.pace/run.json`, `.pace/run.json.prev` | In the worktree, not committed: where the run stands, written by pace alone with a rev and a sum; a file edited by hand fails its sum and is refused, and the last good copy, the .prev, stands |
+| `.pace/handoff.md` | In the worktree, not committed: the note a run's agent leaves for its next session |
+| `<git-common-dir>/pace/board.json` | One board for a repo, shared by every worktree of it and never committed: who is doing what. Named here so every path is in one place; pace does not write it yet |
+| `~/.config/pace/fleet.json` | The machine's fleet: who may be started and how many. Written by a person; pace does not read it yet |
 | `~/.claude/pace-*`, `~/.claude/pace-row.txt` | Claude Code's: each session's window state, keys, plan sidebar feed and launcher, and the status-line row |
 | `~/.codex/`, `~/.pi/agent/extensions/`, `~/.hermes/plugins/pace/`, `~/.gemini/config/plugins/pace/` | Written only by `node scripts/<host>.ts install`, for that host |
 

@@ -1,6 +1,8 @@
 // The plan auto mode works through, as steps on a timeline: its checklist read from the plan file. Pure.
 
 import { lineCheck, type Check } from './checks.ts'
+import { DEFAULT_PLAN } from './command.ts'
+import { PACE_DIR, PLAN_FILE } from './paths.ts'
 
 /** Where a step stands: ticked off, the one auto mode is working on, or still ahead */
 export type StepState = 'done' | 'now' | 'next'
@@ -201,7 +203,7 @@ export function similarNames(entries: readonly string[], typed: string): string[
  * path stays as it was typed, relative to `cwd` or absolute. The folder listing is the host's: `list(dir)` answers the
  * names in a folder, and a listing that fails is a folder with nothing in it.
  */
-export async function resolvePlan(list: (dir: string) => Promise<readonly string[]>, cwd: string, typed: string): Promise<{ plan: string } | { error: string }> {
+async function walkPlan(list: (dir: string) => Promise<readonly string[]>, cwd: string, typed: string): Promise<{ plan: string } | { error: string }> {
   const parts = typed.split('/')
   let dir = typed.startsWith('/') ? '' : cwd
   const real: string[] = []
@@ -221,6 +223,30 @@ export async function resolvePlan(list: (dir: string) => Promise<readonly string
     dir = `${dir}/${name}`
   }
   return { plan: real.join('/') }
+}
+
+/** The `.pace/plan.json` of `cwd` as it is on disk (the folder and the file each in the case they have), or null when there is none */
+async function paceJsonPlan(list: (dir: string) => Promise<readonly string[]>, cwd: string): Promise<string | null> {
+  const base = cwd === '/' ? '' : cwd
+  const folder = nameOnDisk(await Promise.resolve(list(cwd || '/')).catch((): readonly string[] => []), PACE_DIR)
+  if (folder === undefined) return null
+  const file = nameOnDisk(await Promise.resolve(list(`${base}/${folder}`)).catch((): readonly string[] => []), PLAN_FILE.slice(PACE_DIR.length + 1))
+  return file === undefined ? null : `${folder}/${file}`
+}
+
+/**
+ * The plan a typed name means: what the walk finds, and the JSON plan of the .pace folder (ADR 0030) where the walk finds none and it is the one meant: the default plan,
+ * when ROADMAP.md is not there but .pace/plan.json is, and a bare `plan.json` (named, as a suggestion, since it is not a plan in this folder). A name typed that is there, or any
+ * other that is not, is answered as the walk answers it.
+ */
+export async function resolvePlan(list: (dir: string) => Promise<readonly string[]>, cwd: string, typed: string): Promise<{ plan: string } | { error: string }> {
+  const found = await walkPlan(list, cwd, typed)
+  if ('plan' in found) return found
+  const json = await paceJsonPlan(list, cwd)
+  if (json === null) return found
+  if (typed === DEFAULT_PLAN) return { plan: json }
+  if (typed.toLowerCase() === PLAN_FILE.slice(PACE_DIR.length + 1) && !found.error.includes('Did you mean')) return { error: `${found.error}. Did you mean ${json}?` }
+  return found
 }
 
 /**

@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
+import { BOARD_FILE, FLEET_FILE, HANDOFF_FILE, MACHINE_FLEET_FILE, PLAN_FILE, PREV_SUFFIX, RUN_FILE } from '../core/paths.ts'
 import { describe, expect, test } from './node.ts'
 
 const ROOT = join(import.meta.dirname, '..')
@@ -119,5 +120,34 @@ describe('the decisions', () => {
     for (const word of ['`rev`', '`sum`', 'canonical JSON', 'board.json.prev', 'run.json.prev']) expect(adr).toContain(word)
     expect(adr).toContain('only `run.json` says a step is done')
     expect(read('.agents/decisions/README.md')).toContain('(0030-pace-files.md)')
+  })
+})
+
+describe('where pace\'s files are', () => {
+  test('the README says where each file is', () => {
+    const find = (node: unknown): object | undefined => {
+      if (Array.isArray(node)) return node.map(find).find(Boolean)
+      if (node && typeof node === 'object') return (node as { id?: string }).id === 'what-pace-stores' ? node : Object.values(node).map(find).find(Boolean)
+      return undefined
+    }
+    const flat = (node: unknown): string[] => (typeof node === 'string' ? [node] : Array.isArray(node) ? node.flatMap(flat) : node && typeof node === 'object' ? Object.values(node).flatMap(flat) : [])
+    const section = find(JSON.parse(read('README.json')))
+    expect(section === undefined).toBe(false)
+    const text = flat(section).join('\n')
+    for (const path of [PLAN_FILE, RUN_FILE, RUN_FILE + PREV_SUFFIX, FLEET_FILE, HANDOFF_FILE, '<git-common-dir>/' + BOARD_FILE, '~/' + MACHINE_FLEET_FILE]) expect(text).toContain(path)
+  })
+
+  test('the repo shares the plan and the fleet and ignores what is one run\'s', () => {
+    // Exit 0 means ignored; git exits 1 (and execFileSync throws) when it is not
+    const ignored = (path: string) => {
+      try {
+        execFileSync('git', ['check-ignore', '-q', path], { cwd: ROOT })
+        return true
+      } catch {
+        return false
+      }
+    }
+    for (const path of ['.pace/run.json', '.pace/run.json.prev', '.pace/handoff.md', '.pace/fanout/1.md', '.pace/run.json.123.tmp']) expect([path, ignored(path)]).toEqual([path, true])
+    for (const path of ['.pace/plan.json', '.pace/fleet.json']) expect([path, ignored(path)]).toEqual([path, false])
   })
 })

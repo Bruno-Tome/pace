@@ -5,6 +5,7 @@
 import type { PaceRun } from '../types'
 import { Id, type Plan } from './planfile.ts'
 import { Type, childPath, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from './schema.ts'
+import { sealProblem, sealed } from './seal.ts'
 
 const nullable = <T extends Schema>(schema: T) => Type.Union([schema, Type.Null()])
 const oneOf = <T extends string[]>(...words: [...T]): Type.TUnion<{ [K in keyof T]: Type.TLiteral<T[K]> }> => Type.Union(words.map(w => Type.Literal(w))) as never
@@ -65,6 +66,8 @@ const Ultra = Type.Object({
 /** The run: the plan it follows, who holds it, where it stands, what it waits on, each step and each check, and a bounded log */
 export const RunFile = strict(Type.Object({
   v: Type.Literal(1),
+  /** the write it is: 1 at the first, one more at each after it, so it only grows */
+  rev: Type.Integer({ minimum: 1 }),
   plan: Type.Object({ path: Name, sha256: Type.String({ pattern: '^[0-9a-f]{64}$' }), revision: Count }),
   /** the one driver at a time */
   lease: nullable(Type.Object({ session: Name, host: Name, pid: Type.Integer(), at: Type.Number() })),
@@ -100,12 +103,16 @@ export const RunFile = strict(Type.Object({
   sessions: Type.Array(Type.Object({ id: Name, host: Name, worktree: Name, branch: nullable(Name), startedAt: Type.Number() })),
   /** bounded: the newest last */
   log: Type.Array(Type.Object({ at: Type.Number(), event: Name, step: nullable(Id), detail: Text }), { maxItems: 500 }),
+  /** the sha256 of the rest of the file, as canonical JSON: pace writes it, so a file edited by hand, even into a valid one, does not match (core/seal.ts, ADR 0030) */
+  sum: Type.String({ pattern: '^[0-9a-f]{64}$' }),
 }))
 /** The records of a file are keyed by ids: TypeBox types a record with a pattern for its keys as unknown, so they are said here */
 export type RunFile = Omit<Static<typeof RunFile>, 'steps' | 'checks'> & { steps: Record<string, Static<typeof StepRun>>; checks?: Record<string, Static<typeof CheckState>> }
 
 /** What a file has that a run does not: the plan as it is (its hash and revision), each step as it stands, who holds the run, and the sessions and log */
 export type RunContext = {
+  /** the write this file is: 1, the first, when none is given */
+  rev?: number
   plan: { sha256: string; revision: number }
   steps: readonly ({ id: string } & RunFile['steps'][string])[]
   lease?: RunFile['lease']
@@ -115,8 +122,9 @@ export type RunContext = {
 
 /** The file for a run: its durable part, with the steps as they stand. A turn under way, a prompt sent and the last one are not in it */
 export function toRunFile(run: PaceRun, ctx: RunContext): RunFile {
-  return {
+  return sealed<Omit<RunFile, 'sum'>>({
     v: 1,
+    rev: ctx.rev ?? 1,
     plan: { path: run.plan, sha256: ctx.plan.sha256, revision: ctx.plan.revision },
     lease: ctx.lease ?? null,
     mode: run.mode,
@@ -147,7 +155,7 @@ export function toRunFile(run: PaceRun, ctx: RunContext): RunFile {
     ...(run.neverAnswer ? { neverAnswer: run.neverAnswer } : {}),
     sessions: ctx.sessions ?? [],
     log: ctx.log ?? [],
-  }
+  })
 }
 
 const finished = (state: string | undefined) => state === 'done' || state === 'skipped'
@@ -236,10 +244,12 @@ export function runProblems(file: RunFile, plan: Plan): Problem[] {
   return sortProblems(out)
 }
 
-/** A run file read from text: its shape first, and only a file of the right shape is held against the plan */
+/** A run file read from text: its shape first, then the plan, and only a file that holds both is held to its seal: one edited by hand, even into a valid one, is refused */
 export function readRunFile(text: string, plan: Plan): Checked<RunFile> {
   const read = readStrict(RunFile, text)
   if (!read.ok) return read
   const problems = runProblems(read.value, plan)
-  return problems.length ? { ok: false, problems } : read
+  if (problems.length) return { ok: false, problems }
+  const unsealed = sealProblem(read.value)
+  return unsealed ? { ok: false, problems: [unsealed] } : read
 }

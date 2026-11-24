@@ -79,6 +79,11 @@ export function hmacSha256(key: Uint8Array, msg: Uint8Array): Uint8Array {
 const hexOf = (b: Uint8Array) => [...b].map(x => x.toString(16).padStart(2, '0')).join('')
 const bytesOf = (hex: string) => new Uint8Array((hex.match(/../g) ?? []).map(x => parseInt(x, 16)))
 
+/** The SHA-256 of a text's UTF-8 bytes, as 64 lowercase hex digits */
+export function sha256Hex(text: string): string {
+  return hexOf(sha256(utf8(text)))
+}
+
 /** An account's id: the sign-in's email, trimmed and lower-cased, hashed under pace's key (hex); 16 hex digits */
 export function accountId(email: string, keyHex: string): string {
   return hexOf(hmacSha256(bytesOf(keyHex), utf8(email.trim().toLowerCase()))).slice(0, 16)

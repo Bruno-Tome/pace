@@ -5,6 +5,7 @@ import { fromRunFile, readRunFile, runProblems, toRunFile, RunFile, type RunCont
 import { autoOfRun, idle, step, type Run } from '../core/run.ts'
 import { lineCheck } from '../core/checks.ts'
 import { openObjects, validate, type Problem } from '../core/schema.ts'
+import { sumOf } from '../core/seal.ts'
 import { SEEDS, events } from '../testing/run-sequences.ts'
 
 // The run's memory: what must survive a restart or be read by another session. Its shape is strict, the durable part of a run maps onto it and back, and the file says
@@ -243,3 +244,36 @@ describe('reading a run file from text', () => {
   })
 })
 
+
+describe('the run file, its seal', () => {
+  test('carries a rev, 1 at the first write, and the sum of the rest', () => {
+    const file = GOOD()
+    expect(file.rev).toBe(1)
+    expect(file.sum).toBe(sumOf(file))
+    const ninth = toRunFile(RUN, ctxOf(ALL_TODO, { rev: 9 }))
+    expect(ninth.rev).toBe(9)
+    expect(ninth.sum).toBe(sumOf(ninth))
+    expect(ninth.sum).not.toBe(file.sum)
+  })
+
+  test('has the wrong shape with no rev, a rev below 1, no sum, or a sum that is not a hash', () => {
+    const without = (key: string) => { const f = JSON.parse(JSON.stringify(GOOD())); delete f[key]; return f }
+    expect(problems(without('rev')).map(p => p.path)).toEqual(['$.rev'])
+    expect(problems(without('sum')).map(p => p.path)).toEqual(['$.sum'])
+    expect(problems({ ...GOOD(), rev: 0 }).map(p => p.path)).toEqual(['$.rev'])
+    expect(problems({ ...GOOD(), sum: 'abc' }).map(p => p.path)).toEqual(['$.sum'])
+  })
+
+  test('is refused when it is valid but edited by hand: its sum no longer matches', () => {
+    const edited = { ...GOOD(), turns: 99 }
+    // Shape and plan hold: only the seal can tell
+    expect(problems(edited)).toEqual([])
+    const r = readRunFile(JSON.stringify(edited), PLAN)
+    expect(r.ok ? [] : r.problems).toEqual([{ path: '$.sum', message: 'does not match the file: it was edited by hand' }])
+  })
+
+  test('is the same file when only its indent or the order of its keys changed', () => {
+    const shuffled = JSON.stringify(Object.fromEntries(Object.entries(GOOD()).reverse()), null, 4)
+    expect(readRunFile(shuffled, PLAN).ok).toBe(true)
+  })
+})

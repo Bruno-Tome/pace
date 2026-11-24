@@ -1,4 +1,8 @@
 .claude-plugin/types/
 node_modules/
 .DS_Store
-.pace/
+.pace/run.json
+.pace/run.json.prev
+.pace/handoff.md
+.pace/fanout/
+.pace/*.tmp

@@ -9,9 +9,10 @@
 
 import type { PaceAuto } from '../types'
 import { HEAVY } from './onpace.ts'
+import { HANDOFF_FILE } from './paths.ts'
 import type { Room, RoomRun } from './throttle.ts'
 
-export const HANDOFF_FILE = '.pace/handoff.md'
+export { HANDOFF_FILE }
 
 const MIN = 60_000
 

@@ -99,6 +99,8 @@ core/waits.ts       what a run can wait on, as data: each kind's probe, its read
 core/schema.ts      strict validation of the JSON pace reads on the vendored TypeBox: every object closed, every fault named by its path, no coercion (ADR 0029)
 core/runfile.ts     the run file's schema (the plan it follows, each step by its id, the waits, the checks, a log of 500) and how a run maps onto it and back: the durable part, not a turn under way
 core/planfile.ts    the plan file's schema (goal, checks, the run's policy, steps with their needs, groups, sub-steps and agents) and `planProblems`: what a schema cannot say
+core/paths.ts       where pace's files are, by name: the plan, the run, the fleet and the note in a worktree's .pace/, the board in the git common directory, the machine's fleet (ADR 0030)
+core/seal.ts        the seal on the files only pace writes: canonical JSON, a rev that only grows and a sum, and what a sum that does not match says (ADR 0030)
 core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (start, stop, a stale pass, a fail's tail, parked, done), pure
 core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused
 core/board.ts       the board agents talk and hand work through: its shape, a strict read, and the pure transitions (say, delegate, claim, report, cancel)
@@ -138,6 +140,7 @@ adapters/hermes/    events.ts: Hermes's providers, windows and its two modes as 
                     (Python) that hands its events to bin/pace-hermes.ts
 adapters/log.ts     the log on disk for the Node hosts: appended, read on from where it was left, feeds read hydrated
                     and written slim, pruned by whole files
+adapters/filestore.ts a file only pace writes, on disk: atomic write, strict read, the last good copy as .prev, and a file that fails refused (ADR 0030)
 adapters/views.ts   a view opened where the core routed it, for the Node bridges
 adapters/tmux.ts    a view in a tmux split, marked `@pace_view` and found again, for the Node hosts (core/tmux.ts builds the commands)
 adapters/codex/     rollout.ts: Codex's rollout and hook input, pure; hook.ts: the hook that writes the feed;

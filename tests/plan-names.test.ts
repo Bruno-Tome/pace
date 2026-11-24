@@ -93,3 +93,30 @@ test('a listing that fails is a plan that is not there', async () => {
   const r = await resolvePlan(async () => { throw new Error('EACCES') }, '/repo', 'ROADMAP.md')
   expect('error' in r).toBe(true)
 })
+
+// The plan a run follows can be a JSON file in the .pace folder (ADR 0030): found by the same walk, in any case, and the default plan when the Markdown default is not there.
+
+test('finds the plan file of the .pace folder, typed in full or in another case', async () => {
+  const resolvePlan = resolver(plan)
+  const files = ['/repo/.pace/plan.json', '/repo/.pace/run.json', '/repo/ROADMAP.md']
+  expect(await resolvePlan(disk(files), '/repo', '.pace/plan.json')).toEqual({ plan: '.pace/plan.json' })
+  expect(await resolvePlan(disk(files), '/repo', '.PACE/Plan.JSON')).toEqual({ plan: '.pace/plan.json' })
+  expect(await resolvePlan(disk(files), '/repo/docs', '../.pace/plan.json')).toEqual({ plan: '../.pace/plan.json' })
+})
+
+test('a bare plan.json that only the .pace folder has is a plan that is not there, and says where it is', async () => {
+  const resolvePlan = resolver(plan)
+  const r = await resolvePlan(disk(['/repo/.pace/plan.json']), '/repo', 'plan.json') as { error: string }
+  expect(r.error).toContain('No such plan file: plan.json')
+  expect(r.error).toContain('Did you mean .pace/plan.json?')
+})
+
+test('the default plan is .pace/plan.json when the Markdown default is not there, and a ROADMAP.md that is there stays the default', async () => {
+  const resolvePlan = resolver(plan)
+  expect(await resolvePlan(disk(['/repo/.pace/plan.json']), '/repo', 'ROADMAP.md')).toEqual({ plan: '.pace/plan.json' })
+  expect(await resolvePlan(disk(['/repo/.pace/plan.json', '/repo/ROADMAP.md']), '/repo', 'ROADMAP.md')).toEqual({ plan: 'ROADMAP.md' })
+  // Only the default gives way: a name typed that is not there is still not there, and with neither file the refusal is today's
+  expect('error' in (await resolvePlan(disk(['/repo/.pace/plan.json']), '/repo', 'PLAN.md'))).toBe(true)
+  const none = await resolvePlan(disk(['/repo/notes.txt']), '/repo', 'ROADMAP.md') as { error: string }
+  expect(none.error).toContain('No such plan file: ROADMAP.md')
+})
