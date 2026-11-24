@@ -1312,3 +1312,43 @@ describe('review after group A: what reading the checks again found', () => {
     expect(stopped.checks!.goal!.running).toBeNull()
   })
 })
+
+describe('where the plan stands, as the run keeps it', () => {
+  const ST = (...states: ('done' | 'next')[]): Step[] => states.map((state, i) => ({ text: 'Step ' + (i + 1), state, section: 'A' }))
+  const TICK = (n: number, steps: Step[]) => ({ kind: 'tool', call: { tool: 'pace_step_done', step: n, evidence: 'x' }, steps })
+
+  test('a step ticked says how many are done, of how many, and which is next', () => {
+    const s = play([U_START, PACE_TURN, TICK(1, ST('next', 'next', 'next'))]).state
+    expect([s.done, s.total, s.step]).toEqual([1, 3, 'Step 2'])
+  })
+
+  test('the last step ticked leaves no step under way', () => {
+    const before = play([U_START, PACE_TURN, TICK(1, ST('next', 'next', 'done')), END]).state
+    expect(before.step).toBe('Step 2')
+    const s = play([PACE_TURN, TICK(2, ST('done', 'next', 'done'))], room(), before).state
+    expect([s.done, s.total]).toEqual([3, 3])
+    expect('step' in s).toBe(false)
+  })
+
+  test('a turn that ends with every step done leaves no step under way, and one that leaves some says the first', () => {
+    const under = play([U_START, PACE_TURN, { ...END, steps: ST('done', 'next', 'next') }]).state
+    expect([under.done, under.total, under.step]).toEqual([1, 3, 'Step 2'])
+    const all = play([PACE_TURN, { ...END, steps: ST('done', 'done', 'done') }], room(), under).state
+    expect([all.done, all.total]).toEqual([3, 3])
+    expect('step' in all).toBe(false)
+    const reopened = play([PACE_TURN, { ...END, steps: ST('done', 'next', 'done') }], room(), all).state
+    expect([reopened.done, reopened.total, reopened.step]).toEqual([2, 3, 'Step 2'])
+  })
+
+  test('a claim, and a Check the model asks for, read the plan as it is: the count and the step under way', () => {
+    const stale = play([U_START, PACE_TURN, { ...END, steps: ST('next', 'next', 'next') }]).state
+    expect(stale.step).toBe('Step 1')
+    for (const call of [{ tool: 'pace_goal', summary: 's' }, { tool: 'pace_check' }]) {
+      const s = play([PACE_TURN, { kind: 'tool', call, steps: ST('done', 'done', 'next'), revision: 2 }], room(), stale).state
+      expect([s.done, s.total, s.step]).toEqual([2, 3, 'Step 3'])
+    }
+    const full = play([PACE_TURN, { kind: 'tool', call: { tool: 'pace_goal', summary: 's' }, steps: ST('done', 'done', 'done'), revision: 2 }], room(), stale).state
+    expect([full.done, full.total]).toEqual([3, 3])
+    expect('step' in full).toBe(false)
+  })
+})

@@ -50,6 +50,15 @@ const startsAtLastTick = (s: Run, revision: number, ticks: number, at: number): 
 /** How many of the plan's steps are done */
 const doneOf = (steps: readonly Step[]): number => steps.filter(x => x.state === 'done').length
 
+/** Where the plan stands: how many steps are done, of how many, and the first that is not (none when all are) */
+const progressOf = (steps: readonly Step[]): Pick<Run, 'done' | 'total' | 'step'> => {
+  const next = steps.find(x => x.state !== 'done')
+  return { done: doneOf(steps), total: steps.length, ...(next ? { step: next.text } : {}) }
+}
+
+/** The run with the plan's progress as it is now: a step under way that is no longer one is dropped, not left */
+const withProgress = (s: Run, p: Pick<Run, 'done' | 'total' | 'step'>): Run => ({ ...drop(s, 'step'), ...p })
+
 /** Starts a Check: its effect, and the run noting it under way and since when; `probe`: the model asked for it (`pace_check`), so its end only wakes the session */
 function startCheck(s: Run, fx: Effect[], check: Check, revision: number, ticks: number, at: number, probe = false): Run {
   fx.push({ kind: 'check', revision })
@@ -274,13 +283,14 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       const tickedTurn = (n: Run): Run => (n.turn ? { ...n, turn: { ...n.turn, ticked: true as const } } : n)
       const done = steps.filter(x => x.state === 'done').length + 1
       const next = steps.find((x, i) => i !== r.index && x.state !== 'done')
+      const after = progressOf(steps.map((x, i) => (i === r.index ? { ...x, state: 'done' as const } : x)))
       if (!next && s.mode === 'auto') {
         fx.push({ kind: 'disarm', timer: 'all' }, toast('Plan done: ' + s.plan))
         if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
         return { ...counted(s), phase: 'done', done, wait: null }
       }
       // The last tick is pace's cue: it starts the goal's Check on its own timer, and the pass ends the run
-      const ticked = { ...tickedTurn(counted(s)), done, total: steps.length, ...(next ? { step: next.text } : {}), stalls: 0 }
+      const ticked = withProgress({ ...tickedTurn(counted(s)), stalls: 0 }, after)
       return starts ? startCheck(ticked, fx, finishCheck(s.ultra)!, revision, done, at) : ticked
     }
     case 'pace_replan':
@@ -310,7 +320,7 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       // Asking runs it, unless it already passed on this very plan
       if (!checkOf([check], checksAt(s, revision, [check.id], doneOf(steps)), at).start.length) { fx.push({ kind: 'answer', result: checkPassedResult(check.id) }); return counted(s) }
       fx.push({ kind: 'answer', result: checkStartedResult(runIdOf(s, check)) })
-      return counted({ ...startCheck(s, fx, check, revision, doneOf(steps), at, true), done: doneOf(steps), total: steps.length })
+      return counted(withProgress(startCheck(s, fx, check, revision, doneOf(steps), at, true), progressOf(steps)))
     }
     case 'pace_goal': {
       const u = s.ultra
@@ -321,7 +331,7 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       if (check) {
         // Asking runs it, unless it already passed on this very plan
         if (!checkOf([check], checksAt(s, revision, [check.id], doneOf(steps)), at).start.length) return finish(s, fx, 'Goal reached: ' + u.goal)
-        return counted({ ...startCheck(s, fx, check, revision, doneOf(steps), at), done: doneOf(steps), total: steps.length })
+        return counted(withProgress(startCheck(s, fx, check, revision, doneOf(steps), at), progressOf(steps)))
       }
       if (u.phase === 'verify') return finish(s, fx, 'Goal verified: ' + u.goal)
       return counted({ ...s, verify: true })
@@ -560,11 +570,9 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       const stalls = progressed ? 0 : waiting ? n.stalls : n.stalls + 1
       const u = n.ultra
       const m: Run = {
-        ...n, stalls, ticked, ...(e.lock?.length ? { reviews: n.reviews + 1, due: { reason: 'ticked steps changed with no revision logged (' + e.lock.join('; ') + '): restore them, or log why under ## Revisions' } } : {}),
+        ...(e.steps ? withProgress(n, progressOf(e.steps)) : n), stalls, ticked, ...(e.lock?.length ? { reviews: n.reviews + 1, due: { reason: 'ticked steps changed with no revision logged (' + e.lock.join('; ') + '): restore them, or log why under ## Revisions' } } : {}),
         ...(e.steps ? { parallel: e.steps.filter(x => x.state !== 'done' && x.parallel).map(x => x.text) } : {}),
         ...(e.model ? { model: e.model } : {}), ...(e.effort ? { effort: e.effort } : {}),
-        // Where the plan stands as the turn left it
-        ...(e.steps ? { done: e.steps.filter(x => x.state === 'done').length, total: e.steps.length, ...(e.steps.find(x => x.state !== 'done') ? { step: e.steps.find(x => x.state !== 'done')!.text } : {}) } : {}),
         ...(u ? { ultra: { ...u, quietReviews: ticked ? 0 : u.quietReviews, sinceReview: u.sinceReview + (u.phase === 'work' ? 1 : 0) } } : {}),
       }
       // A model that ticked the last step in the plan file itself: pace starts the goal's Check as its turn ends
