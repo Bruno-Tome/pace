@@ -88,7 +88,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
   revision, with the closing prompt as today; a fail goes to the next prompt with the output's tail and the run goes on; `checkFailLimit` fails in a row park it; a step ticked after a pass makes
   it stale and it runs again. `pace_goal` means "run every goal check now". `'model'` keeps today's behavior, and until `plan.json` exists `finish` is a start option kept in the run's prefs (default `'pace'`); the existing autopilot and ultrapilot suites that expect the model's `pace_goal` start with `finish: 'model'`, and each such change says why in its commit. Red: scenarios in `testing/run-contract.ts` (the last tick starts the Check with no
   `pace_goal`; a stale pass; a fail then a pass), run against every host's adapter.
-- [ ] **`pace_check`.**
+- [x] **`pace_check`.**
       The seventh tool in `core/tools.ts`, additive to `PACE_API` and pinned: `pace_check(check?)` spawns the check
       detached on pace's timer, returns at once with a run id, and wakes
   the session with the verdict, the exit, the duration and the output's tail once the turn under way has ended; a second call while one runs answers with the one under way; a repeat with

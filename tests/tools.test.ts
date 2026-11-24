@@ -5,7 +5,7 @@ import { PACE_API } from '../core/api.ts'
 import type { Step } from '../core/plan.ts'
 import type { Room } from '../core/throttle.ts'
 import {
-  blockResult, callOf, goalResult, NO_RUN, replanResult, resolveStep, roomResult, stepDoneResult, TOOLS, waitResult, type Schema,
+  blockResult, callOf, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, roomResult, stepDoneResult, TOOLS, waitResult, type Schema,
 } from '../core/tools.ts'
 import { WAIT_KINDS, WAIT_MAX_S, WAIT_MIN_S } from '../core/waits.ts'
 
@@ -20,9 +20,9 @@ const refusal = (name: string, input: unknown, agentId?: string): string => {
   return r.result.text
 }
 
-describe('the six tools', () => {
+describe('the seven tools', () => {
   test('are these, in this order, each an object input that takes no field it does not name', () => {
-    expect(TOOLS.map(t => t.name)).toEqual(['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal'])
+    expect(TOOLS.map(t => t.name)).toEqual(['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal', 'pace_check'])
     for (const t of TOOLS) {
       expect(t.input.type).toBe('object')
       expect(t.input.additionalProperties).toBe(false)
@@ -333,5 +333,88 @@ describe('what a tool answers', () => {
     expect(r.text).toContain('Cache: cold')
     expect(r.text).toContain('The week is 12% over pace.')
     expect(roomResult(room(), NOW).text).toContain('Cache: warm')
+  })
+})
+
+describe('pace_check', () => {
+  test('takes the id of a check, or none, and no other field: it is no way to run a command', () => {
+    expect(ok('pace_check', {})).toEqual({ call: { tool: 'pace_check' } })
+    expect(ok('pace_check', { check: 'goal' })).toEqual({ call: { tool: 'pace_check', check: 'goal' } })
+    expect(refusal('pace_check', { check: '' })).toContain('at least 1 character')
+    expect(refusal('pace_check', { command: 'rm -rf /' })).toContain('is not a field of pace_check')
+  })
+
+  test('its description says it returns at once, what wakes the session and that it runs the plan\'s own Check', () => {
+    const d = tool('pace_check').description
+    expect(d).toContain('returns at once')
+    expect(d).toContain('wakes you')
+    expect(d).toContain('Do not run the Check yourself')
+  })
+
+  test('a subagent\'s call is refused, as for every tool', () => {
+    expect(refusal('pace_check', {}, 'a1')).toContain('report to the main conversation')
+  })
+
+  test('started: names the run, says the call returned at once and what wakes the session', () => {
+    const r = checkStartedResult('goal-1')
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('goal-1')
+    expect(r.text).toContain('returns at once')
+    expect(r.text).toContain('wakes you')
+  })
+
+  test('under way: names the run that is, and says nothing was started', () => {
+    const r = checkRunningResult('goal-2')
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('goal-2')
+    expect(r.text).toContain('already running')
+  })
+
+  test('passed: says it passed on the plan as it stands, and was not run again', () => {
+    const r = checkPassedResult('goal')
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('already passed')
+    expect(r.text).toContain('not run again')
+  })
+
+  test('what wakes the session says the verdict, the exit, how long it took and the end of the output', () => {
+    expect(checkWake('goal', { result: 'pass', exit: 0, seconds: 180, current: true, output: '' })).toBe('The Check goal passed (exit 0) in 3 min.')
+    expect(checkWake('goal', { result: 'fail', exit: 1, seconds: 45, current: true, output: 'FAIL 3' })).toBe('The Check goal failed (exit 1) in 45 s:\nFAIL 3')
+    expect(checkWake('goal', { result: 'timeout', exit: null, seconds: 600, current: true, output: 'took long' })).toBe('The Check goal timed out in 10 min:\ntook long')
+    expect(checkWake('goal', { result: 'unstarted', exit: null, seconds: 0, current: true, output: 'spawn sh ENOENT' })).toBe('The Check goal could not start:\nspawn sh ENOENT')
+  })
+
+  test('on a plan that changed while it ran, the verdict says it is no verdict on the plan as it stands', () => {
+    expect(checkWake('goal', { result: 'pass', exit: 0, seconds: 180, current: false, output: '' }))
+      .toBe('The Check goal passed (exit 0) in 3 min, on a plan that changed while it ran: that says nothing of the plan as it stands.')
+  })
+})
+
+describe('the contract at PACE_API 3', () => {
+  // What PACE_API 3 added: the seventh tool, and a kind of wait item. PACE_API 2's shapes stay pinned above and must hold in what is now.
+  const CHECK = { type: 'object', properties: { check: { type: 'string', minLength: 1, maxLength: 200 } }, additionalProperties: false }
+  const CHECK_ITEM = { type: 'object', properties: { kind: { type: 'string', const: 'check' }, check: { type: 'string', minLength: 1, maxLength: 200 }, max: { type: 'integer', minimum: 10, maximum: 86400 } }, required: ['kind', 'max'], additionalProperties: false }
+
+  test('the surface is at 3 or later', () => {
+    expect(PACE_API >= 3).toBe(true)
+  })
+
+  test('pace_check is as PACE_API 3 shipped it, while it is 3', () => {
+    const now = shape(tool('pace_check').input)
+    if (PACE_API === 3) expect(now).toEqual(CHECK)
+    else expect(breaks(CHECK as Schema, now as Schema)).toEqual([])
+  })
+
+  test('pace_wait has the kind of item check, as PACE_API 3 shipped it', () => {
+    const items = shape(tool('pace_wait').input) as { properties: { items: { items: { oneOf: unknown[] } } } }
+    const found = items.properties.items.items.oneOf.find(b => (b as { properties: { kind: { const: string } } }).properties.kind.const === 'check')
+    if (PACE_API === 3) expect(found).toEqual(CHECK_ITEM)
+    else expect(breaks(CHECK_ITEM as Schema, found as Schema)).toEqual([])
+  })
+
+  test('a wait item of kind check takes an optional check id and a maximum, as every item does', () => {
+    expect(ok('pace_wait', { items: [{ kind: 'check', max: 600 }] })).toEqual({ call: { tool: 'pace_wait', items: [{ kind: 'check', max: 600 }], any: false } })
+    expect(ok('pace_wait', { items: [{ kind: 'check', check: 'goal', max: 600 }] })).toEqual({ call: { tool: 'pace_wait', items: [{ kind: 'check', check: 'goal', max: 600 }], any: false } })
+    expect(refusal('pace_wait', { items: [{ kind: 'check', check: 'goal' }] })).toContain('max is required')
   })
 })

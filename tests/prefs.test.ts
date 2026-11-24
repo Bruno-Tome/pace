@@ -152,6 +152,17 @@ test('checks that do not parse are left out, the rest of the run kept', () => {
   for (const checks of broken) expect(prefsFrom({}, { at: 0, auto: { ...RUN, run: { ...good, checks } } }).auto).toEqual({ ...RUN, run: good })
 })
 
+test('a wait on a check and a check run by pace_check read back whole', () => {
+  const good = RUN_STATE()
+  const wait = { ...good.wait!, items: [{ kind: 'check', check: 'goal', max: 600 }, { kind: 'check', max: 60 }] }
+  const run = { ...good, wait, check: { revision: 3, probe: true as const } }
+  expect(prefsFrom({}, { at: 0, auto: JSON.parse(JSON.stringify({ ...RUN, run })) }).auto).toEqual({ ...RUN, run })
+  const bad = { ...good, wait: { ...good.wait!, items: [{ kind: 'check', check: 4, max: 600 }] } }
+  expect(prefsFrom({}, { at: 0, auto: JSON.parse(JSON.stringify({ ...RUN, run: bad })) }).auto).toEqual({ ...RUN, run: { ...good, wait: null } })
+  const plain = { ...good, check: { revision: 3 } }
+  expect(prefsFrom({}, { at: 0, auto: JSON.parse(JSON.stringify({ ...RUN, run: plain })) }).auto).toEqual({ ...RUN, run: plain })
+})
+
 test('a wait that does not parse is left out, the rest of the run kept', () => {
   const good = RUN_STATE()
   const { wait: _, ...noWait } = good

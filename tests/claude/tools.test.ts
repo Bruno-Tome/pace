@@ -7,7 +7,7 @@ const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', is
 const pace = ($: any, args: string) => $.command.run({ command: 'pace', args } as any)
 const turnEnds = ($: any, answer: string) => $.turn.complete({ answer, durationMs: 1000, isAborted: false, turnId: `t${Math.random()}`, reason: 'answer' } as any)
 const call = ($: any, name: string, input: object = {}, more: object = {}) => $.tool.call({ tool: `mcp__pace__${name}`, tool_use_id: 'u1', ...input, ...more } as any)
-const NAMES = ['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal']
+const NAMES = ['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal', 'pace_check']
 const PLAN = '- [x] one\n- [ ] two\n- [ ] three'
 
 /** A run started on /tmp/ROADMAP.md, its first prompt out */
@@ -19,7 +19,7 @@ async function running($: any, w: ReturnType<typeof world>) {
   await w.clock.advance(1)
 }
 
-test('the six tools are registered at session start, listed from the first prompt, with the contract\'s schemas', async ($, on) => {
+test('the seven tools are registered at session start, listed from the first prompt, with the contract\'s schemas', async ($, on) => {
   const w = world(on)
   await start($)
   expect(w.registeredTools.map((t: any) => t.name)).toEqual(NAMES)

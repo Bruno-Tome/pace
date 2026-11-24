@@ -1091,7 +1091,7 @@ async function notified($: Engine): Promise<void> {
 /** The tools' calls wait in turn: a script's calls apply in order, one at a time, each on the run as the last left it */
 let toolChain: Promise<unknown> = Promise.resolve()
 
-/** What one of the six tools answers the model: the contract's refusals, the run's own, or the machine's answer to the call (core/tools.ts, core/run.ts) */
+/** What one of the seven tools answers the model: the contract's refusals, the run's own, or the machine's answer to the call (core/tools.ts, core/run.ts) */
 async function paceTool($: Engine, name: string, e: Record<string, unknown>): Promise<{ result: string } | { deny: string }> {
   const { tool: _tool, tool_use_id: _id, consent: _consent, agentId, ...input } = e
   const read = callOf(name, input, typeof agentId === 'string' ? agentId : undefined)
@@ -1357,7 +1357,7 @@ const AT_WORK = new Set(['pending', 'running', 'waiting'])
  * plan's limit instead (`minutes`), leaving the child's loop to kill it. A check that outlasts the limit and one that
  * could not start are told apart.
  */
-async function runCheck($: Engine, command: string, plan: string, minutes: number): Promise<{ ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted' }> {
+async function runCheck($: Engine, command: string, plan: string, minutes: number): Promise<{ ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit: number | null }> {
   if (goalOf(await fileText($, plan).catch(() => ''))?.check !== command) {
     $.ui.toast(`pace: the plan's Check: line changed; ultra pace runs the one captured at the start: ${command}`)
   }

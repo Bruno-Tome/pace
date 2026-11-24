@@ -101,3 +101,25 @@ describe('an item in words', () => {
     expect(describeItem({ kind: 'shell', shell: 'b1', max: 60 })).toBe('shell b1')
   })
 })
+
+describe('a wait on a check, as data', () => {
+  const any: WaitItem = { kind: 'check', max: 600 }
+  const lint: WaitItem = { kind: 'check', check: 'lint', max: 600 }
+
+  test('is said by the check it waits on, or as the Check when it names none', () => {
+    expect(describeItem(any)).toBe('the Check')
+    expect(describeItem(lint)).toBe('the Check lint')
+  })
+
+  test('has no probe and does not end at its maximum: the run knows when a Check ends', () => {
+    expect(probeOf(any)).toBe(null)
+    expect(endsAtMax(any)).toBe(false)
+  })
+
+  test('is cleared by the end of the check it names, or of any when it names none, saying how it ended', () => {
+    expect(clearedBy(any, { kind: 'check', check: 'goal', status: 'passed' })).toBe('the Check goal finished (passed)')
+    expect(clearedBy(lint, { kind: 'check', check: 'lint', status: 'failed' })).toBe('the Check lint finished (failed)')
+    expect(clearedBy(lint, { kind: 'check', check: 'goal', status: 'passed' })).toBe(null)
+    expect(clearedBy(proc, { kind: 'check', check: 'goal', status: 'passed' })).toBe(null)
+  })
+})

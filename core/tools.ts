@@ -1,9 +1,10 @@
-// The six tools a run is driven by (.agents/decisions/0027-meter-driver-tools.md), defined once for every host: names, JSON Schema
+// The seven tools a run is driven by (.agents/decisions/0027-meter-driver-tools.md), defined once for every host: names, JSON Schema
 // inputs, descriptions, how a call is read and refused, how a step is named and what each tool answers. Claude Code registers them
 // natively, pi from here, and the other hosts through one MCP server built from the same list. Pure; a result says what changed and
 // what to do next, and a refusal says why and that nothing was changed. Versioned with PACE_API (core/api.ts): a change to a
 // schema is additive, and tests/tools.test.ts pins the shapes of the version before it.
 
+import type { CheckResult } from './checks.ts'
 import type { Step } from './plan.ts'
 import type { Room } from './throttle.ts'
 import { describeItem, spanText, WAIT_MAX_S, WAIT_MIN_S, type WaitItem } from './waits.ts'
@@ -28,7 +29,7 @@ export type Schema = {
   oneOf?: readonly Schema[]
 }
 
-export type ToolName = 'pace_step_done' | 'pace_replan' | 'pace_room' | 'pace_wait' | 'pace_block' | 'pace_goal'
+export type ToolName = 'pace_step_done' | 'pace_replan' | 'pace_room' | 'pace_wait' | 'pace_block' | 'pace_goal' | 'pace_check'
 
 export type ToolDef = { name: ToolName; description: string; input: Schema }
 
@@ -40,6 +41,7 @@ export type ToolCall =
   | { tool: 'pace_wait'; items: WaitItem[]; any: boolean }
   | { tool: 'pace_block'; task: string; why: string }
   | { tool: 'pace_goal'; summary: string }
+  | { tool: 'pace_check'; check?: string }
 
 /** What a tool answers the model: `ok` false for a refusal, which changed nothing */
 export type ToolResult = { ok: boolean; text: string }
@@ -82,7 +84,7 @@ export const TOOLS: readonly ToolDef[] = [
   {
     name: 'pace_wait',
     description: 'Wait for something outside this conversation, and end your turn: it returns at once, and pace wakes you with what cleared or timed out. ' +
-      "Use it instead of a script's sleep or a polling loop, which it replaces. Name what to wait on in 'items' (a process, a PR's checks, a file, a time, a task, a subagent, a background shell), each with a 'max' in seconds after which it is given up. " +
+      "Use it instead of a script's sleep or a polling loop, which it replaces. Name what to wait on in 'items' (a process, a PR's checks, a file, a time, a task, a subagent, a background shell, a Check), each with a 'max' in seconds after which it is given up. " +
       "It clears when all the items do, or when any does with 'any'. One wait at a time: a new call replaces the one set.",
     input: {
       type: 'object',
@@ -98,6 +100,7 @@ export const TOOLS: readonly ToolDef[] = [
               item('task', { task: id('The id of a task the user was asked; it clears when it is answered') }, 'A task, answered'),
               item('subagent', { agent: id("The subagent's id; it clears when it reports, whatever it reports") }, 'A subagent, reported'),
               item('shell', { shell: id("The background shell's id; it clears when it finishes") }, 'A background shell, finished'),
+              item('check', { check: id('Optional: the id of the check; it clears when that Check ends. Any check when left out') }, 'A Check, ended'),
             ],
           },
         },
@@ -115,6 +118,13 @@ export const TOOLS: readonly ToolDef[] = [
     name: 'pace_goal',
     description: "Ultra pace: claim the goal is met, once every step is ticked. Say in 'summary' what holds. Pace runs the plan's Check by itself and wakes you with a pass, or with the failure's output and a review to do; do not run the Check yourself.",
     input: { type: 'object', properties: { summary: text(4000, 'What holds, and how you know') }, required: ['summary'], additionalProperties: false },
+  },
+  {
+    name: 'pace_check',
+    description: "Run the plan's Check now, without claiming the goal: it returns at once with a run id, the Check runs on pace's timer, and pace wakes you with its verdict, the exit, how long it took and the end of its output once this turn is over. " +
+      'Use it to see where the goal stands before the last step. A call while one runs answers with the one under way, and a repeat with nothing changed since the last pass answers with that pass. ' +
+      "Name the check by its id, or leave it out for the goal's. A failure it reports is no failure of the run's: it counts for nothing against it. Do not run the Check yourself: a script of yours is not the Check pace judges.",
+    input: { type: 'object', properties: { check: id("Optional: the id of the check to run; the goal's when left out") }, additionalProperties: false },
   },
 ]
 
@@ -181,6 +191,7 @@ export function callOf(name: string, input: unknown, agentId?: string): { call: 
     case 'pace_wait': return { call: { tool: def.name, items: v.items, any: v.any === true } }
     case 'pace_block': return { call: { tool: def.name, task: v.task, why: v.why } }
     case 'pace_goal': return { call: { tool: def.name, summary: v.summary } }
+    case 'pace_check': return { call: { tool: def.name, ...(v.check !== undefined ? { check: v.check } : {}) } }
   }
 }
 
@@ -227,6 +238,25 @@ export function waitResult(waitId: string, items: readonly WaitItem[], any: bool
 }
 
 export const blockResult = (task: string, why: string): ToolResult => ok('Parked on task ' + task + ': ' + why + '. Pace sends no prompt until the user answers or writes. End your turn.')
+
+/** What `pace_check` answers when it started the Check: the run's id, that the call returned at once and what wakes the session */
+export const checkStartedResult = (runId: string): ToolResult =>
+  ok("Started the Check (run " + runId + "): it runs on pace's timer and this call returns at once. Pace wakes you with its verdict, the exit, how long it took and the end of its output once this turn is over. Carry on or end your turn; do not run the Check yourself.")
+
+/** What `pace_check` answers while a Check runs: the one under way, and that nothing was started */
+export const checkRunningResult = (runId: string): ToolResult => ok('The Check is already running (run ' + runId + '): nothing was started. Pace wakes you with what it says.')
+
+/** What `pace_check` answers when the Check already passed on the plan as it stands: that pass, and that it was not run again */
+export const checkPassedResult = (id: string): ToolResult => ok('The Check ' + id + ' already passed on the plan as it stands: it was not run again.')
+
+/** What wakes the session when a Check ends: how it ended, its exit, how long it took, whether the plan changed while it ran, and the end of its output */
+export function checkWake(id: string, o: { result: CheckResult; exit?: number | null; seconds: number; current: boolean; output: string }): string {
+  const verb = { pass: 'passed', fail: 'failed', timeout: 'timed out', unstarted: 'could not start' }[o.result]
+  const exit = (o.result === 'pass' || o.result === 'fail') && typeof o.exit === 'number' ? ' (exit ' + o.exit + ')' : ''
+  const took = o.result === 'unstarted' ? '' : ' in ' + spanText(Math.max(0, Math.round(o.seconds)))
+  const stale = o.current ? '' : ', on a plan that changed while it ran: that says nothing of the plan as it stands'
+  return 'The Check ' + id + ' ' + verb + exit + took + stale + (o.output ? ':\n' + o.output : '.')
+}
 
 export const goalResult = (): ToolResult => ok("Goal claimed. Pace now runs the plan's Check by itself and wakes you with a pass, or with the failure's output and a review to do. End your turn.")
 

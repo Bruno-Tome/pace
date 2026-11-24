@@ -227,7 +227,8 @@ export type PaceRun = {
   /** What cleared a wait, to say in the next prompt */
   wake: string[] | null
   block: { task: string; why: string } | null
-  check: { revision: number } | null
+  /** The Check under way, on the plan's revision it started on; `probe`: the model asked for it (`pace_check`), so its end only wakes the session */
+  check: { revision: number; probe?: true } | null
   /** Each Check's state by id (ADR 0028); absent in a run stored before, which reads as none */
   checks?: Record<string, PaceCheckState>
   reviews: number
@@ -256,3 +257,4 @@ export type PaceWaitItem =
   | { kind: 'task'; task: string; max: number }
   | { kind: 'subagent'; agent: string; max: number }
   | { kind: 'shell'; shell: string; max: number }
+  | { kind: 'check'; check?: string; max: number }

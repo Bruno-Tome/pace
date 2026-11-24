@@ -94,7 +94,7 @@ core/gearing.ts     ultra pace's gear policy, the driver's: the climb after two 
 core/ultra.ts       ultra pace's words: its prompts, the gear note, the subagent's brief and its instructions (its decisions are core/run.ts's)
 core/run-host.ts     the RunHost over a narrow engine: Claude Code's, and the Node hosts' by adapters/run-host.ts
 core/run.ts         the run as a state machine, step(state, event, room) → { state, effects }: auto mode's and ultra pace's rules, pure
-core/tools.ts       the six tools a run is driven by: names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
+core/tools.ts       the seven tools a run is driven by: names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
 core/waits.ts       what a run can wait on, as data: each kind's probe, its reading parsed, what clears it by an event
 core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (start, stop, a stale pass, a fail's tail, parked, done), pure
 core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused
@@ -127,7 +127,7 @@ core/plan.ts        the plan's checklist as steps on a timeline
 core/timeline.ts    the plan timeline's animation as frames, shared by the pane and the sidebar
 adapters/account.ts the account a Node adapter's session spends: pace's key made once, the email hashed, numbered
 adapters/acp/       proxy.ts: pace between an ACP client and agent, the traffic as metered events, pure
-adapters/mcp/       server.ts: the protocol over the six tools; state.ts: the run file and inbox the server and the
+adapters/mcp/       server.ts: the protocol over the seven tools; state.ts: the run file and inbox the server and the
                     host's process share; disk.ts: those files on disk (bin/pace-mcp.ts runs it)
 adapters/antigravity/ status.ts: GetUserStatus read into readings, the server found, pure; feed.ts: the hook's input
                     and the shared history, pure; server.ts: the server asked on loopback; hook.ts: the hook

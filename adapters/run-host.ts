@@ -52,7 +52,7 @@ export const nodeRunCheck = (cwd: string): RunPorts['runCheck'] => (command, _pl
       settled = true
       clearTimeout(timer)
       const r = checkEnd(o, out, minutes)
-      done({ tail: r.tail, ended: r.ended })
+      done({ tail: r.tail, ended: r.ended, exit: r.exit })
     }
     const child = spawn('sh', ['-c', command], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
     const timer = setTimeout(() => {

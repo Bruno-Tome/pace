@@ -37,10 +37,10 @@ describe('the MCP server', () => {
     expect((rpc(memory(), 'initialize', {})!.result as any).protocolVersion).toBe(MCP_VERSION)
   })
 
-  test('tools/list is the six tools of core/tools.ts, schemas and descriptions as they are', () => {
+  test('tools/list is the seven tools of core/tools.ts, schemas and descriptions as they are', () => {
     const r: any = rpc(memory(), 'tools/list')!.result
     expect(r.tools.map((t: any) => t.name)).toEqual(TOOLS.map(t => t.name))
-    expect(r.tools.length).toBe(6)
+    expect(r.tools.length).toBe(7)
     for (const [i, t] of r.tools.entries()) {
       expect(t.inputSchema).toEqual(TOOLS[i]!.input)
       expect(t.description).toBe(TOOLS[i]!.description)

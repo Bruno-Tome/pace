@@ -319,7 +319,8 @@ describe('how a Check ended, in words', () => {
     expect(pass).toMatchObject({ ok: true, ended: 'pass' })
     expect(pass.tail.split('\n').length).toBe(40)
     expect(pass.tail.endsWith('line 59')).toBe(true)
-    expect(checkEnd({ code: 1 }, 'boom', 10)).toEqual({ ok: false, ended: 'fail', tail: 'boom' })
+    // The result carries the exit too, which a wake for a Check the model asked for says
+    expect(checkEnd({ code: 1 }, 'boom', 10)).toEqual({ ok: false, ended: 'fail', exit: 1, tail: 'boom' })
   })
   test('a timeout says how long the limit was, and what the output was so far', () => {
     const r = checkEnd({ code: null, timedOut: true }, 'half done', 20)

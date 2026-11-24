@@ -19,8 +19,9 @@ import type { PaceView } from './viewspec.ts'
  * The version of this surface; it only grows, and a change to it is additive.
  * 1: the commands, the surfaces and what a host can do (the routes below).
  * 2: the six tools a run is driven by (core/tools.ts), their schemas pinned by tests/tools.test.ts.
+ * 3: the seventh tool, `pace_check`, and the wait item kind `check` (additive over 2).
  */
-export const PACE_API: number = 2
+export const PACE_API: number = 3
 
 /**
  * Where pace can show something for a host:

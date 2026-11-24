@@ -62,6 +62,7 @@ const waitCall = (items: WaitItem[], any = false) => call({ tool: 'pace_wait', i
 const ITEMS: Record<string, WaitItem> = {
   process: { kind: 'process', pid: 9, max: 600 }, pr: { kind: 'pr', pr: 3, max: 600 }, file: { kind: 'file', path: 'done.txt', max: 600 },
   time: { kind: 'time', max: 60 }, task: { kind: 'task', task: 't1', max: 600 }, subagent: { kind: 'subagent', agent: 'a1', max: 600 }, shell: { kind: 'shell', shell: 'b1', max: 600 },
+  check: { kind: 'check', max: 600 },
 }
 
 /** Runs the scenarios on a host: `make` builds its runner around the port it is given, the room being what `room` says */
@@ -158,6 +159,19 @@ export function runContract(host: string, make: (port: RunHost) => Runner): void
       const stale = await scene({ ...START, ultra: ULTRA } as RunEvent, PACE_TURN, last(2), END, { at: T, kind: 'check.finished', result: 'pass', revision: 2, current: 3, allTicked: true })
       expect(stale.calls.all[stale.calls.all.length - 1]).toBe('check 3')
       expect(stale.run.state().phase).not.toBe('done')
+    })
+
+    test('pace_check starts the Check at once, answers with a run id, and its verdict wakes the session once the turn is over', async () => {
+      const { run, calls } = await scene({ ...START, ultra: ULTRA } as RunEvent, PACE_TURN, call({ tool: 'pace_check' }, { revision: 2 }))
+      expect(calls.all).toContain('check 2')
+      expect(calls.all.some(c => c.startsWith('answer ok') && c.includes('goal-1'))).toBe(true)
+      const before = calls.sends.length
+      await run.dispatch({ at: T, kind: 'check.finished', result: 'fail', revision: 2, current: 2, allTicked: false, exit: 1, output: 'FAIL 3' })
+      expect(calls.sends.length).toBe(before)
+      await run.dispatch(END)
+      expect(calls.sends.length).toBe(before + 1)
+      expect(calls.sends[calls.sends.length - 1]).toContain('The Check goal failed (exit 1)')
+      expect(calls.sends[calls.sends.length - 1]).toContain('FAIL 3')
     })
 
     test('a compaction changes nothing: the run resumes from its state', async () => {

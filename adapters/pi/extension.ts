@@ -382,7 +382,7 @@ export default function pace(pi: Pi): void {
     applyGear(ctx)
   }
 
-  /** pi's six tools, built from core/tools.ts: a refusal is an error, an answer is the machine's */
+  /** pi's seven tools, built from core/tools.ts: a refusal is an error, an answer is the machine's */
   for (const t of TOOLS) {
     pi.registerTool?.({
       name: t.name, label: t.name, description: t.description, parameters: t.input,

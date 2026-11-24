@@ -477,12 +477,12 @@ describe('auto mode in pi', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
-  test('the six tools are registered from the contract; a call ticks the plan and is answered, a bad one or one with no run is an error', async () => {
+  test('the seven tools are registered from the contract; a call ticks the plan and is answered, a bad one or one with no run is an error', async () => {
     home()
     const cwd = work()
     const { pi, fire, tools, pace } = fakePi({ cwd })
     extension(pi)
-    expect([...tools.keys()]).toEqual(['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal'])
+    expect([...tools.keys()]).toEqual(['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal', 'pace_check'])
     for (const t of tools.values()) expect(t.description.length).toBeGreaterThan(80)
     expect(await failure(tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'x' }))).toContain('No pace run is on')
     await pace('auto PLAN.md')

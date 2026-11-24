@@ -32,11 +32,11 @@ async function client(dir: string, messages: object[]): Promise<any[]> {
 const init = [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '0' } } }, { jsonrpc: '2.0', method: 'notifications/initialized' }]
 
 describe('pace-mcp over stdio', () => {
-  test('a client initializes, lists the six tools and is refused while no run is on', async () => {
+  test('a client initializes, lists the seven tools and is refused while no run is on', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-mcp-'))
     const r = await client(dir, [...init, { jsonrpc: '2.0', id: 2, method: 'tools/list' }, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'pace_room', arguments: {} } }])
     expect(r.find(m => m.id === 1).result.serverInfo.name).toBe('pace')
-    expect(r.find(m => m.id === 2).result.tools.map((t: any) => t.name)).toEqual(['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal'])
+    expect(r.find(m => m.id === 2).result.tools.map((t: any) => t.name)).toEqual(['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal', 'pace_check'])
     expect(r.find(m => m.id === 3).result.isError).toBe(true)
     expect(r.length).toBe(3)
   })

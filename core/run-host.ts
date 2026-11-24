@@ -11,13 +11,13 @@ export const CHECK_TAIL = 40
 export const CHECK_TAIL_CHARS = 20_000
 
 /** How a Check ended, in the words a review or a wake carries: a pass or a failure with the end of its output, a timeout at the plan's limit, a Check that could not start */
-export function checkEnd(o: { code: number | null; timedOut?: true; error?: string }, out: string, minutes: number): { ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted' } {
+export function checkEnd(o: { code: number | null; timedOut?: true; error?: string }, out: string, minutes: number): { ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit: number | null } {
   const tailOf = (s: string) => s.trimEnd().split('\n').slice(-CHECK_TAIL).join('\n')
   if (o.timedOut) {
-    return { ok: false, ended: 'timeout', tail: `The check took longer than ${minutes} minutes and was stopped (its limit is the plan's Check timeout: line, ten minutes when there is none).${out.trim() ? ` The end of its output so far:\n${tailOf(out)}` : ''}` }
+    return { ok: false, ended: 'timeout', exit: null, tail: `The check took longer than ${minutes} minutes and was stopped (its limit is the plan's Check timeout: line, ten minutes when there is none).${out.trim() ? ` The end of its output so far:\n${tailOf(out)}` : ''}` }
   }
-  if (o.error !== undefined) return { ok: false, ended: 'unstarted', tail: `The check could not start: ${o.error}` }
-  return { ok: o.code === 0, ended: o.code === 0 ? 'pass' : 'fail', tail: tailOf(out) }
+  if (o.error !== undefined) return { ok: false, ended: 'unstarted', exit: null, tail: `The check could not start: ${o.error}` }
+  return { ok: o.code === 0, ended: o.code === 0 ? 'pass' : 'fail', exit: o.code, tail: tailOf(out) }
 }
 
 /** What the host uses of the engine */
@@ -45,7 +45,7 @@ export type RunPorts = {
   dispatch(e: RunEvent): void | Promise<void>
   answer(result: ToolResult): void
   /** Runs the goal's Check as captured at the start: how it ended, and the end of its output */
-  runCheck(command: string, plan: string, minutes: number): Promise<{ tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted' }>
+  runCheck(command: string, plan: string, minutes: number): Promise<{ tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit?: number | null }>
   /** The prompt for a subagent out on a fan-out, for its step */
   fanoutPrompt(goal: string, step: string, n: number): string
 }
@@ -131,7 +131,7 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
         if (mine !== st.checking) return
         const text = await eng.readFile(run.plan).catch(() => '')
         const steps = stepsOf(text, false)
-        await emit(at => ({ at, kind: 'check.finished', result: r.ended, revision, current: revisionsOf(text), allTicked: steps.length > 0 && steps.every(s => s.state === 'done'), ...(r.tail ? { output: r.tail } : {}) }))
+        await emit(at => ({ at, kind: 'check.finished', result: r.ended, revision, current: revisionsOf(text), allTicked: steps.length > 0 && steps.every(s => s.state === 'done'), ...(r.exit !== undefined ? { exit: r.exit } : {}), ...(r.tail ? { output: r.tail } : {}) }))
       }).catch(() => {})
     },
     killCheck() { st.checking++ },

@@ -69,7 +69,7 @@ function ultraOf(v: unknown): PaceUltra | null {
 
 const RUN_PHASES: readonly PaceRun['phase'][] = ['idle', 'running', 'waiting', 'held', 'parked', 'paused', 'done']
 /** The kinds of a wait's items (core/waits.ts), which this module may not import: tests/prefs.test.ts holds the two lists equal */
-export const STORED_WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell'] as const
+export const STORED_WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell', 'check'] as const
 
 const isId = (x: unknown): x is string => typeof x === 'string' && x !== ''
 const isCount = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
@@ -86,11 +86,11 @@ function waitItemOf(v: unknown): PaceRun['wait'] extends infer W ? (W extends { 
     case 'task': return isId(v.task) ? { kind: 'task', task: v.task, max } : null
     case 'subagent': return isId(v.agent) ? { kind: 'subagent', agent: v.agent, max } : null
     case 'shell': return isId(v.shell) ? { kind: 'shell', shell: v.shell, max } : null
+    case 'check': return v.check === undefined ? { kind: 'check', max } : isId(v.check) ? { kind: 'check', check: v.check, max } : null
   }
   return null
 }
 
-/** The one wait of a run as stored, or null where it does not parse */
 const CHECK_RESULTS: readonly string[] = ['pass', 'fail', 'timeout', 'unstarted']
 const isWhole = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0
 const hasOnly = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).every(k => keys.includes(k))
@@ -117,6 +117,7 @@ function checkStatesOf(v: unknown): Record<string, PaceCheckState> | null {
   return out
 }
 
+/** The one wait of a run as stored, or null where it does not parse */
 function waitOf(v: unknown): PaceRun['wait'] {
   if (!isObject(v) || !isId(v.id) || !Array.isArray(v.items) || !isCount(v.at) || !isObject(v.cleared)) return null
   const items = v.items.map(waitItemOf)
@@ -138,7 +139,7 @@ export function runOf(v: unknown): PaceRun | null {
   if (t !== null && !(isObject(t) && (t.owner === 'pace' || t.owner === 'user' || t.owner === 'other') && isCount(t.calls) && typeof t.progressed === 'boolean')) return null
   const b = v.block, c = v.check, h = v.hold, l = v.last, d = v.due
   if (b !== null && !(isObject(b) && typeof b.task === 'string' && typeof b.why === 'string')) return null
-  if (c !== null && !(isObject(c) && isCount(c.revision))) return null
+  if (c !== null && !(isObject(c) && isCount(c.revision) && (c.probe === undefined || c.probe === true))) return null
   if (v.wake !== null && !isStrings(v.wake)) return null
   if (v.ignore !== undefined && !isStrings(v.ignore)) return null
   if (v.neverAnswer !== undefined && !isStrings(v.neverAnswer)) return null
@@ -147,7 +148,7 @@ export function runOf(v: unknown): PaceRun | null {
   return {
     v: 1, mode: v.mode, plan: v.plan, phase: v.phase as PaceRun['phase'], turns: v.turns, max: v.max, sent: v.sent, ticked: v.ticked, stalls: v.stalls, waitSeq: v.waitSeq, reviews: v.reviews, done: v.done,
     turn: t === null ? null : { owner: t.owner as 'pace' | 'user' | 'other', calls: t.calls as number, progressed: t.progressed as boolean, ...(t.ticked === true ? { ticked: true as const } : {}) },
-    wait: waitOf(v.wait), wake: v.wake as string[] | null, block: b === null ? null : { task: b.task as string, why: b.why as string }, check: c === null ? null : { revision: c.revision as number },
+    wait: waitOf(v.wait), wake: v.wake as string[] | null, block: b === null ? null : { task: b.task as string, why: b.why as string }, check: c === null ? null : { revision: c.revision as number, ...(c.probe === true ? { probe: true as const } : {}) },
     ...(ultra ? { ultra } : {}),
     ...(checks ? { checks } : {}),
     ...(isStrings(v.parallel) ? { parallel: v.parallel } : {}),

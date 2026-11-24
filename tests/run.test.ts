@@ -1104,3 +1104,105 @@ describe('ultra pace, ending on its own pass (run.finish: pace)', () => {
     expect(resumed.ultra!.checkFails).toBe(0)
   })
 })
+
+describe('pace_check, a Check run on the model\'s call', () => {
+  const CALL = (check?: string, revision = 2) => ({ kind: 'tool', call: { tool: 'pace_check', ...(check ? { check } : {}) }, steps: STEPS, revision })
+  const finished = (over: Record<string, unknown> = {}) => ({ kind: 'check.finished', result: 'pass', revision: 2, current: 2, allTicked: false, exit: 0, ...over })
+  const checks = (fx: Effect[]) => fx.filter(e => e.kind === 'check')
+  const started = () => play([U_START, PACE_TURN, CALL()])
+
+  test('starts the goal\'s Check on pace\'s timer, notes it under way and when, and answers at once with its run id', () => {
+    const out = started()
+    expect(checks(out.effects)).toEqual([{ kind: 'check', revision: 2 }])
+    expect(out.state.check).toEqual({ revision: 2, probe: true })
+    expect(out.state.checks!.goal!.running).toEqual({ startedAt: T, revision: 2, ticks: 0 })
+    const r = answered(out.effects)[0]!
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('goal-1')
+    expect(r.text).toContain('returns at once')
+  })
+
+  test('naming the check is the same: its id is goal', () => {
+    expect(checks(play([U_START, PACE_TURN, CALL('goal')]).effects)).toEqual([{ kind: 'check', revision: 2 }])
+  })
+
+  test('a second call while one runs answers with the one under way, and starts nothing', () => {
+    const out = play([CALL()], room(), started().state)
+    expect(checks(out.effects)).toEqual([])
+    expect(answered(out.effects)[0]!.ok).toBe(true)
+    expect(answered(out.effects)[0]!.text).toContain('already running')
+    expect(answered(out.effects)[0]!.text).toContain('goal-1')
+  })
+
+  test('a repeat with nothing changed since the last pass answers with that pass, and starts nothing', () => {
+    const done = play([finished({ allTicked: false }), END], room(), started().state).state
+    expect(done.checks!.goal!.last!.result).toBe('pass')
+    const out = play([PACE_TURN, CALL()], room(), done)
+    expect(checks(out.effects)).toEqual([])
+    expect(answered(out.effects)[0]!.text).toContain('already passed')
+  })
+
+  test('after a pass on a plan that has been revised since, it runs again', () => {
+    const done = play([finished(), END], room(), started().state).state
+    const out = play([PACE_TURN, CALL(undefined, 3)], room(), done)
+    expect(checks(out.effects)).toEqual([{ kind: 'check', revision: 3 }])
+  })
+
+  test('a check the plan does not have is refused, naming the ones it has; so is a run with none, and an auto mode run', () => {
+    const r = answered(play([U_START, PACE_TURN, CALL('lint')]).effects)[0]!
+    expect(r.ok).toBe(false)
+    expect(r.text).toContain('goal')
+    const none = answered(play([{ ...U_START, ultra: { ...ULTRA, check: null } }, PACE_TURN, CALL()]).effects)[0]!
+    expect(none.ok).toBe(false)
+    expect(none.text).toContain('no Check')
+    const auto = answered(play([START, PACE_TURN, CALL()]).effects)[0]!
+    expect(auto.ok).toBe(false)
+    expect(auto.text).toContain('no Check')
+  })
+
+  test('its verdict wakes the session once the turn under way is over: the exit, how long it took and the end of the output', () => {
+    const running = started().state
+    const done = play([{ ...finished({ result: 'fail', exit: 1, output: 'FAIL 3 tests' }), min: 3 }], room(), running)
+    expect(done.state.check).toBeNull()
+    expect(sent(done.effects)).toEqual([])
+    const out = play([END], room(), done.state)
+    const prompt = sent(out.effects)[0]!.prompt
+    expect(prompt).toContain('The Check goal failed (exit 1) in 3 min')
+    expect(prompt).toContain('FAIL 3 tests')
+    expect(prompt).toContain('Continue with the next unfinished step')
+  })
+
+  test('a failure it reports is no failure of the run\'s: no review, no streak, however many times, and the run is not parked', () => {
+    let s = started().state
+    for (let i = 0; i < 4; i++) {
+      s = play([finished({ result: 'fail', exit: 1, output: 'x' }), END, PACE_TURN, CALL()], room(), s).state
+    }
+    expect(s.phase).not.toBe('paused')
+    expect(s.checks!.goal!.streak).toBe(0)
+    expect(s.ultra!.checkFails).toBe(0)
+    expect(s.reviews).toBe(0)
+  })
+
+  test('a pass with steps left wakes the session and the run goes on; with every step ticked it is the goal reached', () => {
+    const left = play([finished({ allTicked: false }), END], room(), started().state)
+    expect(left.state.phase).toBe('running')
+    expect(sent(left.effects)[0]!.prompt).toContain('The Check goal passed (exit 0)')
+    const all = play([finished({ allTicked: true })], room(), started().state)
+    expect(all.state.phase).toBe('done')
+  })
+
+  test('a verdict on a plan that changed while it ran says so, and is not run again', () => {
+    const out = play([finished({ result: 'pass', revision: 2, current: 3 }), END], room(), started().state)
+    expect(checks(out.effects)).toEqual([])
+    expect(out.state.phase).not.toBe('done')
+    expect(sent(out.effects)[0]!.prompt).toContain('changed while it ran')
+  })
+
+  test('a wait on the Check is cleared by its end, and the wake says how it ended', () => {
+    const waiting = play([U_START, PACE_TURN, CALL(), { kind: 'tool', call: { tool: 'pace_wait', items: [{ kind: 'check', max: 600 }], any: false }, steps: STEPS }, END])
+    expect(waiting.state.phase).toBe('waiting')
+    const out = play([finished({ result: 'fail', exit: 1, output: 'FAIL' })], room(), waiting.state)
+    expect(out.state.wait).toBeNull()
+    expect(sent(out.effects)[0]!.prompt).toContain('the Check goal finished (failed)')
+  })
+})

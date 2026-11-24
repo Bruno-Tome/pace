@@ -12,7 +12,7 @@ export const WAIT_MAX_S = 24 * 60 * 60
 /** What an item waits on, each with a maximum, `max`, after which it is given up (a time: after which it is over); the type is part of the stored run, in types/ */
 export type WaitItem = PaceWaitItem
 
-export const WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell'] as const
+export const WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell', 'check'] as const
 
 /** How a host looks: run `command` with `args` (no shell) and read its exit code and output, or look for `path`; again after `every` ms */
 export type Probe =
@@ -25,11 +25,12 @@ export type Reading = { code: number; stdout: string } | { exists: boolean }
 /** What a reading says: still waiting, the item cleared (and what happened), or the probe could not be read (a host tells the run) */
 export type Cleared = { state: 'waiting' } | { state: 'cleared'; text: string } | { state: 'unreadable'; text: string }
 
-/** What an event says happened to a subagent, a task or a background shell */
+/** What an event says happened to a subagent, a task, a background shell or a Check */
 export type WaitEvent =
   | { kind: 'subagent'; agent: string; status?: string }
   | { kind: 'task'; task: string }
   | { kind: 'shell'; shell: string }
+  | { kind: 'check'; check: string; status: string }
 
 const SECOND = 1000
 const POLL_FAST = 15 * SECOND
@@ -44,7 +45,7 @@ export function probeOf(item: WaitItem): Probe | null {
     case 'process': return { kind: 'command', command: 'ps', args: ['-p', String(item.pid)], every: POLL_FAST }
     case 'file': return { kind: 'file', path: item.path, every: POLL_FAST }
     case 'pr': return { kind: 'command', command: 'gh', args: ['pr', 'checks', String(item.pr), ...(item.repo ? ['--repo', item.repo] : []), '--json', 'bucket,name,state'], every: POLL_PR }
-    case 'time': case 'task': case 'subagent': case 'shell': return null
+    case 'time': case 'task': case 'subagent': case 'shell': case 'check': return null
   }
 }
 
@@ -65,6 +66,7 @@ export function describeItem(item: WaitItem): string {
     case 'task': return 'task ' + item.task
     case 'subagent': return 'subagent ' + item.agent
     case 'shell': return 'shell ' + item.shell
+    case 'check': return item.check ? 'the Check ' + item.check : 'the Check'
   }
 }
 
@@ -103,10 +105,11 @@ export function readProbe(item: WaitItem, reading: Reading): Cleared {
   return { state: 'unreadable', text: describeItem(item) + ' has no probe' }
 }
 
-/** What an event says of an item it clears, or null when it is not that item's: only a subagent, a task or a shell is cleared by one */
+/** What an event says of an item it clears, or null when it is not that item's: only a subagent, a task, a shell or a Check is cleared by one */
 export function clearedBy(item: WaitItem, event: WaitEvent): string | null {
   if (item.kind === 'subagent' && event.kind === 'subagent' && event.agent === item.agent) return 'subagent ' + item.agent + ' reported' + (event.status ? ' (' + event.status + ')' : '')
   if (item.kind === 'task' && event.kind === 'task' && event.task === item.task) return 'task ' + item.task + ' was answered'
   if (item.kind === 'shell' && event.kind === 'shell' && event.shell === item.shell) return 'shell ' + item.shell + ' finished'
+  if (item.kind === 'check' && event.kind === 'check' && (item.check === undefined || item.check === event.check)) return 'the Check ' + event.check + ' finished (' + event.status + ')'
   return null
 }
