@@ -1,5 +1,7 @@
 // The plan auto mode works through, as steps on a timeline: its checklist read from the plan file. Pure.
 
+import { lineCheck, type Check } from './checks.ts'
+
 /** Where a step stands: ticked off, the one auto mode is working on, or still ahead */
 export type StepState = 'done' | 'now' | 'next'
 
@@ -40,6 +42,12 @@ const NOT_STEPS = new Set(['goal', 'revisions'])
 
 /** A step's text without the markdown that would show as marks: emphasis, code and strikethrough */
 const plain = (t: string) => t.replace(/(\*\*|__|~~|`)/g, '')
+
+/** The plan's checks: today's `Check:` and `Check timeout:` lines are one check, and a plan with no goal or no `Check:` line has none */
+export function checksOf(markdown: string): Check[] {
+  const goal = goalOf(markdown)
+  return goal?.check ? [lineCheck(goal.check, checkMinutes(goal.checkTimeout))] : []
+}
 
 /** The plan's goal from its `## Goal` section; null when it has none */
 export function goalOf(markdown: string): Goal | null {

@@ -1,6 +1,8 @@
 // What a run owes its checks: a Check is data that pace runs, and `checkOf` says, from what each check last did and where the plan
 // stands, which to start, which to stop, which result stands, and whether the goal's checks are all passed. Pure; times in ms.
 
+import type { PaceCheckResult, PaceCheckRun, PaceCheckState } from '../types'
+
 /** The most minutes a Check may run */
 export const MAX_TIMEOUT_MINUTES = 60
 /** The most times a Check is run again at once after a fail */
@@ -30,28 +32,13 @@ export type Check = {
 }
 
 /** How a run of a Check ended: it passed, failed, outlasted its limit, or could not start */
-export type CheckResult = 'pass' | 'fail' | 'timeout' | 'unstarted'
+export type CheckResult = PaceCheckResult
 
 /** The last run of a Check, with the plan as it stood when the run started */
-export type CheckRun = {
-  result: CheckResult
-  /** the plan's revision and the count of ticks when it started */
-  revision: number
-  ticks: number
-  /** 1 for the first run since the check was last due, 2 for its first retry */
-  attempt: number
-  at: number
-  /** the output's tail, or why it could not start */
-  output: string
-}
+export type CheckRun = PaceCheckRun
 
 /** A Check's state in the run: its last run, the one under way, and how many runs ended as the last did in a row */
-export type CheckState = {
-  last: CheckRun | null
-  running: { startedAt: number; revision: number; ticks: number } | null
-  runs: number
-  streak: number
-}
+export type CheckState = PaceCheckState
 
 /** Where the plan and the run stand, for every check */
 export type ChecksState = {
@@ -83,6 +70,23 @@ export type CheckVerdict =
 /** What the run owes: a verdict for each check, the ids to start and to stop, whether the goal holds, and why the run is parked */
 export type Owed = { verdicts: CheckVerdict[]; start: string[]; stop: string[]; done: boolean; parked: string | null }
 
+/** A Check from the plan's `Check:` line: a shell line that gates the goal, run when the last step is done, with the limit the plan gave */
+export const lineCheck = (shell: string, timeoutMinutes: number): Check => ({
+  id: 'goal', command: { shell }, cwd: null, timeoutMinutes, env: [], pass: { exit: 0, contains: null }, gate: 'goal', when: 'last-step', retries: 0,
+})
+
+/** A Check's state once a run of it has ended: the run is its last, and the streak is how many in a row ended as it did */
+export function recordRun(st: CheckState | undefined, run: CheckRun): CheckState {
+  const same = st?.last?.result === run.result
+  return { last: run, running: null, runs: (st?.runs ?? 0) + 1, streak: same ? st!.streak + 1 : 1 }
+}
+
+/** What a streak of one result says, in the run's words: `failed 3 times in a row` */
+export function streakText(result: CheckResult, n: number): string {
+  const what = result === 'fail' ? 'failed' : result === 'timeout' ? 'timed out' : result === 'unstarted' ? 'could not start' : 'passed'
+  return what + ' ' + n + ' times in a row'
+}
+
 /** The last lines of a Check's output: what the next prompt carries */
 export function tailOf(output: string): string {
   return output.trim().split('\n').slice(-TAIL_LINES).join('\n')
@@ -105,9 +109,8 @@ function isDue(c: Check, s: ChecksState, last: CheckRun | null): boolean {
 function parkedWhy(c: Check, st: CheckState, s: ChecksState): string | null {
   const last = st.last
   if (!last) return null
-  if (last.result === 'fail' && st.streak >= s.failLimit) return 'the check ' + c.id + ' failed ' + st.streak + ' times in a row'
-  if (last.result === 'timeout' && st.streak >= s.failLimit) return 'the check ' + c.id + ' timed out ' + st.streak + ' times in a row'
-  if (last.result === 'unstarted' && st.streak >= UNSTARTED_LIMIT) return 'the check ' + c.id + ' could not start ' + st.streak + ' times in a row: ' + last.output
+  if ((last.result === 'fail' || last.result === 'timeout') && st.streak >= s.failLimit) return 'the check ' + c.id + ' ' + streakText(last.result, st.streak)
+  if (last.result === 'unstarted' && st.streak >= UNSTARTED_LIMIT) return 'the check ' + c.id + ' ' + streakText(last.result, st.streak) + ': ' + last.output
   return null
 }
 
@@ -120,7 +123,8 @@ function verdictOf(c: Check, st: CheckState, s: ChecksState, now: number): Check
   }
   const last = st.last
   const why = parkedWhy(c, st, s)
-  if (why) return { id, kind: 'parked', why }
+  // Asking for a check lifts the park: the next fail in a row parks it again
+  if (why && !asked) return { id, kind: 'parked', why }
   if (last && isCurrent(last, s)) {
     if (last.result === 'pass') return { id, kind: 'pass' }
     if (asked) return { id, kind: 'start', why: 'asked' }
@@ -147,3 +151,4 @@ export function checkOf(checks: Check[], state: ChecksState, now: number): Owed 
     parked: parked?.why ?? null,
   }
 }
+

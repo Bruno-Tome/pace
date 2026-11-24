@@ -2,7 +2,7 @@
 // same in every session. The modes a session runs in (warm mode, on pace mode, auto mode's run) are its own, kept
 // under its id: `claude --resume` finds them again, and no other session ever acts on them. Pure; times in ms.
 
-import type { PaceAuto, PaceGear, PaceGears, PacePrefs, PaceRun, PaceUltra, PaceWarmMode } from '../types'
+import type { PaceAuto, PaceCheckState, PaceGear, PaceGears, PacePrefs, PaceRun, PaceUltra, PaceWarmMode } from '../types'
 import { CHECK_MAX_MINUTES } from './plan.ts'
 
 const DAY = 24 * 60 * 60_000
@@ -90,6 +90,32 @@ function waitItemOf(v: unknown): PaceRun['wait'] extends infer W ? (W extends { 
 }
 
 /** The one wait of a run as stored, or null where it does not parse */
+const CHECK_RESULTS: readonly string[] = ['pass', 'fail', 'timeout', 'unstarted']
+const isWhole = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0
+const hasOnly = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).every(k => keys.includes(k))
+
+/** One Check's stored state, or null where it does not parse: strictly, so an unknown key is as wrong as a wrong type */
+function checkStateOf(v: unknown): PaceCheckState | null {
+  if (!isObject(v) || !hasOnly(v, ['last', 'running', 'runs', 'streak']) || !isWhole(v.runs) || !isWhole(v.streak)) return null
+  const l = v.last, r = v.running
+  if (l !== null && !(isObject(l) && hasOnly(l, ['result', 'revision', 'ticks', 'attempt', 'at', 'output']) && CHECK_RESULTS.includes(l.result as string)
+    && isWhole(l.revision) && isWhole(l.ticks) && isWhole(l.attempt) && isNumber(l.at) && typeof l.output === 'string')) return null
+  if (r !== null && !(isObject(r) && hasOnly(r, ['startedAt', 'revision', 'ticks']) && isNumber(r.startedAt) && isWhole(r.revision) && isWhole(r.ticks))) return null
+  return { last: l as PaceCheckState['last'], running: r as PaceCheckState['running'], runs: v.runs, streak: v.streak }
+}
+
+/** The Checks' stored states by id, or null where any of them does not parse (a run stored before them has none) */
+function checkStatesOf(v: unknown): Record<string, PaceCheckState> | null {
+  if (!isObject(v)) return null
+  const out: Record<string, PaceCheckState> = {}
+  for (const [id, st] of Object.entries(v)) {
+    const state = checkStateOf(st)
+    if (!state) return null
+    out[id] = state
+  }
+  return out
+}
+
 function waitOf(v: unknown): PaceRun['wait'] {
   if (!isObject(v) || !isId(v.id) || !Array.isArray(v.items) || !isCount(v.at) || !isObject(v.cleared)) return null
   const items = v.items.map(waitItemOf)
@@ -116,11 +142,13 @@ export function runOf(v: unknown): PaceRun | null {
   if (v.ignore !== undefined && !isStrings(v.ignore)) return null
   if (v.neverAnswer !== undefined && !isStrings(v.neverAnswer)) return null
   const ultra = ultraOf(v.ultra)
+  const checks = checkStatesOf(v.checks)
   return {
     v: 1, mode: v.mode, plan: v.plan, phase: v.phase as PaceRun['phase'], turns: v.turns, max: v.max, sent: v.sent, ticked: v.ticked, stalls: v.stalls, waitSeq: v.waitSeq, reviews: v.reviews, done: v.done,
     turn: t === null ? null : { owner: t.owner as 'pace' | 'user' | 'other', calls: t.calls as number, progressed: t.progressed as boolean, ...(t.ticked === true ? { ticked: true as const } : {}) },
     wait: waitOf(v.wait), wake: v.wake as string[] | null, block: b === null ? null : { task: b.task as string, why: b.why as string }, check: c === null ? null : { revision: c.revision as number },
     ...(ultra ? { ultra } : {}),
+    ...(checks ? { checks } : {}),
     ...(isStrings(v.parallel) ? { parallel: v.parallel } : {}),
     ...(typeof v.model === 'string' ? { model: v.model } : {}),
     ...(EFFORTS.includes(v.effort as PaceGear['effort']) ? { effort: v.effort as PaceGear['effort'] } : {}),

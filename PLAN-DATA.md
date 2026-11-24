@@ -77,7 +77,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
   word, `gate`: goal, step or none, `when`: last-step, each-step, review or manual, `retries` up to 3) and `checkOf(checks, state, now)` returning what is owed: start these, a pass gone stale
   (a step ticked or the plan revised since), done, a fail with its tail, parked after `checkFailLimit`. Red: one test per case, with the clock fixed; a pass at an older revision is not a
   pass; a timeout is not a fail; a check that could not start is told apart.
-- [ ] **Today's `Check:` line is one check.**
+- [x] **Today's `Check:` line is one check.**
       `checksOf(markdown)` in `core/plan.ts` reads `Check:` and `Check timeout:` into one shell check with `gate:
       'goal'`, `when: 'last-step'`; `PaceRun` gains an additive
   `checks?` (last result, running, runs, fails), read back strictly and older runs read as none. `core/run.ts` asks `checkOf` instead of its own check state; `tests/run-invariants.test.ts`

@@ -584,6 +584,49 @@ describe('ultra pace, the goal and its Check', () => {
     expect(out.state.why).toContain('failed 3 times in a row: last words')
   })
 
+  test('each finished Check is kept by id: its last run on the plan it ran on, how many runs, and how many ended the same way in a row', () => {
+    const one = finished({ result: 'fail', output: 'FAIL 3' })
+    expect(one.state.checks).toEqual({ goal: { last: { result: 'fail', revision: 1, ticks: 0, attempt: 1, at: T, output: 'FAIL 3' }, running: null, runs: 1, streak: 1 } })
+    expect(one.state.ultra!.checkFails).toBe(1)
+    const two = finished({ result: 'fail', output: 'FAIL 2' }, play([PACE_TURN, GOAL()], room(), one.state).state)
+    expect(two.state.checks!.goal).toMatchObject({ runs: 2, streak: 2 })
+    expect(two.state.ultra!.checkFails).toBe(2)
+    const other = finished({ result: 'timeout' }, play([PACE_TURN, GOAL()], room(), two.state).state)
+    expect(other.state.checks!.goal).toMatchObject({ runs: 3, streak: 1 })
+    expect(JSON.parse(JSON.stringify(other.state)).checks).toEqual(other.state.checks)
+  })
+
+  test('three timeouts in a row stop the run, saying so, and two that could not start do the same', () => {
+    const times = (result: string, n: number) => {
+      let out = finished({ result, output: 'a\nthe end' })
+      for (let i = 1; i < n; i++) out = finished({ result, output: 'a\nthe end' }, play([PACE_TURN, GOAL()], room(), out.state).state)
+      return out
+    }
+    const slow = times('timeout', 3)
+    expect(slow.state.phase).toBe('paused')
+    expect(slow.state.why).toContain('timed out 3 times in a row: the end')
+    expect(times('timeout', 2).state.phase).not.toBe('paused')
+    const dead = times('unstarted', 2)
+    expect(dead.state.phase).toBe('paused')
+    expect(dead.state.why).toContain('could not start 2 times in a row: the end')
+  })
+
+  test('a failure on a plan that has changed since is no verdict on this one: the Check runs again, with no review', () => {
+    const out = finished({ result: 'fail', revision: 1, current: 2, output: 'FAIL' })
+    expect(out.effects.find(e => e.kind === 'check')).toEqual({ kind: 'check', revision: 2 })
+    expect(out.state.check).toEqual({ revision: 2 })
+    expect(out.state.reviews).toBe(claimed().reviews)
+    expect(sent(out.effects)).toEqual([])
+  })
+
+  test('a claim after the run was parked on the Check starts it again: asking lifts the park', () => {
+    let out = finished({ result: 'fail', output: 'a\nlast words' })
+    for (let i = 0; i < 2; i++) out = finished({ result: 'fail', output: 'a\nlast words' }, play([PACE_TURN, GOAL()], room(), out.state).state)
+    expect(out.state.phase).toBe('paused')
+    const again = play([GOAL(5)], room(), { ...out.state, phase: 'running', turn: { owner: 'pace', calls: 0, progressed: false } })
+    expect(again.effects.find(e => e.kind === 'check')).toEqual({ kind: 'check', revision: 5 })
+  })
+
   test('with no Check, the claim is verified first, and a second claim ends the run', () => {
     const noCheck = { ...U_START, ultra: { ...ULTRA, check: null } }
     const a = play([noCheck, PACE_TURN, GOAL(), END])

@@ -175,6 +175,15 @@ declare module 'claude-code' {
   }
 }
 
+/** How a run of a Check ended: it passed, failed, outlasted its limit, or could not start */
+export type PaceCheckResult = 'pass' | 'fail' | 'timeout' | 'unstarted'
+
+/** The last run of a Check, with the plan as it stood when the run started (core/checks.ts, ADR 0028); `output` is the output's tail, or why it could not start */
+export type PaceCheckRun = { result: PaceCheckResult; revision: number; ticks: number; attempt: number; at: number; output: string }
+
+/** A Check's state in a run: its last run, the one under way, the runs so far and how many in a row ended as the last did */
+export type PaceCheckState = { last: PaceCheckRun | null; running: { startedAt: number; revision: number; ticks: number } | null; runs: number; streak: number }
+
 /** Who started a turn: pace's own prompt, the user, or neither (a task's answer, a schedule) */
 export type PaceTurnOwner = 'pace' | 'user' | 'other'
 
@@ -217,6 +226,8 @@ export type PaceRun = {
   wake: string[] | null
   block: { task: string; why: string } | null
   check: { revision: number } | null
+  /** Each Check's state by id (ADR 0028); absent in a run stored before, which reads as none */
+  checks?: Record<string, PaceCheckState>
   reviews: number
   /** Why a review is owed, and what the Check said when it failed */
   due?: { reason: string; tail?: string }

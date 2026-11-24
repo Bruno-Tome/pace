@@ -127,6 +127,25 @@ test('a run that does not parse is dropped, the rest of the stored run kept', ()
   for (const run of broken) expect(prefsFrom({}, { at: 0, auto: { ...RUN, run } }).auto).toEqual(RUN)
 })
 
+test('the checks a run keeps read back whole, and a run stored before them has none', () => {
+  const checks = { goal: { last: { result: 'fail', revision: 2, ticks: 0, attempt: 1, at: T, output: 'FAIL 3' }, running: null, runs: 2, streak: 2 } }
+  const run = { ...RUN_STATE(), checks }
+  expect(prefsFrom({}, { at: 0, auto: JSON.parse(JSON.stringify({ ...RUN, run })) }).auto).toEqual({ ...RUN, run })
+  const { checks: _, ...older } = run
+  expect(prefsFrom({}, { at: 0, auto: JSON.parse(JSON.stringify({ ...RUN, run: older })) }).auto).toEqual({ ...RUN, run: older })
+})
+
+test('checks that do not parse are left out, the rest of the run kept', () => {
+  const good = RUN_STATE()
+  const one = { last: null, running: null, runs: 0, streak: 0 }
+  const last = { result: 'fail', revision: 2, ticks: 0, attempt: 1, at: T, output: 'x' }
+  const broken = [
+    'goal', null, [one], { goal: 3 }, { goal: { ...one, runs: -1 } }, { goal: { ...one, streak: '1' } }, { goal: { ...one, extra: 1 } }, { goal: { ...one, last: { ...last, result: 'maybe' } } },
+    { goal: { ...one, last: { ...last, output: 4 } } }, { goal: { ...one, last: { ...last, at: 'now' } } }, { goal: { ...one, running: { startedAt: 1, revision: 'a', ticks: 0 } } },
+  ]
+  for (const checks of broken) expect(prefsFrom({}, { at: 0, auto: { ...RUN, run: { ...good, checks } } }).auto).toEqual({ ...RUN, run: good })
+})
+
 test('a wait that does not parse is left out, the rest of the run kept', () => {
   const good = RUN_STATE()
   const { wait: _, ...noWait } = good

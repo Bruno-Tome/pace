@@ -59,7 +59,7 @@ green result for yesterday's code is not a result for today's.
 `pace_check(check?)` starts a Check detached on pace's timer and returns a run id **at once**; the verdict (result, exit,
 duration, the output's tail) wakes the session when the turn under way has ended. A tool that waited on a Check of ten
 minutes would hold the turn, the host's own tool timeout and the quota's window with it, and the engine stops a child at ten
-minutes. A second call while one runs answers with the one under way; a repeat with nothing changed since the last pass answers
+minutes. Asking for a check lifts a park on it (`pace_goal`, `pace_check`); its next fail in a row parks it again. A second call while one runs answers with the one under way; a repeat with nothing changed since the last pass answers
 with that pass, so the model cannot spend a Check on a state already proven. `pace_wait` gains the item kind `check`.
 
 ## Weighed

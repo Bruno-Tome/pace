@@ -9,7 +9,8 @@ import { AUTO_TURNS, ULTRA_TURNS } from './command.ts'
 import { clockOf as clockAt } from './status.ts'
 import { continueWith, HANDOFF_FILE, ignoreText, markerOf, withIgnore, handoffWith, needsHandoff, startPrompt, stallWait, STALL_LIMIT } from './auto.ts'
 import { gearFor } from './gearing.ts'
-import type { Step } from './plan.ts'
+import { checkMinutes, type Step } from './plan.ts'
+import { checkOf, lineCheck, recordRun, streakText, type Check, type ChecksState } from './checks.ts'
 import type { Room } from './throttle.ts'
 import {
   blockResult, goalResult, NO_RUN, replanResult, resolveStep, roomResult, stepDoneResult, waitResult, type ToolCall, type ToolResult,
@@ -24,6 +25,15 @@ const WAIT_CHECK = 15 * 60_000
 /** How long pace waits on subagents out on a fan-out before checking in, in case one hung without reporting */
 const FANOUT_CHECK = 15 * 60_000
 const CHECK_FAILS = 3
+
+/** The goal's Check as the run captured it: the plan's `Check:` line and its limit; null when there is none */
+const goalCheck = (u: PaceUltra): Check | null => (u.check ? lineCheck(u.check, checkMinutes(u.checkTimeout)) : null)
+
+/**
+ * Where the plan stands for `checkOf`: a Markdown plan has one counter, its revision, and a claim or a Check that ended says the
+ * steps are done (the plan's own Check is what says the goal holds), so only the revision and what was asked vary
+ */
+const checksAt = (s: Run, revision: number, asked: string[]): ChecksState => ({ revision, ticks: 0, allDone: true, reviewing: false, asked, failLimit: CHECK_FAILS, checks: s.checks ?? {} })
 const QUIET_REVIEWS = 3
 
 /** How long a turn that ended on an error waits before it is sent again */
@@ -260,7 +270,10 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       if (!u) return refuse("pace_goal is ultra pace's: this is an auto mode run, which ends when the plan's last step is ticked.")
       if (s.check) return refuse('The Check is already running: pace wakes you with what it says.')
       fx.push({ kind: 'answer', result: goalResult() })
-      if (u.check) {
+      const check = goalCheck(u)
+      if (check) {
+        // Asking runs it, unless it already passed on this very plan
+        if (!checkOf([check], checksAt(s, revision, [check.id]), at).start.length) return finish(s, fx, 'Goal reached: ' + u.goal)
         fx.push({ kind: 'check', revision })
         return counted({ ...s, check: { revision } })
       }
@@ -508,23 +521,26 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
     }
     case 'check.finished': {
       const u = s.ultra
-      if (!s.check || !u) return s
-      const ran = { ...s, check: null }
+      const check = u && goalCheck(u)
+      if (!s.check || !u || !check) return s
+      const checks = { ...s.checks, [check.id]: recordRun(s.checks?.[check.id], { result: e.result, revision: e.revision, ticks: 0, attempt: 1, at, output: e.output ?? '' }) }
+      const ran = { ...s, check: null, checks }
+      const owed = checkOf([check], checksAt(ran, e.current, []), at)
       // The plan's own Check is what says the goal holds, on the plan as it stands
-      if (e.result === 'pass' && e.revision === e.current) return finish(ran, fx, 'Goal reached: ' + u.goal)
-      // A step changed while the Check ran: its pass is stale, never taken for done
-      if (e.result === 'pass' && e.revision !== e.current) {
+      if (owed.done) return finish(ran, fx, 'Goal reached: ' + u.goal)
+      // A step changed while the Check ran: its pass, or its failure, says nothing of the plan as it stands, so it runs again
+      if (owed.start.length) {
         fx.push({ kind: 'check', revision: e.current })
-        return { ...s, check: { revision: e.current } }
+        return { ...ran, check: { revision: e.current } }
       }
-      const checkFails = u.checkFails + 1
-      if (checkFails >= CHECK_FAILS) {
-        const why = 'The goal\'s check failed ' + CHECK_FAILS + ' times in a row: ' + (e.output?.trim().split('\n').pop() ?? e.result)
+      const streak = checks[check.id]!.streak
+      if (owed.parked) {
+        const why = 'The goal\'s check ' + streakText(e.result, streak) + ': ' + (e.output?.trim().split('\n').pop() ?? e.result)
         fx.push(toast(why))
-        return { ...ran, ultra: { ...u, checkFails }, phase: 'paused', why }
+        return { ...ran, ultra: { ...u, checkFails: streak }, phase: 'paused', why }
       }
       const reason = e.result === 'fail' ? 'the goal\'s check failed' : e.result === 'timeout' ? 'the goal\'s check timed out' : 'the goal\'s check could not start'
-      return proceed({ ...ran, ultra: { ...u, checkFails }, reviews: s.reviews + 1, due: { reason, ...(e.output ? { tail: e.output } : {}) } }, room, at, fx)
+      return proceed({ ...ran, ultra: { ...u, checkFails: streak }, reviews: s.reviews + 1, due: { reason, ...(e.output ? { tail: e.output } : {}) } }, room, at, fx)
     }
     case 'agents': {
       const f = s.ultra?.fanout

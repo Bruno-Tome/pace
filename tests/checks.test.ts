@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { TAIL_LINES, checkOf, type Check, type CheckRun, type CheckState, type ChecksState } from '../core/checks.ts'
+import { TAIL_LINES, checkOf, lineCheck, recordRun, streakText, type Check, type CheckRun, type CheckState, type ChecksState } from '../core/checks.ts'
 
 const T0 = Date.UTC(2026, 10, 24, 12)
 const MIN = 60_000
@@ -197,5 +197,50 @@ describe('a check under way', () => {
 
   test('a second start is never owed while one runs, even when asked for', () => {
     expect(checkOf([check('goal')], at({ goal: running(T0 - MIN) }, { asked: ['goal'] }), T0).start).toEqual([])
+  })
+})
+
+describe('a check asked for while the run is parked on it', () => {
+  test('is started: asking lifts the park, and the next failure parks it again', () => {
+    const c = [check('goal')]
+    expect(verdict('goal', c, at({ goal: state(run('fail'), { streak: 3 }) }, { asked: ['goal'] }))).toEqual({ id: 'goal', kind: 'start', why: 'asked' })
+    expect(checkOf(c, at({ goal: state(run('fail'), { streak: 3 }) }, { asked: ['goal'] }), T0).parked).toBeNull()
+  })
+})
+
+describe('the Check: line as a check', () => {
+  test('is one shell check that gates the goal, runs when the last step is done, and does not retry', () => {
+    expect(lineCheck('sh scripts/goal-check.sh', 20)).toEqual({
+      id: 'goal', command: { shell: 'sh scripts/goal-check.sh' }, cwd: null, timeoutMinutes: 20, env: [], pass: { exit: 0, contains: null },
+      gate: 'goal', when: 'last-step', retries: 0,
+    })
+  })
+})
+
+describe('what a run of a check leaves in its state', () => {
+  test('the first run is one run, a streak of one', () => {
+    expect(recordRun(undefined, run('fail'))).toEqual({ last: run('fail'), running: null, runs: 1, streak: 1 })
+  })
+
+  test('the same result again lengthens the streak, and another result starts it over', () => {
+    const one = recordRun(undefined, run('fail'))
+    const two = recordRun(one, run('fail', { at: T0 }))
+    expect(two).toMatchObject({ runs: 2, streak: 2 })
+    expect(recordRun(two, run('timeout'))).toMatchObject({ runs: 3, streak: 1 })
+    expect(recordRun(two, run('pass'))).toMatchObject({ runs: 3, streak: 1 })
+  })
+
+  test('a run in hand is over: nothing is left running', () => {
+    const st = state(null, { running: { startedAt: T0, revision: 1, ticks: 5 } })
+    expect(recordRun(st, run('pass')).running).toBeNull()
+  })
+})
+
+describe('a streak in words', () => {
+  test('each result says it in the run\'s vocabulary', () => {
+    expect(streakText('fail', 3)).toBe('failed 3 times in a row')
+    expect(streakText('timeout', 3)).toBe('timed out 3 times in a row')
+    expect(streakText('unstarted', 2)).toBe('could not start 2 times in a row')
+    expect(streakText('pass', 2)).toBe('passed 2 times in a row')
   })
 })
