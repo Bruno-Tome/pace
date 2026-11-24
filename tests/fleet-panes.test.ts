@@ -24,8 +24,10 @@ const ql = (over: Partial<QlSession>): QlSession => ({
   host: 'codex', session: 'q1', terminal: '%1', cwd: '/work/api', at: NOW, state: 'working', since: NOW - 5 * MIN, repo: 'me/api', tree: 'api', edited: 0, read: 0, ...over,
 })
 
+/** The folders whose branch was asked for, in order */
+const asked: string[] = []
 const agentsOf = (panes: ReturnType<typeof listing>, over: { pace?: PaceFeed[]; ql?: QlSession[]; branches?: Record<string, string> } = {}) =>
-  liveAgentsOf(panes, { pace: over.pace ?? [], ql: over.ql ?? [], ...(over.branches ? { branches: over.branches } : {}), now: NOW })
+  liveAgentsOf(panes, { pace: over.pace ?? [], ql: over.ql ?? [], branchOf: cwd => { asked.push(cwd); return over.branches?.[cwd] }, now: NOW })
 
 /** The fleet's rows for a listing and its feeds, as the fleet reads them */
 const rowsOf = (panes: ReturnType<typeof listing>, over: { pace?: PaceFeed[]; ql?: QlSession[]; branches?: Record<string, string> } = {}) =>
@@ -39,6 +41,12 @@ describe('the fleet\'s agents from tmux\'s panes', () => {
     )
     expect(rows.length).toBe(1)
     expect(rows[0]).toMatchObject({ key: '%1', terminal: '%1', host: 'claude', provider: 'claude', state: 'working', cwd: '/work/api', branch: 'feature-x', context: 25 })
+  })
+
+  test('the branch is asked of the lookup for an agent\'s folder only: a shell\'s is never looked up', () => {
+    asked.length = 0
+    agentsOf(listing(line('%1', '/work/api', 'claude', 'state=idle:app=claude-code'), line('%2', '/work/shell', 'zsh'), line('%3', '/work/gone', 'claude', 'state=done:app=claude-code', '', '1')))
+    expect(asked).toEqual(['/work/api'])
   })
 
   test('a folder whose branch is not known has none, and no label of the pane gives the context: only the feed does', () => {

@@ -9,7 +9,8 @@ import { repoOf } from './dims.ts'
 import { FEED_STALE, fleetOf, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from './host.ts'
 import { FIVE_HOURS, formatDuration } from './quota.ts'
 import { agentOptionOf, agentStatusOf, type Pane } from './tmux.ts'
-import { providerLines, STATUS_LOOK, type AgentStatus, type Line, type Seg } from './view.ts'
+import { chipLines, providerLines, STATUS_LOOK, type AgentStatus, type Hit, type Line, type Seg } from './view.ts'
+import { oneOf, type ChipRow } from './chips.ts'
 
 /** What the fleet reads of an agent live in a terminal pane: what it reports of itself, joined with the pane's folder and branch */
 export type LiveAgent = { terminal: string; status: string; app: string | null; title: string; cwd: string | null; branch: string | null; ctx: number | null }
@@ -117,12 +118,12 @@ const newest = <T extends { at: number }>(list: readonly T[]): T | undefined => 
  * The agents among tmux's panes, as `fleetModel` reads them (what Herdr's own list gave): a pane that runs one, each listed once (`parsePanes` sees to that).
  * A pane runs an agent when its `@brnt_agent` says so, or a live pace or ql feed names it as its terminal; a shell and a pane whose program ended
  * (`dead`) run none. Its status is what the pane says of it, else ql's state once it has one, else what its pace feed implies (`agentStatusOf`);
- * '' where nothing says. Its host is the pane's app, else its feed's host, else ql's. `branches` is the branch of each folder, looked up by the caller: tmux
- * says none. The context is the feed's alone, so `ctx` is null.
+ * '' where nothing says. Its host is the pane's app, else its feed's host, else ql's. `branchOf` is asked the branch of an agent's folder only (tmux says
+ * none; the caller looks it up, and may cache it). The context is the feed's alone, so `ctx` is null.
  */
 export function liveAgentsOf(
   panes: readonly Pane[],
-  from: { pace: readonly PaceFeed[]; ql: readonly QlSession[]; branches?: Readonly<Record<string, string>>; now: number },
+  from: { pace: readonly PaceFeed[]; ql: readonly QlSession[]; branchOf?: (cwd: string) => string | null | undefined; now: number },
 ): LiveAgent[] {
   const pace = from.pace.filter(f => f.at >= from.now - FEED_STALE)
   const ql = from.ql.filter(f => f.at >= from.now - FEED_STALE)
@@ -135,7 +136,7 @@ export function liveAgentsOf(
     if (!Object.keys(said).length && !mine && !asked) continue
     out.push({
       terminal: pane.id, status: said.state ?? (asked?.state || undefined) ?? agentStatusOf(pane, pace, from.now) ?? '',
-      app: said.app ?? mine?.host ?? asked?.host ?? null, title: pane.title, cwd: pane.cwd || null, branch: from.branches?.[pane.cwd] ?? null, ctx: null,
+      app: said.app ?? mine?.host ?? asked?.host ?? null, title: pane.title, cwd: pane.cwd || null, branch: from.branchOf?.(pane.cwd) ?? null, ctx: null,
     })
   }
   return out
@@ -296,4 +297,28 @@ export function statusOf(agents: readonly { terminal: string; status: unknown }[
 export function openAgents<T extends { terminal: string | null }>(agents: readonly T[], open: readonly string[]): T[] {
   const live = new Set(open)
   return agents.filter(a => a.terminal == null || live.has(a.terminal))
+}
+
+/** The fleet's three views */
+export type FleetTab = 'provider' | 'repo' | 'urgency'
+
+/** The tabs: each view's label and the groups it draws */
+const TABS: { tab: FleetTab; label: string; groups: (m: FleetModel) => FleetGroup[] }[] = [
+  { tab: 'provider', label: 'By provider', groups: byProvider },
+  { tab: 'repo', label: 'By repo', groups: byRepo },
+  { tab: 'urgency', label: 'By urgency', groups: byUrgency },
+]
+
+/**
+ * The fleet's whole screen for a terminal: the tabs as chips (the one in `focus` in brackets), the recommendation, then the groups of the tab shown, each an
+ * empty line and its lines; the chips' hits where they are drawn. Never more than `rows` lines: what does not fit is counted in a last line, not cut in silence.
+ */
+export function fleetScreen(m: FleetModel, o: { tab: FleetTab; cols: number; rows: number; now: number; focus?: number }): { lines: Line[]; hits: Hit[]; chips: ChipRow[] } {
+  const chips = [oneOf('tab', 'View', TABS.map(t => ({ value: t.tab, label: t.label })), o.tab)]
+  const top = chipLines(chips, o.cols, o.focus)
+  const groups = TABS.find(t => t.tab === o.tab)!.groups(m)
+  const lines: Line[] = [...top.lines, [], recommendLine(m), ...groups.flatMap(g => [[] as Line, ...groupLines(g, o.now, o.cols)])]
+  if (lines.length <= o.rows) return { lines, hits: top.hits, chips }
+  const kept = lines.slice(0, Math.max(top.lines.length, o.rows - 1))
+  return { lines: [...kept, [{ t: `… ${lines.length - kept.length} more lines`, dim: true }]], hits: top.hits, chips }
 }

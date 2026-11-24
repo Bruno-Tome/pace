@@ -137,6 +137,8 @@ adapters/pi/        feed.ts: the quota a pi session spends and its feed, pure; c
 bin/viewer.ts       the full-screen window, a Node process fed through a state file
 bin/plan-viewer.ts  the plan's timeline as a tmux sidebar, fed through a file per session
 bin/band.ts         the band or the fleet, live, in any terminal, from the feeds
+bin/fleet.ts        the fleet full screen: every agent tmux runs, by provider, repo or urgency, drawn again only when something it shows changed
+adapters/fleet.ts   what the fleet reads: tmux's panes each time, the feeds and ql's only when their files changed, a folder's branch once a minute
 bin/activity.ts     activity full screen in any terminal, from the log: chips on top, the chart under them
 bin/pace-hermes.ts  the Hermes bridge: the plugin's events in, the core run on them, replies and prompts out
 bin/pace-acp.ts     pace as an ACP proxy: `pace-acp -- <agent>`; meters, answers /pace, runs auto mode
