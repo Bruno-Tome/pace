@@ -62,7 +62,6 @@ const waitCall = (items: WaitItem[], any = false) => call({ tool: 'pace_wait', i
 const ITEMS: Record<string, WaitItem> = {
   process: { kind: 'process', pid: 9, max: 600 }, pr: { kind: 'pr', pr: 3, max: 600 }, file: { kind: 'file', path: 'done.txt', max: 600 },
   time: { kind: 'time', max: 60 }, task: { kind: 'task', task: 't1', max: 600 }, subagent: { kind: 'subagent', agent: 'a1', max: 600 }, shell: { kind: 'shell', shell: 'b1', max: 600 },
-  check: { kind: 'check', max: 600 },
 }
 
 /** Runs the scenarios on a host: `make` builds its runner around the port it is given, the room being what `room` says */
@@ -95,7 +94,8 @@ export function runContract(host: string, make: (port: RunHost) => Runner): void
       expect(calls.sends[calls.sends.length - 1]).toContain('Review the plan')
     })
 
-    for (const kind of WAIT_KINDS) {
+    // A wait on a Check needs one running, which its own scene below sets up
+    for (const kind of WAIT_KINDS.filter(k => k !== 'check')) {
       test('a wait on a ' + kind + ' is armed, cleared by one wake, and said once', async () => {
         const { calls } = await scene(START, PACE_TURN, waitCall([ITEMS[kind]!]), END)
         expect(calls.all.some(c => c === 'poll w1 ' + kind)).toBe(true)
@@ -111,6 +111,20 @@ export function runContract(host: string, make: (port: RunHost) => Runner): void
         expect(calls.sends[calls.sends.length - 1]).toContain('timed out')
       })
     }
+
+    test('a wait on a check is refused while none runs, and with one running is armed and cleared by its end, which says how it ended', async () => {
+      const wait = call({ tool: 'pace_wait', items: [{ kind: 'check', max: 600 }], any: false })
+      const none = await scene({ ...START, ultra: ULTRA } as RunEvent, PACE_TURN, wait)
+      expect(none.calls.all.some(c => c.startsWith('answer refused') && c.includes('No Check is running'))).toBe(true)
+      expect(none.run.state().wait).toBe(null)
+      const { run, calls } = await scene({ ...START, ultra: ULTRA } as RunEvent, PACE_TURN, call({ tool: 'pace_check' }, { revision: 2 }), wait, END)
+      expect(calls.all.some(c => c === 'poll w1 check')).toBe(true)
+      const before = calls.sends.length
+      await run.dispatch({ at: T, kind: 'check.finished', result: 'fail', revision: 2, current: 2, allTicked: false, exit: 1, output: 'FAIL 3' })
+      expect(calls.sends.length).toBe(before + 1)
+      expect(calls.sends[calls.sends.length - 1]).toContain('the Check goal finished (failed)')
+      expect(run.state().wait).toBe(null)
+    })
 
     test('a second wait replaces the first, and a wake from the first is dropped', async () => {
       const { run, calls } = await scene(START, PACE_TURN, waitCall([ITEMS.process!]), waitCall([ITEMS.time!]), END)

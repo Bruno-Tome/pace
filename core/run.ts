@@ -30,10 +30,10 @@ const CHECK_FAILS = 3
 const goalCheck = (u: PaceUltra): Check | null => (u.check ? lineCheck(u.check, checkMinutes(u.checkTimeout)) : null)
 
 /**
- * Where the plan stands for `checkOf`: a Markdown plan has one counter, its revision, and a claim or a Check that ended says the
- * steps are done (the plan's own Check is what says the goal holds), so only the revision and what was asked vary
+ * Where the plan stands for `checkOf`: a Markdown plan has its revision and the count of steps done (a tick makes a pass stale), and a claim
+ * or a Check that ended says the steps are done (the plan's own Check is what says the goal holds)
  */
-const checksAt = (s: Run, revision: number, asked: string[]): ChecksState => ({ revision, ticks: 0, allDone: true, reviewing: false, asked, failLimit: CHECK_FAILS, checks: s.checks ?? {} })
+const checksAt = (s: Run, revision: number, asked: string[], ticks = s.done): ChecksState => ({ revision, ticks, allDone: true, reviewing: false, asked, failLimit: CHECK_FAILS, checks: s.checks ?? {} })
 
 /** The goal's Check, when pace is the one that starts it on the last tick (`finish` is pace's unless the run asks the model to claim the goal) */
 const finishCheck = (u: PaceUltra | undefined): Check | null => (u && u.finish !== 'model' ? goalCheck(u) : null)
@@ -42,16 +42,19 @@ const finishCheck = (u: PaceUltra | undefined): Check | null => (u && u.finish !
  * Whether pace starts the goal's Check now: the last step is ticked, which asks for it, so not while one runs or once it passed on this very plan.
  * A failure of the plan as it stands does not stop it: the step was ticked again, and that is new work
  */
-const startsAtLastTick = (s: Run, revision: number, at: number): boolean => {
+const startsAtLastTick = (s: Run, revision: number, ticks: number, at: number): boolean => {
   const check = finishCheck(s.ultra)
-  return !!check && !s.check && checkOf([check], checksAt(s, revision, [check.id]), at).start.length > 0
+  return !!check && !s.check && checkOf([check], checksAt(s, revision, [check.id], ticks), at).start.length > 0
 }
 
+/** How many of the plan's steps are done */
+const doneOf = (steps: readonly Step[]): number => steps.filter(x => x.state === 'done').length
+
 /** Starts a Check: its effect, and the run noting it under way and since when; `probe`: the model asked for it (`pace_check`), so its end only wakes the session */
-function startCheck(s: Run, fx: Effect[], check: Check, revision: number, at: number, probe = false): Run {
+function startCheck(s: Run, fx: Effect[], check: Check, revision: number, ticks: number, at: number, probe = false): Run {
   fx.push({ kind: 'check', revision })
   const prev = s.checks?.[check.id] ?? { last: null, running: null, runs: 0, streak: 0 }
-  return { ...s, check: { revision, ...(probe ? { probe: true as const } : {}) }, checks: { ...s.checks, [check.id]: { ...prev, running: { startedAt: at, revision, ticks: 0 } } } }
+  return { ...s, check: { revision, ...(probe ? { probe: true as const } : {}) }, checks: { ...s.checks, [check.id]: { ...prev, running: { startedAt: at, revision, ticks } } } }
 }
 
 /** How each Check ended, for the closing report: what it last did, none of it still under way */
@@ -262,7 +265,8 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       if ('refusal' in r) return refuse(r.refusal + '.')
       const was = steps[r.index]!.state === 'done'
       const lastTick = !was && !steps.some((x, i) => i !== r.index && x.state !== 'done')
-      const starts = lastTick && startsAtLastTick(s, revision, at)
+      const doneNow = doneOf(steps) + (was ? 0 : 1)
+      const starts = lastTick && startsAtLastTick(s, revision, doneNow, at)
       const result = stepDoneResult(steps, r.index, was, starts)
       if (was) { fx.push({ kind: 'answer', result }); return counted(s) }
       // The step is ticked in the plan before the model is told it is
@@ -277,7 +281,7 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       }
       // The last tick is pace's cue: it starts the goal's Check on its own timer, and the pass ends the run
       const ticked = { ...tickedTurn(counted(s)), done, total: steps.length, ...(next ? { step: next.text } : {}), stalls: 0 }
-      return starts ? startCheck(ticked, fx, finishCheck(s.ultra)!, revision, at) : ticked
+      return starts ? startCheck(ticked, fx, finishCheck(s.ultra)!, revision, done, at) : ticked
     }
     case 'pace_replan':
       fx.push({ kind: 'answer', result: replanResult() })
@@ -286,6 +290,10 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       fx.push({ kind: 'answer', result: roomResult(room, at) })
       return counted(s)
     case 'pace_wait': {
+      // A wait on a Check that is not running would never clear: the Check's end is what clears it
+      const goalId = s.ultra && goalCheck(s.ultra)?.id
+      const dead = call.items.find(i => i.kind === 'check' && !(s.check && (i.check === undefined || i.check === goalId)))
+      if (dead) return refuse('No Check is running' + (dead.kind === 'check' && dead.check ? ' with the id ' + dead.check : '') + ': a wait on one would never clear. pace_check starts one.')
       const id = 'w' + (s.waitSeq + 1)
       if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
       fx.push({ kind: 'poll', id, items: call.items }, { kind: 'answer', result: waitResult(id, call.items, call.any) })
@@ -300,9 +308,9 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       if (call.check !== undefined && call.check !== check.id) return refuse('The plan has no check "' + call.check + '": its checks are ' + check.id + '.')
       if (s.check) { fx.push({ kind: 'answer', result: checkRunningResult(runIdOf(s, check)) }); return counted(s) }
       // Asking runs it, unless it already passed on this very plan
-      if (!checkOf([check], checksAt(s, revision, [check.id]), at).start.length) { fx.push({ kind: 'answer', result: checkPassedResult(check.id) }); return counted(s) }
+      if (!checkOf([check], checksAt(s, revision, [check.id], doneOf(steps)), at).start.length) { fx.push({ kind: 'answer', result: checkPassedResult(check.id) }); return counted(s) }
       fx.push({ kind: 'answer', result: checkStartedResult(runIdOf(s, check)) })
-      return counted(startCheck(s, fx, check, revision, at, true))
+      return counted({ ...startCheck(s, fx, check, revision, doneOf(steps), at, true), done: doneOf(steps), total: steps.length })
     }
     case 'pace_goal': {
       const u = s.ultra
@@ -312,8 +320,8 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       const check = goalCheck(u)
       if (check) {
         // Asking runs it, unless it already passed on this very plan
-        if (!checkOf([check], checksAt(s, revision, [check.id]), at).start.length) return finish(s, fx, 'Goal reached: ' + u.goal)
-        return counted(startCheck(s, fx, check, revision, at))
+        if (!checkOf([check], checksAt(s, revision, [check.id], doneOf(steps)), at).start.length) return finish(s, fx, 'Goal reached: ' + u.goal)
+        return counted({ ...startCheck(s, fx, check, revision, doneOf(steps), at), done: doneOf(steps), total: steps.length })
       }
       if (u.phase === 'verify') return finish(s, fx, 'Goal verified: ' + u.goal)
       return counted({ ...s, verify: true })
@@ -513,7 +521,8 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       const fan = s.ultra?.fanout
       const integrate: Partial<Run> = s.ultra && fan ? { ultra: { ...s.ultra, fanout: { ...fan, reported: fan.agentIds } } } : {}
             // A resume gives the Check its tries back: what parked the run on it is not held against the next claim
-      const cleared = drop({ ...s, ...integrate }, 'hold', 'why', 'checks')
+      const kept = drop({ ...s, ...integrate }, 'hold', 'why')
+      const cleared: Run = kept.checks ? { ...kept, checks: Object.fromEntries(Object.entries(kept.checks).map(([id, st]) => [id, { ...st, streak: 0 }])) } : kept
       const woke: Run = { ...cleared, ...(cleared.ultra ? { ultra: { ...cleared.ultra, checkFails: 0 } } : {}), phase: 'running', stalls: 0, turns: s.turns + 1, max: s.turns >= s.max ? s.turns + (s.mode === 'ultra' ? ULTRA_TURNS : AUTO_TURNS) : s.max }
       if (woke.turn || woke.sent || woke.block) return { ...woke, turns: s.turns, phase: woke.block ? 'parked' : 'running' }
       return proceed({ ...woke, turns: s.turns }, room, at, fx)
@@ -559,8 +568,8 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
         ...(u ? { ultra: { ...u, quietReviews: ticked ? 0 : u.quietReviews, sinceReview: u.sinceReview + (u.phase === 'work' ? 1 : 0) } } : {}),
       }
       // A model that ticked the last step in the plan file itself: pace starts the goal's Check as its turn ends
-      if (ticked && e.steps?.length && e.steps.every(x => x.state === 'done') && startsAtLastTick(m, e.revision ?? 0, at)) {
-        return proceed(startCheck(m, fx, finishCheck(m.ultra)!, e.revision ?? 0, at), room, at, fx, { running: e.running, progressed, ...(e.waitingOn ? { waitingOn: e.waitingOn } : {}) })
+      if (ticked && e.steps?.length && e.steps.every(x => x.state === 'done') && startsAtLastTick(m, e.revision ?? 0, e.steps.length, at)) {
+        return proceed(startCheck(m, fx, finishCheck(m.ultra)!, e.revision ?? 0, e.steps.length, at), room, at, fx, { running: e.running, progressed, ...(e.waitingOn ? { waitingOn: e.waitingOn } : {}) })
       }
       if (!progressed && !waiting && stalls < STALL_LIMIT) {
         fx.push({ kind: 'send', prompt: NUDGE(m.plan) })
@@ -574,7 +583,8 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       const cleared = { ...w.cleared, [e.index]: e.quiet ? '' : e.text + (e.timedOut ? ' (timed out)' : '') }
       if (!w.any && Object.keys(cleared).length < w.items.length) return { ...s, wait: { ...w, cleared } }
       fx.push({ kind: 'unpoll', id: w.id })
-      const woke: Run = { ...s, wait: null, wake: Object.keys(cleared).map(Number).sort((a, b) => a - b).map(i => cleared[i]!).filter(Boolean), phase: 'running' }
+      // What woke the run before (a verdict that came while this wait was set) is said with what cleared it
+      const woke: Run = { ...s, wait: null, wake: [...(s.wake ?? []), ...Object.keys(cleared).map(Number).sort((a, b) => a - b).map(i => cleared[i]!).filter(Boolean)], phase: 'running' }
       if (!woke.wake!.length) woke.wake = null
       return proceed(woke, room, at, fx)
     }
@@ -584,22 +594,24 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       if (!s.check || !u || !check) return s
       const prev = s.checks?.[check.id]
       const probe = s.check.probe === true
-      const recorded = recordRun(prev, { result: e.result, revision: e.revision, ticks: 0, attempt: 1, at, output: e.output ?? '' })
-      // A run the model asked for is kept as the last run, but it is none of the goal's: the streak that parks the run stays as it was
-      const checks = { ...s.checks, [check.id]: probe ? { ...recorded, streak: prev?.streak ?? 0 } : recorded }
+      const recorded = recordRun(prev, { result: e.result, revision: e.revision, ticks: prev?.running?.ticks ?? 0, attempt: 1, at, output: e.output ?? '' })
+      // A run the model asked for is kept as the last run, but it is none of the goal's; nor is one that ran on a plan that changed since: the streak that parks the run stays as it was
+      const checks = { ...s.checks, [check.id]: probe || e.revision !== e.current ? { ...recorded, streak: prev?.streak ?? 0 } : recorded }
       const ran = { ...s, check: null, checks }
       const detail = checkWake(check.id, { result: e.result, exit: e.exit ?? null, seconds: prev?.running ? (at - prev.running.startedAt) / 1000 : 0, current: e.revision === e.current, output: e.output ?? '' })
       const status = { pass: 'passed', fail: 'failed', timeout: 'timed out', unstarted: 'could not start' }[e.result]
+      // An interrupt paused the run: what the Check says waits for the resume, and wakes nothing before
+      const wakeWith = (n: Run, wake?: string): Run => (s.phase === 'paused' ? { ...n, ...(wake ? { wake: [...(n.wake ?? []), wake] } : {}) } : endWait(n, check.id, status, detail, room, at, fx) ?? proceed(wake ? { ...n, wake: [...(n.wake ?? []), wake] } : n, room, at, fx))
       if (probe) {
         // With every step ticked, a pass on the plan as it stands is the goal reached all the same
         if (e.result === 'pass' && e.revision === e.current && e.allTicked) return finish(ran, fx, 'Goal reached: ' + u.goal)
-        return endWait(ran, check.id, status, detail, room, at, fx) ?? proceed({ ...ran, wake: [...(ran.wake ?? []), detail] }, room, at, fx)
+        return wakeWith(ran, detail)
       }
       const owed = checkOf([check], checksAt(ran, e.current, []), at)
       // The plan's own Check is what says the goal holds, on the plan as it stands
       if (owed.done) return finish(ran, fx, 'Goal reached: ' + u.goal)
       // A step changed while the Check ran: its pass, or its failure, says nothing of the plan as it stands, so it runs again
-      if (owed.start.length) return startCheck(ran, fx, check, e.current, at)
+      if (owed.start.length) return startCheck(ran, fx, check, e.current, ran.done, at)
       const streak = checks[check.id]!.streak
       if (owed.parked) {
         const why = 'The goal\'s check ' + streakText(e.result, streak) + ': ' + (e.output?.trim().split('\n').pop() ?? e.result)
@@ -607,8 +619,7 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
         return { ...ran, ultra: { ...u, checkFails: streak }, phase: 'paused', why }
       }
       const reason = e.result === 'fail' ? 'the goal\'s check failed' : e.result === 'timeout' ? 'the goal\'s check timed out' : 'the goal\'s check could not start'
-      const review: Run = { ...ran, ultra: { ...u, checkFails: streak }, reviews: s.reviews + 1, due: { reason, ...(e.output ? { tail: e.output } : {}) } }
-      return endWait(review, check.id, status, detail, room, at, fx) ?? proceed(review, room, at, fx)
+      return wakeWith({ ...ran, ultra: { ...u, checkFails: streak }, reviews: s.reviews + 1, due: { reason, ...(e.output ? { tail: e.output } : {}) } })
     }
     case 'agents': {
       const f = s.ultra?.fanout
@@ -629,7 +640,9 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
       if (s.check) fx.push({ kind: 'killCheck' })
       fx.push({ kind: 'disarm', timer: 'all' }, toast('Auto mode off. ' + (e.why ?? 'Plan done: ' + s.plan)))
-      return { ...s, phase: 'done', wait: null, check: null }
+      // What was under way is gone with the run: a Check is not running on a run that has ended
+      const ended = s.checks ? { checks: Object.fromEntries(Object.entries(s.checks).map(([id, st]) => [id, { ...st, running: null }])) } : {}
+      return { ...s, ...ended, phase: 'done', wait: null, check: null }
     }
     case 'burst': {
       if (!live(s)) { fx.push(toast('No run: /pace auto <plan file> starts one')); return s }
