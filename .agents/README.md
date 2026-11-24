@@ -149,6 +149,7 @@ adapters/log.ts     the log on disk for the Node hosts: appended, read on from w
                     and written slim, pruned by whole files
 adapters/filestore.ts a file only pace writes, on disk: atomic write, strict read, the last good copy as .prev, and a file that fails refused (ADR 0030)
 adapters/plan-guard.ts the plan file's guard on the persistent Node hosts (pi, ACP, Hermes): its text as a turn begins, moved when pace writes it itself, put back when the turn ends changed, and the refusal of a call that names it
+adapters/fleet-store.ts the fleet file in its two layers, read off disk: the machine's and the repo's strictly, merged so the repo only tightens, a layer that fails named and not used, and no write at all (ADR 0031)
 adapters/plan-steps.ts the steps and revision of a plan as ACP and Hermes need them where a call cannot wait: the last reading of a plan by its kind, refreshed and stored in the order the calls came, kept when a plan file is briefly unreadable, with the plan state's ticks and why a read failed, and whether a refresh changed it
 adapters/views.ts   a view opened where the core routed it, for the Node bridges
 adapters/tmux.ts    a view in a tmux split, marked `@pace_view` and found again, for the Node hosts (core/tmux.ts builds the commands)

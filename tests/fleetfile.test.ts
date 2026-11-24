@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { Fleet as FleetSchema, mergeFleet, readFleet, readRepoFleet, type Fleet, type RepoFleet, type Template } from '../core/fleetfile.ts'
+import { CLAUDE_LADDER } from '../core/gears.ts'
+import { Fleet as FleetSchema, defaultFleet, mergeFleet, readFleet, readRepoFleet, type Fleet, type RepoFleet, type Template } from '../core/fleetfile.ts'
 import type { Static } from '../core/schema.ts'
 
 const MACHINE: Fleet = {
@@ -208,5 +209,33 @@ describe('the fleet file, read strictly', () => {
     expect(paths(readRepoFleet(text({ v: 1, extra: true })))).toEqual(['$.extra unknown key'])
     expect(paths(readRepoFleet(text({ v: 1, limits: { agents: 'two' } })))).toEqual(['$.limits.agents must be integer'])
     expect(paths(readRepoFleet(text({ limits: {} })))).toEqual(['$.v missing'])
+  })
+})
+
+describe('the built-in default fleet', () => {
+  test('is a fleet the strict reader accepts', () => {
+    expect(readFleet(JSON.stringify(defaultFleet())).ok).toBe(true)
+  })
+
+  test('is a fresh object each call, so a change never leaks into the next', () => {
+    const a = defaultFleet()
+    a.limits.agents = 1
+    a.limits.perRole.x = 1
+    a.hosts.claude!.models.push('x')
+    const b = defaultFleet()
+    expect(b).not.toBe(a)
+    expect(b.limits.agents).toBe(4)
+    expect(b.limits.perRole).toEqual({})
+    expect(b.hosts.claude!.models).toEqual([...CLAUDE_LADDER.models])
+  })
+
+  test('has a claude host on the ladder of CLAUDE_LADDER', () => {
+    const h = defaultFleet().hosts.claude!
+    expect(h.models).toEqual([...CLAUDE_LADDER.models])
+    expect(h.efforts).toEqual([...CLAUDE_LADDER.efforts])
+  })
+
+  test('merged with an empty repo layer is itself, nothing clipped', () => {
+    expect(mergeFleet(defaultFleet(), { v: 1 })).toEqual({ fleet: defaultFleet(), clipped: [] })
   })
 })

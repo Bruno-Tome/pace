@@ -19,7 +19,7 @@ Each is a place where a model's output reaches the machine: a program to run, a 
 
 The reason is that a repo is cloned from someone else. If it could name a program, raise a cap or widen what an agent may do, cloning a project and running `/pace auto` would run what its author chose. With the rule, the worst a repo can do is ask for less than the machine allows.
 
-Both layers are hand-edited and pace writes neither, so neither is sealed (ADR 30): the strict read is the whole guard. A layer that fails it is refused with its paths and not used: a broken machine file leaves the built-in default, and a broken repo layer leaves the machine's alone. The merge is pure (`core/fleetfile.ts`) and is held by a property test over random pairs: no field of the merge is looser than the machine's.
+Both layers are hand-edited and pace writes neither, so neither is sealed (ADR 30): the strict read is the whole guard. A layer that fails it is refused with its paths and not used: a broken machine file leaves the built-in default, and a broken repo layer leaves the machine's alone. The merge is pure (`core/fleetfile.ts`) and is held by a property test over random pairs: no field of the merge is looser than the machine's. The built-in default (`defaultFleet()`) is Claude Code alone, four agents at once, spawn depth 1, spawns approved by the harness and no template: a machine with no file can run its own session and no more, and a person adds the hosts and roles they want.
 
 ### The board is one per repo, and pace is its only writer
 

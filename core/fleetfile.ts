@@ -3,6 +3,7 @@
 // program to run or raise a cap. Pure: `mergeFleet` takes both layers already read and validated, and returns the merged
 // file and what the repo asked for and was refused.
 
+import { CLAUDE_LADDER } from './gears.ts'
 import { Type, childPath, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from './schema.ts'
 
 const nullable = <T extends Schema>(schema: T) => Type.Union([schema, Type.Null()])
@@ -116,6 +117,18 @@ export function readFleet(text: string): Checked<Fleet> {
 export function readRepoFleet(text: string): Checked<RepoFleet> {
   return readStrict(RepoFleet, text)
 }
+
+/** The fleet of a machine with no file: Claude Code alone, a few agents, spawns approved by the harness. A fresh object each call, so a caller's change never leaks into the next */
+export const defaultFleet = (): Fleet => ({
+  v: 1,
+  hosts: { claude: { kind: 'claude', argv: ['claude'], provider: 'claude', models: [...CLAUDE_LADDER.models], efforts: [...CLAUDE_LADDER.efforts] } },
+  templates: {},
+  limits: { agents: 4, perProvider: {}, perRole: {}, spawnDepth: 1, spawnsPerHour: 6 },
+  spawn: { approval: 'harness', requireRoom: true, reuseIdle: true },
+  tmux: { session: null, layout: 'tiled', keepPaneOnExit: false },
+  reap: { idleMinutes: 30, onDone: 'keep' },
+  view: { tab: 'provider', contextFullPercent: 80, band: { weeks: 'fit', cache: 'fit' } },
+})
 
 /** What the repo asked for that the merge refused or narrowed: the path in the file, what it asked, what it got */
 export type Clipped = { path: string; asked: unknown; got: unknown }
