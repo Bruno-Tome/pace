@@ -102,6 +102,22 @@ describe('plan.ts convert', () => {
     expect(existsSync(join(w.worktree, '.pace/run.json.prev'))).toBe(false)
   })
 
+  test('refuses a plan that comes to no valid plan file before it writes or removes anything: with --force too, the plan and the run that are there stay', () => {
+    const w = scratch()
+    expect(run(w, 'convert', 'plan.md').status).toBe(0)
+    const files = ['.pace/plan.json', '.pace/run.json'].map(f => join(w.worktree, f))
+    const before = files.map(f => readFileSync(f, 'utf8'))
+    writeFileSync(join(w.worktree, 'bad.md'), '# T\n\n## Goal\nShip it.\n')
+    const forced = run(w, 'convert', 'bad.md', '--force')
+    expect(forced.status).not.toBe(0)
+    expect(forced.stdout + forced.stderr).toContain('steps')
+    expect(files.map(f => readFileSync(f, 'utf8'))).toEqual(before)
+    const fresh = scratch()
+    writeFileSync(join(fresh.worktree, 'bad.md'), '# T\n\n## Goal\nShip it.\n')
+    expect(run(fresh, 'convert', 'bad.md').status).not.toBe(0)
+    expect(existsSync(join(fresh.worktree, '.pace'))).toBe(false)
+  })
+
   test('a plan that is not there, or none named, is said and writes nothing', () => {
     const w = scratch()
     const missing = run(w, 'convert', 'nope.md')

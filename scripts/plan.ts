@@ -92,7 +92,11 @@ if (check) {
   if (!force) {
     for (const path of [files.plan, files.run]) if (existsSync(path)) fail(`${shown(path)} is there: --force replaces it, and the run starts again from the steps ticked in ${file}`)
   }
-  const { plan, done, unconverted } = convertMarkdown(readFileSync(source, 'utf8'))
+  const markdown = readFileSync(source, 'utf8')
+  // What would not come to a valid plan file is said before anything is written, or the run that is there removed
+  const broken = convertProblems(markdown)
+  if (broken.length) fail(`${file} does not convert to a valid plan file: ${broken.slice(0, 5).join('; ')}`)
+  const { plan, done, unconverted } = convertMarkdown(markdown)
   writeAtomic(files.plan, planText(plan))
   // A run that is there is replaced only because --force said so: the new one starts at rev 1 with nothing of the old one to fall back on
   rmSync(files.run, { force: true })

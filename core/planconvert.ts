@@ -20,8 +20,9 @@ const ITEM = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.+?)\s*$/
 const BULLET = /^(\s*)(?:[-*+]|\d+[.)])\s+(.+?)\s*$/
 const HEADING = /^#{1,6}\s+(.+?)\s*#*\s*$/
 const PARALLEL = /\s*\(parallel\)\s*$/i
-const YOU = /\s*[*_]?\(you\)[*_]?/i
-const REVIEW = /\s*[*_]?\(review\)[*_]?/i
+// A marker is emphasised (*(you)*) or bare at the end of the title: (you) among the words of a title is those words
+const YOU = /\s*(?:[*_]\(you\)[*_]|\(you\)\s*$)/i
+const REVIEW = /\s*(?:[*_]\(review\)[*_]|\(review\)\s*$)/i
 const DAY = /\d{4}-\d{2}-\d{2}/
 
 /** A text without the marks that would show as marks: emphasis, code and strikethrough */
@@ -85,7 +86,25 @@ function underItem(lines: readonly string[], at: number, indent: number): { end:
   }
   const body = lines.slice(at + 1, last + 1)
   const margin = Math.min(...body.filter(l => l.trim()).map(indentOf))
-  return { end: last + 1, body: body.map(l => (!l.trim() ? '' : BULLET.test(l) ? l.slice(Math.min(margin, indentOf(l))).replace(/\s+$/, '') : l.trim())) }
+  // Prose is as its author wrapped it, trimmed; a fenced code block keeps its own indentation, which is its meaning
+  let fence: string | null = null
+  return {
+    end: last + 1,
+    body: body.map(l => {
+      if (!l.trim()) return ''
+      const x = expandTabs(l)
+      const mark = /^\s*(`{3,}|~{3,})/.exec(x)?.[1] ?? null
+      const inside = fence !== null
+      if (mark && (fence === null || (mark[0] === fence[0] && mark.length >= fence.length))) fence = fence === null ? mark : null
+      return inside || mark || BULLET.test(x) ? x.slice(Math.min(margin, indentOf(x))).replace(/\s+$/, '') : x.trim()
+    }),
+  }
+}
+
+/** A line with the tabs in its indent as two spaces each, as `indentOf` counts them */
+const expandTabs = (line: string): string => {
+  const lead = /^\s*/.exec(line)![0]
+  return lead.replace(/\t/g, '  ') + line.slice(lead.length)
 }
 
 const indentOf = (line: string) => /^\s*/.exec(line)![0].replace(/\t/g, '  ').length

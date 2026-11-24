@@ -103,6 +103,18 @@ describe('the shapes the real plans have', () => {
     expect(plan.steps.map(s => [s.title, s.owner, s.kind, s.detail])).toEqual([['Try it.', 'user', 'work', 'Do it by hand.'], ['Look.', 'model', 'review', 'More.']])
   })
 
+  test('the lines of a fenced code block under a step keep their indentation, as the prose around it does not, and it comes back from the rendering the same', () => {
+    const { plan, done, unconverted } = ONE('## Steps\n- [ ] **Code**\n      Say it:\n  ```py\n  def f():\n      return 1\n  ```\n      Then more.\n')
+    expect(plan.steps[0]!.detail).toBe('Say it:\n```py\ndef f():\n    return 1\n```\nThen more.')
+    expect(unconverted).toEqual([])
+    expect(convertMarkdown(renderMarkdown(plan, done)).plan.steps[0]!.detail).toBe(plan.steps[0]!.detail)
+  })
+
+  test('a marker is the author\'s only where plans write one, emphasised or bare at the end of the title: (you) or (review) among the words of a title is those words', () => {
+    const { plan } = ONE('## Steps\n- [ ] Ask (you) later\n- [ ] Say it to (review) boards\n- [ ] Read this (you)\n- [ ] Look again *(review)* then\n')
+    expect(plan.steps.map(s => [s.title, s.owner, s.kind])).toEqual([['Ask (you) later', 'model', 'work'], ['Say it to (review) boards', 'model', 'work'], ['Read this', 'user', 'work'], ['Look again then', 'model', 'review']])
+  })
+
   test('a bold-only first line has all its prose under it, whatever the indent of each wrapped line, and a note in italics that is no marker stays in the detail', () => {
     const { plan } = ONE('## Steps\n- [ ] **Do the thing.**\n      First line.\n  wrapped less.\n  wrapped again.\n- [ ] **Other.** *(split from the host steps, 2026-11-23)* then prose\n')
     expect(plan.steps[0]!.detail).toBe('First line.\nwrapped less.\nwrapped again.')
