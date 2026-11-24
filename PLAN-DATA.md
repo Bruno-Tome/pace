@@ -187,11 +187,16 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       spawn policy; tmux; reap; view; their schema is the step after the two) and `mergeFleet(machine, repo)`, pure, returning the merged file and
   `clipped[]` (what the repo asked and was refused, shown to the user): numbers take the lower, allow-lists intersect, deny-lists union, the stricter approval wins, the repo defines no host and may only name a template's host from the machine's, a template's capabilities are inside the machine's.
   Red: a table of cases, and a seeded property test that for random machine and repo pairs the merge never exceeds the machine on any axis.
-- [ ] **`core/board.ts`: the schema and its transitions** (parallel)
-      The `Board` schema (agents, tasks, messages bounded at 1000 with the older ones archived, spawns, path claims,
-      `rev`) and pure transitions `say`, `delegate`, `claim`, `report`, `cancel`, `heartbeat`,
+- [x] **`core/board.ts`: the transitions and their invariants** (parallel)
+      The `Board` types (agents, tasks, messages bounded at 1000 with the older ones archived, spawns, path claims,
+      `rev`; the strict schema is the next step, `readBoard` is a hand-written reader until then) and pure transitions `say`, `delegate`, `claim`, `report`, `cancel`, `heartbeat`,
   `requestSpawn`, each returning the next board. Invariants on seeded random sequences, as the run's: an agent holds at most one task; a path is claimed by at most one live task; a task is claimed by one agent; `rev` only grows; every message has a sender or is the user's;
   an agent that is gone holds nothing. Red first.
+- [ ] **The Fleet and Board schemas on TypeBox.**
+      `core/fleetfile.ts` and `core/board.ts` gain their `Fleet`, `RepoFleet` and `Board` schemas from `core/schema.ts` (strict, with paths) and
+      derive their types from them; `readBoard`'s hand-written checker is deleted. `planProblems`-style cross-field checks: a template's `host` is in `hosts`, its
+  model and effort are on the host's ladder, `perProvider` keys are providers of a host; a board's `invariants` stay. Red: an unknown key, a wrong type, a missing key and a broken reference
+  each fail with their path, for both files; the 12 merge tests and 19 board tests stay green unchanged.
 - [ ] **`adapters/board-store.ts`: one board per repo, shared by its worktrees.**
       The path is `git rev-parse --git-common-dir` plus `pace/board.json`; writes take an `O_EXCL` lock and compare
       `rev` before the temp-file rename; a stale lock is recovered; the last good file is kept as `board.json.prev`;
@@ -262,3 +267,4 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
 
 - 2026-11-24 · the plan written from `.agents/drafts/plan-json.md` and the user's answers (TypeBox, a tool-only plan, `.pace/`, a board per repo, spawn following the harness, depth 1, sub-steps, a human channel, pace-owned checks, in the order checks, plan, fleet and board, spawning).
 - 2026-11-24 · plan turn: read the goal against the steps; every *Done when* line has a step and the order stands (checks, plan, fleet and board, spawning). Three changes: (1) `run.finish` before `plan.json` exists is a start option, and the autopilot and ultrapilot suites that expect the model's `pace_goal` start with `finish: 'model'` (it would otherwise break the "stay green unchanged" step); (2) the render step now names `node scripts/plan.ts --check`, which `scripts/goal-data-check.sh` runs, and what it checks; (3) the seams test grows first, in the hosts step, instead of last in the docs step. Noted, not changed: `core/tools.ts` has six tools today, so `pace_check` is the seventh, and `pace_replan` and `pace_step_done` exist and only gain; `checkFailLimit` replaces the constant `CHECK_FAILS = 3` in `core/run.ts`; `scripts/goal-data-check.sh` is untracked and checks the files and tools by name, the suites it runs carry the behavior. No production code written.
+- 2026-11-24 · integrated the fan-out of `core/fleetfile.ts` and `core/board.ts` (reports `.pace/fanout/1.md` and `2.md`): 12 and 19 tests, the engine suite (1295, 22 of them these), the core suite (1044), the Node-only suite (286), `tsc` and `oxlint` green. Both ran before group B, so TypeBox and `core/schema.ts` do not exist: the Fleet schema was not written and `readBoard` is a 40-line hand checker. Both steps ticked for what they hold (the board's first line now says "transitions and their invariants", reworded before it was ticked, as its schema moved); the schema is a new step, "The Fleet and Board schemas on TypeBox", ahead of the board store, and runs after `core/schema.ts`. Left open by the reports: spawn approval, denial and start are not board transitions (`resolveSpawn` is for the spawn steps); a task a gone agent held reopens for that agent's role.

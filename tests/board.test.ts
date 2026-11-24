@@ -1,0 +1,298 @@
+import { describe, expect, test } from 'claude-code/testing'
+
+import {
+  MAX_MESSAGES, cancel, claim, delegate, emptyBoard, expire, heartbeat, inbox, invariants, read, readBoard, report, requestSpawn, say,
+  type AgentInfo, type Board,
+} from '../core/board.ts'
+
+const T0 = Date.UTC(2026, 10, 24, 12)
+const MIN = 60_000
+const REPO = { root: '/r', commonDir: '/r/.git' }
+
+const info = (role: string, over: Partial<AgentInfo> = {}): AgentInfo => ({
+  host: 'claude', template: null, role, provider: 'anthropic', pane: null, session: null, worktree: '/r', branch: null, capabilities: [], parent: null, ...over,
+})
+
+/** a board with two agents, a-claude-1 (a planner) and a-codex-2 (an implementer), both idle */
+function two(): Board {
+  let b = emptyBoard(REPO)
+  for (const [id, role] of [['a-claude-1', 'planner'], ['a-codex-2', 'implementer']] as const) {
+    const r = heartbeat(b, { at: T0, agent: id, info: info(role) })
+    if (!r.ok) throw new Error(r.error)
+    b = r.board
+  }
+  return b
+}
+const ok = (r: { ok: boolean } & Record<string, unknown>): Board => {
+  if (!r.ok) throw new Error(String(r.error))
+  return r.board as Board
+}
+
+describe('the board starts empty and reads back strictly', () => {
+  test('an empty board is valid and a hand edit that breaks the shape is refused with its path', () => {
+    const b = emptyBoard(REPO)
+    expect(readBoard(JSON.parse(JSON.stringify(b)))).toEqual({ ok: true, board: b })
+    const bad = JSON.parse(JSON.stringify(two()))
+    bad.agents['a-codex-2'].extra = 1
+    expect(readBoard(bad)).toEqual({ ok: false, error: 'agents.a-codex-2.extra: unknown key' })
+    const wrong = JSON.parse(JSON.stringify(two()))
+    wrong.agents['a-codex-2'].seen = 'now'
+    expect(readBoard(wrong)).toEqual({ ok: false, error: 'agents.a-codex-2.seen: expected a number' })
+    const missing = JSON.parse(JSON.stringify(b))
+    delete missing.claims
+    expect(readBoard(missing)).toEqual({ ok: false, error: 'claims: missing' })
+    expect(readBoard(null).ok).toBe(false)
+  })
+
+  test('a broken reference is an error that names its path', () => {
+    const b = ok(delegate(two(), { at: T0, from: 'a-claude-1', title: 't', brief: 'b', to: 'a-codex-2' }))
+    const bad = JSON.parse(JSON.stringify(b))
+    bad.tasks.t3.needs = ['t99']
+    expect(readBoard(bad)).toEqual({ ok: false, error: 'tasks.t3.needs.0: no task t99' })
+  })
+})
+
+describe('agents', () => {
+  test('a heartbeat registers an agent, and one with no registration is refused', () => {
+    const b = two()
+    expect(b.agents['a-codex-2']).toMatchObject({ status: 'idle', role: 'implementer', task: null, seen: T0 })
+    expect(heartbeat(b, { at: T0, agent: 'a-new-9' })).toEqual({ ok: false, error: 'a-new-9 is not on the board' })
+    const later = ok(heartbeat(b, { at: T0 + MIN, agent: 'a-codex-2', status: 'blocked' }))
+    expect(later.agents['a-codex-2']).toMatchObject({ status: 'blocked', seen: T0 + MIN })
+    expect(later.rev).toBeGreaterThan(b.rev)
+  })
+
+  test('an agent silent for a minute with no pane is gone, and holds nothing', () => {
+    let b = two()
+    b = ok(delegate(b, { at: T0, from: 'a-claude-1', title: 't', brief: 'b', to: 'a-codex-2', files: ['core/x.ts'] }))
+    b = ok(claim(b, { at: T0, agent: 'a-codex-2', task: 't3' }))
+    expect(b.claims.length).toBe(1)
+    b = ok(heartbeat(b, { at: T0 + 2 * MIN, agent: 'a-claude-1' }))
+    const gone = expire(b, T0 + 2 * MIN)
+    expect(gone.agents['a-codex-2']).toMatchObject({ status: 'gone', task: null })
+    expect(gone.agents['a-claude-1']!.status).toBe('idle')
+    expect(gone.claims).toEqual([])
+    expect(gone.tasks.t3).toMatchObject({ state: 'open', to: null })
+    expect(invariants(gone)).toEqual([])
+  })
+
+  test('an agent with a pane is not gone for silence', () => {
+    let b = emptyBoard(REPO)
+    b = ok(heartbeat(b, { at: T0, agent: 'a-codex-2', info: info('implementer', { pane: '%4' }) }))
+    expect(expire(b, T0 + 10 * MIN).agents['a-codex-2']!.status).toBe('idle')
+  })
+
+  test('a gone agent that speaks again is back, idle', () => {
+    const gone = expire(two(), T0 + 5 * MIN)
+    expect(gone.agents['a-codex-2']!.status).toBe('gone')
+    expect(ok(heartbeat(gone, { at: T0 + 6 * MIN, agent: 'a-codex-2' })).agents['a-codex-2']!.status).toBe('idle')
+  })
+})
+
+describe('messages', () => {
+  test('a message has a sender or is the user, goes to a known agent, all, or a role, and reads once', () => {
+    let b = two()
+    b = ok(say(b, { at: T0, from: 'a-claude-1', to: 'a-codex-2', kind: 'question', body: 'which node?' }))
+    b = ok(say(b, { at: T0, from: null, to: 'all', kind: 'note', body: 'ship it' }))
+    b = ok(say(b, { at: T0, from: 'a-claude-1', to: 'role:implementer', kind: 'note', body: 'for you' }))
+    expect(inbox(b, 'a-codex-2').map(m => m.body)).toEqual(['which node?', 'ship it', 'for you'])
+    expect(inbox(b, 'a-claude-1').map(m => m.body)).toEqual(['ship it'])
+    b = read(b, 'a-codex-2')
+    expect(inbox(b, 'a-codex-2')).toEqual([])
+    expect(inbox(b, 'a-claude-1').length).toBe(1)
+  })
+
+  test('a message from nobody on the board, to nobody, empty or too long, or a reply to nothing, is refused', () => {
+    const b = two()
+    const m = { at: T0, from: 'a-claude-1' as string | null, to: 'a-codex-2', kind: 'note' as const, body: 'x' }
+    expect(say(b, { ...m, from: 'a-ghost-7' })).toEqual({ ok: false, error: 'a-ghost-7 is not on the board' })
+    expect(say(b, { ...m, to: 'a-ghost-7' })).toEqual({ ok: false, error: 'a-ghost-7 is not on the board' })
+    expect(say(b, { ...m, to: 'everyone' })).toEqual({ ok: false, error: 'to: not an agent, all or role:<role>' })
+    expect(say(b, { ...m, body: '' })).toEqual({ ok: false, error: 'body: empty' })
+    expect(say(b, { ...m, body: 'x'.repeat(8001) })).toEqual({ ok: false, error: 'body: longer than 8000' })
+    expect(say(b, { ...m, replyTo: 'm99' })).toEqual({ ok: false, error: 'replyTo: no message m99' })
+  })
+
+  test('a gone agent cannot speak', () => {
+    const gone = expire(two(), T0 + 5 * MIN)
+    expect(say(gone, { at: T0, from: 'a-codex-2', to: 'all', kind: 'note', body: 'x' })).toEqual({ ok: false, error: 'a-codex-2 is gone' })
+  })
+
+  test('past ' + MAX_MESSAGES + ' the oldest are handed back to be archived and the newest kept', () => {
+    let b = two()
+    let archived: string[] = []
+    for (let i = 0; i < MAX_MESSAGES + 5; i++) {
+      const r = say(b, { at: T0 + i, from: null, to: 'all', kind: 'note', body: 'n' + i })
+      if (!r.ok) throw new Error(r.error)
+      b = r.board
+      archived = archived.concat((r.archived ?? []).map(m => m.body))
+    }
+    expect(b.messages.length).toBe(MAX_MESSAGES)
+    expect(archived).toEqual(['n0', 'n1', 'n2', 'n3', 'n4'])
+    expect(b.messages[0]!.body).toBe('n5')
+    expect(new Set(b.messages.map(m => m.id)).size).toBe(MAX_MESSAGES)
+  })
+})
+
+describe('tasks', () => {
+  test('a delegated task is open, addressed to an agent or a role, and tells its addressee', () => {
+    let b = two()
+    const r = delegate(b, { at: T0, from: 'a-claude-1', title: 'tests', brief: 'write them', role: 'implementer', files: ['tests/'] })
+    b = ok(r)
+    const id = (r as { id: string }).id
+    expect(b.tasks[id]).toMatchObject({ state: 'open', from: 'a-claude-1', to: null, role: 'implementer', files: ['tests/'] })
+    expect(inbox(b, 'a-codex-2')[0]).toMatchObject({ kind: 'handoff', task: id, from: 'a-claude-1' })
+    expect(inbox(b, 'a-claude-1')).toEqual([])
+  })
+
+  test('a task for nobody, or that needs a task that is not there, is refused', () => {
+    const b = two()
+    const t = { at: T0, from: 'a-claude-1' as string | null, title: 't', brief: 'b' }
+    expect(delegate(b, t)).toEqual({ ok: false, error: 'a task goes to an agent or a role' })
+    expect(delegate(b, { ...t, to: 'a-codex-2', role: 'implementer' })).toEqual({ ok: false, error: 'a task goes to an agent or a role, not both' })
+    expect(delegate(b, { ...t, to: 'a-ghost-7' })).toEqual({ ok: false, error: 'a-ghost-7 is not on the board' })
+    expect(delegate(b, { ...t, to: 'a-codex-2', needs: ['t99'] })).toEqual({ ok: false, error: 'needs: no task t99' })
+  })
+
+  test('an agent claims a task addressed to it, holds it, and holds only one', () => {
+    let b = ok(delegate(two(), { at: T0, from: 'a-claude-1', title: 'one', brief: 'b', to: 'a-codex-2' }))
+    b = ok(delegate(b, { at: T0, from: 'a-claude-1', title: 'two', brief: 'b', to: 'a-codex-2' }))
+    const [first, second] = Object.keys(b.tasks)
+    b = ok(claim(b, { at: T0 + 1, agent: 'a-codex-2', task: first! }))
+    expect(b.agents['a-codex-2']).toMatchObject({ status: 'working', task: first })
+    expect(b.tasks[first!]).toMatchObject({ state: 'claimed', to: 'a-codex-2' })
+    expect(claim(b, { at: T0 + 2, agent: 'a-codex-2', task: second! })).toEqual({ ok: false, error: 'a-codex-2 already holds ' + first })
+  })
+
+  test('a task addressed to another agent or role, or taken, or waiting on an unfinished one, is not claimable', () => {
+    let b = ok(delegate(two(), { at: T0, from: 'a-claude-1', title: 'one', brief: 'b', to: 'a-codex-2' }))
+    const t = Object.keys(b.tasks)[0]!
+    expect(claim(b, { at: T0, agent: 'a-claude-1', task: t })).toEqual({ ok: false, error: t + ' is addressed to a-codex-2' })
+    b = ok(delegate(b, { at: T0, from: 'a-claude-1', title: 'role', brief: 'b', role: 'implementer' }))
+    const r = Object.keys(b.tasks)[1]!
+    expect(claim(b, { at: T0, agent: 'a-claude-1', task: r })).toEqual({ ok: false, error: r + ' is for the role implementer' })
+    b = ok(claim(b, { at: T0, agent: 'a-codex-2', task: t }))
+    expect(claim(b, { at: T0, agent: 'a-claude-1', task: t })).toEqual({ ok: false, error: t + ' is claimed' })
+    b = ok(delegate(b, { at: T0, from: null, title: 'later', brief: 'b', role: 'planner', needs: [t] }))
+    const l = Object.keys(b.tasks)[2]!
+    expect(claim(b, { at: T0, agent: 'a-claude-1', task: l })).toEqual({ ok: false, error: l + ' waits on ' + t })
+  })
+
+  test('a path is claimed by one live task: a second on it, or inside it, is refused until the first ends', () => {
+    let b = ok(delegate(two(), { at: T0, from: null, title: 'a', brief: 'b', to: 'a-codex-2', files: ['core/'] }))
+    b = ok(delegate(b, { at: T0, from: null, title: 'b', brief: 'b', to: 'a-claude-1', files: ['core/board.ts'] }))
+    const [a, c] = Object.keys(b.tasks)
+    b = ok(claim(b, { at: T0, agent: 'a-codex-2', task: a! }))
+    expect(claim(b, { at: T0, agent: 'a-claude-1', task: c! })).toEqual({ ok: false, error: 'core/board.ts is claimed by ' + a })
+    b = ok(report(b, { at: T0, agent: 'a-codex-2', task: a!, state: 'done', result: { summary: 's', evidence: 'e', commit: null, artifacts: [] } }))
+    expect(b.claims).toEqual([])
+    b = ok(claim(b, { at: T0, agent: 'a-claude-1', task: c! }))
+    expect(b.claims.map(x => x.path)).toEqual(['core/board.ts'])
+  })
+
+  test('a report moves the task along; done and failed need a result and free the agent and the paths', () => {
+    let b = ok(delegate(two(), { at: T0, from: 'a-claude-1', title: 'a', brief: 'b', to: 'a-codex-2', files: ['x.ts'] }))
+    const t = Object.keys(b.tasks)[0]!
+    b = ok(claim(b, { at: T0, agent: 'a-codex-2', task: t }))
+    const result = { summary: 's', evidence: 'e', commit: 'abc', artifacts: [] }
+    b = ok(report(b, { at: T0 + 1, agent: 'a-codex-2', task: t, state: 'running' }))
+    expect(b.tasks[t]!.state).toBe('running')
+    expect(report(b, { at: T0 + 2, agent: 'a-codex-2', task: t, state: 'done' })).toEqual({ ok: false, error: 'done needs a result' })
+    expect(report(b, { at: T0 + 2, agent: 'a-claude-1', task: t, state: 'done', result })).toEqual({ ok: false, error: 'a-claude-1 does not hold ' + t })
+    b = ok(report(b, { at: T0 + 3, agent: 'a-codex-2', task: t, state: 'review', result }))
+    expect(b.tasks[t]).toMatchObject({ state: 'review', result })
+    expect(b.agents['a-codex-2']).toMatchObject({ status: 'idle', task: null })
+    expect(b.claims.length).toBe(1)
+    b = ok(report(b, { at: T0 + 4, agent: null, task: t, state: 'done', result }))
+    expect(b.tasks[t]).toMatchObject({ state: 'done' })
+    expect(b.tasks[t]!.at.finished).toBe(T0 + 4)
+    expect(b.claims).toEqual([])
+    expect(report(b, { at: T0 + 5, agent: null, task: t, state: 'running' })).toEqual({ ok: false, error: t + ' is done' })
+  })
+
+  test('the one who asked, the addressee or the user cancels a live task, and a finished one stays', () => {
+    let b = ok(delegate(two(), { at: T0, from: 'a-claude-1', title: 'a', brief: 'b', to: 'a-codex-2', files: ['x.ts'] }))
+    const t = Object.keys(b.tasks)[0]!
+    b = ok(claim(b, { at: T0, agent: 'a-codex-2', task: t }))
+    expect(cancel(b, { at: T0, by: 'a-ghost-7', task: t })).toEqual({ ok: false, error: 'a-ghost-7 is not on the board' })
+    b = ok(cancel(b, { at: T0 + 1, by: 'a-claude-1', task: t }))
+    expect(b.tasks[t]).toMatchObject({ state: 'cancelled' })
+    expect(b.agents['a-codex-2']).toMatchObject({ status: 'idle', task: null })
+    expect(b.claims).toEqual([])
+    expect(cancel(b, { at: T0 + 2, by: null, task: t })).toEqual({ ok: false, error: t + ' is cancelled' })
+  })
+})
+
+describe('spawns', () => {
+  test('a request is pending on the board with who asked and why, and the next one has its own id', () => {
+    let b = two()
+    const r = requestSpawn(b, { at: T0, by: 'a-claude-1', use: 'implementer', task: null, why: 'a second pair of hands', overrides: { model: null, effort: 'high' } })
+    b = ok(r)
+    const id = (r as { id: string }).id
+    expect(b.spawns[id]).toMatchObject({ by: 'a-claude-1', use: 'implementer', state: 'pending', approvedBy: null, agent: null, at: T0 })
+    const again = requestSpawn(b, { at: T0, by: null, use: 'reviewer', task: null, why: 'w', overrides: { model: null, effort: null } })
+    expect((again as { id: string }).id).not.toBe(id)
+    expect(requestSpawn(b, { at: T0, by: 'a-ghost-7', use: 'x', task: null, why: 'w', overrides: { model: null, effort: null } })).toEqual({ ok: false, error: 'a-ghost-7 is not on the board' })
+    expect(requestSpawn(b, { at: T0, by: null, use: 'x', task: 't99', why: 'w', overrides: { model: null, effort: null } })).toEqual({ ok: false, error: 'task: no task t99' })
+  })
+})
+
+// Seeded random calls through the transitions, and what must hold after each
+
+function rng(seed: number) {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+describe('the board holds its invariants on random sequences of calls', () => {
+  test('150 seeded sequences of 80 calls', () => {
+    const AGENTS = ['a-claude-1', 'a-codex-2', 'a-pi-3', 'a-claude-4']
+    const PATHS = ['core/', 'core/board.ts', 'tests/', 'tests/board.test.ts', 'adapters/x.ts', 'README.md']
+    for (let seed = 1; seed <= 150; seed++) {
+      const r = rng(seed)
+      const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!
+      const some = (xs: readonly string[]) => xs.filter(() => r() < 0.25)
+      let b = emptyBoard(REPO)
+      let at = T0
+      for (let n = 1; n <= 80; n++) {
+        at += Math.floor(r() * 40_000)
+        const agent = pick([...AGENTS, null])
+        const tasks = Object.keys(b.tasks)
+        const task = r() < 0.9 && tasks.length ? pick(tasks) : 't99'
+        const result = { summary: 's', evidence: 'e', commit: null, artifacts: [] }
+        const k = pick(['hb', 'hb', 'say', 'delegate', 'delegate', 'claim', 'claim', 'claim', 'report', 'report', 'cancel', 'spawn', 'expire', 'read'] as const)
+        const before = b
+        let out: { ok: boolean; board?: Board; error?: string }
+        switch (k) {
+          case 'hb': out = heartbeat(b, { at, agent: agent ?? AGENTS[0]!, info: r() < 0.7 ? info(pick(['planner', 'implementer']), { pane: r() < 0.3 ? '%1' : null }) : undefined, ...(r() < 0.3 ? { status: pick(['idle', 'blocked', 'gone'] as const) } : {}) }); break
+          case 'say': out = say(b, { at, from: agent, to: pick(['all', 'role:planner', pick(AGENTS)]), kind: 'note', body: 'x' + n }); break
+          case 'delegate': out = delegate(b, { at, from: agent, title: 't', brief: 'b', ...(r() < 0.5 ? { to: pick(AGENTS) } : { role: pick(['planner', 'implementer']) }), files: some(PATHS), needs: r() < 0.2 && tasks.length ? [pick(tasks)] : [] }); break
+          case 'claim': out = claim(b, { at, agent: agent ?? AGENTS[0]!, task }); break
+          case 'report': out = report(b, { at, agent, task, state: pick(['running', 'review', 'done', 'failed'] as const), result: r() < 0.8 ? result : undefined }); break
+          case 'cancel': out = cancel(b, { at, by: agent, task }); break
+          case 'spawn': out = requestSpawn(b, { at, by: agent, use: 'implementer', task: r() < 0.3 ? task : null, why: 'w', overrides: { model: null, effort: null } }); break
+          case 'expire': out = { ok: true, board: expire(b, at) }; break
+          case 'read': out = { ok: true, board: read(b, agent ?? AGENTS[0]!) }; break
+        }
+        const where = 'seed ' + seed + ', call ' + n + ' (' + k + ')'
+        if (!out.ok) {
+          if (JSON.stringify(out.board ?? before) !== JSON.stringify(before)) throw new Error(where + ': a refused call changed the board')
+          continue
+        }
+        b = out.board!
+        if (b.rev < before.rev) throw new Error(where + ': rev went down')
+        if (k !== 'read' && k !== 'expire' && b.rev <= before.rev) throw new Error(where + ': rev did not grow')
+        const broken = invariants(b)
+        if (broken.length) throw new Error(where + ': ' + broken[0])
+        const back = readBoard(JSON.parse(JSON.stringify(b)))
+        if (!back.ok) throw new Error(where + ': does not read back: ' + back.error)
+      }
+    }
+  })
+})
