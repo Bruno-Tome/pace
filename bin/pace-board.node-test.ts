@@ -1,0 +1,78 @@
+// The board's tool for Claude Code, as the engine starts it (bin/pace-board.ts): one JSON call on stdin, one JSON answer on stdout, in a scratch repo. Run by Node: `node --test bin/pace-board.node-test.ts`.
+
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdtempSync, realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { describe, expect, test } from '../testing/node.ts'
+
+const BIN = join(import.meta.dirname, 'pace-board.ts')
+const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
+function repo(): string {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'pace-board-bin-')))
+  git(root, 'init', '-q', '-b', 'trunk')
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'x')
+  return root
+}
+const who = (session: string | null) => ({ host: 'claude', provider: 'claude', session, pane: null })
+
+/** Runs the bin as the engine does, `stdin` on its input, and answers its exit code and what it printed */
+function run(stdin: string): Promise<{ code: number | null; out: string }> {
+  return new Promise(resolve => {
+    const child = spawn(process.execPath, [BIN], { stdio: ['pipe', 'pipe', 'ignore'] })
+    setTimeout(() => child.kill(), 15_000).unref()
+    let out = ''
+    child.stdout.on('data', d => { out += d })
+    child.on('close', code => resolve({ code, out }))
+    child.stdin.end(stdin)
+  })
+}
+const ask = async (cwd: string, session: string, name: string, input: object = {}, more: object = {}) => {
+  const r = await run(JSON.stringify({ name, input, who: who(session), cwd, ...more }))
+  return { code: r.code, answer: JSON.parse(r.out.trim()) as { ok: boolean; text: string } }
+}
+
+describe('pace-board', () => {
+  test('a say is on the board, and a second session\'s inbox and board see it', async () => {
+    const root = repo()
+    const said = await ask(root, 'sess-1', 'pace_say', { to: 'all', body: 'hello from claude' })
+    expect(said.code).toBe(0)
+    expect(said.answer.ok).toBe(true)
+    const board = await ask(root, 'sess-2', 'pace_board')
+    expect(board.answer.ok).toBe(true)
+    expect(board.answer.text).toContain('hello from claude')
+    expect((await ask(root, 'sess-2', 'pace_inbox')).answer.text).toContain('hello from claude')
+  })
+
+  test('prints one line of JSON, and the call is registered for the session that made it', async () => {
+    const root = repo()
+    const r = await run(JSON.stringify({ name: 'pace_say', input: { to: 'all', body: 'hi' }, who: who('sess-9'), cwd: root }))
+    expect(r.out.trim().split('\n').length).toBe(1)
+    expect((await ask(root, 'sess-9', 'pace_board')).answer.text).toContain('You are a-claude-1')  })
+
+  test('refuses what is no JSON, what lacks a call, a name that is no board tool and input the schema refuses, saying nothing was changed', async () => {
+    const root = repo()
+    for (const bad of ['not json', '{}', JSON.stringify({ name: 'pace_room', input: {}, who: who('s'), cwd: root }), JSON.stringify({ name: 'pace_say', input: { to: 'all' }, who: who('s'), cwd: root }), JSON.stringify({ name: 'pace_board', input: {}, who: who('s') })]) {
+      const r = await run(bad)
+      expect(r.code).toBe(1)
+      const a = JSON.parse(r.out)
+      expect(a.ok).toBe(false)
+      expect(a.text).toContain('Nothing was changed')
+    }
+  })
+
+  test('refuses a subagent\'s call, which the main conversation speaks for', async () => {
+    const root = repo()
+    const r = await ask(root, 's1', 'pace_say', { to: 'all', body: 'x' }, { agentId: 'agent-1' })
+    expect(r.answer.ok).toBe(false)
+    expect(r.answer.text).toContain('subagent')
+    expect((await ask(root, 's1', 'pace_board')).answer.text).not.toContain('"x"')
+  })
+
+  test('answers a folder in no repo with a refusal that says nothing was changed', async () => {
+    const r = await ask(realpathSync(mkdtempSync(join(tmpdir(), 'pace-board-none-'))), 's1', 'pace_say', { to: 'all', body: 'x' })
+    expect(r.answer.ok).toBe(false)
+    expect(r.answer.text).toContain('Nothing was changed')
+  })
+})

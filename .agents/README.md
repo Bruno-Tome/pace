@@ -170,6 +170,7 @@ adapters/fleet.ts   what the fleet reads: tmux's panes each time, the feeds and 
 bin/activity.ts     activity full screen in any terminal, from the log: chips on top, the chart under them
 bin/pace-hermes.ts  the Hermes bridge: the plugin's events in, the core run on them, replies and prompts out
 bin/pace-acp.ts     pace as an ACP proxy: `pace-acp -- <agent>`; meters, answers /pace, runs auto mode
+bin/pace-board.ts   the board's writes for Claude Code's engine, which can neither lock nor rename a file: one board call on stdin, one JSON line {ok, text} on stdout, answered through adapters/board-port.ts
 bin/pace-mcp.ts     pace's thirteen tools (the run's seven, the board's six) as an MCP server on stdio, for the hosts that cannot register tools (ACP agents, Codex, Hermes)
 testing/            expect.ts: the matchers, host-neutral; node.ts and register.ts: the suite on node:test;
                     load.ts: feeds the size real use makes; budget.ts: a step held to a time budget; bridge.ts: a bridge run

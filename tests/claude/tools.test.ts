@@ -8,6 +8,8 @@ const pace = ($: any, args: string) => $.command.run({ command: 'pace', args } a
 const turnEnds = ($: any, answer: string) => $.turn.complete({ answer, durationMs: 1000, isAborted: false, turnId: `t${Math.random()}`, reason: 'answer' } as any)
 const call = ($: any, name: string, input: object = {}, more: object = {}) => $.tool.call({ tool: `mcp__pace__${name}`, tool_use_id: 'u1', ...input, ...more } as any)
 const NAMES = ['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal', 'pace_check']
+// The board's six, registered after the seven (tests/claude/boardtools.test.ts)
+const BOARD_NAMES = ['pace_say', 'pace_inbox', 'pace_delegate', 'pace_claim', 'pace_report', 'pace_board']
 const PLAN = '- [x] one\n- [ ] two\n- [ ] three'
 
 /** A run started on /tmp/ROADMAP.md, its first prompt out */
@@ -22,7 +24,7 @@ async function running($: any, w: ReturnType<typeof world>) {
 test('the seven tools are registered at session start, listed from the first prompt, with the contract\'s schemas', async ($, on) => {
   const w = world(on)
   await start($)
-  expect(w.registeredTools.map((t: any) => t.name)).toEqual(NAMES)
+  expect(w.registeredTools.map((t: any) => t.name)).toEqual([...NAMES, ...BOARD_NAMES])
   for (const t of w.registeredTools) {
     expect(t.isDeferred).toBe(false)
     expect(t.description.length).toBeGreaterThan(80)

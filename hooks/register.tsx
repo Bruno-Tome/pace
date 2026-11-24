@@ -19,7 +19,7 @@ import type { ElementConstructor, EngineInterface as Engine, Register, RenderEle
 import type { Pace, PaceAuto, PacePolicy, PaceCacheInfo, PaceCacheTtl, PaceGear, PaceSnapshot, PacePrefs, PaceReading, PaceSample, PaceSpend, PaceUltra, PaceWarmMode } from '../types'
 import { alertsOf } from '../core/alerts.ts'
 import { AUTO_TURNS, commandOf, DEFAULT_PLAN, ULTRA_TURNS, USAGE, type PaceCommand } from '../core/command.ts'
-import { CHECK_FAILS, QUIET_REVIEWS, REVIEW_EVERY, resolvePlan, recallRun, guardPlanText, lacksOf, planEditDenied, planFacts, planMoved, planState, underway, type PlanState, CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type RunEngine, route, ACTIVITY_WHERE, callOf, clearedBy, idle, markerEvents, NO_RUN, rearm, runEffects, runner, TOOLS, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, type RunHost, liveOf, answerQuestions, askedAbout, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, fanoutPrompt, ultraProtocol, type Host, type PaceAction, type Surface } from '../core/api.ts'
+import { CHECK_FAILS, QUIET_REVIEWS, REVIEW_EVERY, resolvePlan, recallRun, guardPlanText, lacksOf, planEditDenied, planFacts, planMoved, planState, underway, type PlanState, CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type RunEngine, route, ACTIVITY_WHERE, callOf, clearedBy, idle, markerEvents, NO_RUN, rearm, runEffects, runner, TOOLS, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, type RunHost, liveOf, answerQuestions, askedAbout, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, fanoutPrompt, ultraProtocol, type Host, type PaceAction, type Surface, BOARD_TOOLS, boardCallOf, isBoardTool, boardtools, board as boards, type BoardToolCall } from '../core/api.ts'
 import { accountId, numbered, type Accounts } from '../core/account.ts'
 import { FEED_STALE, FEEDS_DIR, feedFile, feedOf as parseFeed, type PaceFeed } from '../core/host.ts'
 import { checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, History, LOG_DIR, logDays, logFile, logText, parseLog, slimSnapshot, type LogEntry, type LogEvent, type LogHead } from '../core/log.ts'
@@ -34,7 +34,8 @@ import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
 import { namedChecks, type Check } from '../core/checks.ts'
-import { isJsonPlan, PLAN_FILE, resolveFrom } from '../core/paths.ts'
+import { BOARD_FILE, isJsonPlan, PLAN_FILE, PREV_SUFFIX, resolveFrom } from '../core/paths.ts'
+import { sealedState, sealedText } from '../core/sealedfile.ts'
 import { checkArgv, checkStart, confinedArgv } from '../core/checkrun.ts'
 import { clampGear, policyStart, type PolicyStart } from '../core/policy.ts'
 import { coldAt, roomOf, type Room } from '../core/throttle.ts'
@@ -1114,6 +1115,8 @@ let toolChain: Promise<unknown> = Promise.resolve()
 
 /** What one of the seven tools answers the model: the contract's refusals, the run's own, or the machine's answer to the call (core/tools.ts, core/run.ts) */
 async function paceTool($: Engine, name: string, e: Record<string, unknown>): Promise<{ result: string } | { deny: string }> {
+  // The board is the repo's: a board call works with no run on
+  if (isBoardTool(name)) return boardTool($, name, e)
   const { tool: _tool, tool_use_id: _id, consent: _consent, agentId, ...input } = e
   const read = callOf(name, input, typeof agentId === 'string' ? agentId : undefined)
   if ('result' in read) return { deny: read.result.text }
@@ -1130,6 +1133,55 @@ async function paceTool($: Engine, name: string, e: Record<string, unknown>): Pr
   const answer = effects.find(x => x.kind === 'answer')
   if (!answer || answer.kind !== 'answer') return { result: '' }
   return answer.result.ok ? { result: answer.result.text } : { deny: answer.result.text }
+}
+
+/** What a board tool answers the model, a refusal saying nothing was changed (the board's own refusals say it, core/boardtools.ts) */
+const refusedBoard = (words: string): { ok: boolean; text: string } => ({ ok: false, text: words + ' Nothing was changed.' })
+
+/**
+ * One of the board's six tools (ADR 0031), answered with or without a run, for the main conversation only. The board is the repo's, kept in its git
+ * common directory: a read (pace_board) is made here from the file, a write by bin/pace-board.ts, since the engine can neither lock nor rename a file.
+ */
+async function boardTool($: Engine, name: string, e: Record<string, unknown>): Promise<{ result: string } | { deny: string }> {
+  const { tool: _tool, tool_use_id: _id, consent: _consent, agentId, ...input } = e
+  const read = boardCallOf(name, input, typeof agentId === 'string' ? agentId : undefined)
+  if ('result' in read) return { deny: read.result.text }
+  const who = { host: 'claude', provider: 'claude', session: await $.session.id().catch(() => null), pane: (await terminalOf($)) ?? null }
+  const answer = !cwd ? refusedBoard("The session's folder is not known, and the board is the repo's.") : read.call.tool === 'pace_board' ? await boardRead($, read.call, who) : await boardWrite($, name, input, who)
+  return answer.ok ? { result: answer.text } : { deny: answer.text }
+}
+
+type BoardCaller = { host: string; provider: string; session: string | null; pane: string | null }
+
+/** pace_board, read here: the board file and its .prev under the repo's common directory, as a sealed file is read; nothing is written */
+async function boardRead($: Engine, call: BoardToolCall, who: BoardCaller): Promise<{ ok: boolean; text: string }> {
+  const git = async (...args: string[]) => {
+    const r = await $.process.run(['git', '-C', cwd, ...args]).catch(() => null)
+    return r?.exitCode === 0 ? r.stdout.trim() : ''
+  }
+  const dir = await git('rev-parse', '--path-format=absolute', '--git-common-dir')
+  if (!dir) return refusedBoard('Not in a git repository: the board is kept in its common directory.')
+  const io = { read: (p: string) => $.fs.read(p).catch(() => ''), exists: (p: string) => $.fs.exists(p).catch(() => false) }
+  const file = `${dir}/${BOARD_FILE}`
+  const port: boardtools.BoardPort = {
+    update: () => ({ ok: false, why: 'read-only', error: 'pace_board only reads' }),
+    read: async () => sealedState(await sealedText(io, file), await sealedText(io, file + PREV_SUFFIX), boards.readBoardFile),
+  }
+  const worktree = (await git('rev-parse', '--show-toplevel')) || cwd
+  return boardtools.boardTool(call, { ...who, worktree, branch: (await git('symbolic-ref', '-q', '--short', 'HEAD')) || null, now: await $.clock.now() }, port)
+}
+
+/** Any other board tool, written by the Node bin: it answers the whole call (adapters/board-port.ts) as one JSON line, {ok, text} */
+async function boardWrite($: Engine, name: string, input: Record<string, unknown>, who: BoardCaller): Promise<{ ok: boolean; text: string }> {
+  const node = await nodeOf($)
+  if (!node) return refusedBoard('The board needs Node on the PATH to write, and none was found.')
+  const ran = await $.process.run([node, `${$.plugin.root}/bin/pace-board.ts`], { cwd, stdin: JSON.stringify({ name, input, who, cwd }), timeoutMs: 15_000 }).catch((err: unknown) => ({ exitCode: null, stdout: '', stderr: err instanceof Error ? err.message : String(err) }))
+  try {
+    const out = JSON.parse(ran.stdout.trim().split('\n').at(-1) ?? '')
+    if (typeof out?.ok === 'boolean' && typeof out.text === 'string') return { ok: out.ok, text: out.text }
+  } catch {}
+  const why = ran.stderr.trim().split('\n').at(-1)
+  return refusedBoard(`The board's Node tool did not answer (exit ${ran.exitCode ?? 'none'}${why ? ': ' + why.slice(0, 200) : ''}).`)
 }
 
 /** A turn's hook holds the turn until the Check the run started is done, its end told to the run (and any Check that sends it again) */
@@ -1773,7 +1825,7 @@ export const register: Register = (on, options) => {
     spendId = await $.session.id().catch(() => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`)
     await $.command.register({ name: 'pace', description: 'Rate-limit pace, prompting rate and the prompt cache, charted', argumentHint: USAGE, immediate: true })
     // The tools a run is driven by, listed from the first prompt in every session, refused while no run is on
-    for (const t of TOOLS) {
+    for (const t of [...TOOLS, ...BOARD_TOOLS]) {
       try { await $.tool.register({ name: t.name, description: t.description, inputSchema: t.input as unknown as Record<string, unknown>, isDeferred: false }) } catch {}
     }
     // A fresh set of timers before `load`, which re-arms a resumed run's hold among them
@@ -1934,7 +1986,7 @@ export const register: Register = (on, options) => {
     return { result: { questions: e.questions, answers: answerQuestions(e.questions) } }
   })
 
-  for (const t of TOOLS) {
+  for (const t of [...TOOLS, ...BOARD_TOOLS]) {
     on('tool.call', { tool: `mcp__pace__${t.name}` } as never, ((async ($: Engine, e: Record<string, unknown>) => {
       const turn = toolChain.then(() => paceTool($, t.name, e))
       toolChain = turn.catch(() => undefined)
