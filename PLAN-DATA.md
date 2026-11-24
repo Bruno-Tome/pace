@@ -124,7 +124,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       message }]`; `readStrict(schema, text)` parses and validates;
   no coercion, no defaults, no clamping. Red: an unknown key, a wrong type, a missing key, an extra array item, a number out of range, each failing with its path; a test that walks every exported schema
   in `core/` and fails any object left open.
-- [ ] **`core/planfile.ts`: the plan.**
+- [x] **`core/planfile.ts`: the plan.**
       The `Plan` schema (goal, `checks`, `run` policy, rules, `neverAnswer`, steps with `needs`, `parallel`,
       sub-steps, `agent` as `{ where, use, ... }`, `verify`, `owner`, `kind`, later, decisions, revisions) and
   `planProblems(plan)` for what a schema cannot say: unique ids across steps and sub-steps; a `needs` names an earlier step (so no cycle can be written); a parallel group's members do not need one another;
