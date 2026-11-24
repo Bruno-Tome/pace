@@ -69,6 +69,30 @@ test('pace_step_done ticks run.json, who and with what evidence, and leaves plan
   expect(run.steps[ids[1]!].state).not.toBe('done')
 })
 
+test('pace_step_done ticks a sub-step in run.json and the step with its last, and refuses a whole tick of a step with sub-steps left', async ($, on) => {
+  const withSubs = structuredClone(plan)
+  withSubs.steps[1]!.substeps = [{ id: 'red', title: 'Write the red test' }, { id: 'green', title: 'Make it green' }]
+  const text = planText(withSubs)
+  const w = world(on)
+  w.stored.prefs = { band: true, line: true, onboarded: true }
+  w.files['/tmp/.pace/plan.json'] = text
+  w.files['/tmp/.pace/run.json'] = JSON.stringify(seedRun(withSubs, [ids[0]!], 1, 1, sha256Hex(text)), null, 2) + '\n'
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  const stepOf = () => JSON.parse(w.files['/tmp/.pace/run.json']!).steps[ids[1]!]
+  const whole: any = await call($, 'pace_step_done', { step: 2, evidence: 'all of it' })
+  expect(whole.deny).toContain('sub-step')
+  expect(stepOf().state).not.toBe('done')
+  const first: any = await call($, 'pace_step_done', { step: 2, substep: 'red', evidence: 'the test fails' })
+  expect(first.deny).toBeUndefined()
+  expect([stepOf().state, stepOf().substeps]).toEqual(['todo', { red: 'done', green: 'todo' }])
+  const last: any = await call($, 'pace_step_done', { step: 2, substep: 2, evidence: 'it passes' })
+  expect(last.deny).toBeUndefined()
+  expect(stepOf()).toMatchObject({ state: 'done', substeps: { red: 'done', green: 'done' }, done: { evidence: 'it passes', by: { host: 'claude', session: 'session-a' } } })
+  expect(w.files['/tmp/.pace/plan.json']).toBe(text)
+})
+
 test('pace_replan with a patch edits plan.json and run.json at once, and the review it owes says what came of it', async ($, on) => {
   const w = jsonWorld(on)
   await start($)

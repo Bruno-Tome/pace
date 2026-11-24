@@ -1408,3 +1408,84 @@ describe('where the plan stands, as the run keeps it', () => {
     expect('step' in full).toBe(false)
   })
 })
+
+describe('sub-steps, ticked by pace_step_done', () => {
+  const bars = (state: 'done' | 'next') => ({ id: 'bars', title: 'Draw the bars', state })
+  const sheen = (state: 'done' | 'next') => ({ id: 'sheen', title: 'Draw the sheen', state })
+  const WITH = (a: 'done' | 'next', b: 'done' | 'next'): Step[] => [
+    { text: 'Read the feed', state: 'done', section: 'A' },
+    { text: 'Draw the band', state: 'now', section: 'A', substeps: [bars(a), sheen(b)] },
+    { text: 'Ship it', state: 'next', section: 'A' },
+  ]
+  const call = (substep: string | number | undefined, steps: Step[], over: Record<string, unknown> = {}): In => ({ kind: 'tool', call: { tool: 'pace_step_done', step: 2, ...(substep !== undefined ? { substep } : {}), evidence: 'ran it' }, steps, ...over })
+  const ticks = (fx: Effect[]) => fx.filter(e => e.kind === 'tick')
+
+  test('a sub-step ticked with others left ticks that sub-step in the plan, counts as progress and not as a step: the steps done and what the counters saw stand', () => {
+    const before = play([START, PACE_TURN]).state
+    const { state, effects } = play([START, PACE_TURN, call('bars', WITH('next', 'next'))])
+    expect(ticks(effects)).toEqual([{ kind: 'tick', index: 1, substep: 'bars', evidence: 'ran it' }])
+    expect(answered(effects)[0]!.text).toContain('Ticked sub-step 1 of 2 of step 2')
+    expect(state.turn).toEqual({ owner: 'pace', calls: 1, progressed: true, ticked: true })
+    expect(state.done).toBe(1)
+    expect(state.seen).toEqual(before.seen)
+    expect(state.phase).toBe('running')
+  })
+
+  test('the last sub-step ticked ticks the step: one tick that names the sub-step, the step counted done and the counters moved', () => {
+    const { state, effects } = play([START, PACE_TURN, call('sheen', WITH('done', 'next'), { revision: 0, ticks: 1 })])
+    expect(ticks(effects)).toEqual([{ kind: 'tick', index: 1, substep: 'sheen', evidence: 'ran it' }])
+    expect(answered(effects)[0]!.text).toContain('Ticked step 2')
+    expect(state.done).toBe(2)
+    expect(state.seen).toEqual({ revision: 0, ticks: 2 })
+  })
+
+  test('a sub-step is named by its number or its title as by its id', () => {
+    for (const ref of [1, '1', 'Draw the bars', 'draw the b']) {
+      expect(ticks(play([START, PACE_TURN, call(ref, WITH('next', 'next'))]).effects)).toEqual([{ kind: 'tick', index: 1, substep: 'bars', evidence: 'ran it' }])
+    }
+  })
+
+  test('a step with sub-steps left is not ticked whole: the answer lists them, and nothing is ticked', () => {
+    const before = play([START, PACE_TURN]).state
+    const { state, effects } = play([START, PACE_TURN, call(undefined, WITH('done', 'next'))])
+    expect(ticks(effects)).toEqual([])
+    const r = answered(effects)[0]!
+    expect(r.ok).toBe(false)
+    expect(r.text).toContain('sub-step')
+    expect(r.text).toContain('2: Draw the sheen')
+    expect(r.text).not.toContain('Draw the bars')
+    expect(r.text).toContain('Nothing was changed')
+    expect(state).toEqual(before)
+  })
+
+  test('a step with every sub-step ticked is ticked whole as any step is, and a step with none takes no sub-step', () => {
+    const none = play([START, PACE_TURN, { ...call('x', WITH('next', 'next')), call: { tool: 'pace_step_done', step: 3, substep: 'x', evidence: 'ran it' } }])
+    expect(ticks(none.effects)).toEqual([])
+    expect(answered(none.effects)[0]!.ok).toBe(false)
+    expect(answered(none.effects)[0]!.text).toContain('has no sub-steps')
+    const markdown = play([START, PACE_TURN, call('x', STEPS)])
+    expect(answered(markdown.effects)[0]!.text).toContain('has no sub-steps')
+  })
+
+  test('a sub-step the step has not is refused with the ones left; one already ticked changes nothing and says so', () => {
+    const no = play([START, PACE_TURN, call('lights', WITH('next', 'next'))])
+    expect(ticks(no.effects)).toEqual([])
+    expect(answered(no.effects)[0]!.ok).toBe(false)
+    expect(answered(no.effects)[0]!.text).toContain('No sub-step')
+    const was = play([START, PACE_TURN, call('bars', WITH('done', 'next'))])
+    expect(ticks(was.effects)).toEqual([])
+    expect(answered(was.effects)[0]!.ok).toBe(true)
+    expect(answered(was.effects)[0]!.text).toContain('already ticked')
+    expect(was.state.turn?.calls).toBe(1)
+  })
+
+  test('a sub-step ticked on the last step with others left does not end the run, and the last sub-step does', () => {
+    const only = (a: 'done' | 'next', b: 'done' | 'next'): Step[] => [{ text: 'Read the feed', state: 'done', section: 'A' }, { text: 'Draw the band', state: 'now', section: 'A', substeps: [bars(a), sheen(b)] }]
+    const partial = play([START, PACE_TURN, call('bars', only('next', 'next'))])
+    expect(partial.state.phase).toBe('running')
+    expect(partial.effects.some(e => e.kind === 'disarm')).toBe(false)
+    const last = play([START, PACE_TURN, call('sheen', only('done', 'next'))])
+    expect(last.state.phase).toBe('done')
+    expect(JSON.stringify(last.effects.filter(e => e.kind === 'toast'))).toContain('Plan done')
+  })
+})

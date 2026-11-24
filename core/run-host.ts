@@ -132,9 +132,9 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       return eng.clear().then(go)
     },
     recall() { st.pending?.cancel(); st.pending = undefined },
-    async tick(index, evidence) {
+    async tick(index, evidence, substep) {
       const plan = p.run().plan
-      const r = await tickPlan(io, plan, index, { at: await eng.now(), evidence: evidence ?? 'ticked by pace', by: p.who?.() ?? PACE })
+      const r = await tickPlan(io, plan, index, { at: await eng.now(), evidence: evidence ?? 'ticked by pace', by: p.who?.() ?? PACE }, substep)
       if (!r.ok) { eng.toast(`pace: step ${index + 1} was not ticked: ${r.why}`); return }
       const now = p.run()
       if (isJsonPlan(plan) && now.phase === 'done') await keep(now, plan, false)

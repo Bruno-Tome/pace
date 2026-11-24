@@ -36,7 +36,11 @@ const finished = (run: RunFile | null, id: string): boolean => {
 
 /** The steps a run is given from a plan file and its run file (none yet: nothing done): a title for the text, done or skipped as done, the group a step is in, and whether it is parallel */
 export function stepsOfPlan(plan: Plan, run: RunFile | null): Step[] {
-  return plan.steps.map(s => ({ text: s.title, state: finished(run, s.id) ? 'done' : 'next', section: s.tags[0] ?? null, ...(s.parallel ? { parallel: true as const } : {}) }))
+  return plan.steps.map(s => ({
+    text: s.title, state: finished(run, s.id) ? 'done' : 'next', section: s.tags[0] ?? null, ...(s.parallel ? { parallel: true as const } : {}),
+    // A step with sub-steps has them as the run file has them; one with none has no key, as a Markdown plan's steps never do
+    ...(s.substeps.length ? { substeps: s.substeps.map(x => ({ id: x.id, title: x.title, state: finished(run, s.id) || run?.steps[s.id]?.substeps[x.id] === 'done' ? ('done' as const) : ('next' as const) })) } : {}),
+  }))
 }
 
 const lineOf = (c: Check): string => ('shell' in c.command ? c.command.shell : c.command.argv.map(shellWord).join(' '))
@@ -187,12 +191,19 @@ export async function patchPlan(io: PlanIO, plan: string, patch: PlanPatch, o: {
 /** Who ticked and how they know: when, the evidence, and the session, host and model */
 export type Ticker = { at: number; evidence: string; by: { session: string; host: string; model: string | null; agent: string | null } }
 
-/** The run file with one step done: with every sub-step done too, and who finished it and how; a run file not yet there starts from the plan as it is on disk */
-function ticked(plan: Plan, was: RunFile | null, id: string, o: Ticker, rev: number, sha: string): RunFile {
+/**
+ * The run file with one step done, or, with `sub`, one sub-step of it: the step is done with its last sub-step (and with none named, with every sub-step done too), and the record says who finished it and how. The count of ticks
+ * is a count of steps: a sub-step ticked with others left moves the revision and nothing else, so it makes no pass of a check stale. A run file not yet there starts from the plan as it is on disk.
+ */
+function ticked(plan: Plan, was: RunFile | null, id: string, o: Ticker, rev: number, sha: string, sub?: string): RunFile {
   const base = was ?? seedRun(plan, [], o.at, rev, sha)
   const { sum: _sum, ...body } = base
-  const ticks = (base.ticks ?? plan.steps.filter(s => finished(base, s.id)).length) + 1
   const step = base.steps[id]!
+  if (sub !== undefined) {
+    const marked = { ...step.substeps, [sub]: 'done' as const }
+    if (Object.values(marked).some(v => v !== 'done')) return sealed<Omit<RunFile, 'sum'>>({ ...body, rev, steps: { ...base.steps, [id]: { ...step, substeps: marked } } })
+  }
+  const ticks = (base.ticks ?? plan.steps.filter(s => finished(base, s.id)).length) + 1
   const substeps = Object.fromEntries(Object.keys(step.substeps).map(k => [k, 'done' as const]))
   return sealed<Omit<RunFile, 'sum'>>({ ...body, rev, ticks, steps: { ...base.steps, [id]: { ...step, state: 'done', substeps, done: { at: o.at, evidence: o.evidence, commit: null, by: o.by } } } })
 }
@@ -201,8 +212,9 @@ function ticked(plan: Plan, was: RunFile | null, id: string, o: Ticker, rev: num
  * Ticks the plan's step at `index` (counting from 0, the done ones too): a Markdown plan has its line ticked, and a JSON plan is left as it is while run.json says the step is done. Why not, when it is not:
  * the step is already done or not there, the plan is not valid, or the run file is refused (a hand edit is not built on).
  */
-export async function tickPlan(io: PlanIO, plan: string, index: number, o: Ticker): Promise<{ ok: true } | { ok: false; why: string }> {
+export async function tickPlan(io: PlanIO, plan: string, index: number, o: Ticker, substep?: string): Promise<{ ok: true } | { ok: false; why: string }> {
   if (!isJsonPlan(plan)) {
+    if (substep !== undefined) return { ok: false, why: 'a Markdown plan has no sub-steps' }
     const out = tickStep(await io.read(plan), index)
     if (out === null) return { ok: false, why: 'the step is already ticked, or the plan has no such step' }
     await io.write(plan, out)
@@ -219,6 +231,14 @@ export async function tickPlan(io: PlanIO, plan: string, index: number, o: Ticke
   const refused = refusal(path, loaded)
   if (refused) return { ok: false, why: refused }
   if (loaded.state === 'ok' && finished(loaded.value, step.id)) return { ok: false, why: `${step.title} is already done` }
-  const saved = await saveSealedVia(io, path, reader, (rev, was) => ticked(read.value, was, step.id, o, rev, sha256Hex(text)), t => readRunFile(t, read.value))
+  // The sub-steps still open, as the run file has them: a step is ticked whole only with none left, and a sub-step only if the step has it and it is open
+  const stateOf = (sub: string) => (loaded.state === 'ok' ? loaded.value.steps[step.id]?.substeps[sub] : undefined) ?? 'todo'
+  const open = step.substeps.filter(x => stateOf(x.id) !== 'done')
+  if (substep === undefined && open.length) return { ok: false, why: `${step.title} has ${open.length} sub-step${open.length === 1 ? '' : 's'} not yet done: it is done with its last, one pace_step_done each` }
+  if (substep !== undefined) {
+    if (!step.substeps.some(x => x.id === substep)) return { ok: false, why: `${step.title} has no sub-step ${substep}` }
+    if (stateOf(substep) === 'done') return { ok: false, why: `sub-step ${substep} of ${step.title} is already done` }
+  }
+  const saved = await saveSealedVia(io, path, reader, (rev, was) => ticked(read.value, was, step.id, o, rev, sha256Hex(text), substep), t => readRunFile(t, read.value))
   return saved.ok ? { ok: true } : { ok: false, why: `${path} could not be written: ${said(saved.problems)}` }
 }

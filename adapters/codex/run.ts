@@ -65,7 +65,7 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
           break
         }
         case 'tick': {
-          const r = await tickPlan(io, run.plan, fx.index, { at: Date.now(), evidence: fx.evidence ?? 'ticked by pace', by: who }).catch(e => ({ ok: false as const, why: String(e) }))
+          const r = await tickPlan(io, run.plan, fx.index, { at: Date.now(), evidence: fx.evidence ?? 'ticked by pace', by: who }, fx.substep).catch(e => ({ ok: false as const, why: String(e) }))
           if (!r.ok && isJsonPlan(run.plan)) refused.push(`pace: step ${fx.index + 1} was not ticked: ${r.why}`)
           break
         }

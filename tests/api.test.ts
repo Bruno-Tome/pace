@@ -265,6 +265,13 @@ describe('a step\'s effects, carried out through the host\'s port', () => {
     expect(seen).toEqual([[3, 'ran it'], [4, undefined]])
   })
 
+  test('a tick that names a sub-step passes it as the third argument, and one that does not passes none', async () => {
+    const seen: unknown[][] = []
+    const host: RunHost = { ...fake().host, tick: (...a) => { seen.push(a) } }
+    await runEffects(idle(), [{ kind: 'tick', index: 1, evidence: 'x', substep: 'bars' }, { kind: 'tick', index: 2, evidence: 'y' }], host)
+    expect(seen).toEqual([[1, 'x', 'bars'], [2, 'y']])
+  })
+
   test('a port that is asynchronous is awaited, so a later effect never starts before an earlier one is done', async () => {
     const log: string[] = []
     const slow: RunHost = { ...fake().host, send: async () => { await Promise.resolve(); await Promise.resolve(); log.push('sent') }, toast: () => { log.push('toasted') } }

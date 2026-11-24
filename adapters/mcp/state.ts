@@ -43,7 +43,16 @@ export function seenRun(files: Files, dir: string, key: string): { run: Run; roo
   for (const e of inboxFrom(files, dir, key, f.applied)) {
     const out = step(run, { ...e, ...(e.kind === 'tool' ? { steps } : {}) } as RunEvent, f.room)
     run = out.state
-    for (const fx of out.effects) if (fx.kind === 'tick') steps = steps.map((s, i) => (i === fx.index ? { ...s, state: 'done' as const } : s))
+    for (const fx of out.effects) {
+      if (fx.kind !== 'tick') continue
+      // A sub-step ticked marks that sub-step, and the step with its last; no sub-step named is the step
+      steps = steps.map((s, i) => {
+        if (i !== fx.index) return s
+        if (fx.substep === undefined || !s.substeps) return { ...s, state: 'done' as const }
+        const substeps = s.substeps.map(x => (x.id === fx.substep ? { ...x, state: 'done' as const } : x))
+        return substeps.every(x => x.state === 'done') ? { ...s, substeps, state: 'done' as const } : { ...s, substeps }
+      })
+    }
   }
   return { run, room: f.room, steps, ...(f.refused ? { refused: f.refused } : {}), ...(f.ticks !== undefined ? { ticks: f.ticks } : {}) }
 }

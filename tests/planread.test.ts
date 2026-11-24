@@ -242,15 +242,18 @@ describe('ticking a step', () => {
     expect([m.writes, bad.writes, hand.writes]).toEqual([[], [], []])
   })
 
-  test('a step with sub-steps is done with every sub-step done', async () => {
+  test('a step with sub-steps is done with every sub-step done: ticked one by one, since a whole tick of a step with any open is refused', async () => {
     const withSubs = { ...plan, steps: plan.steps.map((s, i) => (i === 1 ? { ...s, substeps: [{ id: 'red', title: 'red' }, { id: 'green', title: 'green' }] } : s)) }
     const text = planText(withSubs)
     const m = memory({ '.pace/plan.json': text, '.pace/run.json': JSON.stringify(seedRun(withSubs, done, 1, 1, sha256Hex(text)), null, 2) + '\n' })
-    expect(await tickPlan(m.io, '.pace/plan.json', 1, TICK)).toEqual({ ok: true })
+    expect((await tickPlan(m.io, '.pace/plan.json', 1, TICK)).ok).toBe(false)
+    expect(await tickPlan(m.io, '.pace/plan.json', 1, TICK, 'red')).toEqual({ ok: true })
+    expect(await tickPlan(m.io, '.pace/plan.json', 1, TICK, 'green')).toEqual({ ok: true })
     const run = readPlan(text)
     expect(run.ok).toBe(true)
     const file = readRunFile(m.files['.pace/run.json']!, withSubs)
     expect(file.ok && file.value.steps['add-the-test']!.substeps).toEqual({ red: 'done', green: 'done' })
+    expect(file.ok && file.value.steps['add-the-test']!.state).toBe('done')
   })
 })
 
@@ -369,5 +372,76 @@ describe('a plan file changed in a turn by anything but pace', () => {
     expect(await guardPlanText(m.io, P, JSON_TEXT)).toBe(planPutBack(P))
     expect(m.files[P]).toBe(JSON_TEXT)
     expect(m.files[P + '.rejected']).toBe('')
+  })
+})
+
+describe('sub-steps of a plan file', () => {
+  const P = '.pace/plan.json'
+  const TICK = { at: 7_000, evidence: 'ran it', by: BY }
+  const withSubs = structuredClone(plan)
+  withSubs.steps[1]!.substeps = [{ id: 'part-a', title: 'Part A' }, { id: 'part-b', title: 'Part B' }]
+  const SUB_TEXT = planText(withSubs)
+  const runOf = (ids: string[] = ['write-the-adr']) => JSON.stringify(seedRun(withSubs, ids, 1, 1, sha256Hex(SUB_TEXT)), null, 2) + '\n'
+  const runIn = (m: { files: Record<string, string> }) => {
+    const r = readRunFile(m.files['.pace/run.json']!, withSubs)
+    if (!r.ok) throw new Error(JSON.stringify(r.problems))
+    return r.value
+  }
+
+  test('are in the steps a run reads: each with its title and where the run file has it, and a step with none has no key', async () => {
+    const m = memory({ [P]: SUB_TEXT, '.pace/run.json': runOf() })
+    const steps = (await planState(m.io, P)).steps
+    expect(steps[1]!.substeps).toEqual([{ id: 'part-a', title: 'Part A', state: 'next' }, { id: 'part-b', title: 'Part B', state: 'next' }])
+    expect('substeps' in steps[0]!).toBe(false)
+    const first = JSON.parse(runOf())
+    first.steps['add-the-test'].substeps['part-a'] = 'done'
+    const { sum: _sum, ...body } = first
+    const half = memory({ [P]: SUB_TEXT, '.pace/run.json': JSON.stringify(sealed(body), null, 2) + '\n' })
+    expect((await planState(half.io, P)).steps[1]!.substeps!.map(s => s.state)).toEqual(['done', 'next'])
+  })
+
+  test('a sub-step ticked is done in run.json and the step is not: the counters and the plan stand, the revision moves', async () => {
+    const m = memory({ [P]: SUB_TEXT, '.pace/run.json': runOf() })
+    expect(await tickPlan(m.io, P, 1, TICK, 'part-a')).toEqual({ ok: true })
+    expect(m.files[P]).toBe(SUB_TEXT)
+    const run = runIn(m)
+    expect([run.rev, run.ticks, run.steps['add-the-test']!.state, run.steps['add-the-test']!.substeps, run.steps['add-the-test']!.done]).toEqual([2, 1, 'todo', { 'part-a': 'done', 'part-b': 'todo' }, null])
+  })
+
+  test('the last sub-step ticked ticks the step: its record says who and how, and the count of ticks moves once', async () => {
+    const m = memory({ [P]: SUB_TEXT, '.pace/run.json': runOf() })
+    await tickPlan(m.io, P, 1, TICK, 'part-a')
+    expect(await tickPlan(m.io, P, 1, { ...TICK, at: 8_000, evidence: 'ran the rest' }, 'part-b')).toEqual({ ok: true })
+    const run = runIn(m)
+    expect([run.ticks, run.steps['add-the-test']!.state, run.steps['add-the-test']!.substeps]).toEqual([2, 'done', { 'part-a': 'done', 'part-b': 'done' }])
+    expect(run.steps['add-the-test']!.done).toEqual({ at: 8_000, evidence: 'ran the rest', commit: null, by: BY })
+    expect((await planState(m.io, P)).steps[1]!.state).toBe('done')
+  })
+
+  test('a step with sub-steps left is not ticked whole, with a run file or without one; nothing is written', async () => {
+    const m = memory({ [P]: SUB_TEXT, '.pace/run.json': runOf() })
+    const was = m.files['.pace/run.json']
+    const whole = await tickPlan(m.io, P, 1, TICK)
+    expect(whole.ok).toBe(false)
+    expect(!whole.ok && whole.why).toContain('sub-step')
+    expect(m.files['.pace/run.json']).toBe(was)
+    const bare = memory({ [P]: SUB_TEXT })
+    expect((await tickPlan(bare.io, P, 1, TICK)).ok).toBe(false)
+    expect(bare.writes).toEqual([])
+  })
+
+  test('a sub-step the step has not, one already done and one of a Markdown plan are refused with why and write nothing', async () => {
+    const m = memory({ [P]: SUB_TEXT, '.pace/run.json': runOf() })
+    await tickPlan(m.io, P, 1, TICK, 'part-a')
+    const was = m.files['.pace/run.json']
+    const no = await tickPlan(m.io, P, 1, TICK, 'part-z')
+    expect(!no.ok && no.why).toContain('part-z')
+    const again = await tickPlan(m.io, P, 1, TICK, 'part-a')
+    expect(!again.ok && again.why).toContain('already done')
+    expect(m.files['.pace/run.json']).toBe(was)
+    const md = memory({ 'PLAN.md': TOY })
+    const text = await tickPlan(md.io, 'PLAN.md', 1, TICK, 'part-a')
+    expect(!text.ok && text.why).toContain('no sub-steps')
+    expect(md.files['PLAN.md']).toBe(TOY)
   })
 })

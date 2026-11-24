@@ -467,6 +467,33 @@ describe('a run in Codex, on a plan file', () => {
   })
 })
 
+describe('sub-steps, in Codex', () => {
+  test('a sub-step done is ticked in run.json by the Stop that carries it, the step with its last; plan.json is left byte for byte', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-sub-'))
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const withSubs = structuredClone(plan)
+    withSubs.steps[0]!.substeps = [{ id: 'a', title: 'Part A' }, { id: 'b', title: 'Part B' }]
+    const text = planText(withSubs)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(withSubs, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    const stepOf = () => {
+      const r = readRunFile(readFileSync(join(dir, '.pace/run.json'), 'utf8'), withSubs)
+      if (!r.ok) throw new Error('run.json is refused')
+      return r.value.steps['read-the-feed']!
+    }
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    mcpCall(home, 'pace_step_done', { step: 1, substep: 'a', evidence: 'did a' })
+    run(home, stopAt(dir, 'Done with a.'))
+    expect([stepOf().state, stepOf().substeps]).toEqual(['todo', { a: 'done', b: 'todo' }])
+    mcpCall(home, 'pace_step_done', { step: 1, substep: 'b', evidence: 'did b' })
+    run(home, stopAt(dir, 'Done with b.'))
+    expect(stepOf()).toMatchObject({ state: 'done', substeps: { a: 'done', b: 'done' }, done: { evidence: 'did b', by: { host: 'codex' } } })
+    expect(readFileSync(join(dir, '.pace/plan.json'), 'utf8')).toBe(text)
+  })
+})
+
 describe('a patch to a plan file, in Codex', () => {
   /** A folder with a plan file (two steps) and its run file */
   function workJson(): { dir: string } {

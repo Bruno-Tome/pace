@@ -5,7 +5,7 @@
 // schema is additive, and tests/tools.test.ts pins the shapes of the version before it.
 
 import type { CheckResult } from './checks.ts'
-import type { Step } from './plan.ts'
+import type { Step, SubStep } from './plan.ts'
 import type { Room } from './throttle.ts'
 import { Type, strict, type Schema as TypeSchema, type Static } from './schema.ts'
 import { describeItem, spanText, WAIT_MAX_S, WAIT_MIN_S, type WaitItem } from './waits.ts'
@@ -39,7 +39,7 @@ export type ToolDef = { name: ToolName; description: string; input: Schema }
 
 /** A call that passed its schema, as the run reads it */
 export type ToolCall =
-  | { tool: 'pace_step_done'; step: string | number; evidence: string }
+  | { tool: 'pace_step_done'; step: string | number; substep?: string | number; evidence: string }
   | { tool: 'pace_replan'; why: string; patch?: PlanPatch }
   | { tool: 'pace_room' }
   | { tool: 'pace_wait'; items: WaitItem[]; any: boolean }
@@ -87,6 +87,7 @@ const closedInputs = <T extends Record<string, TypeSchema>>(inputs: T): T => Obj
 export const INPUTS = closedInputs({
   pace_step_done: Type.Object({
     step: Type.Union([Type.String(), Type.Integer()], { description: "The step's first line, or its number (1 is the first step of the plan)" }),
+    substep: optional(Type.Union([Type.String(), Type.Integer()], { description: "A sub-step of that step: its id, its title or its number in the step (1 is its first). The step is ticked with its last sub-step, and not before" })),
     evidence: text(2000, 'How you know it is done: the check you ran, the file you read'),
   }),
   pace_replan: Type.Object({ why: text(2000, 'What you found, in a line'), patch: optional(PlanPatch) }),
@@ -135,7 +136,8 @@ export const TOOLS: readonly ToolDef[] = [
   tool('pace_step_done',
     "Mark a step of the plan done. Call it once a step's work is finished and checked, before you start the next one; pace ticks it in the plan file, so do not edit the checkbox yourself. " +
       "Name the step by its first line (safest) or by its number in the plan, counting the ticked ones too. Say in 'evidence' how you know: what you ran or read. " +
-      'A step already ticked answers that and changes nothing.'),
+      "A step with sub-steps is ticked one sub-step at a time, naming it in 'substep' (its id, title or number in the step): the last one ticks the step, and a step with sub-steps left is not ticked whole. " +
+      'A step or sub-step already ticked answers that and changes nothing.'),
   tool('pace_replan',
     'Say the plan no longer fits what you found: a step is missing, wrong or too big. A review of the plan is owed when this turn is over; edit the plan then, and carry on with the step in hand until it. One line of why. ' +
       "You may add 'patch', the edit you propose as ops over steps by their ids (add, remove, move, edit: never a step that is done); pace applies it at once if it is valid and logs a revision (a step you add takes an id from its title), and the review says what came of it; a patch that is refused changes nothing."),
@@ -213,7 +215,7 @@ export function callOf(name: string, input: unknown, agentId?: string): { call: 
   if (wrong.length) return { result: refused(def.name + ': ' + wrong.join('; ') + '.') }
   const v = input as Record<string, any>
   switch (def.name) {
-    case 'pace_step_done': return { call: { tool: def.name, step: v.step, evidence: v.evidence } }
+    case 'pace_step_done': return { call: { tool: def.name, step: v.step, ...(v.substep !== undefined ? { substep: v.substep } : {}), evidence: v.evidence } }
     case 'pace_replan': return { call: { tool: def.name, why: v.why, ...(v.patch !== undefined ? { patch: v.patch } : {}) } }
     case 'pace_room': return { call: { tool: def.name } }
     case 'pace_wait': return { call: { tool: def.name, items: v.items, any: v.any === true } }
@@ -247,7 +249,35 @@ export function resolveStep(steps: readonly Step[], ref: string | number): { ind
   return { refusal: 'No step of the plan starts with "' + brief(String(ref).trim(), 60) + '". Not yet ticked: ' + numbered(steps, shown) + (left.length > shown.length ? '; and ' + (left.length - shown.length) + ' more' : '') }
 }
 
+/**
+ * The sub-step of a step a model names: by its number in the step, by its id, or by its title, whole or as the start of it, without regard to case or markdown. A start two sub-steps share is refused
+ * as ambiguous; one none has, with the sub-steps not yet ticked.
+ */
+export function resolveSubstep(subs: readonly SubStep[], ref: string | number): { index: number } | { refusal: string } {
+  const list = (at: readonly number[]) => at.map(i => (i + 1) + ': ' + brief(subs[i]!.title)).join('; ')
+  const n = typeof ref === 'number' ? ref : /^\s*\d+\s*$/.test(ref) ? Number(ref) : null
+  if (n !== null) return n >= 1 && n <= subs.length ? { index: n - 1 } : { refusal: 'The step has ' + plural(subs.length, 'sub-step') + ': there is no sub-step ' + n }
+  const want = norm(String(ref))
+  const all = Array.from(subs, (_s, i) => i)
+  for (const hit of [(s: SubStep) => s.id === String(ref).trim(), (s: SubStep) => norm(s.title) === want, (s: SubStep) => want !== '' && norm(s.title).startsWith(want)]) {
+    const found = all.filter(i => hit(subs[i]!))
+    if (found.length === 1) return { index: found[0]! }
+    if (found.length > 1) return { refusal: '"' + brief(String(ref).trim(), 60) + '" is ambiguous: it names ' + list(found) + '. Say its id, or its number in the step' }
+  }
+  const left = all.filter(i => subs[i]!.state !== 'done')
+  return { refusal: 'No sub-step of the step starts with "' + brief(String(ref).trim(), 60) + '". Not yet ticked: ' + list(left.slice(0, 8)) + (left.length > 8 ? '; and ' + (left.length - 8) + ' more' : '') }
+}
+
 const ok = (words: string): ToolResult => ({ ok: true, text: words })
+
+/** `pace_step_done`'s answer for sub-step `sub` of step `index` as they were before it, when that tick leaves the step open: which one, of how many, and what is left; or, `wasDone`, that it was ticked already */
+export function substepDoneResult(steps: readonly Step[], index: number, sub: number, wasDone: boolean): ToolResult {
+  const subs = steps[index]?.substeps ?? []
+  const where = 'sub-step ' + (sub + 1) + ' of ' + subs.length + ' of step ' + (index + 1)
+  if (wasDone) return ok(where.charAt(0).toUpperCase() + where.slice(1) + ' is already ticked: nothing was changed.')
+  const left = subs.filter((s, i) => i !== sub && s.state !== 'done')
+  return ok('Ticked ' + where + ': ' + brief(subs[sub]!.title, 80) + '. ' + (left.length === 1 ? 'One sub-step is left: ' : left.length + ' sub-steps are left: ') + left.map(s => brief(s.title, 60)).join('; ') + '. The step is ticked with the last one.')
+}
 
 /** `pace_step_done`'s answer for step `index` of `steps` as they were before it: ticked now, or already ticked and left as it was; `checking`: that was the last step and pace is starting the goal's Check */
 export function stepDoneResult(steps: readonly Step[], index: number, wasDone: boolean, checking = false): ToolResult {

@@ -253,6 +253,23 @@ describe('Claude Code\'s run host: a JSON plan', () => {
     expect(run.value.steps['ship-it']!.state).toBe('todo')
   })
 
+  test('a sub-step is ticked in run.json by its id, the step is done with its last, and a whole tick with sub-steps left is a toast that says why', async () => {
+    const withSubs = structuredClone(JSON_PLAN)
+    withSubs.steps[1]!.substeps = [{ id: 'bars', title: 'Bars' }, { id: 'sheen', title: 'Sheen' }]
+    const text = planText(withSubs)
+    const s = setup({ who: () => WHO }, { '.pace/plan.json': text, '.pace/run.json': JSON.stringify(seedRun(withSubs, JSON_DONE, 1, 1, sha256Hex(text)), null, 2) + '\n' })
+    s.setRun(jsonRun())
+    const stepOf = () => { const r = readRunFile(s.files['.pace/run.json']!, withSubs); return r.ok ? r.value.steps['draw-the-band']! : null }
+    await s.host.tick(1, 'drew the bars', 'bars')
+    expect([stepOf()!.state, stepOf()!.substeps]).toEqual(['todo', { bars: 'done', sheen: 'todo' }])
+    await s.host.tick(1, 'drew it all')
+    expect(s.log.some(l => l.startsWith('toast pace: step 2 was not ticked:') && l.includes('sub-step'))).toBe(true)
+    expect(stepOf()!.state).toBe('todo')
+    await s.host.tick(1, 'drew the sheen', 'sheen')
+    expect([stepOf()!.state, stepOf()!.done?.evidence]).toEqual(['done', 'drew the sheen'])
+    expect(s.files['.pace/plan.json']).toBe(text)
+  })
+
   test('with no one to say who ticked it was pace, and with no evidence it says so', async () => {
     const s = setup({}, jsonFiles())
     s.setRun(jsonRun())

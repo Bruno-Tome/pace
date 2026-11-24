@@ -86,6 +86,23 @@ describe('the MCP server', () => {
     expect(text(tool(f, 'pace_room'))).toContain('Headroom: cruise')
   })
 
+  test('a sub-step call is answered as the run would and queued with its substep; the calls after it see it done, and the last ticks the step', () => {
+    const f = memory()
+    const SUBS: Step[] = [STEPS[0]!, { ...STEPS[1]!, substeps: [{ id: 'bars', title: 'Draw the bars', state: 'next' }, { id: 'sheen', title: 'Draw the sheen', state: 'next' }] }, STEPS[2]!]
+    f.write(runPath(D, K), JSON.stringify({ run: started(), room: ROOM, steps: SUBS, applied: 0 }))
+    expect(text(tool(f, 'pace_step_done', { step: 2, substep: 'bars', evidence: 'a' }))).toContain('Ticked sub-step 1 of 2 of step 2')
+    expect(inboxFrom(f, D, K)[0]).toMatchObject({ kind: 'tool', call: { tool: 'pace_step_done', step: 2, substep: 'bars' } })
+    const seen = seenRun(f, D, K)!.steps[1]!
+    expect([seen.state, seen.substeps!.map(x => x.state)]).toEqual(['now', ['done', 'next']])
+    const whole = tool(f, 'pace_step_done', { step: 2, evidence: 'x' })
+    expect(whole.isError).toBe(true)
+    expect(text(whole)).toContain('2: Draw the sheen')
+    expect(text(whole)).not.toContain('Draw the bars')
+    expect(text(tool(f, 'pace_step_done', { step: 2, substep: 'bars', evidence: 'again' }))).toContain('already ticked')
+    expect(text(tool(f, 'pace_step_done', { step: 2, substep: 2, evidence: 'b' }))).toContain('Ticked step 2')
+    expect(seenRun(f, D, K)!.steps[1]!.state).toBe('done')
+  })
+
   test('several calls in a row see one another, in order, before the host has applied any', () => {
     const f = memory()
     put(f, started())

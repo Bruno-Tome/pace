@@ -5,7 +5,7 @@ import { PACE_API } from '../core/api.ts'
 import type { Step } from '../core/plan.ts'
 import type { Room } from '../core/throttle.ts'
 import {
-  blockResult, callOf, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, roomResult, stepDoneResult, TOOLS, waitResult, type Schema,
+  blockResult, callOf, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, resolveSubstep, roomResult, stepDoneResult, substepDoneResult, TOOLS, waitResult, type Schema,
 } from '../core/tools.ts'
 import { WAIT_KINDS, WAIT_MAX_S, WAIT_MIN_S } from '../core/waits.ts'
 
@@ -416,5 +416,55 @@ describe('the contract at PACE_API 3', () => {
     expect(ok('pace_wait', { items: [{ kind: 'check', max: 600 }] })).toEqual({ call: { tool: 'pace_wait', items: [{ kind: 'check', max: 600 }], any: false } })
     expect(ok('pace_wait', { items: [{ kind: 'check', check: 'goal', max: 600 }] })).toEqual({ call: { tool: 'pace_wait', items: [{ kind: 'check', check: 'goal', max: 600 }], any: false } })
     expect(refusal('pace_wait', { items: [{ kind: 'check', check: 'goal' }] })).toContain('max is required')
+  })
+})
+
+describe('sub-steps, ticked by pace_step_done', () => {
+  const SUBS = [{ id: 'bars', title: 'Draw the bars', state: 'next' as const }, { id: 'sheen', title: 'Draw the sheen', state: 'done' as const }, { id: 'sparks', title: 'Draw the sparks', state: 'next' as const }]
+  const STEPS: Step[] = [{ text: 'Read the feed', state: 'done', section: null }, { text: 'Draw the band', state: 'next', section: null, substeps: SUBS }, { text: 'Ship it', state: 'next', section: null }]
+
+  test('the tool takes an optional substep, a string or an integer, beside the step and its evidence, and a call without one is as it was', () => {
+    const props = (shape(tool('pace_step_done').input) as { properties: Record<string, unknown>; required: string[] })
+    expect(Object.keys(props.properties)).toEqual(['step', 'substep', 'evidence'])
+    expect(props.required).toEqual(['step', 'evidence'])
+    expect(ok('pace_step_done', { step: 2, substep: 'bars', evidence: 'ran it' })).toEqual({ call: { tool: 'pace_step_done', step: 2, substep: 'bars', evidence: 'ran it' } })
+    expect(ok('pace_step_done', { step: 'Draw the band', substep: 1, evidence: 'x' })).toEqual({ call: { tool: 'pace_step_done', step: 'Draw the band', substep: 1, evidence: 'x' } })
+    expect('substep' in (ok('pace_step_done', { step: 2, evidence: 'x' }) as { call: object }).call).toBe(false)
+    expect(refusal('pace_step_done', { step: 2, substep: true, evidence: 'x' })).toContain('substep must be a string or an integer')
+  })
+
+  test('the description says a sub-step is ticked with it and that the last one ticks the step', () => {
+    expect(tool('pace_step_done').description).toContain('substep')
+    expect(tool('pace_step_done').description).toContain('last')
+  })
+
+  test('a sub-step is named by its number in the step, its id, or its title, whole or by its start', () => {
+    expect(resolveSubstep(SUBS, 3)).toEqual({ index: 2 })
+    expect(resolveSubstep(SUBS, '1')).toEqual({ index: 0 })
+    expect(resolveSubstep(SUBS, 'bars')).toEqual({ index: 0 })
+    expect(resolveSubstep(SUBS, 'Draw the Sparks')).toEqual({ index: 2 })
+    expect(resolveSubstep(SUBS, 'draw the sp')).toEqual({ index: 2 })
+  })
+
+  test('a sub-step that is not there or is named by what two share is refused with the ones not yet ticked', () => {
+    const none = resolveSubstep(SUBS, 'lights')
+    expect('refusal' in none && none.refusal).toContain('No sub-step')
+    expect('refusal' in none && none.refusal).toContain('1: Draw the bars')
+    expect('refusal' in none && none.refusal).toContain('3: Draw the sparks')
+    expect('refusal' in none && none.refusal).not.toContain('Draw the sheen')
+    const many = resolveSubstep(SUBS, 'Draw the')
+    expect('refusal' in many && many.refusal).toContain('ambiguous')
+    const far = resolveSubstep(SUBS, 4)
+    expect('refusal' in far && far.refusal).toContain('has 3 sub-steps')
+  })
+
+  test('what a sub-step tick answers: which one, of how many, and what is left; an old tick changes nothing and says so', () => {
+    const now = substepDoneResult(STEPS, 1, 0, false)
+    expect(now.ok).toBe(true)
+    expect(now.text).toContain('Ticked sub-step 1 of 3 of step 2')
+    expect(now.text).toContain('Draw the bars')
+    expect(now.text).toContain('Draw the sparks')
+    const was = substepDoneResult(STEPS, 1, 1, true)
+    expect(was.text).toContain('Sub-step 2 of 3 of step 2 is already ticked: nothing was changed')
   })
 })

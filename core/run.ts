@@ -15,7 +15,7 @@ import { checkMinutes, type Step } from './plan.ts'
 import { attemptOf, checkOf, lineCheck, recordRun, seenChecks, streakText, type Check, type CheckRun, type ChecksState, type Owed } from './checks.ts'
 import type { Room } from './throttle.ts'
 import {
-  blockResult, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, roomResult, stepDoneResult, waitResult, type PlanPatch, type ToolCall, type ToolResult,
+  blockResult, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, resolveSubstep, roomResult, stepDoneResult, substepDoneResult, waitResult, type PlanPatch, type ToolCall, type ToolResult,
 } from './tools.ts'
 import {
   closingPrompt, gearNote, integratePrompt, planPrompt, reviewPrompt, REVIEW_EVERY, verifyPrompt, workPrompt,
@@ -171,7 +171,7 @@ export type Effect =
   /** Take back a prompt that is queued and has not started its turn */
   | { kind: 'recall' }
   /** Tick the step at `index`; `evidence`: how the model knows it is done, for a host that keeps it */
-  | { kind: 'tick'; index: number; evidence?: string }
+  | { kind: 'tick'; index: number; evidence?: string; substep?: string }
   /** Apply the model's patch to the plan file (core/planread.ts `patchPlan`); what came of it returns as a `plan.patched` event */
   | { kind: 'replan'; why: string; patch: PlanPatch }
   /** What a tool call answers the model */
@@ -328,6 +328,7 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
   if (!live(s)) { fx.push({ kind: 'answer', result: NO_RUN }); return s }
   const refuse = (text: string) => { fx.push({ kind: 'answer', result: { ok: false, text: text + ' Nothing was changed.' } }); return s }
   // A pace call is made in a turn: one that was not heard to start (a host that missed it) is taken to be pace's own
+  const tickedOf = (n: Run): Run => (n.turn ? { ...n, turn: { ...n.turn, ticked: true as const } } : n)
   const counted = (n: Run): Run => ({ ...n, sent: false, turn: { owner: n.turn?.owner ?? 'pace', calls: (n.turn?.calls ?? 0) + 1, progressed: true, ...(n.turn?.ticked ? { ticked: true as const } : {}) } })
   switch (call.tool) {
     case 'pace_step_done': {
@@ -336,6 +337,23 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       const r = resolveStep(steps, call.step)
       if ('refusal' in r) return refuse(r.refusal + '.')
       const was = steps[r.index]!.state === 'done'
+      // A step with sub-steps is ticked one sub-step at a time, and with its last: whole, it is refused while any is left
+      const subs = steps[r.index]!.substeps ?? []
+      const open = (at?: number) => subs.map((x, i) => ({ x, i })).filter(({ x, i }) => i !== at && x.state !== 'done')
+      let sub: number | undefined
+      if (!was && call.substep === undefined && open().length) return refuse('Step ' + (r.index + 1) + ' has ' + open().length + (open().length === 1 ? ' sub-step' : ' sub-steps') + ' not yet ticked: ' + open().map(({ x, i }) => (i + 1) + ': ' + x.title).join('; ') + ". Tick each with pace_step_done and its substep; the step is ticked with its last one.")
+      if (!was && call.substep !== undefined) {
+        if (!subs.length) return refuse('Step ' + (r.index + 1) + ' has no sub-steps.')
+        const q = resolveSubstep(subs, call.substep)
+        if ('refusal' in q) return refuse(q.refusal + '.')
+        sub = q.index
+        if (subs[sub]!.state === 'done') { fx.push({ kind: 'answer', result: substepDoneResult(steps, r.index, sub, true) }); return counted(s) }
+        // Others left: the sub-step is ticked, and the step, the run's counters and the Check wait for the last
+        if (open(sub).length) {
+          fx.push({ kind: 'tick', index: r.index, substep: subs[sub]!.id, evidence: call.evidence }, { kind: 'answer', result: substepDoneResult(steps, r.index, sub, false) })
+          return withProgress({ ...tickedOf(counted(s)), stalls: 0 }, progressOf(steps))
+        }
+      }
       const lastTick = !was && !steps.some((x, i) => i !== r.index && x.state !== 'done')
       // The ticks as this tick leaves them
       const ticksNow = ticks + (was ? 0 : 1)
@@ -343,8 +361,8 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       const result = stepDoneResult(steps, r.index, was, starts)
       if (was) { fx.push({ kind: 'answer', result }); return counted(s) }
       // The step is ticked in the plan before the model is told it is
-      fx.push({ kind: 'tick', index: r.index, evidence: call.evidence }, { kind: 'answer', result })
-      const tickedTurn = (n: Run): Run => (n.turn ? { ...n, turn: { ...n.turn, ticked: true as const } } : n)
+      fx.push({ kind: 'tick', index: r.index, evidence: call.evidence, ...(sub !== undefined ? { substep: subs[sub]!.id } : {}) }, { kind: 'answer', result })
+      const tickedTurn = tickedOf
       const next = steps.find((x, i) => i !== r.index && x.state !== 'done')
       const after = progressOf(steps.map((x, i) => (i === r.index ? { ...x, state: 'done' as const } : x)))
       if (!next && s.mode === 'auto') {
