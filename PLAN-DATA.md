@@ -101,7 +101,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       `README.json` (the seven tools, `pace_check`, the Check as data, who ends an ultra run), `.agents/ultra-pace.md` (the goal check section: pace starts it on the last tick,
       `pace_goal` means "run it now"), `CHANGELOG.md` *Unreleased* (a titled entry for each of the five steps since ADR 0028, and the summary's line), then `node scripts/readme.ts`
   and every check under *Checks*. Steps that follow add their own lines; the last docs step reads them all once more rather than writing them all.
-- [ ] **A live run ends on pace's own pass** *(you)*.
+- [ ] **A live run ends on pace's own pass** *(you)*. (Handed over 2026-11-24 as task #1 in the user's task list; the run goes on without it. It needs this branch's pace loaded, e.g. `claude --plugin-dir ../pace-data`, since the driving pace is main's.)
       In a scratch repo, a three-step plan with a `Check:` line: `/pace ultra plan.md 50`. Expected: the last tick
       starts the Check by itself, no `pace_goal`
   from the model, the run ends on the pass; try `pace_check` once by hand. Say what you saw in the log.
