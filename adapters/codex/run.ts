@@ -28,7 +28,7 @@ export const roomFor = (feed: PaceFeed, now: number): Room => {
 }
 
 /** What carrying events out came to: the run after them, the prompts it wants sent (in order), what it said, and when its hold or timers fall due */
-export type Carried = { run: Run; prompts: string[]; says: string[]; refused: string[] }
+export type Carried = { run: Run; prompts: string[]; says: string[]; refused: string[]; /** The plan file's text after a patch pace carried out: pace's own write, no one's edit */ planText?: string }
 
 /** The plan's files as the shared reader and ticker ask for them, in `cwd`: a file that is not there reads as empty */
 export const fileIO = (cwd: string): PlanIO => {
@@ -46,6 +46,7 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
   const prompts: string[] = []
   const says: string[] = []
   const refused: string[] = []
+  let planText: string | undefined
   // A patch's outcome is the next event, stepped before the ones that follow it
   const queue: RunEvent[] = [...events]
   for (let e = queue.shift(); e; e = queue.shift()) {
@@ -59,6 +60,7 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
         case 'replan': {
           const r = await patchPlan(io, run.plan, fx.patch, { why: fx.why, at: Date.now() }).catch(err => ({ ok: false as const, why: String(err) }))
           if (!r.ok) says.push(`pace: the plan was not patched: ${r.why}`)
+          else planText = await io.read(run.plan).catch(() => undefined)
           queue.unshift(r.ok ? { at: Date.now(), kind: 'plan.patched', ok: true, revision: r.revision, summary: r.summary } : { at: Date.now(), kind: 'plan.patched', ok: false, why: r.why })
           break
         }
@@ -71,7 +73,7 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
       }
     }
   }
-  return { run, prompts, says, refused }
+  return { run, prompts, says, refused, ...(planText !== undefined ? { planText } : {}) }
 }
 
 /** One look at a wait's items: the `wait.item` events of those that cleared (a probe that cannot be read clears its item and says so) */

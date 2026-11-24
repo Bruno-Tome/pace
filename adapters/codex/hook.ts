@@ -21,7 +21,7 @@ import { dirname, join } from 'node:path'
 import type { PaceAuto } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
 import { isJsonPlan } from '../../core/paths.ts'
-import { planState } from '../../core/planread.ts'
+import { guardPlanText, planState } from '../../core/planread.ts'
 import { keepRun } from '../../core/runstore.ts'
 import { commandOf } from '../../core/command.ts'
 import { feedFile, harnessIdOf, type PaceFeed } from '../../core/host.ts'
@@ -43,6 +43,8 @@ import { codexMetered, hookInputOf, nextFeed, rolloutOf, type HookInput, type Ro
 /** Where the hook keeps how far into a session's rollout it has read, relative to the home directory */
 const cursorFile = (session: string) => `.local/state/pace/codex/${session.replace(/[^A-Za-z0-9_-]/g, '_')}.json`
 
+/** Where the hook keeps the plan file's text as the turn began, for the Stop to compare with: a hook lives one event at a time */
+const planBaseFile = (session: string) => cursorFile(session).replace(/\.json$/, '.plan-base.json')
 /** Where the hook keeps the refusals already said in a session (a run file refused, a tick refused), so each is said once */
 const toldFile = (session: string) => cursorFile(session).replace(/\.json$/, '.told.json')
 
@@ -260,6 +262,34 @@ class Session {
     this.prompts.push(...c.prompts)
     this.says.push(...c.says)
     this.refuse(...c.refused)
+    if (c.planText !== undefined) this.moveBase(c.planText)
+  }
+  /** A turn begins on a plan file: the file as it stands is what a person left it, and the Stop compares with it */
+  async begin(): Promise<void> {
+    const path = join(this.home, planBaseFile(this.feed.session))
+    rmSync(path, { force: true })
+    if (!live(this.run) || !isJsonPlan(this.run.plan)) return
+    writeAtomically(path, JSON.stringify({ path: this.run.plan, text: await fileIO(this.cwd).read(this.run.plan) }))
+  }
+  /** The turn's baseline, or none (no turn was begun here, or the file cannot be read) */
+  private base(): { path: string; text: string } | null {
+    const b = readJson(join(this.home, planBaseFile(this.feed.session)))
+    const o = b && typeof b === 'object' ? (b as Record<string, unknown>) : {}
+    return typeof o.path === 'string' && typeof o.text === 'string' ? { path: o.path, text: o.text } : null
+  }
+  /** pace wrote the plan file (a patch it carried out): its text is pace's own, no one's edit */
+  private moveBase(text: string): void {
+    const b = this.base()
+    if (b && b.path === this.run.plan) writeAtomically(join(this.home, planBaseFile(this.feed.session)), JSON.stringify({ ...b, text }))
+  }
+  /** The turn ends: a plan file changed by anything but pace is put back as the turn began; what is said, or undefined. The baseline is spent */
+  async end(): Promise<string | undefined> {
+    const b = this.base()
+    rmSync(join(this.home, planBaseFile(this.feed.session)), { force: true })
+    if (!b || b.path !== this.run.plan || !isJsonPlan(b.path)) return undefined
+    const said = await guardPlanText(fileIO(this.cwd), b.path, b.text)
+    if (said) this.refusals.push(said)
+    return said
   }
   /** A refusal to say: not one this session has said before */
   refuse(...texts: string[]): void {
@@ -338,6 +368,7 @@ async function command(home: string, feed: PaceFeed, args: string, cwd: string):
         if (first.kind === 'start') { s.run = idle(); s.fresh() }
         if (first.kind === 'resume' && d.plan) s.run = { ...s.run, plan: d.plan }
         await s.dispatch(d.events)
+        if (first.kind === 'start' || first.kind === 'resume') await s.begin()
         await s.save()
         // The first prompt of a run is the one this prompt carries on to Codex, with the instructions
         if ((first.kind === 'start' || first.kind === 'resume') && s.prompts.length) return s.said(goOn(`${protocol()}\n\n${s.prompts.join('\n\n')}`))
@@ -358,8 +389,9 @@ async function atStop(home: string, input: HookInput, feed: PaceFeed): Promise<O
   await s.due()
   await s.turn()
   await s.tools()
+  const edited = await s.end()
   const plan = await s.plan()
-  await s.dispatch(markerEvents(input.answer ?? '', { at: Date.now(), steps: plan.steps, mode: s.run.mode, why: 'answer', revision: plan.revision, ticks: plan.ticks }))
+  await s.dispatch(markerEvents(input.answer ?? '', { at: Date.now(), steps: plan.steps, mode: s.run.mode, why: 'answer', revision: plan.revision, ticks: plan.ticks, ...(edited ? { edited } : {}) }))
   for (;;) {
     const now = Date.now()
     if (s.prompts.length || !live(s.run)) break
@@ -376,6 +408,8 @@ async function atStop(home: string, input: HookInput, feed: PaceFeed): Promise<O
     }
     break
   }
+  // The turn goes on with no prompt of a person's to begin it: the plan as it stands now is the baseline of the one that follows
+  if (s.prompts.length) await s.begin()
   await s.save()
   if (s.prompts.length) return s.said(block(s.prompts.join('\n\n')))
   const held = s.run.phase === 'held' ? ['/pace auto resume goes on now'] : []
@@ -431,6 +465,7 @@ async function atPrompt(home: string, input: HookInput, feed: PaceFeed): Promise
   await s.due()
   if (s.run.wait) await s.dispatch(lookAtWait(s.run, input.cwd, Date.now()))
   await s.turn(s.prompts.length ? undefined : 'user')
+  await s.begin()
   await s.save()
   return s.said(s.prompts.length ? goOn(s.prompts.join('\n\n')) : {})
 }

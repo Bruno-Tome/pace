@@ -2,7 +2,7 @@
 // `node --test adapters/codex/hook.node-test.ts`; not a *.test.ts, which Claude Code would load and cannot.
 
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -540,12 +540,14 @@ describe('a plan file that breaks mid-run, in Codex', () => {
   }
   const breakPlan = (dir: string) => writeFileSync(join(dir, '.pace/plan.json'), readFileSync(join(dir, '.pace/plan.json'), 'utf8').replace('"v": 1', '"v": 2'))
 
-  test('is said at the Stop that meets it, once, with its paths, and a step done after it is answered with why where it used to say the plan has no steps', () => {
+  test('is said at the prompt that meets it, once, with its paths, and a step done after it is answered with why where it used to say the plan has no steps', () => {
     const dir = brokenJson()
     const home = homeWith()
     run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    run(home, stopAt(dir, 'Setup.'))
+    // A person's edit between two turns is accepted, so the plan that breaks here is the plan the run goes on with
     breakPlan(dir)
-    const first = JSON.stringify(out(run(home, stopAt(dir, 'Done with one.'))))
+    const first = JSON.stringify(out(run(home, promptAt(dir, 'carry on'))))
     expect(first).toContain('.pace/plan.json is refused')
     expect(first).toContain('$.v')
     const answer = mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did it' })
@@ -619,5 +621,93 @@ describe('a run file that is refused, in Codex', () => {
     const r = out(run(home, stopAt(dir, 'Done with one.')))
     expect(r.decision).toBe('block')
     expect(r.systemMessage).toMatch(refusal)
+  })
+})
+
+describe('a plan file changed during a turn, in Codex', () => {
+  /** A folder with a plan file (two steps) and its run file */
+  function workJson(): { dir: string; text: string; file: string } {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-guard-'))
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const text = planText(plan)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(plan, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    return { dir, text, file: join(dir, '.pace/plan.json') }
+  }
+  const edited = (text: string) => text.replace('Read the feed.', 'Read the feed twice.')
+  const saidOf = (r: { systemMessage?: string }) => r.systemMessage ?? ''
+
+  test('a rewrite of the plan file between a prompt and its Stop is put back byte for byte, the edit kept beside it, said, and owed a review', () => {
+    const { dir, text, file } = workJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    writeFileSync(file, edited(text))
+    const stopped = out(run(home, stopAt(dir, 'Done.')))
+    expect(readFileSync(file, 'utf8')).toBe(text)
+    expect(readFileSync(file + '.rejected', 'utf8')).toBe(edited(text))
+    expect(saidOf(stopped)).toContain('.pace/plan.json was edited during the turn and pace put it back')
+    const kept = JSON.parse(readFileSync(join(mcpDir(home), 'codex.run.json'), 'utf8'))
+    expect(kept.run.reviews).toBe(1)
+    expect(kept.run.due.reason).toContain('was edited during the turn')
+  })
+
+  test('a replan queued in the turn is applied by the Stop and is not put back', () => {
+    const { dir, file } = workJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    mcpCall(home, 'pace_replan', { why: 'a step is missing', patch: [{ kind: 'add', title: 'Ship it' }] })
+    const stopped = out(run(home, stopAt(dir, 'Noted.')))
+    expect(JSON.parse(readFileSync(file, 'utf8')).steps.map((s: { id: string }) => s.id)).toEqual(['read-the-feed', 'draw-the-band', 'ship-it'])
+    expect(existsSync(file + '.rejected')).toBe(false)
+    expect(JSON.stringify(stopped)).not.toContain('was edited during the turn')
+  })
+
+  test('a person\'s edit between two turns is accepted: the next prompt takes it as the baseline', () => {
+    const { dir, text, file } = workJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    run(home, stopAt(dir, 'One.'))
+    writeFileSync(file, edited(text))
+    run(home, promptAt(dir, 'carry on'))
+    const stopped = out(run(home, stopAt(dir, 'Two.')))
+    expect(readFileSync(file, 'utf8')).toBe(edited(text))
+    expect(existsSync(file + '.rejected')).toBe(false)
+    expect(JSON.stringify(stopped)).not.toContain('was edited during the turn')
+  })
+
+  test('a Stop with no baseline file does nothing about the plan and does not fail', () => {
+    const { dir, text, file } = workJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    for (const f of readdirSync(join(home, '.local/state/pace/codex')).filter(n => n.endsWith('.plan-base.json'))) rmSync(join(home, '.local/state/pace/codex', f))
+    writeFileSync(file, edited(text))
+    const r = run(home, stopAt(dir, 'Done.'))
+    expect(r.status).toBe(0)
+    expect(readFileSync(file, 'utf8')).toBe(edited(text))
+    expect(existsSync(file + '.rejected')).toBe(false)
+  })
+
+  test('a baseline that cannot be read is no baseline: the Stop does nothing about the plan', () => {
+    const { dir, text, file } = workJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    for (const f of readdirSync(join(home, '.local/state/pace/codex')).filter(n => n.endsWith('.plan-base.json'))) writeFileSync(join(home, '.local/state/pace/codex', f), '{not json')
+    writeFileSync(file, edited(text))
+    const r = run(home, stopAt(dir, 'Done.'))
+    expect(r.status).toBe(0)
+    expect(readFileSync(file, 'utf8')).toBe(edited(text))
+  })
+
+  test('a turn that goes on from a Stop with no prompt of a person\'s is guarded as well: the edit made in it is put back', () => {
+    const { dir, text, file } = workJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    expect(out(run(home, stopAt(dir, 'One.'))).decision).toBe('block')
+    writeFileSync(file, edited(text))
+    const stopped = out(run(home, stopAt(dir, 'Two.')))
+    expect(readFileSync(file, 'utf8')).toBe(text)
+    expect(readFileSync(file + '.rejected', 'utf8')).toBe(edited(text))
+    expect(saidOf(stopped)).toContain('was edited during the turn')
   })
 })
