@@ -4,6 +4,8 @@
 // what to do next, and a refusal says why and that nothing was changed. Versioned with PACE_API (core/api.ts): a change to a
 // schema is additive, and tests/tools.test.ts pins the shapes of the version before it.
 
+import type { MessageKind } from './board.ts'
+import { BOARD_PROTOCOL } from './boardtools.ts'
 import type { CheckResult } from './checks.ts'
 import type { Step, SubStep } from './plan.ts'
 import type { Room } from './throttle.ts'
@@ -36,6 +38,20 @@ export type Schema = {
 export type ToolName = 'pace_step_done' | 'pace_replan' | 'pace_room' | 'pace_wait' | 'pace_block' | 'pace_goal' | 'pace_check'
 
 export type ToolDef = { name: ToolName; description: string; input: Schema }
+
+/** The six tools of the board (ADR 0031), apart from the seven a run is driven by: they are answered from the board (core/boardtools.ts), with or without a run */
+export type BoardToolName = 'pace_say' | 'pace_inbox' | 'pace_delegate' | 'pace_claim' | 'pace_report' | 'pace_board'
+
+export type BoardToolDef = { name: BoardToolName; description: string; input: Schema }
+
+/** A board call that passed its schema, as the board reads it */
+export type BoardToolCall =
+  | { tool: 'pace_say'; to: string; body: string; kind: MessageKind; replyTo?: string; task?: string }
+  | { tool: 'pace_inbox' }
+  | { tool: 'pace_delegate'; title: string; brief: string; to?: string; role?: string; needs?: string[]; files?: string[]; budget?: { turns: number; minutes: number } }
+  | { tool: 'pace_claim'; task: string }
+  | { tool: 'pace_report'; task: string; state: 'running' | 'review' | 'done' | 'failed'; summary?: string; evidence?: string; commit?: string; artifacts?: string[] }
+  | { tool: 'pace_board' }
 
 /** A call that passed its schema, as the run reads it */
 export type ToolCall =
@@ -110,6 +126,42 @@ export const INPUTS = closedInputs({
   pace_check: Type.Object({ check: optional(id("Optional: the id of the check to run; the goal's when left out")) }),
 })
 
+const AGENT_ID = '^a-[a-z0-9]+-\\d+$'
+const TASK_ID = '^t\\d+$'
+const agentRef = (description: string) => Type.String({ pattern: AGENT_ID, description })
+const taskRef = (description: string) => Type.String({ pattern: TASK_ID, description })
+
+/** Each board tool's input, as `INPUTS` is the run tools' */
+export const BOARD_INPUTS = closedInputs({
+  pace_say: Type.Object({
+    to: Type.String({ pattern: '^(all|a-[a-z0-9]+-\\d+|role:[a-z0-9-]+)$', description: "Who it is for: an agent's id (a-codex-2), 'all', or 'role:<role>'" }),
+    body: text(8000, 'What you say'),
+    kind: optional(Type.Union(['note', 'question', 'answer', 'handoff', 'alert'].map(k => Type.Literal(k)), { description: 'Optional: note (the default), question, answer, handoff or alert' })),
+    replyTo: optional(id('Optional: the id of the message this answers')),
+    task: optional(taskRef('Optional: the id of the task it is about')),
+  }),
+  pace_inbox: Type.Object({}),
+  pace_delegate: Type.Object({
+    title: text(300, 'The task in a line'),
+    brief: text(16000, 'What is to be done and how it will be known to be done: whoever takes it has not seen this conversation'),
+    to: optional(agentRef("Optional: the agent it is for, by id. Name this or 'role'")),
+    role: optional(Type.String({ pattern: '^[a-z0-9-]+$', description: "Optional: the role of whoever may take it. Name this or 'to'" })),
+    needs: optional(Type.Array(taskRef('The id of a task that must be done first'), { maxItems: 20, description: 'Optional: the tasks it waits on' })),
+    files: optional(Type.Array(text(300, 'A path or folder'), { maxItems: 50, description: 'Optional: the paths it will touch: a task cannot be taken while another holds one of them' })),
+    budget: optional(Type.Object({ turns: Type.Integer({ minimum: 0 }), minutes: Type.Integer({ minimum: 0 }) }, { description: 'Optional: how many turns and minutes it may take' })),
+  }),
+  pace_claim: Type.Object({ task: taskRef('The id of the open task to take') }),
+  pace_report: Type.Object({
+    task: taskRef('The id of the task you hold'),
+    state: Type.Union(['running', 'review', 'done', 'failed'].map(s => Type.Literal(s)), { description: 'Where it stands: running, review, done or failed' }),
+    summary: optional(text(4000, 'What was done, or why it failed: required with review, done and failed')),
+    evidence: optional(text(4000, 'How you know: what you ran or read')),
+    commit: optional(text(200, 'The commit that holds the work, when it is in git')),
+    artifacts: optional(Type.Array(text(500, 'A path or a link'), { maxItems: 50, description: 'Optional: what else it made' })),
+  }),
+  pace_board: Type.Object({}),
+})
+
 /**
  * The JSON Schema a host is given for a TypeBox schema: every object closed, and the plain dialect the hosts read and tests/tools.test.ts pins: a union of plain types is a list of types, a union of
  * constants an enum, a union of objects told apart by their \`kind\` a \`oneOf\`.
@@ -155,6 +207,27 @@ export const TOOLS: readonly ToolDef[] = [
     "Run the plan's Check now, without claiming the goal: it returns at once with a run id, the Check runs on pace's timer, and pace wakes you with its verdict, the exit, how long it took and the end of its output once this turn is over. " +
       'Use it to see where the goal stands before the last step. A call while one runs answers with the one under way, and a repeat with nothing changed since the last pass answers with that pass. ' +
       "Name the check by its id, or leave it out for the goal's. A failure it reports is no failure of the run's: it counts for nothing against it. Do not run the Check yourself: a script of yours is not the Check pace judges."),
+]
+
+/** A board tool as a host registers it */
+const boardDef = (name: BoardToolName, description: string): BoardToolDef => ({ name, description, input: jsonSchemaOf(BOARD_INPUTS[name]) })
+
+/** The six tools of the board, as a host registers them beside `TOOLS` */
+export const BOARD_TOOLS: readonly BoardToolDef[] = [
+  boardDef('pace_say',
+    "Say something to another agent on the board: its id (a-codex-2), 'all', or 'role:<role>'. 'kind' says what it is: a note, a question, an answer, a handoff or an alert. It returns the message's id; the answer comes to your inbox. " + BOARD_PROTOCOL),
+  boardDef('pace_inbox',
+    'Read what has been said to you on the board and you have not read: up to twenty messages a call, and what you read is marked read. Read it between steps, and when pace tells you a message is waiting. ' + BOARD_PROTOCOL),
+  boardDef('pace_delegate',
+    "Hand a task to an agent by its id, or to any agent of a role, with a brief that stands alone: whoever takes it has not seen this conversation. It is open until the other takes it with pace_claim and says where it stands with pace_report; a handoff is in its inbox. " +
+      "Name the paths it will touch in 'files', so that two tasks do not edit one. A task is a request: the one it is for may refuse it. " + BOARD_PROTOCOL),
+  boardDef('pace_claim',
+    'Take an open task addressed to you or to your role, once the tasks it needs are done and its paths are free. It answers with the brief. You hold one task at a time.'),
+  boardDef('pace_report',
+    "Say where a task you hold stands: running, review, done or failed. Review, done and failed carry a 'summary' and the 'evidence' (what you ran or read) and, for work in git, the 'commit'. Done and failed end the task and free you. " +
+      'A report is a record on the board: it ticks no step of a plan, and the work is done when pace says so.'),
+  boardDef('pace_board',
+    'See the board: who is there and what each is doing, the tasks that are live, the last messages, and which of the agents you are. It changes nothing.'),
 ]
 
 const NOTHING = ' Nothing was changed.'
@@ -222,6 +295,30 @@ export function callOf(name: string, input: unknown, agentId?: string): { call: 
     case 'pace_block': return { call: { tool: def.name, task: v.task, why: v.why } }
     case 'pace_goal': return { call: { tool: def.name, summary: v.summary } }
     case 'pace_check': return { call: { tool: def.name, ...(v.check !== undefined ? { check: v.check } : {}) } }
+  }
+}
+
+/** Whether a tool's name is one of the board's */
+export const isBoardTool = (name: string): name is BoardToolName => BOARD_TOOLS.some(t => t.name === name)
+
+/** The call a name and an input make for a board tool, or why it is not answered: a name that is no board tool, a subagent's call (the main conversation speaks on the board for its session), or input the schema refuses */
+export function boardCallOf(name: string, input: unknown, agentId?: string): { call: BoardToolCall } | { result: ToolResult } {
+  const def = BOARD_TOOLS.find(t => t.name === name)
+  if (!def) return { result: refused(name + ' is not a board tool: they are ' + BOARD_TOOLS.map(t => t.name).join(', ') + '.') }
+  if (agentId) return { result: refused("A subagent's call is not answered: say it to the main conversation, which speaks on the board for its session.") }
+  const wrong = problems(def.input, input, 'input', def.name)
+  if (wrong.length) return { result: refused(def.name + ': ' + wrong.join('; ') + '.') }
+  const v = input as Record<string, any>
+  const has = (k: string) => v[k] !== undefined
+  switch (def.name) {
+    case 'pace_say': return { call: { tool: def.name, to: v.to, body: v.body, kind: v.kind ?? 'note', ...(has('replyTo') ? { replyTo: v.replyTo } : {}), ...(has('task') ? { task: v.task } : {}) } }
+    case 'pace_inbox': return { call: { tool: def.name } }
+    case 'pace_delegate':
+      return { call: { tool: def.name, title: v.title, brief: v.brief, ...(has('to') ? { to: v.to } : {}), ...(has('role') ? { role: v.role } : {}), ...(has('needs') ? { needs: v.needs } : {}), ...(has('files') ? { files: v.files } : {}), ...(has('budget') ? { budget: v.budget } : {}) } }
+    case 'pace_claim': return { call: { tool: def.name, task: v.task } }
+    case 'pace_report':
+      return { call: { tool: def.name, task: v.task, state: v.state, ...(has('summary') ? { summary: v.summary } : {}), ...(has('evidence') ? { evidence: v.evidence } : {}), ...(has('commit') ? { commit: v.commit } : {}), ...(has('artifacts') ? { artifacts: v.artifacts } : {}) } }
+    case 'pace_board': return { call: { tool: def.name } }
   }
 }
 

@@ -117,6 +117,18 @@ describe('messages', () => {
     expect(inbox(b, 'a-claude-1').length).toBe(1)
   })
 
+  test('read marks only the messages it is told of, and the rest stay unread', () => {
+    let b = two()
+    for (const body of ['one', 'two', 'three']) b = ok(say(b, { at: T0, from: 'a-claude-1', to: 'a-codex-2', kind: 'note', body }))
+    const [first, second] = inbox(b, 'a-codex-2')
+    b = read(b, 'a-codex-2', [first!.id, second!.id])
+    expect(inbox(b, 'a-codex-2').map(m => m.body)).toEqual(['three'])
+    const same = read(b, 'a-codex-2', [first!.id])
+    expect(same).toBe(b)
+    expect(read(b, 'a-codex-2', []).rev).toBe(b.rev)
+    expect(inbox(read(b, 'a-codex-2'), 'a-codex-2')).toEqual([])
+  })
+
   test('a message from nobody on the board, to nobody, empty or too long, or a reply to nothing, is refused', () => {
     const b = two()
     const m = { at: T0, from: 'a-claude-1' as string | null, to: 'a-codex-2', kind: 'note' as const, body: 'x' }

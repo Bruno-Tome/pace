@@ -60,7 +60,7 @@ describe('the driver and the meter', () => {
 
 describe('the hosts and the driver', () => {
   /** What the plan, the run's reader, store and host, the fleet and the board are made of: the hosts reach them by core/api.ts too (ADR 0030) */
-  const BEHIND_PLAN = ['plan', 'planread', 'runstore', 'run-host', 'fleet', 'fleetfile', 'board'].map(m => `core/${m}.ts`)
+  const BEHIND_PLAN = ['plan', 'planread', 'runstore', 'run-host', 'fleet', 'fleetfile', 'board', 'boardtools'].map(m => `core/${m}.ts`)
   /** What a host reaches the driver by: core/api.ts, the one surface of ADR 0018. The gear policy and on pace mode are the driver's too */
   const BEHIND_API = [...DRIVER, 'core/onpace.ts', ...BEHIND_PLAN]
 

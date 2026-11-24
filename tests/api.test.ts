@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'claude-code/testing'
-import { board, fleetfile, plainText, plansFor, route, runEffects, viewLines, warmStep, type Host, type RunHost, type WarmStepInput, ACTIVITY_WHERE, liveOf } from '../core/api.ts'
+import { board, boardtools, BOARD_TOOLS, boardCallOf, isBoardTool, fleetfile, plainText, plansFor, route, runEffects, viewLines, warmStep, type Host, type RunHost, type WarmStepInput, ACTIVITY_WHERE, liveOf } from '../core/api.ts'
 import { idle, step, type Effect } from '../core/run.ts'
 import type { PaceFeed } from '../core/host.ts'
 import { snapshotOf } from '../core/model.ts'
@@ -268,6 +268,11 @@ describe('a step\'s effects, carried out through the host\'s port', () => {
   test('the API reaches the fleet file and the board by module: the schemas, the strict readers, the merge and the transitions', async () => {
     expect([typeof fleetfile.mergeFleet, typeof fleetfile.readFleet, typeof fleetfile.readRepoFleet, typeof fleetfile.Fleet, typeof fleetfile.RepoFleet]).toEqual(['function', 'function', 'function', 'object', 'object'])
     expect([typeof board.say, typeof board.claim, typeof board.requestSpawn, typeof board.readBoard, typeof board.Board, typeof board.emptyBoard]).toEqual(['function', 'function', 'function', 'function', 'object', 'function'])
+  })
+
+  test('the API reaches the board\'s tools: their list, how a call is read, and what carries it out on a board', () => {
+    expect([typeof boardtools.boardTool, typeof boardtools.secretIn, typeof boardtools.BOARD_PROTOCOL]).toEqual(['function', 'function', 'string'])
+    expect([BOARD_TOOLS.length, typeof boardCallOf, typeof isBoardTool]).toEqual([6, 'function', 'function'])
   })
 
   test('a tick that names a sub-step passes it as the third argument, and one that does not passes none', async () => {

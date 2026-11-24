@@ -263,9 +263,9 @@ export function inbox(b: Board, agent: string): Message[] {
   return b.messages.filter(m => m.from !== agent && !m.readBy.includes(agent) && (m.to === agent || m.to === 'all' || (role !== undefined && m.to === 'role:' + role)))
 }
 
-/** The agent has read what is in its inbox. The same board when there is nothing to read. */
-export function read(b: Board, agent: string): Board {
-  const unread = new Set(inbox(b, agent).map(m => m.id))
+/** The agent has read what is in its inbox, or only the messages named. The same board when there is nothing to read. */
+export function read(b: Board, agent: string, only?: readonly string[]): Board {
+  const unread = new Set(inbox(b, agent).map(m => m.id).filter(id => only === undefined || only.includes(id)))
   if (!unread.size) return b
   return bump(b, { messages: b.messages.map(m => unread.has(m.id) ? { ...m, readBy: [...m.readBy, agent] } : m) })
 }
