@@ -96,6 +96,7 @@ core/run-host.ts     the RunHost over a narrow engine: Claude Code's, and the No
 core/run.ts         the run as a state machine, step(state, event, room) → { state, effects }: auto mode's and ultra pace's rules, pure
 core/tools.ts       the six tools a run is driven by: names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
 core/waits.ts       what a run can wait on, as data: each kind's probe, its reading parsed, what clears it by an event
+core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (start, stop, a stale pass, a fail's tail, parked, done), pure
 core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused
 core/board.ts       the board agents talk and hand work through: its shape, a strict read, and the pure transitions (say, delegate, claim, report, cancel)
 core/alerts.ts      warnings, keyed so each is said once per window

@@ -71,7 +71,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       (not a script
   the model runs and judges), the four results (`pass`, `fail`, `timeout`, `unstarted`), `run.finish`, why `pace_check` returns at once, what a stale pass is. Index it in
   `.agents/decisions/README.md`.
-- [ ] **`checkOf`: what a run owes its checks.**
+- [x] **`checkOf`: what a run owes its checks.**
       `core/checks.ts`, pure: the `Check` type (an argv or a shell line, `cwd`, `timeoutMinutes` up to 60, `env`
       names, `pass` as an exit and an optional
   word, `gate`: goal, step or none, `when`: last-step, each-step, review or manual, `retries` up to 3) and `checkOf(checks, state, now)` returning what is owed: start these, a pass gone stale

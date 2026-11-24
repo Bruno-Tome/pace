@@ -33,7 +33,7 @@ A run of a Check ends in exactly one of:
 |-------------|------------------------------------------------------------------------------|---------|
 | `pass`      | it started, ended inside its timeout and met its pass rule                  | counts toward done, at the plan revision it ran on |
 | `fail`      | it ended inside its timeout and did not meet its rule                       | the next prompt carries the output's tail; `checkFailLimit` fails in a row park the run |
-| `timeout`   | it outlasted its limit and pace stopped it                                  | not a fail: the next prompt says it took longer than the limit; it does not count toward `checkFailLimit` |
+| `timeout`   | it outlasted its limit and pace stopped it                                  | not a fail: the next prompt says it took longer than the limit; it counts toward its own streak, which parks the run at `checkFailLimit` timeouts in a row, so a Check that never ends cannot loop for ever |
 | `unstarted` | it could not start (no such program, no folder, no permission)              | not a fail: the prompt says why; the run is parked after two in a row, as nothing was learned |
 
 A timeout and an unstarted Check are not a fail because neither says the goal is unmet: a fail turns into steps, the others

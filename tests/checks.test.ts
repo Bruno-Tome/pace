@@ -1,0 +1,201 @@
+import { describe, expect, test } from 'claude-code/testing'
+
+import { TAIL_LINES, checkOf, type Check, type CheckRun, type CheckState, type ChecksState } from '../core/checks.ts'
+
+const T0 = Date.UTC(2026, 10, 24, 12)
+const MIN = 60_000
+
+const check = (id: string, over: Partial<Check> = {}): Check => ({
+  id, command: { shell: 'sh scripts/goal-check.sh' }, cwd: null, timeoutMinutes: 10, env: [], pass: { exit: 0, contains: null },
+  gate: 'goal', when: 'last-step', retries: 0, ...over,
+})
+const run = (result: CheckRun['result'], over: Partial<CheckRun> = {}): CheckRun => ({ result, revision: 1, ticks: 5, attempt: 1, at: T0 - MIN, output: '', ...over })
+const state = (last: CheckRun | null = null, over: Partial<CheckState> = {}): CheckState => ({ last, running: null, runs: last ? 1 : 0, streak: last ? 1 : 0, ...over })
+const at = (checks: Record<string, CheckState>, over: Partial<ChecksState> = {}): ChecksState => ({
+  revision: 1, ticks: 5, allDone: true, reviewing: false, asked: [], failLimit: 3, checks, ...over,
+})
+const verdict = (id: string, checks: Check[], s: ChecksState) => checkOf(checks, s, T0).verdicts.find(v => v.id === id)
+
+describe('a check that is due', () => {
+  test('a last-step check waits while steps are open, and starts when the last one is done', () => {
+    const c = [check('goal')]
+    expect(checkOf(c, at({ goal: state() }, { allDone: false }), T0)).toMatchObject({ start: [], done: false, verdicts: [{ id: 'goal', kind: 'idle' }] })
+    expect(checkOf(c, at({ goal: state() }), T0)).toMatchObject({ start: ['goal'], done: false, verdicts: [{ id: 'goal', kind: 'start', why: 'due' }] })
+  })
+
+  test('a check the run has no state for yet is as one that never ran', () => {
+    expect(checkOf([check('goal')], at({}), T0).start).toEqual(['goal'])
+  })
+
+  test('an each-step check starts after a tick it has not seen, and not before the first', () => {
+    const c = [check('unit', { when: 'each-step', gate: 'step' })]
+    expect(checkOf(c, at({ unit: state() }, { ticks: 0, allDone: false }), T0).start).toEqual([])
+    expect(checkOf(c, at({ unit: state() }, { ticks: 1, allDone: false }), T0).start).toEqual(['unit'])
+    expect(checkOf(c, at({ unit: state(run('pass', { ticks: 1 })) }, { ticks: 1, allDone: false }), T0).start).toEqual([])
+    expect(checkOf(c, at({ unit: state(run('pass', { ticks: 1 })) }, { ticks: 2, allDone: false }), T0).start).toEqual(['unit'])
+  })
+
+  test('a review check starts when a review does, and not otherwise', () => {
+    const c = [check('lint', { when: 'review', gate: 'none' })]
+    expect(checkOf(c, at({ lint: state() }), T0).start).toEqual([])
+    expect(checkOf(c, at({ lint: state() }, { reviewing: true }), T0).start).toEqual(['lint'])
+  })
+
+  test('a manual check starts only when asked for', () => {
+    const c = [check('slow', { when: 'manual', gate: 'none' })]
+    expect(checkOf(c, at({ slow: state() }), T0).start).toEqual([])
+    expect(verdict('slow', c, at({ slow: state() }, { asked: ['slow'] }))).toEqual({ id: 'slow', kind: 'start', why: 'asked' })
+  })
+
+  test('asking for a check that already passed on this plan answers with that pass, and runs nothing', () => {
+    const c = [check('goal')]
+    const o = checkOf(c, at({ goal: state(run('pass')) }, { asked: ['goal'] }), T0)
+    expect(o.start).toEqual([])
+    expect(o.verdicts).toEqual([{ id: 'goal', kind: 'pass' }])
+  })
+
+  test('asking for a check that failed on this plan runs it again', () => {
+    const c = [check('goal')]
+    expect(verdict('goal', c, at({ goal: state(run('fail')) }, { asked: ['goal'] }))).toEqual({ id: 'goal', kind: 'start', why: 'asked' })
+  })
+})
+
+describe('a pass', () => {
+  test('at the current revision and ticks, with every step done, is the goal done', () => {
+    const o = checkOf([check('goal')], at({ goal: state(run('pass')) }), T0)
+    expect(o).toMatchObject({ done: true, start: [], parked: null, verdicts: [{ id: 'goal', kind: 'pass' }] })
+  })
+
+  test('at an older plan revision is not a pass: it is stale and runs again', () => {
+    const o = checkOf([check('goal')], at({ goal: state(run('pass', { revision: 1 })) }, { revision: 2 }), T0)
+    expect(o).toMatchObject({ done: false, start: ['goal'], verdicts: [{ id: 'goal', kind: 'start', why: 'stale' }] })
+  })
+
+  test('with a step ticked since is stale and runs again', () => {
+    const o = checkOf([check('goal')], at({ goal: state(run('pass', { ticks: 5 })) }, { ticks: 6 }), T0)
+    expect(o).toMatchObject({ done: false, start: ['goal'], verdicts: [{ id: 'goal', kind: 'start', why: 'stale' }] })
+  })
+
+  test('gone stale while a step is open is only stale: it waits for the last step', () => {
+    const o = checkOf([check('goal')], at({ goal: state(run('pass', { ticks: 5 })) }, { ticks: 6, allDone: false }), T0)
+    expect(o).toMatchObject({ done: false, start: [], verdicts: [{ id: 'goal', kind: 'stale' }] })
+  })
+
+  test('with a step open is not the goal done, whatever the pass', () => {
+    expect(checkOf([check('goal')], at({ goal: state(run('pass')) }, { allDone: false }), T0).done).toBe(false)
+  })
+})
+
+describe('what ends a goal', () => {
+  test('only goal checks count: a failed check that gates nothing does not hold the goal back', () => {
+    const c = [check('goal'), check('lint', { gate: 'none', when: 'review' })]
+    expect(checkOf(c, at({ goal: state(run('pass')), lint: state(run('fail')) }), T0).done).toBe(true)
+  })
+
+  test('a plan with no goal check is never done by checks', () => {
+    expect(checkOf([check('unit', { gate: 'step' })], at({ unit: state(run('pass')) }), T0).done).toBe(false)
+    expect(checkOf([], at({}), T0)).toEqual({ verdicts: [], start: [], stop: [], done: false, parked: null })
+  })
+
+  test('every goal check must pass', () => {
+    const c = [check('a'), check('b')]
+    expect(checkOf(c, at({ a: state(run('pass')), b: state(run('fail')) }), T0).done).toBe(false)
+    expect(checkOf(c, at({ a: state(run('pass')), b: state(run('pass')) }), T0).done).toBe(true)
+  })
+})
+
+describe('a fail', () => {
+  const out = Array.from({ length: TAIL_LINES + 20 }, (_, i) => 'line ' + (i + 1)).join('\n')
+
+  test('carries the tail of its output and starts nothing until the work changes', () => {
+    const o = checkOf([check('goal')], at({ goal: state(run('fail', { output: out })) }), T0)
+    const v = o.verdicts[0]
+    expect(o.start).toEqual([])
+    expect(o.done).toBe(false)
+    expect(v).toMatchObject({ id: 'goal', kind: 'fail' })
+    const tail = (v as { tail: string }).tail.split('\n')
+    expect(tail.length).toBe(TAIL_LINES)
+    expect(tail[tail.length - 1]).toBe('line ' + (TAIL_LINES + 20))
+  })
+
+  test('on an older plan is no verdict on this one: the check is due again', () => {
+    const o = checkOf([check('goal')], at({ goal: state(run('fail', { ticks: 4 })) }), T0)
+    expect(o.verdicts[0]).toEqual({ id: 'goal', kind: 'start', why: 'due' })
+  })
+
+  test('is run again at once while retries remain, and judged when they are spent', () => {
+    const c = [check('goal', { retries: 2 })]
+    expect(verdict('goal', c, at({ goal: state(run('fail', { attempt: 1 })) }))).toEqual({ id: 'goal', kind: 'start', why: 'retry' })
+    expect(verdict('goal', c, at({ goal: state(run('fail', { attempt: 2 })) }))).toEqual({ id: 'goal', kind: 'start', why: 'retry' })
+    expect(verdict('goal', c, at({ goal: state(run('fail', { attempt: 3 })) }))).toMatchObject({ kind: 'fail' })
+  })
+
+  test('parks the run after failLimit in a row, and not before', () => {
+    const c = [check('goal')]
+    const two = checkOf(c, at({ goal: state(run('fail'), { streak: 2 }) }), T0)
+    expect(two.parked).toBeNull()
+    const three = checkOf(c, at({ goal: state(run('fail'), { streak: 3 }) }), T0)
+    expect(three.parked).toMatch('failed 3 times in a row')
+    expect(three.verdicts[0]).toMatchObject({ kind: 'parked' })
+    expect(three.start).toEqual([])
+  })
+})
+
+describe('a timeout is not a fail', () => {
+  test('says only that it ran too long, with no output taken for a failure', () => {
+    const o = checkOf([check('goal')], at({ goal: state(run('timeout', { output: 'FAIL: something' })) }), T0)
+    expect(o.verdicts[0]).toEqual({ id: 'goal', kind: 'timeout' })
+    expect(o.parked).toBeNull()
+    expect(o.start).toEqual([])
+  })
+
+  test('is not run again at once whatever the retries, since the same time would be spent', () => {
+    expect(verdict('goal', [check('goal', { retries: 2 })], at({ goal: state(run('timeout')) }))).toEqual({ id: 'goal', kind: 'timeout' })
+  })
+
+  test('parks the run after as many in a row as a fail would, so it cannot go on for ever', () => {
+    const o = checkOf([check('goal')], at({ goal: state(run('timeout'), { streak: 3 }) }), T0)
+    expect(o.parked).toMatch('timed out 3 times in a row')
+  })
+})
+
+describe('a check that could not start', () => {
+  test('is told apart, with why, and is not a fail', () => {
+    const o = checkOf([check('goal')], at({ goal: state(run('unstarted', { output: 'spawn sh ENOENT' })) }), T0)
+    expect(o.verdicts[0]).toEqual({ id: 'goal', kind: 'unstarted', why: 'spawn sh ENOENT' })
+    expect(o.parked).toBeNull()
+  })
+
+  test('twice in a row parks the run, as nothing was learned', () => {
+    const o = checkOf([check('goal')], at({ goal: state(run('unstarted', { output: 'no such folder' }), { streak: 2 }) }), T0)
+    expect(o.parked).toMatch('could not start 2 times in a row')
+    expect(o.verdicts[0]).toMatchObject({ kind: 'parked' })
+  })
+})
+
+describe('a check under way', () => {
+  const running = (startedAt: number, over: Partial<NonNullable<CheckState['running']>> = {}) => state(null, { running: { startedAt, revision: 1, ticks: 5, ...over } })
+
+  test('is left to run, and started by no one else', () => {
+    const o = checkOf([check('goal')], at({ goal: running(T0 - MIN) }), T0)
+    expect(o).toMatchObject({ start: [], stop: [], done: false, verdicts: [{ id: 'goal', kind: 'running', overdue: false, outdated: false }] })
+  })
+
+  test('is overdue only after its timeout, to the millisecond', () => {
+    const c = [check('goal', { timeoutMinutes: 10 })]
+    expect(checkOf(c, at({ goal: running(T0 - 10 * MIN) }), T0).stop).toEqual([])
+    const late = checkOf(c, at({ goal: running(T0 - 10 * MIN - 1) }), T0)
+    expect(late.stop).toEqual(['goal'])
+    expect(late.verdicts[0]).toMatchObject({ kind: 'running', overdue: true })
+  })
+
+  test('on an older plan is outdated: its pass will be stale, and it is not stopped for that', () => {
+    const o = checkOf([check('goal')], at({ goal: running(T0 - MIN) }, { ticks: 6 }), T0)
+    expect(o.verdicts[0]).toMatchObject({ kind: 'running', outdated: true })
+    expect(o.stop).toEqual([])
+  })
+
+  test('a second start is never owed while one runs, even when asked for', () => {
+    expect(checkOf([check('goal')], at({ goal: running(T0 - MIN) }, { asked: ['goal'] }), T0).start).toEqual([])
+  })
+})
