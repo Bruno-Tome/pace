@@ -56,10 +56,14 @@ const LIVE = ['open', 'claimed', 'running', 'review']
 /** The id a host's name makes: letters and digits only, since an agent's id is a-<host>-<n> */
 const hostId = (host: string) => host.toLowerCase().replace(/[^a-z0-9]/g, '') || 'agent'
 
-/** The agent a caller already is on the board: its host's, with its session, or with its pane when it has no session to name */
-function findAgent(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane'>): string | null {
+/**
+ * The agent a caller already is on the board: its host's, with its session, or with its pane when it has no session to name, or, with neither, with its folder (two such sessions of one host in one folder
+ * are one agent; the other way, each call would register a new one)
+ */
+function findAgent(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane' | 'worktree'>): string | null {
   const host = hostId(who.host)
-  const found = Object.entries(b.agents).find(([id, a]) => id.startsWith('a-' + host + '-') && (who.session !== null ? a.session === who.session : who.pane !== null && a.session === null && a.pane === who.pane))
+  const same = (a: Board['agents'][string]) => (who.session !== null ? a.session === who.session : who.pane !== null ? a.session === null && a.pane === who.pane : a.session === null && a.pane === null && a.worktree === who.worktree)
+  const found = Object.entries(b.agents).find(([id, a]) => id.startsWith('a-' + host + '-') && same(a))
   return found ? found[0] : null
 }
 
@@ -121,7 +125,7 @@ function viewOf(b: Board, me: string | null, now: number): string {
 }
 
 /** What a wait on the board looks at, from the board and the session that waits: its place on it, what it has not read and from whom, the tasks it handed out by their state, every agent's status */
-export function readingOf(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane'>): BoardReading {
+export function readingOf(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane' | 'worktree'>): BoardReading {
   const me = findAgent(b, who)
   return {
     me,

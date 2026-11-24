@@ -2,13 +2,13 @@
 // `node --test adapters/board-port.node-test.ts`.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { boardCallOf, type BoardToolCall } from '../core/api.ts'
-import { callBoard, whereIs } from './board-port.ts'
+import { boardReading, callBoard, whereIs } from './board-port.ts'
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
 function repo(): string {
@@ -66,5 +66,29 @@ describe('a board tool called from a folder', () => {
     const v = await callBoard(call('pace_board', {}), WHO, dir, 1000)
     expect(v.ok).toBe(true)
     expect(v.text).toContain('The board is empty')
+  })
+})
+
+describe('what a waiting session reads of the board', () => {
+  test('is its place, what it has not read and from whom, and the agents, off the repo\'s board; the board of a repo that has none says it is not there', async () => {
+    const root = repo()
+    expect(boardReading(WHO, root)).toEqual({ me: null, unread: [], delegated: {}, agents: {} })
+    await callBoard(call('pace_say', { to: 'all', body: 'hello' }), { ...WHO, session: 's-2' }, root, 1000)
+    await callBoard(call('pace_say', { to: 'all', body: 'second' }), WHO, root, 2000)
+    const r = boardReading(WHO, root)!
+    expect(r.me).toBe('a-codex-2')
+    expect(r.unread.map(m => m.from)).toEqual(['a-codex-1'])
+    expect(r.agents).toEqual({ 'a-codex-1': 'idle', 'a-codex-2': 'idle' })
+    await callBoard(call('pace_inbox', {}), WHO, root, 3000)
+    expect(boardReading(WHO, root)!.unread).toEqual([])
+  })
+
+  test('is none outside a repo and for a board file that cannot be used', async () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pace-port-')))
+    expect(boardReading(WHO, dir)).toBe(null)
+    const root = repo()
+    await callBoard(call('pace_say', { to: 'all', body: 'x' }), WHO, root, 1000)
+    writeFileSync(join(root, '.git', 'pace', 'board.json'), '{')
+    expect(boardReading(WHO, root)).toBe(null)
   })
 })

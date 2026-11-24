@@ -114,6 +114,20 @@ describe('a caller is on the board from its first call, and is the same agent af
   })
 })
 
+describe('a caller with neither a session nor a pane', () => {
+  test('is found again by its host and its folder, not registered anew on every call; another folder is another agent', async () => {
+    const m = memory()
+    const bare = (worktree: string) => who('', { session: null, pane: null, worktree })
+    await run(m, 'pace_say', { to: 'all', body: 'one' }, bare('/r'))
+    await run(m, 'pace_say', { to: 'all', body: 'two' }, bare('/r'))
+    expect(Object.keys(m.board().agents)).toEqual(['a-claude-1'])
+    await run(m, 'pace_say', { to: 'all', body: 'three' }, bare('/r/other'))
+    expect(Object.keys(m.board().agents)).toEqual(['a-claude-1', 'a-claude-2'])
+    expect(readingOf(m.board(), bare('/r')).me).toBe('a-claude-1')
+    expect(readingOf(m.board(), bare('/elsewhere')).me).toBe(null)
+  })
+})
+
 describe('pace_say', () => {
   test('puts a message for an agent, all or a role on the board, answers with its id and to whom, and keeps it out of the sender\'s inbox', async () => {
     const m = two()

@@ -6,7 +6,7 @@ import { execFile, spawn } from 'node:child_process'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-import { CHECK_TAIL_CHARS, checkEnd, engineRunHost, fanoutPrompt, newHostState, type HostState, type RunEngine, type RunHost, type RunPorts } from '../core/api.ts'
+import { CHECK_TAIL_CHARS, checkEnd, engineRunHost, fanoutPrompt, newHostState, type BoardReading, type HostState, type RunEngine, type RunHost, type RunPorts } from '../core/api.ts'
 import { checkArgv, checkStart } from '../core/checkrun.ts'
 import { isJsonPlan } from '../core/paths.ts'
 
@@ -17,6 +17,8 @@ export type NodeHostOptions = {
   clear?(): Promise<unknown>
   say(text: string): void
   spawnAgent?: RunEngine['spawnAgent']
+  /** The board as a wait on it reads it, for the host's session (adapters/board-port.ts's boardReading); a host that gives none clears a wait on the board, saying it could not read it */
+  board?(): Promise<BoardReading | null> | BoardReading | null
   /** Told each file the engine wrote, by its full path, once it is written: a host that guards the plan file moves its baseline when pace writes it */
   wrote?(path: string, text: string): void
 }
@@ -39,6 +41,7 @@ export function nodeEngine(o: NodeHostOptions): RunEngine {
         done({ exitCode: !err ? 0 : typeof code === 'number' ? code : 127, stdout: String(stdout ?? '') })
       })
     }),
+    ...(o.board ? { board: async () => o.board!() } : {}),
     // A host with no way to start a subagent denies it: a fan-out starts none, and the run goes on
     spawnAgent: o.spawnAgent ?? (async () => ({ deny: 'this host cannot start a subagent' })),
   }
