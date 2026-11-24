@@ -70,6 +70,13 @@ describe('the run file, its shape', () => {
     expect(problems({ ...file, steps: { ...file.steps, Adr: stepOf('x') } }).map(p => p.path)).toEqual(['$.steps.Adr'])
   })
 
+  test('reads the gear of a host whose ladder has no lighter model for a subagent: that model is none', () => {
+    const run: Run = { ...RUN, ultra: { ...RUN.ultra!, gear: { ...GEAR, subagentModel: '', subagents: 0 } } }
+    const file = JSON.parse(JSON.stringify(toRunFile(run, ctxOf(ALL_TODO))))
+    expect(problems(file)).toEqual([])
+    expect(fromRunFile(file, ORDER).ultra!.gear.subagentModel).toBe('')
+  })
+
   test('keeps a log of 500 lines at most, and one wait', () => {
     const line = { at: 1, event: 'tick', step: null, detail: '' }
     const file = GOOD()
@@ -193,6 +200,23 @@ describe('the run file, and the plan it follows', () => {
   test('the plan\'s revision is the plan\'s: the lines it has under its revisions', () => {
     const file = GOOD()
     expect(problems({ ...file, plan: { ...file.plan, revision: 5 } })).toEqual([{ path: '$.plan.revision', message: 'is not the plan\'s revision (2)' }])
+  })
+
+  test('a step or sub-step named like something every object has is still missing when the file lacks it', () => {
+    const odd: PlanFile = { ...PLAN, steps: [planStep('constructor', ['toString']), planStep('code')] }
+    const file = toRunFile(RUN, ctxOf({ code: stepOf('code') }))
+    expect(runProblems(file, odd)).toEqual([{ path: '$.steps.constructor', message: 'missing: the plan has this step' }])
+    const half = toRunFile(RUN, ctxOf({ constructor: stepOf('constructor'), code: stepOf('code') }))
+    expect(runProblems(half, odd)).toEqual([{ path: '$.steps.constructor.substeps.toString', message: 'missing: the plan has this sub-step' }])
+    expect(fromRunFile(file, odd.steps).done).toBe(0)
+  })
+
+  test('a step whose id is a number is named as every path names a key', () => {
+    const num: PlanFile = { ...PLAN, steps: [planStep('7'), planStep('code')] }
+    const file = toRunFile(RUN, ctxOf({ '7': stepOf('7'), code: stepOf('code'), ghost: stepOf('ghost') }))
+    expect(runProblems(file, num)).toEqual([{ path: '$.steps.ghost', message: 'is no step of the plan' }])
+    const lacking = toRunFile(RUN, ctxOf({ code: stepOf('code') }))
+    expect(runProblems(lacking, num)).toEqual([{ path: '$.steps[7]', message: 'missing: the plan has this step' }])
   })
 
   test('a check the file keeps is one of the plan\'s', () => {

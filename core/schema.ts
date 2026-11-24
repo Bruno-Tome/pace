@@ -3,10 +3,15 @@
 
 import { System, Type, Value } from '../vendor/typebox/typebox.mjs'
 
-// TypeBox buffers eight errors unless told otherwise: a file with more than eight faults would tell eight, and the rest only after they were mended
-System.Settings.Set({ maxErrors: 10_000 })
-
 export { Type }
+
+/** The most faults one read lists: TypeBox buffers that many, and a value with more is told so */
+export const MAX_FAULTS = 10_000
+// TypeBox buffers eight errors unless told otherwise: a file with more than eight faults would tell eight, and the rest only after they were mended
+System.Settings.Set({ maxErrors: MAX_FAULTS })
+
+/** A key's path under its parent's: a number as an item, a plain name after a dot, anything else in quotes */
+export const childPath = (path: string, key: string): string => path + (/^\d+$/.test(key) ? '[' + key + ']' : /^[A-Za-z_][\w-]*$/.test(key) ? '.' + key : '[' + JSON.stringify(key) + ']')
 
 /** A schema: TypeBox's, which is JSON Schema */
 export type Schema = Type.TSchema
@@ -78,12 +83,14 @@ type Fault = { keyword: string; schemaPath: string; instancePath: string; params
 function pathOf(pointer: string, key?: string): string {
   const segments = pointer.split('/').slice(1).map(s => s.replace(/~1/g, '/').replace(/~0/g, '~'))
   if (key !== undefined) segments.push(key)
-  return segments.reduce((path, s) => path + (/^\d+$/.test(s) ? '[' + s + ']' : /^[A-Za-z_][\w-]*$/.test(s) ? '.' + s : '[' + JSON.stringify(s) + ']'), '$')
+  return segments.reduce(childPath, '$')
 }
 
 /**
- * A union's faults reduced to what helps: where the value says which shape it means by a constant (the `kind` of a wait item), that shape's faults;
- * where it does not, one fault at the union. TypeBox reports every shape's faults, which is a page to read for one mistake.
+ * A union's faults reduced to what helps, for the value at the union's place and not for its neighbours' (two items of a list each have their own). A shape the value is
+ * not is told by a constant of its own that differs (a `kind`) or by its not being of the type at all (a `null` where an object is); where the value is exactly one
+ * shape, that shape's faults are the faults, where they sit; where it is none, one fault at the union, saying what it could be. TypeBox reports every shape's faults,
+ * which is a page to read for one mistake.
  */
 function collapse(faults: Fault[]): Fault[] {
   const gone = new Set<Fault>()
@@ -92,14 +99,18 @@ function collapse(faults: Fault[]): Fault[] {
   for (const union of unions) {
     if (gone.has(union)) continue
     const prefix = union.schemaPath + '/' + union.keyword + '/'
+    const here = (f: Fault) => f.instancePath === union.instancePath || f.instancePath.startsWith(union.instancePath + '/')
     const branches = new Map<number, Fault[]>()
     for (const f of faults) {
-      if (f === union || gone.has(f) || !f.schemaPath.startsWith(prefix)) continue
+      if (f === union || gone.has(f) || !f.schemaPath.startsWith(prefix) || !here(f)) continue
       const n = Number(f.schemaPath.slice(prefix.length).split('/')[0])
       branches.set(n, [...(branches.get(n) ?? []), f])
     }
-    // A shape whose constant the value has: none of its faults is a constant that differs
-    const meant = [...branches.entries()].filter(([, fs]) => !fs.some(f => f.keyword === 'const'))
+    const other = ([n, fs]: [number, Fault[]]) => fs.some(f => {
+      const rest = f.schemaPath.slice(prefix.length + String(n).length + 1)
+      return (f.keyword === 'type' && f.instancePath === union.instancePath) || (f.keyword === 'const' && (f.instancePath === union.instancePath || /^properties\/[^/]+$/.test(rest)))
+    })
+    const meant = [...branches.entries()].filter(b => !other(b))
     if (meant.length === 1) {
       for (const [n, fs] of branches) if (n !== meant[0]![0]) fs.forEach(f => gone.add(f))
       gone.add(union)
@@ -137,6 +148,8 @@ export function validate<T extends Schema>(schema: T, value: unknown): Checked<S
   // A closed object says an unknown key twice: as its own fault, and as the key failing the schema `false` that stands for any other
   const faults = found.filter(f => !(f.keyword === 'boolean' && f.schemaPath.endsWith('/additionalProperties')))
   const problems = collapse(faults).flatMap(problemsOf)
+  // TypeBox stopped buffering: what is listed is not all, and what the listing dropped (it counts the noise too) may be all there was
+  if (found.length >= MAX_FAULTS) problems.push({ path: '$', message: 'has more faults than ' + MAX_FAULTS + ' (these are the first): mend them and read it again' })
   const seen = new Set<string>()
   const unique = problems.filter(p => { const k = p.path + '\n' + p.message; return seen.has(k) ? false : (seen.add(k), true) })
   return { ok: false, problems: sortProblems(unique) }

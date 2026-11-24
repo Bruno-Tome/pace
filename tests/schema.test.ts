@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { Type, openObjects, problemsText, readStrict, sortProblems, strict, validate, type Problem } from '../core/schema.ts'
+import { MAX_FAULTS, Type, childPath, openObjects, problemsText, readStrict, sortProblems, strict, validate, type Problem } from '../core/schema.ts'
 
 // What a plan, a run, a fleet, a board or a tool's input must be to be read at all: every object closed, and every fault named by where it is (ADR 0029).
 
@@ -179,5 +179,48 @@ describe('problems, in a sentence', () => {
   test('each by its path, with what is wrong, and none when there are none', () => {
     expect(problemsText([{ path: '$.sub.a', message: 'missing' }, { path: '$.extra', message: 'unknown key' }])).toBe('$.sub.a missing; $.extra unknown key')
     expect(problemsText([])).toBe('')
+  })
+})
+
+describe('a union with null, and the faults inside what is not null', () => {
+  const Block = Type.Union([Type.Object({ task: Type.String(), why: Type.String() }), Type.Null()])
+  const N = strict(Type.Object({ block: Block, hold: Type.Union([Type.Object({ until: Type.Number(), mode: Type.Union([Type.Literal('a'), Type.Literal('b')]) }), Type.Null()]) }))
+  const told = (v: unknown) => { const r = validate(N, v); return r.ok ? [] : r.problems }
+
+  test('the fault is where it is, not on the union that holds it', () => {
+    expect(told({ block: { task: 5, why: 'w' }, hold: null })).toEqual([{ path: '$.block.task', message: 'must be string' }])
+    expect(told({ block: { task: 't' }, hold: null })).toEqual([{ path: '$.block.why', message: 'missing' }])
+    expect(told({ block: null, hold: { until: 'x', mode: 'a' } })).toEqual([{ path: '$.hold.until', message: 'must be number' }])
+    expect(told({ block: null, hold: { until: 1, mode: 'z' } })).toEqual([{ path: '$.hold.mode', message: 'must be one of: a, b' }])
+    expect(told({ block: { task: 't', why: 'w', extra: 1 }, hold: null })).toEqual([{ path: '$.block.extra', message: 'unknown key' }])
+  })
+
+  test('a value that is neither the object nor null says what it could be', () => {
+    expect(told({ block: 'x', hold: null })).toEqual([{ path: '$.block', message: 'must be object or null' }])
+    expect(told({ block: null, hold: [] })).toEqual([{ path: '$.hold', message: 'must be object or null' }])
+  })
+
+  test('each place says its own, whatever is bad in the others: two bad items of a list are two of the same problem', () => {
+    const L = strict(Type.Object({ list: Type.Array(Type.Object({ k: Type.Union([Type.Literal('x'), Type.Literal('y')]) })) }))
+    const r = validate(L, { list: [{ k: 'q' }, { k: 'r' }, { k: 'x' }] })
+    expect(r.ok ? [] : r.problems).toEqual([{ path: '$.list[0].k', message: 'must be one of: x, y' }, { path: '$.list[1].k', message: 'must be one of: x, y' }])
+  })
+})
+
+describe('more faults than can be listed', () => {
+  test('a value with more faults than TypeBox buffers is told so, and never as none', () => {
+    const Many = strict(Type.Object({ by: Type.Record(Type.String(), Type.Object({})) }))
+    const by = Object.fromEntries(Array.from({ length: MAX_FAULTS }, (_, i) => ['k' + i, { extra: 1 }]))
+    const r = validate(Many, { by })
+    expect(r.ok).toBe(false)
+    const problems = r.ok ? [] : r.problems
+    expect(problems.length).toBeGreaterThan(1)
+    expect(problems.some(p => p.path === '$' && p.message.includes('more faults than ' + MAX_FAULTS))).toBe(true)
+  })
+
+  test('a key that looks like a number is a key, in every path that names it', () => {
+    expect(childPath('$.steps', '7')).toBe('$.steps[7]')
+    expect(childPath('$.steps', 'adr')).toBe('$.steps.adr')
+    expect(childPath('$.steps', 'a b')).toBe('$.steps["a b"]')
   })
 })

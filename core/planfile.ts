@@ -89,6 +89,9 @@ export const CHECK_IS_THE_CHECKS_MODULES: Same<PlanCheck, Check> = true
 /** What `planProblems` knows beyond the plan: the fleet's templates (when it is known) and the ladder the models are ranked on (Claude's by default) */
 export type PlanContext = { templates?: readonly string[]; ladder?: Ladder }
 
+/** The names an id could be that every object already has */
+const RESERVED = new Set(['constructor'])
+
 /** What a schema cannot say about a plan, by path in order: ids, order, groups, owners, the ladder, goal checks and what a verify or a use names */
 export function planProblems(plan: Plan, o: PlanContext = {}): Problem[] {
   const out: Problem[] = []
@@ -104,10 +107,22 @@ export function planProblems(plan: Plan, o: PlanContext = {}): Problem[] {
   })
   const checkIds = new Map<string, string>()
   plan.checks.forEach((c, i) => claim(checkIds, c.id, '$.checks[' + i + '].id'))
+  // A lookup by id finds this name on any object, so no id is it
+  const reserved = (id: string, path: string) => { if (RESERVED.has(id)) add(path, 'is a name every object has') }
+  plan.steps.forEach((s, i) => { reserved(s.id, '$.steps[' + i + '].id'); s.substeps.forEach((x, k) => reserved(x.id, '$.steps[' + i + '].substeps[' + k + '].id')) })
+  plan.checks.forEach((c, i) => reserved(c.id, '$.checks[' + i + '].id'))
 
   // A needs names a step before this one, so no cycle can be written; a parallel group's members do not need one another
   const at = new Map<string, number>()
   plan.steps.forEach((s, i) => { if (!at.has(s.id)) at.set(s.id, i) })
+  // Whether a step, or any step it needs, is of a group: what it needs through another step is as much a need as one it names
+  const reaches = (from: number, group: string, self: number, seen = new Set<number>()): boolean => {
+    if (seen.has(from)) return false
+    seen.add(from)
+    const here = plan.steps[from]!
+    if (from !== self && here.parallel === group) return true
+    return here.needs.some(id => { const k = at.get(id); return k !== undefined && k < from && reaches(k, group, self, seen) })
+  }
   plan.steps.forEach((s, i) => {
     const named = new Map<string, number>()
     s.needs.forEach((id, j) => {
@@ -117,6 +132,7 @@ export function planProblems(plan: Plan, o: PlanContext = {}): Problem[] {
       else if (before >= i) add(path, 'names a step that does not come before this one')
       else if (named.has(id)) add(path, 'repeats the step $.steps[' + i + '].needs[' + named.get(id) + ']')
       else if (s.parallel !== null && plan.steps[before]!.parallel === s.parallel) add(path, 'needs a step of its own parallel group (' + s.parallel + ')')
+      else if (s.parallel !== null && reaches(before, s.parallel, i)) add(path, 'needs, through ' + id + ', a step of its own parallel group (' + s.parallel + ')')
       named.set(id, named.get(id) ?? j)
     })
   })
@@ -142,7 +158,10 @@ export function planProblems(plan: Plan, o: PlanContext = {}): Problem[] {
   if (ranks.floor >= 0 && ranks.main >= 0 && ranks.floor > ranks.main) add('$.run.models.floor', 'is above main (' + main + ') on the ladder')
   if (ranks.main >= 0 && ranks.ceiling >= 0 && ranks.main > ranks.ceiling) add('$.run.models.main', 'is above ceiling (' + ceiling + ') on the ladder')
   const efforts = plan.run.effort
-  if (ladder.efforts.indexOf(efforts.floor) > ladder.efforts.indexOf(efforts.ceiling)) add('$.run.effort.floor', 'is above ceiling (' + efforts.ceiling + ') on the ladder')
+  const [low, high] = [ladder.efforts.indexOf(efforts.floor), ladder.efforts.indexOf(efforts.ceiling)]
+  if (low < 0) add('$.run.effort.floor', 'is not on the ladder')
+  if (high < 0) add('$.run.effort.ceiling', 'is not on the ladder')
+  if (low >= 0 && high >= 0 && low > high) add('$.run.effort.floor', 'is above ceiling (' + efforts.ceiling + ') on the ladder')
 
   // An ultra plan has a goal to check
   if (plan.run.mode === 'ultra' && !plan.checks.some(c => c.gate === 'goal')) add('$.checks', 'an ultra plan needs a check that gates the goal')

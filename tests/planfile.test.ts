@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { Check } from '../core/checks.ts'
+import { CLAUDE_LADDER } from '../core/gears.ts'
 import { lineCheck } from '../core/checks.ts'
-import { Plan, planProblems, readPlan, type Plan as PlanFile } from '../core/planfile.ts'
+import { Plan, planProblems, readPlan, type Plan as PlanFile, type PlanContext } from '../core/planfile.ts'
 import { openObjects, validate, type Problem } from '../core/schema.ts'
 
 // The plan as data: what a schema says of its shape (strict, each fault by its path), and the rules a schema cannot say, one test each with the path it names.
@@ -38,7 +39,7 @@ const PLAN: PlanFile = {
   revisions: [{ at: '2026-11-24', by: 'model', text: 'written' }],
 }
 const withSteps = (...steps: Step[]): PlanFile => ({ ...PLAN, steps })
-const problems = (plan: PlanFile, o?: { templates?: readonly string[] }): Problem[] => planProblems(plan, o)
+const problems = (plan: PlanFile, o?: PlanContext): Problem[] => planProblems(plan, o)
 
 describe('the plan file, its shape', () => {
   test('a plan as written here reads, as the value it is, and every object of its schema is closed', () => {
@@ -80,6 +81,12 @@ describe('the plan file, its shape', () => {
     expect(one({ ...PLAN, decisions: [{ at: 'yesterday', text: 'x' }] }).map(p => p.path)).toEqual(['$.decisions[0].at'])
   })
 
+  test('a fault inside a step\'s agent is named where it is, not on the agent', () => {
+    const agent = { where: 'bogus' as never, use: null, type: null, model: null, effort: null, host: null }
+    const r = validate(Plan, withSteps(step('a', { agent })))
+    expect(r.ok ? [] : r.problems).toEqual([{ path: '$.steps[0].agent.where', message: 'must be one of: subagent, fleet' }])
+  })
+
   test('an id is a short name: lower case, digits and dashes, which is what pace_step_done names', () => {
     for (const id of ['Adr', 'a b', '-a', '', 'a'.repeat(49), 'a_b']) {
       const r = validate(Plan, withSteps(step(id)))
@@ -103,6 +110,12 @@ describe('the plan file, what a schema cannot say', () => {
     expect(problems({ ...PLAN, checks: [...PLAN.checks, check('goal')] })).toEqual([{ path: '$.checks[2].id', message: 'repeats the id of $.checks[0].id' }])
   })
 
+  test('an id may not be the one name every object has, which a lookup by id would find on any object', () => {
+    expect(problems(withSteps(step('constructor')))).toEqual([{ path: '$.steps[0].id', message: 'is a name every object has' }])
+    expect(problems(withSteps(step('a', { substeps: [{ id: 'constructor', title: 'C' }] })))).toEqual([{ path: '$.steps[0].substeps[0].id', message: 'is a name every object has' }])
+    expect(problems({ ...PLAN, checks: [...PLAN.checks, check('constructor')] })).toEqual([{ path: '$.checks[2].id', message: 'is a name every object has' }])
+  })
+
   test('a needs names an earlier step: one that is not a step, a later one and itself are each named', () => {
     expect(problems(withSteps(step('a', { needs: ['nope'] })))).toEqual([{ path: '$.steps[0].needs[0]', message: 'names no step' }])
     expect(problems(withSteps(step('a', { needs: ['b'] }), step('b')))).toEqual([{ path: '$.steps[0].needs[0]', message: 'names a step that does not come before this one' }])
@@ -117,6 +130,12 @@ describe('the plan file, what a schema cannot say', () => {
   test('a parallel group\'s members do not need one another', () => {
     expect(problems(withSteps(step('a', { parallel: 'g' }), step('b', { parallel: 'g', needs: ['a'] })))).toEqual([{ path: '$.steps[1].needs[0]', message: 'needs a step of its own parallel group (g)' }])
     expect(problems(withSteps(step('a', { parallel: 'g' }), step('b', { parallel: 'h', needs: ['a'] })))).toEqual([])
+  })
+
+  test('a parallel group\'s members do not need one another through other steps either', () => {
+    const through = withSteps(step('b', { parallel: 'g' }), step('x', { needs: ['b'] }), step('a', { parallel: 'g', needs: ['x'] }))
+    expect(problems(through)).toEqual([{ path: '$.steps[2].needs[0]', message: 'needs, through x, a step of its own parallel group (g)' }])
+    expect(problems(withSteps(step('b', { parallel: 'g' }), step('x', { needs: ['b'] }), step('a', { parallel: 'h', needs: ['x'] })))).toEqual([])
   })
 
   test('a step for the user has no agent', () => {
@@ -145,6 +164,14 @@ describe('the plan file, what a schema cannot say', () => {
     const efforts = (floor: string, ceiling: string) => problems({ ...PLAN, run: { ...PLAN.run, effort: { floor: floor as never, ceiling: ceiling as never } } })
     expect(efforts('low', 'max')).toEqual([])
     expect(efforts('high', 'low')).toEqual([{ path: '$.run.effort.floor', message: 'is above ceiling (low) on the ladder' }])
+  })
+
+  test('an effort the ladder has not is said so, and not taken for the lowest', () => {
+    const ladder = { models: CLAUDE_LADDER.models, efforts: ['low', 'medium', 'high', 'xhigh'] }
+    const efforts = (floor: string, ceiling: string) => problems({ ...PLAN, run: { ...PLAN.run, effort: { floor: floor as never, ceiling: ceiling as never } } }, { ladder })
+    expect(efforts('low', 'xhigh')).toEqual([])
+    expect(efforts('low', 'max')).toEqual([{ path: '$.run.effort.ceiling', message: 'is not on the ladder' }])
+    expect(efforts('max', 'xhigh')).toEqual([{ path: '$.run.effort.floor', message: 'is not on the ladder' }])
   })
 
   test('an ultra plan has a check that gates the goal, and an auto plan may have none', () => {

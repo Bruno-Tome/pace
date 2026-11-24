@@ -4,7 +4,7 @@
 
 import type { PaceRun } from '../types'
 import { Id, type Plan } from './planfile.ts'
-import { Type, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from './schema.ts'
+import { Type, childPath, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from './schema.ts'
 
 const nullable = <T extends Schema>(schema: T) => Type.Union([schema, Type.Null()])
 const oneOf = <T extends string[]>(...words: [...T]): Type.TUnion<{ [K in keyof T]: Type.TLiteral<T[K]> }> => Type.Union(words.map(w => Type.Literal(w))) as never
@@ -56,7 +56,7 @@ const Ultra = Type.Object({
   quietReviews: Count,
   checkFails: Count,
   models: Type.Object({ floor: Name, ceiling: Name }),
-  gear: Type.Object({ model: Name, effort: Name, subagents: Count, subagentModel: Name, fanout: Type.Boolean() }),
+  gear: Type.Object({ model: Name, effort: Name, subagents: Count, subagentModel: Text, fanout: Type.Boolean() }),
   headroomStreak: Count,
   fanout: Type.Optional(Type.Object({ agentIds: Type.Array(Name), steps: Type.Array(Text), reported: Type.Optional(Type.Array(Name)) })),
   due: Type.Optional(Type.Object({ reason: Text, tail: Type.Optional(Text) })),
@@ -152,12 +152,15 @@ export function toRunFile(run: PaceRun, ctx: RunContext): RunFile {
 
 const finished = (state: string | undefined) => state === 'done' || state === 'skipped'
 
+/** What a record holds under a key of its own: an id like `constructor` is not found on the record's prototype */
+const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined => (record && Object.hasOwn(record, key) ? record[key] : undefined)
+
 /**
  * The run a file holds: no turn under way and no prompt in flight, and the progress of the plan worked out from its steps in the plan's order: how many are done or
  * skipped, of how many (none for a plan with no steps), and the first that is not
  */
 export function fromRunFile(file: RunFile, order: readonly { id: string; title: string }[]): PaceRun {
-  const next = order.find(s => !finished(file.steps[s.id]?.state))
+  const next = order.find(s => !finished(own(file.steps, s.id)?.state))
   return {
     v: 1,
     mode: file.mode,
@@ -183,7 +186,7 @@ export function fromRunFile(file: RunFile, order: readonly { id: string; title: 
     ...(file.checks ? { checks: file.checks } : {}),
     reviews: file.reviews.count,
     ...(file.reviews.due ? { due: file.reviews.due } : {}),
-    done: order.filter(s => finished(file.steps[s.id]?.state)).length,
+    done: order.filter(s => finished(own(file.steps, s.id)?.state)).length,
     ...(order.length ? { total: order.length } : {}),
     ...(next ? { step: next.title } : {}),
     ...(file.hold ? { hold: file.hold } : {}),
@@ -204,13 +207,13 @@ export function runProblems(file: RunFile, plan: Plan): Problem[] {
 
   // The keys are exactly the plan's step ids, and each step's sub-steps are the plan's
   const steps = new Map(plan.steps.map(s => [s.id, s]))
-  for (const s of plan.steps) if (!(s.id in file.steps)) add('$.steps.' + s.id, 'missing: the plan has this step')
+  for (const s of plan.steps) if (!own(file.steps, s.id)) add(childPath('$.steps', s.id), 'missing: the plan has this step')
   for (const [id, run] of Object.entries(file.steps)) {
-    const path = '$.steps.' + id
+    const path = childPath('$.steps', id)
     const planned = steps.get(id)
     if (!planned) { add(path, 'is no step of the plan'); continue }
-    for (const sub of planned.substeps) if (!(sub.id in run.substeps)) add(path + '.substeps.' + sub.id, 'missing: the plan has this sub-step')
-    for (const sub of Object.keys(run.substeps)) if (!planned.substeps.some(x => x.id === sub)) add(path + '.substeps.' + sub, 'is no sub-step of the plan')
+    for (const sub of planned.substeps) if (own(run.substeps, sub.id) === undefined) add(childPath(path + '.substeps', sub.id), 'missing: the plan has this sub-step')
+    for (const sub of Object.keys(run.substeps)) if (!planned.substeps.some(x => x.id === sub)) add(childPath(path + '.substeps', sub), 'is no sub-step of the plan')
     // A step is done when it says who finished it and how, and has every sub-step done
     if (run.state === 'done' && run.done === null) add(path + '.done', 'a step that is done says who finished it and how')
     if (run.state !== 'done' && run.done !== null) add(path + '.done', 'a step that is not done has no record of being finished')
@@ -219,14 +222,14 @@ export function runProblems(file: RunFile, plan: Plan): Problem[] {
   }
 
   // A check the file keeps is the plan's
-  for (const id of Object.keys(file.checks ?? {})) if (!plan.checks.some(c => c.id === id)) add('$.checks.' + id, 'is no check of the plan')
+  for (const id of Object.keys(file.checks ?? {})) if (!plan.checks.some(c => c.id === id)) add(childPath('$.checks', id), 'is no check of the plan')
 
   // A run is done only when every step is done or skipped, and each check that gates the goal passed on the plan's revision as it is now
   if (file.phase === 'done') {
-    const open = plan.steps.filter(s => !finished(file.steps[s.id]?.state)).map(s => s.id)
+    const open = plan.steps.filter(s => !finished(own(file.steps, s.id)?.state)).map(s => s.id)
     if (open.length) add('$.phase', 'is done while a step is not (' + open.join(', ') + ')')
     for (const c of plan.checks.filter(c => c.gate === 'goal')) {
-      const last = file.checks?.[c.id]?.last
+      const last = own(file.checks, c.id)?.last
       if (!(last && last.result === 'pass' && last.revision === file.plan.revision)) add('$.phase', 'is done but the check ' + c.id + ' has no pass at the plan\'s revision (' + file.plan.revision + ')')
     }
   }
