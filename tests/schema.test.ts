@@ -100,7 +100,7 @@ describe('validate', () => {
   })
 
   test('a union is one problem where it sits, unless the value says which of its shapes it means by a constant: then that shape\'s problems', () => {
-    expect(problemsOf({ ...GOOD, kind: 'z' })).toEqual([{ path: '$.kind', message: 'matches none of the allowed shapes' }])
+    expect(problemsOf({ ...GOOD, kind: 'z' })).toEqual([{ path: '$.kind', message: 'must be one of: x, y' }])
     const Wait = strict(Type.Union([
       Type.Object({ kind: Type.Literal('time'), max: Type.Integer() }),
       Type.Object({ kind: Type.Literal('file'), path: Type.String(), max: Type.Integer() }),
@@ -109,6 +109,28 @@ describe('validate', () => {
     expect(r.ok ? [] : r.problems).toEqual([{ path: '$.extra', message: 'unknown key' }, { path: '$.path', message: 'must be string' }])
     const none = validate(Wait, { kind: 'dream', max: 1 })
     expect(none.ok ? [] : none.problems).toEqual([{ path: '$', message: 'matches none of the allowed shapes' }])
+  })
+
+  test('a union of constants says which, and a union of types says which: a value that is none is told what it could be', () => {
+    const U = strict(Type.Object({
+      mode: Type.Union([Type.Literal('auto'), Type.Literal('ultra')]),
+      by: Type.Union([Type.String(), Type.Null()]),
+      n: Type.Union([Type.Integer(), Type.String(), Type.Null()]),
+    }))
+    const r = validate(U, { mode: 'turbo', by: 3, n: true })
+    expect(r.ok ? [] : r.problems).toEqual([
+      { path: '$.by', message: 'must be string or null' },
+      { path: '$.mode', message: 'must be one of: auto, ultra' },
+      { path: '$.n', message: 'must be integer or string or null' },
+    ])
+  })
+
+  test('tells every problem, however many: TypeBox stops at eight unless it is told not to', () => {
+    const Many = strict(Type.Object(Object.fromEntries(Array.from({ length: 30 }, (_, i) => ['k' + i, Type.Integer()]))))
+    const r = validate(Many, Object.fromEntries(Array.from({ length: 30 }, (_, i) => ['k' + i, 'x'])))
+    expect(r.ok ? [] : r.problems.length).toBe(30)
+    const u = validate(Many, { ...Object.fromEntries(Array.from({ length: 30 }, (_, i) => ['k' + i, 1])), extra: 1, more: 2 })
+    expect(u.ok ? [] : u.problems.map(p => p.path)).toEqual(['$.extra', '$.more'])
   })
 
   test('changes nothing: no coercion, no defaults, no clamping', () => {

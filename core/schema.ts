@@ -1,7 +1,10 @@
 // Strict validation of the JSON pace reads (ADR 0029): TypeBox, vendored, with every object closed and every fault given by its path. A value is read as it
 // is: no coercion, no defaults, no clamping. Pure.
 
-import { Type, Value } from '../vendor/typebox/typebox.mjs'
+import { System, Type, Value } from '../vendor/typebox/typebox.mjs'
+
+// TypeBox buffers eight errors unless told otherwise: a file with more than eight faults would tell eight, and the rest only after they were mended
+System.Settings.Set({ maxErrors: 10_000 })
 
 export { Type }
 
@@ -84,6 +87,7 @@ function pathOf(pointer: string, key?: string): string {
  */
 function collapse(faults: Fault[]): Fault[] {
   const gone = new Set<Fault>()
+  const said = new Map<Fault, Fault>()
   const unions = faults.filter(f => f.keyword === 'anyOf' || f.keyword === 'oneOf').sort((a, b) => a.schemaPath.length - b.schemaPath.length)
   for (const union of unions) {
     if (gone.has(union)) continue
@@ -99,9 +103,21 @@ function collapse(faults: Fault[]): Fault[] {
     if (meant.length === 1) {
       for (const [n, fs] of branches) if (n !== meant[0]![0]) fs.forEach(f => gone.add(f))
       gone.add(union)
-    } else branches.forEach(fs => fs.forEach(f => gone.add(f)))
+    } else {
+      const words = unionSaid([...branches.values()])
+      if (words) said.set(union, { ...union, params: { ...union.params, said: words } })
+      branches.forEach(fs => fs.forEach(f => gone.add(f)))
+    }
   }
-  return faults.filter(f => !gone.has(f))
+  return faults.filter(f => !gone.has(f)).map(f => said.get(f) ?? f)
+}
+
+/** What a union none of whose shapes the value is can be told: the constants it could be, or the types, when each shape is only that */
+function unionSaid(branches: Fault[][]): string | null {
+  if (!branches.length) return null
+  if (branches.every(fs => fs.length === 1 && fs[0]!.keyword === 'const')) return 'must be one of: ' + branches.map(fs => String(fs[0]!.params.allowedValue)).join(', ')
+  if (branches.every(fs => fs.length === 1 && fs[0]!.keyword === 'type')) return 'must be ' + branches.map(fs => String(fs[0]!.params.type)).join(' or ')
+  return null
 }
 
 /** What a fault of TypeBox's says, as problems: an unknown key and a missing one each by their own path */
@@ -110,7 +126,7 @@ function problemsOf(f: Fault): Problem[] {
   if (f.keyword === 'required') return (f.params.requiredProperties as string[]).map(key => ({ path: pathOf(f.instancePath, key), message: 'missing' }))
   const path = pathOf(f.instancePath)
   if (f.keyword === 'boolean') return [{ path, message: 'is not allowed here' }]
-  if (f.keyword === 'anyOf' || f.keyword === 'oneOf') return [{ path, message: 'matches none of the allowed shapes' }]
+  if (f.keyword === 'anyOf' || f.keyword === 'oneOf') return [{ path, message: typeof f.params.said === 'string' ? f.params.said : 'matches none of the allowed shapes' }]
   return [{ path, message: f.message }]
 }
 
