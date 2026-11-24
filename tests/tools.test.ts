@@ -458,6 +458,15 @@ describe('sub-steps, ticked by pace_step_done', () => {
     expect('refusal' in far && far.refusal).toContain('has 3 sub-steps')
   })
 
+  test('a title that ends in a full stop is not given a second, in the answer to a step or a sub-step', () => {
+    const steps: Step[] = [{ text: 'Write a.txt containing alpha.', state: 'next', section: null, substeps: [{ id: 'a', title: 'Read it back.', state: 'next' }, { id: 'b', title: 'Say so', state: 'next' }] }, { text: 'Ship it', state: 'next', section: null }]
+    expect(stepDoneResult(steps, 0, false).text).toContain('Ticked step 1: Write a.txt containing alpha. 1 of 2 steps done.')
+    expect(stepDoneResult(steps, 0, false).text).not.toContain('..')
+    expect(stepDoneResult([{ text: 'Ship it?', state: 'next', section: null }], 0, false).text).toContain('Ticked step 1: Ship it? 1 of 1 step done.')
+    expect(substepDoneResult(steps, 0, 0, false).text).toContain('Ticked sub-step 1 of 2 of step 1: Read it back. One sub-step is left: Say so.')
+    expect(substepDoneResult(steps, 0, 0, false).text).not.toContain('..')
+  })
+
   test('a step ticked says what is next, with the sub-steps it has left', () => {
     const next = stepDoneResult([STEPS[0]!, { text: 'Read the rest', state: 'next', section: null }, STEPS[1]!], 1, false)
     expect(next.text).toContain('Next: Draw the band (2 of 3 sub-steps left: Draw the bars; Draw the sparks)')

@@ -226,6 +226,8 @@ export function callOf(name: string, input: unknown, agentId?: string): { call: 
 }
 
 const norm = (s: string) => s.replace(/[*`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+/** A title closed as a sentence: with a full stop, unless it ends in one already or in another mark */
+const sentence = (s: string) => (/[.!?…]$/.test(s) ? s : s + '.')
 const brief = (s: string, n = 70) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const numbered = (steps: readonly Step[], at: readonly number[]) => at.map(i => (i + 1) + ': ' + brief(steps[i]!.text)).join('; ')
 
@@ -276,7 +278,7 @@ export function substepDoneResult(steps: readonly Step[], index: number, sub: nu
   const where = 'sub-step ' + (sub + 1) + ' of ' + subs.length + ' of step ' + (index + 1)
   if (wasDone) return ok(where.charAt(0).toUpperCase() + where.slice(1) + ' is already ticked: nothing was changed.')
   const left = subs.filter((s, i) => i !== sub && s.state !== 'done')
-  return ok('Ticked ' + where + ': ' + brief(subs[sub]!.title, 80) + '. ' + (left.length === 1 ? 'One sub-step is left: ' : left.length + ' sub-steps are left: ') + left.map(s => brief(s.title, 60)).join('; ') + '. The step is ticked with the last one.')
+  return ok('Ticked ' + where + ': ' + sentence(brief(subs[sub]!.title, 80)) + ' ' + (left.length === 1 ? 'One sub-step is left: ' : left.length + ' sub-steps are left: ') + left.map(s => brief(s.title, 60)).join('; ') + '. The step is ticked with the last one.')
 }
 
 /** `pace_step_done`'s answer for step `index` of `steps` as they were before it: ticked now, or already ticked and left as it was; `checking`: that was the last step and pace is starting the goal's Check */
@@ -285,7 +287,7 @@ export function stepDoneResult(steps: readonly Step[], index: number, wasDone: b
   const count = done + ' of ' + plural(steps.length, 'step') + ' done'
   if (wasDone) return ok('Step ' + (index + 1) + ' is already ticked: nothing was changed. ' + count + '.')
   const next = steps.findIndex((s, i) => i !== index && s.state !== 'done')
-  return ok('Ticked step ' + (index + 1) + ': ' + brief(steps[index]!.text, 80) + '. ' + count + '. ' + (next < 0 ? 'Every step is ticked.' + (checking ? " Pace now runs the plan's Check by itself and wakes you with a pass, or with the failure's output and a review to do. Do not claim the goal. End your turn." : '') : 'Next: ' + brief(steps[next]!.text, 80) + subsLeft(steps[next]!)))
+  return ok('Ticked step ' + (index + 1) + ': ' + sentence(brief(steps[index]!.text, 80)) + ' ' + count + '. ' + (next < 0 ? 'Every step is ticked.' + (checking ? " Pace now runs the plan's Check by itself and wakes you with a pass, or with the failure's output and a review to do. Do not claim the goal. End your turn." : '') : 'Next: ' + brief(steps[next]!.text, 80) + subsLeft(steps[next]!)))
 }
 
 /** What a step still has of its sub-steps, for the answer that names it as the next: how many are left, of how many, and which; nothing for a step with none */
