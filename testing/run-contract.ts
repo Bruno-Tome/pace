@@ -143,6 +143,23 @@ export function runContract(host: string, make: (port: RunHost) => Runner): void
       expect(stale.calls.all[stale.calls.all.length - 1]).toBe('check 3')
     })
 
+    test('ticking the last step starts the Check with no pace_goal, and the pass ends the run; a fail goes on, a stale pass runs again', async () => {
+      const NEARLY: Step[] = STEPS.map((s, i) => (i === 2 ? s : { ...s, state: 'done' as const }))
+      const last = (revision: number) => call({ tool: 'pace_step_done', step: 3, evidence: 'x' }, { revision, steps: NEARLY })
+      const ticked = await scene({ ...START, ultra: ULTRA } as RunEvent, PACE_TURN, last(2), END)
+      expect(ticked.calls.all).toContain('check 2')
+      expect(ticked.calls.all.filter(c => c.startsWith('check')).length).toBe(1)
+      await ticked.run.dispatch({ at: T, kind: 'check.finished', result: 'pass', revision: 2, current: 2, allTicked: true })
+      expect(ticked.run.state().phase).toBe('done')
+      expect(ticked.calls.sends[ticked.calls.sends.length - 1]).toContain('closing report')
+      const failed = await scene({ ...START, ultra: ULTRA } as RunEvent, PACE_TURN, last(2), END, { at: T, kind: 'check.finished', result: 'fail', revision: 2, current: 2, allTicked: true, output: 'FAIL 3' })
+      expect(failed.run.state().phase).toBe('running')
+      expect(failed.calls.sends[failed.calls.sends.length - 1]).toContain('FAIL 3')
+      const stale = await scene({ ...START, ultra: ULTRA } as RunEvent, PACE_TURN, last(2), END, { at: T, kind: 'check.finished', result: 'pass', revision: 2, current: 3, allTicked: true })
+      expect(stale.calls.all[stale.calls.all.length - 1]).toBe('check 3')
+      expect(stale.run.state().phase).not.toBe('done')
+    })
+
     test('a compaction changes nothing: the run resumes from its state', async () => {
       const { run, calls } = await scene(START, PACE_TURN, call({ tool: 'pace_step_done', step: 2, evidence: 'x' }))
       const n = calls.all.length

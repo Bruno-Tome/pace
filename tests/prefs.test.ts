@@ -22,6 +22,12 @@ test('an ultra pace run reads back whole from a session\'s stored modes', () => 
   expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: ULTRA } }).auto).toEqual({ ...RUN, ultra: ULTRA })
 })
 
+test('how an ultra run finishes reads back, and a value that is neither is dropped', () => {
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: { ...ULTRA, finish: 'model' } } }).auto).toEqual({ ...RUN, ultra: { ...ULTRA, finish: 'model' } })
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: { ...ULTRA, finish: 'pace' } } }).auto).toEqual({ ...RUN, ultra: { ...ULTRA, finish: 'pace' } })
+  expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: { ...ULTRA, finish: 'whenever' } } }).auto).toEqual({ ...RUN, ultra: ULTRA })
+})
+
 test('a run stored by an older pace, without ultra pace, reads as plain auto mode', () => {
   expect(prefsFrom({}, { at: 0, auto: RUN }).auto).toEqual(RUN)
 })

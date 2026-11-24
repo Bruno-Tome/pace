@@ -963,7 +963,8 @@ describe('ultra pace, what its own decision tests held (ported from tests/ultra.
   })
 
   test('once every subagent reported, a turn integrates their work, and then work goes on', () => {
-    const fan = play([{ ...START, ultra: { ...ULTRA, gear: fanGear } }]).state
+    // This fixture ticks the one step left, as an incidental: it is about the fan-out, so the model claims the goal here (finish: model) and pace starts no Check on the tick
+    const fan = play([{ ...START, ultra: { ...ULTRA, gear: fanGear, finish: 'model' as const } }]).state
     const out = play([PACE_TURN, TICK(2, PAR3), { ...END, steps: PAR3 }, { kind: 'agents', ids: ['a1'], started: ['Right'] }, { kind: 'report', agentId: 'a1' }], room({ headroom: 'push', gear: fanGear, subagents: 3 }), fan)
     expect(sent(out.effects)[0]!.prompt).toContain('Integrate the subagents')
     const next = play([PACE_TURN, { ...END, progressed: true }], room(), out.state)
@@ -1008,5 +1009,98 @@ describe('what a turn the engine started clears, a block, and a start under a tu
     const claimed = play([U_START, PACE_TURN, { kind: 'tool', call: { tool: 'pace_goal', summary: 's' }, steps: STEPS, revision: 1 }, END]).state
     const again = play([{ kind: 'tool', call: { tool: 'pace_goal', summary: 's' }, steps: STEPS }], room(), claimed)
     expect(answered(again.effects)[0]!.text).toContain('already running')
+  })
+})
+
+describe('ultra pace, ending on its own pass (run.finish: pace)', () => {
+  const NEARLY: Step[] = [{ text: 'Read the feed', state: 'done', section: 'A' }, { text: 'Draw the band', state: 'done', section: 'A' }, { text: 'Ship it', state: 'now', section: 'A' }]
+  const ALL: Step[] = NEARLY.map(s => ({ ...s, state: 'done' as const }))
+  const LAST = (revision = 2) => ({ kind: 'tool', call: { tool: 'pace_step_done', step: 3, evidence: 'ran it' }, steps: NEARLY, revision })
+  const FIRST = { kind: 'tool', call: { tool: 'pace_step_done', step: 2, evidence: 'ran it' }, steps: [{ ...NEARLY[0]!, state: 'done' as const }, { ...NEARLY[1]!, state: 'now' as const }, { ...NEARLY[2]!, state: 'next' as const }], revision: 2 }
+  const checks = (fx: Effect[]) => fx.filter(e => e.kind === 'check')
+  const finished = (over: Record<string, unknown> = {}) => ({ kind: 'check.finished', result: 'pass', revision: 2, current: 2, allTicked: true, ...over })
+
+  test('ticking the last step starts the Check, with no pace_goal, and tells the model so', () => {
+    const out = play([U_START, PACE_TURN, LAST()])
+    expect(checks(out.effects)).toEqual([{ kind: 'check', revision: 2 }])
+    expect(out.state.check).toEqual({ revision: 2 })
+    expect(answered(out.effects)[0]!.text).toContain('runs the plan\'s Check by itself')
+    expect(answered(out.effects)[0]!.text).toContain('Do not claim the goal')
+  })
+
+  test('a step that is not the last starts nothing', () => {
+    const out = play([U_START, PACE_TURN, FIRST])
+    expect(checks(out.effects)).toEqual([])
+    expect(out.state.check).toBeNull()
+    expect(answered(out.effects)[0]!.text).not.toContain('Check')
+  })
+
+  test('with finish: model the last tick starts nothing, as before: the model claims the goal', () => {
+    const out = play([{ ...U_START, ultra: { ...ULTRA, finish: 'model' } }, PACE_TURN, LAST()])
+    expect(checks(out.effects)).toEqual([])
+    expect(out.state.check).toBeNull()
+    expect(answered(out.effects)[0]!.text).not.toContain('by itself')
+  })
+
+  test('a plan with no Check has nothing to start: the goal is verified as before', () => {
+    const out = play([{ ...U_START, ultra: { ...ULTRA, check: null } }, PACE_TURN, LAST()])
+    expect(checks(out.effects)).toEqual([])
+  })
+
+  test('the pass ends the run with the closing report once the turn is over, though the model never claimed the goal', () => {
+    const waiting = play([U_START, PACE_TURN, LAST(), END])
+    expect(waiting.state.phase).toBe('waiting')
+    expect(sent(waiting.effects)).toEqual([])
+    const out = play([finished()], room(), waiting.state)
+    expect(out.state.phase).toBe('done')
+    expect(sent(out.effects)[0]!.prompt).toContain('closing report')
+  })
+
+  test('a failure goes to the next prompt with the output, the run goes on, and the next last tick starts the Check again', () => {
+    const failed = play([U_START, PACE_TURN, LAST(), END, finished({ result: 'fail', output: 'FAIL 3 tests' })])
+    expect(failed.state.phase).toBe('running')
+    expect(sent(failed.effects)[0]!.prompt).toContain('FAIL 3 tests')
+    // The review changed nothing in the log, so the plan's revision is the same: ticking the last step again is new work all the same
+    const again = play([PACE_TURN, LAST(2)], room(), failed.state)
+    expect(checks(again.effects)).toEqual([{ kind: 'check', revision: 2 }])
+    const out = play([END, finished()], room(), again.state)
+    expect(out.state.phase).toBe('done')
+  })
+
+  test('a pass for a plan that was revised while it ran is stale: it runs again, and the run is not over', () => {
+    const out = play([U_START, PACE_TURN, LAST(2), END, finished({ revision: 2, current: 3 })])
+    expect(out.state.phase).not.toBe('done')
+    expect(checks(out.effects)).toEqual([{ kind: 'check', revision: 3 }])
+  })
+
+  test('a model that ticks the last step in the plan file itself starts it too, when its turn ends', () => {
+    const out = play([U_START, PACE_TURN, { ...END, steps: ALL, ticked: true, revision: 4 }])
+    expect(checks(out.effects)).toEqual([{ kind: 'check', revision: 4 }])
+    expect(out.state.check).toEqual({ revision: 4 })
+    expect(out.state.phase).toBe('waiting')
+    expect(sent(out.effects)).toEqual([])
+  })
+
+  test('a turn that ticked a step but not the last, or that ticked none, starts nothing', () => {
+    expect(checks(play([U_START, PACE_TURN, { ...END, steps: NEARLY, ticked: true, revision: 4 }]).effects)).toEqual([])
+    expect(checks(play([U_START, PACE_TURN, { ...END, steps: ALL, revision: 4 }]).effects)).toEqual([])
+  })
+
+  test('a Check already running is not started again at the turn that ticked the last step', () => {
+    const out = play([U_START, PACE_TURN, LAST(2), { ...END, steps: ALL, ticked: true, revision: 2 }])
+    expect(checks(out.all)).toEqual([{ kind: 'check', revision: 2 }])
+  })
+
+  test('a resume gives the Check its tries back: the streak that parked the run is cleared', () => {
+    let s = play([U_START, PACE_TURN, LAST(), END]).state
+    for (let i = 0; i < 3; i++) {
+      s = play([finished({ result: 'fail', output: 'x' })], room(), s).state
+      if (i < 2) s = play([PACE_TURN, LAST(2), END], room(), s).state
+    }
+    expect(s.phase).toBe('paused')
+    expect(s.checks!.goal!.streak).toBe(3)
+    const resumed = play([{ kind: 'resume', lacks: null }], room(), s).state
+    expect(resumed.checks).toBeUndefined()
+    expect(resumed.ultra!.checkFails).toBe(0)
   })
 })

@@ -82,7 +82,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       'goal'`, `when: 'last-step'`; `PaceRun` gains an additive
   `checks?` (last result, running, runs, fails), read back strictly and older runs read as none. `core/run.ts` asks `checkOf` instead of its own check state; `tests/run-invariants.test.ts`
   and the existing autopilot and ultrapilot suites stay green unchanged.
-- [ ] **`run.finish: 'pace'`.**
+- [x] **`run.finish: 'pace'`.**
       When the last step is ticked (a `pace_step_done`, or a plan tick), pace starts every `last-step` goal check on
       its own timer and ends the run on a pass at the current
   revision, with the closing prompt as today; a fail goes to the next prompt with the output's tail and the run goes on; `checkFailLimit` fails in a row park it; a step ticked after a pass makes

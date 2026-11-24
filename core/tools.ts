@@ -210,13 +210,13 @@ export function resolveStep(steps: readonly Step[], ref: string | number): { ind
 
 const ok = (words: string): ToolResult => ({ ok: true, text: words })
 
-/** `pace_step_done`'s answer for step `index` of `steps` as they were before it: ticked now, or already ticked and left as it was */
-export function stepDoneResult(steps: readonly Step[], index: number, wasDone: boolean): ToolResult {
+/** `pace_step_done`'s answer for step `index` of `steps` as they were before it: ticked now, or already ticked and left as it was; `checking`: that was the last step and pace is starting the goal's Check */
+export function stepDoneResult(steps: readonly Step[], index: number, wasDone: boolean, checking = false): ToolResult {
   const done = steps.filter(s => s.state === 'done').length + (wasDone ? 0 : 1)
   const count = done + ' of ' + plural(steps.length, 'step') + ' done'
   if (wasDone) return ok('Step ' + (index + 1) + ' is already ticked: nothing was changed. ' + count + '.')
   const next = steps.findIndex((s, i) => i !== index && s.state !== 'done')
-  return ok('Ticked step ' + (index + 1) + ': ' + brief(steps[index]!.text, 80) + '. ' + count + '. ' + (next < 0 ? 'Every step is ticked.' : 'Next: ' + brief(steps[next]!.text, 80)))
+  return ok('Ticked step ' + (index + 1) + ': ' + brief(steps[index]!.text, 80) + '. ' + count + '. ' + (next < 0 ? 'Every step is ticked.' + (checking ? " Pace now runs the plan's Check by itself and wakes you with a pass, or with the failure's output and a review to do. Do not claim the goal. End your turn." : '') : 'Next: ' + brief(steps[next]!.text, 80)))
 }
 
 export const replanResult = (): ToolResult => ok('Noted: a review of the plan is owed. It starts when this turn is over and no wait is set; until then, carry on with the step in hand.')

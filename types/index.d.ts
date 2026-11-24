@@ -54,6 +54,8 @@ export type PaceUltra = {
   check: string | null
   /** The subagent types the goal's `Reviewers:` line named at the start: quality gates, left out of the gear's subagent count */
   reviewers?: string[]
+  /** Who ends the run: pace, on a pass of the goal's Check once the last step is ticked (the default), or the model, by claiming the goal with `pace_goal` */
+  finish?: 'pace' | 'model'
   /** Minutes the check may run, from the plan's `Check timeout:` line as captured at the start; absent: ten */
   checkTimeout?: number
   phase: 'plan' | 'work' | 'fanout' | 'integrate' | 'review' | 'verify'
