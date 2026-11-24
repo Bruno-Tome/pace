@@ -1,0 +1,141 @@
+// Strict validation of the JSON pace reads (ADR 0029): TypeBox, vendored, with every object closed and every fault given by its path. A value is read as it
+// is: no coercion, no defaults, no clamping. Pure.
+
+import { Type, Value } from '../vendor/typebox/typebox.mjs'
+
+export { Type }
+
+/** A schema: TypeBox's, which is JSON Schema */
+export type Schema = Type.TSchema
+
+/** What a schema's value is, as TypeScript sees it */
+export type Static<T extends Schema> = Type.Static<T>
+
+/** What is wrong at a place in a value: its path from the root (`$.steps[2].needs[0]`) and what */
+export type Problem = { path: string; message: string }
+
+/** A value that passed its schema, or every problem it has */
+export type Checked<T> = { ok: true; value: T } | { ok: false; problems: Problem[] }
+
+type Json = Record<string, unknown>
+const isJson = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** A deep copy of a schema, keeping what TypeBox hides on it (its kind marker is not enumerable) */
+function copy(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(copy)
+  if (!isJson(v)) return v
+  const out: Json = {}
+  for (const key of Object.getOwnPropertyNames(v)) {
+    const d = Object.getOwnPropertyDescriptor(v, key)!
+    Object.defineProperty(out, key, { ...d, value: copy(d.value) })
+  }
+  return out
+}
+
+/** The keys whose values are data, not schemas, and are left as they are */
+const DATA = new Set(['const', 'default', 'enum', 'examples'])
+
+function close(v: unknown): void {
+  if (Array.isArray(v)) return v.forEach(close)
+  if (!isJson(v)) return
+  if (v.type === 'object' && (v.additionalProperties === undefined || v.additionalProperties === true)) v.additionalProperties = false
+  for (const key of Object.keys(v)) if (!DATA.has(key)) close(v[key])
+}
+
+/** A copy of the schema with every object in it closed, however deep: a key it does not name is an error. What was closed already stays so */
+export function strict<T extends Schema>(schema: T): T {
+  const closed = copy(schema)
+  close(closed)
+  return closed as T
+}
+
+/** The paths of the objects a schema leaves open: `.key` a property, `[]` an item, `[*]` a record's value, `|n` a union's nth shape; none when it is strict */
+export function openObjects(schema: Schema): string[] {
+  const out: string[] = []
+  const walk = (node: unknown, path: string): void => {
+    if (!isJson(node)) return
+    if (node.type === 'object' && node.additionalProperties !== false) out.push(path)
+    for (const [key, sub] of Object.entries(isJson(node.properties) ? node.properties : {})) walk(sub, path + '.' + key)
+    for (const sub of Object.values(isJson(node.patternProperties) ? node.patternProperties : {})) walk(sub, path + '[*]')
+    walk(node.additionalProperties, path + '[*]')
+    if (Array.isArray(node.items)) node.items.forEach((sub, i) => walk(sub, path + '[' + i + ']'))
+    else walk(node.items, path + '[]')
+    walk(node.additionalItems, path + '[]')
+    for (const word of ['anyOf', 'oneOf', 'allOf']) if (Array.isArray(node[word])) (node[word] as unknown[]).forEach((sub, i) => walk(sub, path + '|' + i))
+    for (const word of ['not', 'if', 'then', 'else', 'contains']) walk(node[word], path)
+    for (const [key, sub] of Object.entries(isJson(node.$defs) ? node.$defs : {})) walk(sub, path + '#' + key)
+  }
+  walk(schema, '$')
+  return out
+}
+
+type Fault = { keyword: string; schemaPath: string; instancePath: string; params: Json; message: string }
+
+/** A path as people read it: `$.steps[2].needs[0]`, a key that is no plain name in quotes */
+function pathOf(pointer: string, key?: string): string {
+  const segments = pointer.split('/').slice(1).map(s => s.replace(/~1/g, '/').replace(/~0/g, '~'))
+  if (key !== undefined) segments.push(key)
+  return segments.reduce((path, s) => path + (/^\d+$/.test(s) ? '[' + s + ']' : /^[A-Za-z_][\w-]*$/.test(s) ? '.' + s : '[' + JSON.stringify(s) + ']'), '$')
+}
+
+/**
+ * A union's faults reduced to what helps: where the value says which shape it means by a constant (the `kind` of a wait item), that shape's faults;
+ * where it does not, one fault at the union. TypeBox reports every shape's faults, which is a page to read for one mistake.
+ */
+function collapse(faults: Fault[]): Fault[] {
+  const gone = new Set<Fault>()
+  const unions = faults.filter(f => f.keyword === 'anyOf' || f.keyword === 'oneOf').sort((a, b) => a.schemaPath.length - b.schemaPath.length)
+  for (const union of unions) {
+    if (gone.has(union)) continue
+    const prefix = union.schemaPath + '/' + union.keyword + '/'
+    const branches = new Map<number, Fault[]>()
+    for (const f of faults) {
+      if (f === union || gone.has(f) || !f.schemaPath.startsWith(prefix)) continue
+      const n = Number(f.schemaPath.slice(prefix.length).split('/')[0])
+      branches.set(n, [...(branches.get(n) ?? []), f])
+    }
+    // A shape whose constant the value has: none of its faults is a constant that differs
+    const meant = [...branches.entries()].filter(([, fs]) => !fs.some(f => f.keyword === 'const'))
+    if (meant.length === 1) {
+      for (const [n, fs] of branches) if (n !== meant[0]![0]) fs.forEach(f => gone.add(f))
+      gone.add(union)
+    } else branches.forEach(fs => fs.forEach(f => gone.add(f)))
+  }
+  return faults.filter(f => !gone.has(f))
+}
+
+/** What a fault of TypeBox's says, as problems: an unknown key and a missing one each by their own path */
+function problemsOf(f: Fault): Problem[] {
+  if (f.keyword === 'additionalProperties') return (f.params.additionalProperties as string[]).map(key => ({ path: pathOf(f.instancePath, key), message: 'unknown key' }))
+  if (f.keyword === 'required') return (f.params.requiredProperties as string[]).map(key => ({ path: pathOf(f.instancePath, key), message: 'missing' }))
+  const path = pathOf(f.instancePath)
+  if (f.keyword === 'boolean') return [{ path, message: 'is not allowed here' }]
+  if (f.keyword === 'anyOf' || f.keyword === 'oneOf') return [{ path, message: 'matches none of the allowed shapes' }]
+  return [{ path, message: f.message }]
+}
+
+/** A value checked against a schema: the very value when it holds, else every problem it has, by path, in the order of the paths. Nothing is changed in it */
+export function validate<T extends Schema>(schema: T, value: unknown): Checked<Static<T>> {
+  const found = Value.Errors(schema, value) as Fault[]
+  if (!found.length) return { ok: true, value: value as Static<T> }
+  // A closed object says an unknown key twice: as its own fault, and as the key failing the schema `false` that stands for any other
+  const faults = found.filter(f => !(f.keyword === 'boolean' && f.schemaPath.endsWith('/additionalProperties')))
+  const problems = collapse(faults).flatMap(problemsOf)
+  const seen = new Set<string>()
+  const unique = problems.filter(p => { const k = p.path + '\n' + p.message; return seen.has(k) ? false : (seen.add(k), true) })
+  return { ok: false, problems: unique.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.message < b.message ? -1 : a.message > b.message ? 1 : 0)) }
+}
+
+/** Text parsed as JSON and checked: text that is no JSON is one problem at the root */
+export function readStrict<T extends Schema>(schema: T, text: string): Checked<Static<T>> {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch (e) {
+    return { ok: false, problems: [{ path: '$', message: 'is not JSON: ' + (e instanceof Error ? e.message : String(e)) }] }
+  }
+  return validate(schema, value)
+}
+
+/** Problems in a sentence: each by its path and what is wrong, `$.sub.a missing; $.extra unknown key` */
+export const problemsText = (problems: readonly Problem[]): string => problems.map(p => p.path + ' ' + p.message).join('; ')

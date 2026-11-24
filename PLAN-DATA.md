@@ -119,7 +119,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       in `vendor/typebox/VERSION`), imported by a test
   that runs in `claude plugin test .` and one on Node; `tsc` and `oxlint` cover or ignore it on purpose; the README's requirements say the plugin still needs no `npm install`. If the engine cannot load it, stop:
   log what failed and hand the user a task (`pace_block`), do not work around it.
-- [ ] **`core/schema.ts`: strict, with paths.**
+- [x] **`core/schema.ts`: strict, with paths.**
       `strict(schema)` closes every object, recursively; `validate(schema, value)` returns the value or `[{ path,
       message }]`; `readStrict(schema, text)` parses and validates;
   no coercion, no defaults, no clamping. Red: an unknown key, a wrong type, a missing key, an extra array item, a number out of range, each failing with its path; a test that walks every exported schema
