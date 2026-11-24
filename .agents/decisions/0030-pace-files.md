@@ -70,6 +70,8 @@ A run on a plan file is kept in `run.json` (`core/runstore.ts`): the host saves 
 
 The run also carries the plan's checks as data, captured at its start (`planChecks`), and the plan's revision and ticks as it last saw them (`seen`): the plan's definitions stay the plan's (every id in `planChecks` is a check of the plan), and the run keeps what it ran, as it keeps the `Check:` line of a Markdown plan, so an edit of the plan changes nothing of what that run runs.
 
+The plan's policy (`run` in the plan file) is read once, at the start, by `core/policy.ts`: what the start needs comes back for the host, and what the run reads as it goes is kept in the run (`policy`), captured like the checks. A flag of the command that started the run overrides the plan's value, and the override is said in the answer and logged in the run file. A Markdown plan has no policy and the defaults stand.
+
 The count of ticks (`ticks`) grows with each step ticked, reopened or dropped, and a Check notes it when it starts, so a pass is stale once a step moved though as many are done. A Markdown plan has no count and the steps done stand in.
 
 A run is done when every step is, and an ultra run also when each goal check passed on the plan's revision (auto mode runs no check). On a plan file the plan's own Check does not end a run with steps left, which a claim on a Markdown plan does (ADR 28): a plan file's run is done only as its file says.

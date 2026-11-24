@@ -190,3 +190,39 @@ test('a check that runs on each step starts with a tick, by its id, as data, and
   expect(file.planChecks.map((c: { id: string }) => c.id)).toEqual(['goal', 'lint'])
   expect(file.checks.lint).toMatchObject({ running: null, runs: 1, last: { result: 'pass' } })
 })
+
+const POLICY = { ...plan, run: { ...plan.run, maxTurns: 300, finish: 'model' as const, burst: true, ignoreWeeks: ['fable'], subagents: { allowed: false, max: 2, model: 'haiku' }, effort: { floor: 'low' as const, ceiling: 'medium' as const }, reviewEvery: 2, checkFailLimit: 2 } }
+const POLICY_TEXT = planText(POLICY)
+function policyWorld(on: any) {
+  const w = world(on)
+  w.stored.prefs = { band: true, line: true, onboarded: true }
+  w.files['/tmp/.pace/plan.json'] = POLICY_TEXT
+  w.files['/tmp/.pace/run.json'] = JSON.stringify(seedRun(POLICY, [], 1, 1, sha256Hex(POLICY_TEXT)), null, 2) + '\n'
+  return w
+}
+
+test('the plan file\'s policy drives the run: its turns, its burst and ignored weeks, who ends it, the gear within its limits, and what the run reads as it goes is kept', async ($, on) => {
+  const w = policyWorld(on)
+  await start($)
+  await pace($, 'ultra .pace/plan.json')
+  await w.clock.advance(1)
+  expect(runOf(w)).toMatchObject({
+    max: 300, burst: true, ignore: ['fable'], ultra: { finish: 'model', gear: { subagents: 0, fanout: false, effort: 'medium' } },
+    run: { policy: { reviewEvery: 2, checkFailLimit: 2, subagents: { allowed: false }, git: { commit: 'per-step', push: 'never' } } },
+  })
+  // The plan's git policy rides on the prompt
+  expect(w.submitted[0]).toContain("The plan's git policy: commit after each step")
+  const file = JSON.parse(w.files['/tmp/.pace/run.json']!)
+  expect(file.policy.reviewEvery).toBe(2)
+})
+
+test('the turns of the command override the plan\'s, the answer says so, and the log of the run file keeps it', async ($, on) => {
+  const w = policyWorld(on)
+  await start($)
+  await pace($, 'auto .pace/plan.json 50')
+  await w.clock.advance(1)
+  expect(runOf(w)).toMatchObject({ max: 50 })
+  expect(w.toasts.some(t => t.includes('max turns: the plan says 300, the command 50'))).toBe(true)
+  const file = JSON.parse(w.files['/tmp/.pace/run.json']!)
+  expect(file.log.map((l: { event: string; detail: string }) => [l.event, l.detail])).toContainEqual(['override', 'max turns: the plan says 300, the command 50'])
+})

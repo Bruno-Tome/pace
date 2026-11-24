@@ -23,8 +23,9 @@ export type PaceCommand =
   | { kind: 'line'; on: boolean }
   | { kind: 'warm'; mode: PaceWarmMode }
   | { kind: 'plan'; files: string[] }
-  | { kind: 'auto'; plan: string; max: number }
-  | { kind: 'ultra'; plan: string; max: number; floor?: string; ceiling?: string }
+  /** `turnsGiven`: the command named the turns, which override the plan file's policy; otherwise `max` is the default */
+  | { kind: 'auto'; plan: string; max: number; turnsGiven?: true }
+  | { kind: 'ultra'; plan: string; max: number; turnsGiven?: true; floor?: string; ceiling?: string }
   | { kind: 'stop'; ultra: boolean }
   | { kind: 'burst'; on: boolean }
   | { kind: 'ignore'; model: string; on: boolean }
@@ -83,7 +84,7 @@ function autoOf(rest: string): PaceCommand {
   const m = /^(\S+)(?:\s+(\d+))?$/.exec(rest || DEFAULT_PLAN)
   if (!m) return { kind: 'error', text: AUTO_USAGE }
   if (tooMany(m[2])) return { kind: 'error', text: TOO_MANY }
-  return { kind: 'auto', plan: m[1]!, max: turns(m[2], AUTO_TURNS) }
+  return { kind: 'auto', plan: m[1]!, max: turns(m[2], AUTO_TURNS), ...(m[2] ? { turnsGiven: true as const } : {}) }
 }
 
 function ultraOf(rest: string): PaceCommand {
@@ -96,7 +97,7 @@ function ultraOf(rest: string): PaceCommand {
   const m = /^(\S+)?(?:\s+(\d+))?(?:\s+([\w.-]+)\.\.([\w.-]+))?$/.exec(rest)
   if (!m) return { kind: 'error', text: ULTRA_USAGE }
   if (tooMany(m[2])) return { kind: 'error', text: TOO_MANY }
-  return { kind: 'ultra', plan: m[1] ?? DEFAULT_PLAN, max: turns(m[2], ULTRA_TURNS), ...(m[3] ? { floor: m[3], ceiling: m[4]! } : {}) }
+  return { kind: 'ultra', plan: m[1] ?? DEFAULT_PLAN, max: turns(m[2], ULTRA_TURNS), ...(m[2] ? { turnsGiven: true as const } : {}), ...(m[3] ? { floor: m[3], ceiling: m[4]! } : {}) }
 }
 
 /** What `/pace <args>` asks for; an error that says what it takes when it cannot be read */

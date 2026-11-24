@@ -16,7 +16,7 @@
 import { atom, read, update } from 'claude-code'
 import type { ElementConstructor, EngineInterface as Engine, Register, RenderElement, RenderInput, TextProps } from 'claude-code'
 
-import type { Pace, PaceAuto, PaceCacheInfo, PaceCacheTtl, PaceGear, PaceSnapshot, PacePrefs, PaceReading, PaceSample, PaceSpend, PaceUltra, PaceWarmMode } from '../types'
+import type { Pace, PaceAuto, PacePolicy, PaceCacheInfo, PaceCacheTtl, PaceGear, PaceSnapshot, PacePrefs, PaceReading, PaceSample, PaceSpend, PaceUltra, PaceWarmMode } from '../types'
 import { alertsOf } from '../core/alerts.ts'
 import { AUTO_TURNS, commandOf, DEFAULT_PLAN, ULTRA_TURNS, USAGE, type PaceCommand } from '../core/command.ts'
 import { route, ACTIVITY_WHERE, callOf, clearedBy, idle, markerEvents, NO_RUN, rearm, runEffects, runner, TOOLS, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, type RunHost, liveOf, answerQuestions, askedAbout, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, fanoutPrompt, ultraProtocol, type Host, type PaceAction, type Surface } from '../core/api.ts'
@@ -37,6 +37,7 @@ import { namedChecks, type Check } from '../core/checks.ts'
 import { resolvePlan } from '../core/plan.ts'
 import { isJsonPlan, PLAN_FILE } from '../core/paths.ts'
 import { checkArgv, checkStart, confinedArgv } from '../core/checkrun.ts'
+import { clampGear, policyStart, type PolicyStart } from '../core/policy.ts'
 import { recallRun } from '../core/runstore.ts'
 import { lacksOf, planFacts, planMoved, planState, underway, type PlanState } from '../core/planread.ts'
 import { coldAt, roomOf, type Room } from '../core/throttle.ts'
@@ -910,7 +911,13 @@ const SIDEBAR_COLUMNS = 46
 /** The model ultra pace drops to at its lightest, unless told otherwise */
 const ULTRA_FLOOR = 'sonnet'
 /** A plan waiting on the onboarding pane's Start, and ultra pace's run on it */
-let pendingPlan: { plan: string; max: number; ultra?: PaceUltra } | null = null
+/** What a plan file's policy adds to a start: the policy the run keeps, and its burst and ignored weeks (core/policy.ts) */
+type StartExtra = { policy: PacePolicy; burst?: true; ignore?: string[] }
+let pendingPlan: { plan: string; max: number; ultra?: PaceUltra; extra?: StartExtra } | null = null
+
+const extraOf = (p: PolicyStart | null): StartExtra | undefined => (p ? { policy: p.policy, ...(p.burst ? { burst: true as const } : {}), ...(p.ignore.length ? { ignore: p.ignore } : {}) } : undefined)
+/** What the command overrode of the plan's policy, as the answer ends */
+const overriddenText = (p: PolicyStart | null): string => (p?.policy.overrides ? ` · the command overrides the plan: ${p.policy.overrides.join('; ')}` : '')
 /** The effort the main loop last asked for: the user's, which ultra pace's cruise gear keeps */
 let lastEffort: PaceGear['effort'] = 'high'
 /** The plan as the last turn left it, for ultra pace's ticks and lock; null before one was read */
@@ -1135,7 +1142,7 @@ function dropPending(): void {
 }
 
 /** Starts a run; what it stopped of the other mode, if anything, for the answer */
-async function startAuto($: Engine, plan: string, max: number, ultra?: PaceUltra): Promise<string | undefined> {
+async function startAuto($: Engine, plan: string, max: number, ultra?: PaceUltra, extra?: StartExtra): Promise<string | undefined> {
   const was = await autoOf($)
   const stopped = was && !!was.ultra !== !!ultra ? (was.ultra ? 'Ultra pace stopped' : 'Auto mode stopped') : undefined
   dropPending()
@@ -1153,8 +1160,8 @@ async function startAuto($: Engine, plan: string, max: number, ultra?: PaceUltra
   inCommand = true
   // Last, with nothing awaited after it: a prompt sent while the command's hook still runs is refused and lost (the host sends it once the hook has returned)
   await r.dispatch({
-    at: await $.clock.now(), kind: 'start', plan, max, lacks: null, ...(working ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.ok && facts.facts.kind === 'json' ? { checks: facts.facts.checks } : {}),
-    ...(ultra ? { ultra: { goal: ultra.goal, check: ultra.check, models: ultra.models, gear: ultra.gear, phase: 'plan' as const, ...(ultra.reviewers ? { reviewers: ultra.reviewers } : {}), ...(ultra.checkTimeout ? { checkTimeout: ultra.checkTimeout } : {}) } } : {}),
+    at: await $.clock.now(), kind: 'start', plan, max, lacks: null, ...(working ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.ok && facts.facts.kind === 'json' ? { checks: facts.facts.checks } : {}), ...(extra ? { policy: extra.policy, ...(extra.burst ? { burst: true as const } : {}), ...(extra.ignore ? { ignore: extra.ignore } : {}) } : {}),
+    ...(ultra ? { ultra: { goal: ultra.goal, check: ultra.check, models: ultra.models, gear: ultra.gear, phase: 'plan' as const, ...(ultra.reviewers ? { reviewers: ultra.reviewers } : {}), ...(ultra.checkTimeout ? { checkTimeout: ultra.checkTimeout } : {}), ...(ultra.finish ? { finish: ultra.finish } : {}) } } : {}),
   })
   inCommand = false
   return stopped
@@ -1448,7 +1455,7 @@ function drawOnboarding($: Engine, e: RenderInput<'Pane'>): RenderElement {
           pendingPlan = null
           await setPrefs($, x => ({ ...x, onboarded: true }))
           await $.ui.close({ id: AUTO_PANE })
-          if (p) await startAuto($, p.plan, p.max, p.ultra)
+          if (p) await startAuto($, p.plan, p.max, p.ultra, p.extra)
         }} />
         <Button key="pace-auto-cancel" label="Cancel" hotkey="c" onPress={async () => {
           pendingPlan = null
@@ -1472,7 +1479,7 @@ async function stopCommand($: Engine, ultra: boolean): Promise<string> {
 const planOnDisk = ($: Engine, typed: string) => resolvePlan(async dir => (await $.fs.list(dir)).map(e => e.name), cwd, typed)
 
 /** `/pace auto [plan] [turns]`: the first run of all shows what auto mode does before it starts */
-async function autoCommand($: Engine, typed: string, max: number): Promise<string> {
+async function autoCommand($: Engine, typed: string, given: number, turnsGiven: boolean): Promise<string> {
   const found = await planOnDisk($, typed)
   if ('error' in found) return found.error
   const plan = found.plan
@@ -1480,13 +1487,17 @@ async function autoCommand($: Engine, typed: string, max: number): Promise<strin
   if (!facts.ok) return facts.error
   const lacks = lacksOf('auto', facts.facts, plan)
   if (lacks) return lacks
+  // A plan file's policy drives the run, with the turns the command gave over it
+  const policy = facts.facts.policy ? policyStart(facts.facts.policy, turnsGiven ? { max: given } : {}) : null
+  const max = policy ? policy.max : given
+  const extra = extraOf(policy)
   if (!((await read($, prefsA)) ?? DEFAULT_PREFS).onboarded) {
-    pendingPlan = { plan, max }
+    pendingPlan = { plan, max, ...(extra ? { extra } : {}) }
     await $.ui.open({ id: AUTO_PANE, title: 'Pace · auto mode', rows: 12, focus: true, closeOnEscape: true })
     return 'Auto mode: read what it does and press Start'
   }
-  const stopped = await startAuto($, plan, max)
-  return `${stopped ? `${stopped}. ` : ''}Auto mode on: ${plan}`
+  const stopped = await startAuto($, plan, max, undefined, extra)
+  return `${stopped ? `${stopped}. ` : ''}Auto mode on: ${plan}${overriddenText(policy)}`
 }
 
 /** `/pace auto resume` and `/pace ultra resume`: a paused or finished run picks back up, with more turns if it ran out */
@@ -1558,7 +1569,6 @@ async function previewCommand($: Engine): Promise<string> {
 
 /** `/pace ultra [plan] [turns] [floor..ceiling]` */
 async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'ultra' }>): Promise<string> {
-  const { max } = c
   const found = await planOnDisk($, c.plan)
   if ('error' in found) return found.error
   const plan = found.plan
@@ -1568,21 +1578,25 @@ async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'ultra' }
   const lacks = lacksOf('ultra', facts, plan)
   if (lacks) return lacks
   const goal = facts.goal!
-  const ceiling = c.ceiling ?? (await modelOf($)) ?? ULTRA_FLOOR
-  const models = { floor: c.floor ?? ULTRA_FLOOR, ceiling }
+  // A plan file's policy drives the run (its turns, models, who ends it), with what the command gave over it
+  const policy = facts.policy ? policyStart(facts.policy, { ...(c.turnsGiven ? { max: c.max } : {}), ...(c.floor && c.ceiling ? { floor: c.floor, ceiling: c.ceiling } : {}) }) : null
+  const max = policy ? policy.max : c.max
+  const extra = extraOf(policy)
+  const ceiling = policy ? policy.models.ceiling : c.ceiling ?? (await modelOf($)) ?? ULTRA_FLOOR
+  const models = policy ? policy.models : { floor: c.floor ?? ULTRA_FLOOR, ceiling }
   const ultra: PaceUltra = {
     goal: goal.text, check: goal.check, ...(goal.reviewers ? { reviewers: goal.reviewers } : {}), ...(goal.checkTimeout ? { checkTimeout: goal.checkTimeout } : {}), phase: 'plan', sinceReview: 0, quietReviews: 0, checkFails: 0, models,
-    gear: startingGear({ ...models, model: ceiling, effort: lastEffort }), headroomStreak: 0,
+    gear: clampGear(startingGear({ ...models, model: policy?.main ?? ceiling, effort: lastEffort }), policy?.policy), headroomStreak: 0, ...(policy ? { finish: policy.finish } : {}),
   }
   if (!((await read($, prefsA)) ?? DEFAULT_PREFS).onboarded) {
-    pendingPlan = { plan, max, ultra }
+    pendingPlan = { plan, max, ultra, ...(extra ? { extra } : {}) }
     await $.ui.open({ id: AUTO_PANE, title: 'Pace · ultra pace', rows: 12, focus: true, closeOnEscape: true })
     return 'Ultra pace: read what it does and press Start'
   }
-  const stopped = await startAuto($, plan, max, ultra)
+  const stopped = await startAuto($, plan, max, ultra, extra)
   const named = namedChecks(facts.checks)
   // The Check runs through sh when the goal is claimed, so what starts the run says which command it is
-  return `${stopped ? `${stopped}. ` : ''}Ultra pace on: ${plan}${named ? ` (${named})` : ''}`
+  return `${stopped ? `${stopped}. ` : ''}Ultra pace on: ${plan}${named ? ` (${named})` : ''}${overriddenText(policy)}`
 }
 
 // ======================================================================
@@ -1606,7 +1620,7 @@ async function paceCommand($: Engine, args: string, columns: number): Promise<st
     case 'burst': return burstCommand($, a.on)
     case 'ignore': return ignoreCommand($, a.model, a.on)
     case 'status': return statusCommand($)
-    case 'auto': return autoCommand($, a.plan, a.max)
+    case 'auto': return autoCommand($, a.plan, a.max, a.turnsGiven === true)
     case 'ultra': return ultraCommand($, a)
     case 'preview': return previewCommand($)
     case 'refresh': {

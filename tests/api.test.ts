@@ -83,7 +83,7 @@ describe('what drives the agent goes where the host can carry it out', () => {
   })
 
   test('ultra pace runs where the host can change the model or its thinking (ADR 0021); its gears climb the host\'s ladder', () => {
-    expect(r('ultra PLAN.md 20 mini..sol', pi)).toEqual({ kind: 'ultra', plan: 'PLAN.md', max: 20, floor: 'mini', ceiling: 'sol' })
+    expect(r('ultra PLAN.md 20 mini..sol', pi)).toEqual({ kind: 'ultra', plan: 'PLAN.md', max: 20, turnsGiven: true, floor: 'mini', ceiling: 'sol' })
     expect(r('ultra off', pi)).toEqual({ kind: 'stop', ultra: true, text: 'Ultra pace off' })
   })
 

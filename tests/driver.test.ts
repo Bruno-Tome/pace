@@ -109,8 +109,9 @@ function nested(files: Record<string, string>, more: Partial<DriverCtx> = {}): D
 
 describe('a run command on a plan file', () => {
   test('starts by the plan file\'s name, capturing what the plan never answers, and says so', async () => {
+    // The turns are the plan file's (a converted plan says 80), as the command named none
     const r = (await drive({ kind: 'auto', plan: '.pace/plan.json', max: 40 }, nested(jsonFiles())))!
-    expect(r.events).toMatchObject([{ kind: 'start', plan: '.pace/plan.json', max: 40, lacks: null, neverAnswer: ['pricing'] }])
+    expect(r.events).toMatchObject([{ kind: 'start', plan: '.pace/plan.json', max: 80, lacks: null, neverAnswer: ['pricing'] }])
     expect(r.say).toBe('Auto mode on: .pace/plan.json')
     // The run carries the plan's checks as data, captured at the start; a Markdown plan carries none
     expect(r.events[0]).toMatchObject({ checks: JSON_PLAN.checks })
@@ -160,5 +161,43 @@ describe('a run command on a plan file', () => {
     const none = (await drive({ kind: 'resume' }, nested(jsonFiles(['one', 'two']), { stored: AUTO({ plan: '.pace/plan.json' }) })))!
     expect(none.events).toEqual([])
     expect(none.say).toContain('has no step left to do')
+  })
+})
+
+// The plan file's policy drives the run: its turns, models, who ends the run, burst and ignored weeks at the start, and what the run reads as it goes is kept; a flag overrides it, and the answer says so
+const POLICY_PLAN = { ...JSON_PLAN, run: { ...JSON_PLAN.run, maxTurns: 300, finish: 'model' as const, burst: true, ignoreWeeks: ['fable'], models: { floor: 'haiku', main: 'sonnet', ceiling: 'opus' }, subagents: { allowed: false, max: 2, model: 'haiku' }, effort: { floor: 'low' as const, ceiling: 'medium' as const }, reviewEvery: 2, checkFailLimit: 2 } }
+const POLICY_TEXT = planText(POLICY_PLAN)
+const policyFiles = (): Record<string, string> => ({ '.pace/plan.json': POLICY_TEXT, '.pace/run.json': JSON.stringify(seedRun(POLICY_PLAN, [], 1, 1, sha256Hex(POLICY_TEXT)), null, 2) + '\n' })
+
+describe('the policy of a plan file at a start', () => {
+  test('auto mode takes the plan\'s turns, burst and ignored weeks, and the run keeps what it reads as it goes', async () => {
+    const r = (await drive({ kind: 'auto', plan: '.pace/plan.json', max: 40 }, nested(policyFiles())))!
+    expect(r.events[0]).toMatchObject({ kind: 'start', max: 300, burst: true, ignore: ['fable'], policy: { reviewEvery: 2, checkFailLimit: 2, subagents: { allowed: false, max: 2, model: 'haiku' }, git: { commit: 'per-step', push: 'never' } } })
+    expect('overrides' in (r.events[0] as { policy: object }).policy).toBe(false)
+    expect(r.say).toBe('Auto mode on: .pace/plan.json')
+  })
+
+  test('turns given by the command override the plan\'s, and the answer says so; the same turns as the plan\'s are no override', async () => {
+    const r = (await drive({ kind: 'auto', plan: '.pace/plan.json', max: 50, turnsGiven: true }, nested(policyFiles())))!
+    expect(r.events[0]).toMatchObject({ max: 50, policy: { overrides: ['max turns: the plan says 300, the command 50'] } })
+    expect(r.say).toContain('max turns: the plan says 300, the command 50')
+    const same = (await drive({ kind: 'auto', plan: '.pace/plan.json', max: 300, turnsGiven: true }, nested(policyFiles())))!
+    expect(same.say).toBe('Auto mode on: .pace/plan.json')
+  })
+
+  test('ultra pace takes the plan\'s models and who ends the run, and starts on its main model with the gear held within the policy; floor..ceiling override', async () => {
+    const r = (await drive({ kind: 'ultra', plan: '.pace/plan.json', max: 80 }, nested(policyFiles())))!
+    expect(r.events[0]).toMatchObject({ max: 300, ultra: { models: { floor: 'haiku', ceiling: 'opus' }, finish: 'model', gear: { model: 'sonnet', subagents: 0, fanout: false, effort: 'medium' } } })
+    const flag = (await drive({ kind: 'ultra', plan: '.pace/plan.json', max: 80, floor: 'sonnet', ceiling: 'sonnet' }, nested(policyFiles())))!
+    expect(flag.events[0]).toMatchObject({ ultra: { models: { floor: 'sonnet', ceiling: 'sonnet' } }, policy: { overrides: ['floor: the plan says haiku, the command sonnet', 'ceiling: the plan says opus, the command sonnet'] } })
+    expect(flag.say).toContain('ceiling: the plan says opus, the command sonnet')
+  })
+
+  test('a Markdown plan has no policy: its start is as it was, with the command\'s turns and the session\'s model', async () => {
+    const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80, floor: 'sonnet' }, nested({ 'PLAN.md': GOAL + '\n- [ ] one\n' })))!
+    const start = r.events[0] as Record<string, unknown>
+    expect([start.max, 'policy' in start, 'burst' in start, 'ignore' in start]).toEqual([80, false, false, false])
+    expect(start.ultra).toMatchObject({ models: { floor: 'sonnet', ceiling: 'opus' } })
+    expect('finish' in (start.ultra as object)).toBe(false)
   })
 })

@@ -3,7 +3,8 @@
 // happened), a file or the model's words; a host carries the effects out and feeds back what happened. This is auto mode's
 // rules; ultra pace's phases come in their own step. The state is versioned and reads back equal through JSON.
 
-import type { PaceGear, PaceRun, PaceTurnOwner, PaceUltra } from '../types'
+import type { PaceGear, PacePolicy, PaceRun, PaceTurnOwner, PaceUltra } from '../types'
+import { clampGear, gitNote } from './policy.ts'
 import { isJsonPlan } from './paths.ts'
 import type { PaceAuto } from '../types'
 import { AUTO_TURNS, ULTRA_TURNS } from './command.ts'
@@ -36,7 +37,7 @@ const goalCheck = (s: Run): Check | null => (s.planChecks ?? []).find(isGoalChec
  * a Markdown plan, which does not); a claim or a Check that ended says the steps are done on a Markdown plan, since the plan's own Check is what says the goal holds, whatever steps are left (ADR 0028),
  * and on a plan file a run is done only with every step, as its run file says (the caller says whether they are)
  */
-const checksAt = (s: Run, revision: number, asked: string[], ticks = s.done, allDone = true): ChecksState => ({ revision, ticks, allDone, reviewing: false, asked, failLimit: CHECK_FAILS, checks: s.checks ?? {} })
+const checksAt = (s: Run, revision: number, asked: string[], ticks = s.done, allDone = true): ChecksState => ({ revision, ticks, allDone, reviewing: false, asked, failLimit: s.policy?.checkFailLimit ?? CHECK_FAILS, checks: s.checks ?? {} })
 
 /** The Check to run for `id` (the goal's when none is named): the goal's as the run captured it, or one of the plan's other checks as data; null when the run has no such check */
 export function checkOfRun(s: Run, id?: string): Check | null {
@@ -121,7 +122,7 @@ export type TurnOwner = PaceTurnOwner
 export type RunEvent = { at: number } & (
   /** `lacks`: what the plan lacks (planLacks, resolvePlan), null when it has what the run needs */
   /** `turnUnderway`: a turn is running as the run starts (the user's, say): the run sends nothing on top of it */
-  | { kind: 'start'; plan: string; max: number; lacks: string | null; checks?: Check[]; turnUnderway?: true; burst?: true; ignore?: string[]; neverAnswer?: string[]; ultra?: UltraStart }
+  | { kind: 'start'; plan: string; max: number; lacks: string | null; checks?: Check[]; policy?: PacePolicy; turnUnderway?: true; burst?: true; ignore?: string[]; neverAnswer?: string[]; ultra?: UltraStart }
   | { kind: 'stop' }
   | { kind: 'resume'; lacks: string | null }
   /** A tool call that passed its schema, with the plan's steps as they are now and its revision (the count of lines under ## Revisions) */
@@ -208,7 +209,9 @@ const NUDGE = (plan: string) => 'Say what you did with a pace tool: pace_step_do
 const REVIEW = (plan: string, due?: { reason: string; tail?: string }) => 'Review the plan in ' + plan + ' against its goal: add, split, drop or reorder steps, and log each change.' + (due ? ' ' + due.reason + '.' + (due.tail ? '\n' + due.tail : '') : '') + ' Then continue with the next unfinished step.'
 
 function send(s: Run, fx: Effect[], prompt: string, clear = false): Run {
-  const last = { prompt, ...(clear ? { clear: true as const } : {}) }
+  // The plan file's git policy rides on every prompt of the run that has one
+  const text = prompt + gitNote(s.policy?.git)
+  const last = { prompt: text, ...(clear ? { clear: true as const } : {}) }
   fx.push({ kind: 'send', ...last })
   return { ...s, sent: true, last, turns: s.turns + 1, phase: 'running' }
 }
@@ -263,7 +266,7 @@ function ultraSend(s: Run, room: Room, at: number, fx: Effect[]): Run {
   let reviews = s.reviews
   let review: { reason: string; tail?: string } | null = null
   if (reviews > 0) { review = s.due ?? { reason: 'the last turn asked for one' }; reviews -= 1 }
-  else if (u.sinceReview >= REVIEW_EVERY) review = { reason: REVIEW_EVERY + ' steps since the last review' }
+  else if (u.sinceReview >= (s.policy?.reviewEvery ?? REVIEW_EVERY)) review = { reason: (s.policy?.reviewEvery ?? REVIEW_EVERY) + ' steps since the last review' }
   let phase: PaceUltra['phase']
   let prompt: string
   if (review) {
@@ -289,7 +292,9 @@ function ultraSend(s: Run, room: Room, at: number, fx: Effect[]): Run {
   }
   const bounds = { ...u.models, model: s.model ?? u.models.ceiling, effort: s.effort ?? 'high' }
   const heavy = needsHandoff(room)
-  const { gear, streak } = gearFor(room.headroom, bounds, { gear: u.gear, streak: u.headroomStreak, cold: heavy || room.cold })
+  const { gear: ranged, streak } = gearFor(room.headroom, bounds, { gear: u.gear, streak: u.headroomStreak, cold: heavy || room.cold })
+  // The plan's policy holds the gear: its subagents and its effort
+  const gear = clampGear(ranged, s.policy)
   ultra = { ...ultra, phase, gear, headroomStreak: streak }
   // With room to push and a step just done, the parallel steps ahead go to subagents while the main thread waits
   const steps = (s.parallel ?? []).slice(0, gear.subagents)
@@ -594,7 +599,7 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       }
       const u = e.ultra
       const underway = s.turn ?? (e.turnUnderway ? { owner: 'other' as const, calls: 0, progressed: false } : null)
-      const base: Run = { ...idle(), plan: e.plan, max: e.max, phase: 'running', turn: underway, mode: u ? 'ultra' : 'auto', ...(e.checks?.length ? { planChecks: e.checks } : {}),
+      const base: Run = { ...idle(), plan: e.plan, max: e.max, phase: 'running', turn: underway, mode: u ? 'ultra' : 'auto', ...(e.checks?.length ? { planChecks: e.checks } : {}), ...(e.policy ? { policy: e.policy } : {}),
         ...(u ? { ultra: { goal: u.goal, check: u.check, models: u.models, gear: u.gear, phase: u.phase, sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0, ...(u.checkTimeout ? { checkTimeout: u.checkTimeout } : {}), ...(u.reviewers ? { reviewers: u.reviewers } : {}), ...(u.finish ? { finish: u.finish } : {}) } } : {}), ...(e.burst ? { burst: true as const } : {}), ...(e.ignore ? { ignore: e.ignore } : {}), ...(e.neverAnswer ? { neverAnswer: e.neverAnswer } : {}) }
       fx.push(toast(startText(base.mode, e.plan, stoppedMode)))
       if (underway) return base

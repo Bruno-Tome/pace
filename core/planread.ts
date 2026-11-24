@@ -105,13 +105,13 @@ export function planMoved(before: PlanState | null, now: PlanState): { ticked: b
 }
 
 /** What a start reads of a plan: its steps and revision, its goal, its checks, and the topics it says are never answered */
-export type PlanFacts = { kind: 'markdown' | 'json'; steps: Step[]; revision: number; goal: Goal | null; checks: Check[]; neverAnswer: string[]; text: string }
+export type PlanFacts = { kind: 'markdown' | 'json'; steps: Step[]; revision: number; goal: Goal | null; checks: Check[]; neverAnswer: string[]; text: string; policy: Plan['run'] | null }
 
 /** The facts of a plan, or why they cannot be had: a JSON plan that is not there, not valid, or whose run file is refused (edited by hand), with the paths */
 export async function planFacts(io: PlanReader, plan: string): Promise<{ ok: true; facts: PlanFacts } | { ok: false; error: string }> {
   const text = await io.read(plan)
   if (!isJsonPlan(plan)) {
-    return { ok: true, facts: { kind: 'markdown', steps: stepsOf(text, false), revision: revisionsOf(text), goal: goalOf(text), checks: checksOf(text), neverAnswer: neverAutoAnswerOf(text), text } }
+    return { ok: true, facts: { kind: 'markdown', steps: stepsOf(text, false), revision: revisionsOf(text), goal: goalOf(text), checks: checksOf(text), neverAnswer: neverAutoAnswerOf(text), text, policy: null } }
   }
   if (!text) return { ok: false, error: `${plan} is not there` }
   const read = readPlan(text)
@@ -123,7 +123,7 @@ export async function planFacts(io: PlanReader, plan: string): Promise<{ ok: tru
   if (refused) return { ok: false, error: refused }
   const run = loaded.state === 'ok' ? loaded.value : null
   const valid = read.value
-  return { ok: true, facts: { kind: 'json', steps: stepsOfPlan(valid, run), revision: valid.revisions.length, goal: goalOfPlan(valid), checks: [...valid.checks], neverAnswer: [...valid.neverAnswer], text: '' } }
+  return { ok: true, facts: { kind: 'json', steps: stepsOfPlan(valid, run), revision: valid.revisions.length, goal: goalOfPlan(valid), checks: [...valid.checks], neverAnswer: [...valid.neverAnswer], text: '', policy: valid.run } }
 }
 
 /** What a plan lacks for a run of this kind, as the refusal says it, or null: a Markdown plan as `planLacks` says; a JSON plan always has its goal, and an auto run needs a step not done */

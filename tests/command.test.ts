@@ -34,8 +34,8 @@ describe('/pace and its arguments, as a command', () => {
 
   test('auto mode: a plan file and turns, the roadmap and its turns by default; off, resume and burst', () => {
     expect(commandOf('auto')).toEqual({ kind: 'auto', plan: DEFAULT_PLAN, max: AUTO_TURNS })
-    expect(commandOf('auto docs/Plan.md 12')).toEqual({ kind: 'auto', plan: 'docs/Plan.md', max: 12 })
-    expect(commandOf('auto PLAN.md 0')).toEqual({ kind: 'auto', plan: 'PLAN.md', max: 1 })
+    expect(commandOf('auto docs/Plan.md 12')).toEqual({ kind: 'auto', plan: 'docs/Plan.md', max: 12, turnsGiven: true })
+    expect(commandOf('auto PLAN.md 0')).toEqual({ kind: 'auto', plan: 'PLAN.md', max: 1, turnsGiven: true })
     expect(commandOf('auto off')).toEqual({ kind: 'stop', ultra: false })
     expect(commandOf('auto resume')).toEqual({ kind: 'resume' })
     expect(commandOf('auto burst')).toEqual({ kind: 'burst', on: true })
@@ -74,7 +74,7 @@ describe('/pace and its arguments, as a command', () => {
 
   test('ultra pace: a plan, turns and the models it may use; off, resume and preview', () => {
     expect(commandOf('ultra')).toEqual({ kind: 'ultra', plan: DEFAULT_PLAN, max: ULTRA_TURNS })
-    expect(commandOf('ultra PLAN.md 20 haiku..opus')).toEqual({ kind: 'ultra', plan: 'PLAN.md', max: 20, floor: 'haiku', ceiling: 'opus' })
+    expect(commandOf('ultra PLAN.md 20 haiku..opus')).toEqual({ kind: 'ultra', plan: 'PLAN.md', max: 20, turnsGiven: true, floor: 'haiku', ceiling: 'opus' })
     expect(commandOf('ultra off')).toEqual({ kind: 'stop', ultra: true })
     expect(commandOf('ultra resume')).toEqual({ kind: 'resume' })
     expect(commandOf('ultra preview')).toEqual({ kind: 'preview' })
@@ -104,7 +104,7 @@ describe('a turn count', () => {
     const huge = '9'.repeat(400)
     expect(commandOf(`auto ROADMAP.md ${huge}`).kind).toBe('error')
     expect(commandOf(`ultra ROADMAP.md ${huge}`).kind).toBe('error')
-    expect(commandOf('auto ROADMAP.md 1000')).toEqual({ kind: 'auto', plan: 'ROADMAP.md', max: 1000 })
+    expect(commandOf('auto ROADMAP.md 1000')).toEqual({ kind: 'auto', plan: 'ROADMAP.md', max: 1000, turnsGiven: true })
   })
 })
 

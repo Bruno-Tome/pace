@@ -67,8 +67,8 @@ export type PaceAction =
   | { kind: 'say'; text: string }
   /** Close pace's own pane */
   | { kind: 'close' }
-  | { kind: 'auto'; plan: string; max: number }
-  | { kind: 'ultra'; plan: string; max: number; floor?: string; ceiling?: string }
+  | { kind: 'auto'; plan: string; max: number; turnsGiven?: true }
+  | { kind: 'ultra'; plan: string; max: number; turnsGiven?: true; floor?: string; ceiling?: string }
   | { kind: 'preview' }
   | { kind: 'resume' }
   | { kind: 'stop'; ultra: boolean; text: string }
@@ -164,13 +164,13 @@ export function route(c: PaceCommand, h: Host): PaceAction {
     case 'refresh': return { kind: 'refresh', text: 'Pace figures refreshed' }
     case 'close': return has(h, 'pane') ? { kind: 'close' } : { kind: 'say', text: 'Close the pace split with q there' }
     case 'error': return { kind: 'say', text: c.text }
-    case 'ultra': return canGear(h) ? { kind: 'ultra', plan: c.plan, max: c.max, ...(c.floor && c.ceiling ? { floor: c.floor, ceiling: c.ceiling } : {}) } : noUltra(h)
+    case 'ultra': return canGear(h) ? { kind: 'ultra', plan: c.plan, max: c.max, ...(c.turnsGiven ? { turnsGiven: true as const } : {}), ...(c.floor && c.ceiling ? { floor: c.floor, ceiling: c.ceiling } : {}) } : noUltra(h)
     case 'preview': return can(h, 'model') && can(h, 'clear') ? { kind: 'preview' } : noUltra(h)
     case 'stop':
       if (c.ultra && !canGear(h)) return noUltra(h)
       if (!can(h, 'prompt')) return noAuto(h)
       return { kind: 'stop', ultra: c.ultra, text: c.ultra ? 'Ultra pace off' : 'Auto mode off' }
-    case 'auto': return can(h, 'prompt') ? { kind: 'auto', plan: c.plan, max: c.max } : noAuto(h)
+    case 'auto': return can(h, 'prompt') ? { kind: 'auto', plan: c.plan, max: c.max, ...(c.turnsGiven ? { turnsGiven: true as const } : {}) } : noAuto(h)
     case 'resume': return can(h, 'prompt') ? { kind: 'resume' } : noAuto(h)
     case 'burst': return can(h, 'prompt') ? { kind: 'burst', on: c.on } : noAuto(h)
     case 'status': return can(h, 'prompt') ? { kind: 'status' } : noAuto(h)

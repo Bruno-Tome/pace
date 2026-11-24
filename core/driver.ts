@@ -7,6 +7,7 @@ import type { PaceAuto, PaceUltra } from '../types'
 import type { PaceAction } from './api.ts'
 import { ignoreText } from './auto.ts'
 import { startingGear } from './gearing.ts'
+import { clampGear, policyStart } from './policy.ts'
 import { namedChecks } from './checks.ts'
 import { resolvePlan } from './plan.ts'
 import { lacksOf, planFacts, planState } from './planread.ts'
@@ -79,19 +80,22 @@ export async function drive(a: PaceAction, c: DriverCtx): Promise<Driven | null>
       const never = facts.neverAnswer
       const was = c.stored
       const stopped = was && !!was.ultra !== ultra ? (was.ultra ? 'Ultra pace stopped' : 'Auto mode stopped') : undefined
-      let start: Extract<RunEvent, { kind: 'start' }> = { at: c.now, kind: 'start', plan: found.plan, max: a.max, lacks: null, ...(c.turnUnderway ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.kind === 'json' ? { checks: facts.checks } : {}) }
+      // A plan file's policy drives the run, with what the command gave over it (said, and kept in the run); a Markdown plan has none, and the command's turns and the session's model stand
+      const policy = facts.policy ? policyStart(facts.policy, { ...(a.turnsGiven ? { max: a.max } : {}), ...(a.kind === 'ultra' && a.floor && a.ceiling ? { floor: a.floor, ceiling: a.ceiling } : {}) }) : null
+      let start: Extract<RunEvent, { kind: 'start' }> = { at: c.now, kind: 'start', plan: found.plan, max: policy ? policy.max : a.max, lacks: null, ...(c.turnUnderway ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.kind === 'json' ? { checks: facts.checks } : {}), ...(policy ? { policy: policy.policy, ...(policy.burst ? { burst: true as const } : {}), ...(policy.ignore.length ? { ignore: policy.ignore } : {}) } : {}) }
       if (a.kind === 'ultra') {
         const goal = facts.goal!
-        const models = { floor: a.floor ?? FLOOR, ceiling: a.ceiling ?? c.model ?? FLOOR }
+        const models = policy ? policy.models : { floor: a.floor ?? FLOOR, ceiling: a.ceiling ?? c.model ?? FLOOR }
         const u: PaceUltra = {
           goal: goal.text, check: goal.check, ...(goal.reviewers ? { reviewers: goal.reviewers } : {}), ...(goal.checkTimeout ? { checkTimeout: goal.checkTimeout } : {}),
-          phase: 'plan', sinceReview: 0, quietReviews: 0, checkFails: 0, models, gear: startingGear({ ...models, model: models.ceiling, effort: (c.effort ?? 'medium') as never }), headroomStreak: 0,
+          phase: 'plan', sinceReview: 0, quietReviews: 0, checkFails: 0, models, gear: clampGear(startingGear({ ...models, model: policy?.main ?? models.ceiling, effort: (c.effort ?? 'medium') as never }), policy?.policy), headroomStreak: 0,
         }
-        start = { ...start, ultra: { goal: u.goal, check: u.check, models: u.models, gear: u.gear, phase: 'plan', ...(u.reviewers ? { reviewers: u.reviewers } : {}), ...(u.checkTimeout ? { checkTimeout: u.checkTimeout } : {}) } }
+        start = { ...start, ultra: { goal: u.goal, check: u.check, models: u.models, gear: u.gear, phase: 'plan', ...(u.reviewers ? { reviewers: u.reviewers } : {}), ...(u.checkTimeout ? { checkTimeout: u.checkTimeout } : {}), ...(policy ? { finish: policy.finish } : {}) } }
       }
       // The Check runs on its own timer, so what starts the run names every check it will run and the command of each
       const named = ultra ? namedChecks(facts.checks) : ''
-      return { say: `${stopped ? `${stopped}. ` : ''}${ultra ? 'Ultra pace' : 'Auto mode'} on: ${found.plan}${named ? ` (${named})` : ''}`, events: [start] }
+      const overrides = policy?.policy.overrides
+      return { say: `${stopped ? `${stopped}. ` : ''}${ultra ? 'Ultra pace' : 'Auto mode'} on: ${found.plan}${named ? ` (${named})` : ''}${overrides ? ` · the command overrides the plan: ${overrides.join('; ')}` : ''}`, events: [start] }
     }
     default: return null
   }
