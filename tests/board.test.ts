@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
-  MAX_MESSAGES, cancel, claim, delegate, emptyBoard, expire, heartbeat, inbox, invariants, read, readBoard, report, requestSpawn, say,
+  MAX_MESSAGES, Board as BoardSchema, cancel, claim, delegate, emptyBoard, expire, heartbeat, inbox, invariants, read, readBoard, report, requestSpawn, say,
   type AgentInfo, type Board,
 } from '../core/board.ts'
+import { validate, type Static } from '../core/schema.ts'
 
 const T0 = Date.UTC(2026, 10, 24, 12)
 const MIN = 60_000
@@ -42,6 +43,19 @@ describe('the board starts empty and reads back strictly', () => {
     delete missing.claims
     expect(readBoard(missing)).toEqual({ ok: false, error: 'claims: missing' })
     expect(readBoard(null).ok).toBe(false)
+  })
+
+  test('the schema says each fault by its path, in the file\'s own words, and the types are the schema\'s', () => {
+    const typed: Static<typeof BoardSchema> = two()
+    expect(typed.v).toBe(1)
+    expect(validate(BoardSchema, JSON.parse(JSON.stringify(two()))).ok).toBe(true)
+    const faults = (f: (b: any) => void) => { const b = JSON.parse(JSON.stringify(two())); f(b); const r = validate(BoardSchema, b); return r.ok ? [] : r.problems.map(p => p.path + ' ' + p.message) }
+    expect(faults(b => { b.agents['a-codex-2'].extra = 1 })).toEqual(['$.agents.a-codex-2.extra unknown key'])
+    expect(faults(b => { b.agents['a-codex-2'].seen = 'now' })).toEqual(['$.agents.a-codex-2.seen must be number'])
+    expect(faults(b => { delete b.claims })).toEqual(['$.claims missing'])
+    expect(faults(b => { b.agents['not an id'] = b.agents['a-codex-2'] })[0]).toContain('not an id')
+    expect(faults(b => { b.tasks = { t1: { title: '' } } }).length).toBeGreaterThan(0)
+    expect(faults(b => { b.messages = Array.from({ length: MAX_MESSAGES + 1 }, () => null) }).length).toBeGreaterThan(0)
   })
 
   test('a broken reference is an error that names its path', () => {
@@ -251,10 +265,11 @@ function rng(seed: number) {
 }
 
 describe('the board holds its invariants on random sequences of calls', () => {
-  test('150 seeded sequences of 80 calls', () => {
+  /** Seeds `from` to `to`, each a sequence of 80 calls, checked after every call: the 150 are split over three tests so that none outruns the engine's limit of 5 s, the strict read being slower than the hand-written one was */
+  const sequences = (from: number, to: number) => {
     const AGENTS = ['a-claude-1', 'a-codex-2', 'a-pi-3', 'a-claude-4']
     const PATHS = ['core/', 'core/board.ts', 'tests/', 'tests/board.test.ts', 'adapters/x.ts', 'README.md']
-    for (let seed = 1; seed <= 150; seed++) {
+    for (let seed = from; seed <= to; seed++) {
       const r = rng(seed)
       const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!
       const some = (xs: readonly string[]) => xs.filter(() => r() < 0.25)
@@ -294,5 +309,8 @@ describe('the board holds its invariants on random sequences of calls', () => {
         if (!back.ok) throw new Error(where + ': does not read back: ' + back.error)
       }
     }
-  })
+  }
+  test('seeds 1 to 50, of 80 calls each', () => sequences(1, 50))
+  test('seeds 51 to 100, of 80 calls each', () => sequences(51, 100))
+  test('seeds 101 to 150, of 80 calls each', () => sequences(101, 150))
 })

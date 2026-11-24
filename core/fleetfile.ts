@@ -3,43 +3,118 @@
 // program to run or raise a cap. Pure: `mergeFleet` takes both layers already read and validated, and returns the merged
 // file and what the repo asked for and was refused.
 
-export type Approval = 'harness' | 'always' | 'never'
+import { Type, childPath, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from './schema.ts'
 
-export type Host = { kind: 'claude' | 'codex' | 'pi' | 'acp' | 'hermes'; argv: string[]; provider: string; models: string[]; efforts: string[] }
+const nullable = <T extends Schema>(schema: T) => Type.Union([schema, Type.Null()])
+/** One of these words: a union of constants, so a fault says which they are */
+const oneOf = <T extends string[]>(...words: [...T]): Type.TUnion<{ [K in keyof T]: Type.TLiteral<T[K]> }> => Type.Union(words.map(w => Type.Literal(w))) as never
+const Approval = oneOf('harness', 'always', 'never')
+export type Approval = Static<typeof Approval>
 
-export type Template = {
-  host: string
-  role: string
-  model: string | null
-  effort: string | null
-  instructions: string
-  cwd: 'repo' | 'worktree'
-  worktree: { branch: string; from: string } | null
-  capabilities: string[]
-  maxTurns: number
-}
+const Host = Type.Object({
+  kind: oneOf('claude', 'codex', 'pi', 'acp', 'hermes'),
+  /** the program and its arguments, never a shell string */
+  argv: Type.Array(Type.String(), { minItems: 1 }),
+  /** whose quotas it draws on: how the room is asked */
+  provider: Type.String(),
+  /** its ladder, lightest first */
+  models: Type.Array(Type.String()),
+  efforts: Type.Array(Type.String()),
+})
+const Template = Type.Object({
+  host: Type.String(),
+  role: Type.String(),
+  model: nullable(Type.String()),
+  effort: nullable(Type.String()),
+  /** added to its protocol prompt */
+  instructions: Type.String({ maxLength: 4000 }),
+  cwd: oneOf('repo', 'worktree'),
+  /** a branch of its own, so that two agents never share files */
+  worktree: nullable(Type.Object({ branch: Type.String(), from: Type.String() })),
+  /** what it may be given */
+  capabilities: Type.Array(Type.String()),
+  maxTurns: Type.Integer({ minimum: 1 }),
+})
+const Count = Type.Integer({ minimum: 0 })
+const Layout = oneOf('tiled', 'even-horizontal', 'even-vertical')
+const Tab = oneOf('provider', 'repo', 'urgency')
+const Band = Type.Object({ weeks: oneOf('fit', 'all'), cache: oneOf('fit', 'always') })
 
-export type Fleet = {
-  v: 1
-  hosts: Record<string, Host>
-  templates: Record<string, Template>
-  limits: { agents: number; perProvider: Record<string, number>; perRole: Record<string, number>; spawnDepth: number; spawnsPerHour: number }
-  spawn: { approval: Approval; requireRoom: boolean; reuseIdle: boolean }
-  tmux: { session: string | null; layout: 'tiled' | 'even-horizontal' | 'even-vertical'; keepPaneOnExit: boolean }
-  reap: { idleMinutes: number | null; onDone: 'keep' | 'close' }
-  view: { tab: 'provider' | 'repo' | 'urgency'; contextFullPercent: number; band: { weeks: 'fit' | 'all'; cache: 'fit' | 'always' } }
-}
+/** The fleet: who may be started and how many (ADR 0031): the hosts that exist, the templates an agent can be started as, the limits, the spawn policy, and how it is laid out and drawn */
+export const Fleet = strict(Type.Object({
+  v: Type.Literal(1),
+  hosts: Type.Record(Type.String(), Host),
+  templates: Type.Record(Type.String(), Template),
+  limits: Type.Object({
+    agents: Type.Integer({ minimum: 1, maximum: 32 }),
+    perProvider: Type.Record(Type.String(), Count),
+    perRole: Type.Record(Type.String(), Count),
+    /** agents started by agents started by...: 0 means only a person and the driver start agents */
+    spawnDepth: Type.Integer({ minimum: 0, maximum: 3 }),
+    spawnsPerHour: Count,
+  }),
+  spawn: Type.Object({ approval: Approval, requireRoom: Type.Boolean(), reuseIdle: Type.Boolean() }),
+  tmux: Type.Object({ session: nullable(Type.String()), layout: Layout, keepPaneOnExit: Type.Boolean() }),
+  reap: Type.Object({ idleMinutes: nullable(Type.Integer({ minimum: 1 })), onDone: oneOf('keep', 'close') }),
+  view: Type.Object({ tab: Tab, contextFullPercent: Type.Integer({ minimum: 1, maximum: 100 }), band: Band }),
+}))
 
 /** The repo's layer: every part optional, and a template may be partial when it names one the machine has */
-export type RepoFleet = {
-  v: 1
+export const RepoFleet = strict(Type.Object({
+  v: Type.Literal(1),
+  hosts: Type.Optional(Type.Record(Type.String(), Host)),
+  templates: Type.Optional(Type.Record(Type.String(), Type.Partial(Template))),
+  limits: Type.Optional(Type.Partial(Type.Object({
+    agents: Type.Integer({ minimum: 1, maximum: 32 }),
+    perProvider: Type.Record(Type.String(), Count),
+    perRole: Type.Record(Type.String(), Count),
+    spawnDepth: Type.Integer({ minimum: 0, maximum: 3 }),
+    spawnsPerHour: Count,
+  }))),
+  spawn: Type.Optional(Type.Partial(Type.Object({ approval: Approval, requireRoom: Type.Boolean(), reuseIdle: Type.Boolean() }))),
+  tmux: Type.Optional(Type.Partial(Type.Object({ session: nullable(Type.String()), layout: Layout, keepPaneOnExit: Type.Boolean() }))),
+  reap: Type.Optional(Type.Partial(Type.Object({ idleMinutes: nullable(Type.Integer({ minimum: 1 })), onDone: oneOf('keep', 'close') }))),
+  view: Type.Optional(Type.Partial(Type.Object({ tab: Tab, contextFullPercent: Type.Integer({ minimum: 1, maximum: 100 }), band: Type.Partial(Band) }))),
+}))
+
+export type Host = Static<typeof Host>
+export type Template = Static<typeof Template>
+type Limits = { agents: number; perProvider: Record<string, number>; perRole: Record<string, number>; spawnDepth: number; spawnsPerHour: number }
+/** The fleet as the file holds it: a record is typed by hand, as the run file's steps are (this TypeBox gives a record no type) */
+export type Fleet = Omit<Static<typeof Fleet>, 'hosts' | 'templates' | 'limits'> & { hosts: Record<string, Host>; templates: Record<string, Template>; limits: Limits }
+export type RepoFleet = Omit<Static<typeof RepoFleet>, 'hosts' | 'templates' | 'limits'> & {
   hosts?: Record<string, Host>
   templates?: Record<string, Partial<Template>>
-  limits?: Partial<Omit<Fleet['limits'], 'perProvider' | 'perRole'>> & { perProvider?: Record<string, number>; perRole?: Record<string, number> }
-  spawn?: Partial<Fleet['spawn']>
-  tmux?: Partial<Fleet['tmux']>
-  reap?: Partial<Fleet['reap']>
-  view?: Partial<Omit<Fleet['view'], 'band'>> & { band?: Partial<Fleet['view']['band']> }
+  limits?: Partial<Omit<Limits, 'perProvider' | 'perRole'>> & { perProvider?: Record<string, number>; perRole?: Record<string, number> }
+}
+
+/** What a schema cannot say about a fleet, by path: a template's host is one of the hosts, its model and effort are on that host's ladder, and a cap per provider is for a provider some host has */
+export function fleetProblems(fleet: Fleet): Problem[] {
+  const out: Problem[] = []
+  const add = (path: string, message: string) => out.push({ path, message })
+  for (const [name, t] of Object.entries(fleet.templates)) {
+    const at = childPath('$.templates', name)
+    const host = fleet.hosts[t.host]
+    if (!host) { add(at + '.host', 'names no host'); continue }
+    if (t.model !== null && !host.models.includes(t.model)) add(at + '.model', 'is not on the ladder of its host (' + t.host + ')')
+    if (t.effort !== null && !host.efforts.includes(t.effort)) add(at + '.effort', 'is not on the ladder of its host (' + t.host + ')')
+  }
+  const providers = new Set(Object.values(fleet.hosts).map(h => h.provider))
+  for (const key of Object.keys(fleet.limits.perProvider)) if (!providers.has(key)) add(childPath('$.limits.perProvider', key), 'is no provider of a host')
+  return sortProblems(out)
+}
+
+/** A fleet file as read off disk: the shape strictly, then the references */
+export function readFleet(text: string): Checked<Fleet> {
+  const read = readStrict(Fleet, text)
+  if (!read.ok) return read
+  const problems = fleetProblems(read.value)
+  return problems.length ? { ok: false, problems } : read
+}
+
+/** The repo's layer as read off disk: the shape strictly; what it asks that the machine's layer does not allow is the merge's to clip and say */
+export function readRepoFleet(text: string): Checked<RepoFleet> {
+  return readStrict(RepoFleet, text)
 }
 
 /** What the repo asked for that the merge refused or narrowed: the path in the file, what it asked, what it got */

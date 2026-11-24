@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { mergeFleet, type Fleet, type RepoFleet, type Template } from '../core/fleetfile.ts'
+import { Fleet as FleetSchema, mergeFleet, readFleet, readRepoFleet, type Fleet, type RepoFleet, type Template } from '../core/fleetfile.ts'
+import type { Static } from '../core/schema.ts'
 
 const MACHINE: Fleet = {
   v: 1,
@@ -168,5 +169,44 @@ describe('the merge never exceeds the machine on any axis', () => {
         }
       }
     }
+  })
+})
+
+describe('the fleet file, read strictly', () => {
+  const text = (v: unknown) => JSON.stringify(v)
+  const paths = (c: { ok: boolean; problems?: { path: string; message: string }[] }) => (c.ok ? [] : c.problems!.map(p => p.path + ' ' + p.message))
+
+  test('a valid fleet is read whole, and the types are the schema\'s', () => {
+    const read = readFleet(text(MACHINE))
+    expect(read.ok && read.value).toEqual(MACHINE)
+    const typed: Static<typeof FleetSchema> = MACHINE
+    expect(typed.v).toBe(1)
+  })
+
+  test('an unknown key, a wrong type and a missing key each fail with their path', () => {
+    const edit = (f: (m: any) => void) => { const m = JSON.parse(text(MACHINE)); f(m); return readFleet(text(m)) }
+    expect(paths(edit(m => { m.extra = 1 }))).toEqual(['$.extra unknown key'])
+    expect(paths(edit(m => { m.hosts.claude.shell = 'sh' }))).toEqual(['$.hosts.claude.shell unknown key'])
+    expect(paths(edit(m => { m.limits.agents = 'many' }))).toEqual(['$.limits.agents must be integer'])
+    expect(paths(edit(m => { delete m.spawn }))).toEqual(['$.spawn missing'])
+    expect(paths(edit(m => { m.spawn.approval = 'sometimes' }))[0]).toContain('$.spawn.approval')
+    expect(paths(edit(m => { m.hosts.claude.kind = 'vim' }))[0]).toContain('$.hosts.claude.kind')
+  })
+
+  test('a broken reference fails with its path: a template\'s host, its model and effort on the host\'s ladder, a provider cap for a provider no host has', () => {
+    const edit = (f: (m: any) => void) => { const m = JSON.parse(text(MACHINE)); f(m); return readFleet(text(m)) }
+    expect(paths(edit(m => { m.templates.impl.host = 'vim' }))).toEqual(['$.templates.impl.host names no host'])
+    expect(paths(edit(m => { m.templates.impl.model = 'llama' }))).toEqual(['$.templates.impl.model is not on the ladder of its host (claude)'])
+    expect(paths(edit(m => { m.templates.impl.effort = 'max' }))).toEqual(['$.templates.impl.effort is not on the ladder of its host (claude)'])
+    expect(paths(edit(m => { m.limits.perProvider.nowhere = 2 }))).toEqual(['$.limits.perProvider.nowhere is no provider of a host'])
+    expect(edit(m => { m.templates.impl.model = null; m.templates.impl.effort = null }).ok).toBe(true)
+  })
+
+  test('the repo\'s layer is every part optional and a template partial, with the same strictness', () => {
+    expect(readRepoFleet(text({ v: 1 })).ok).toBe(true)
+    expect(readRepoFleet(text({ v: 1, templates: { impl: { maxTurns: 10 } }, limits: { agents: 2 }, spawn: { approval: 'always' } })).ok).toBe(true)
+    expect(paths(readRepoFleet(text({ v: 1, extra: true })))).toEqual(['$.extra unknown key'])
+    expect(paths(readRepoFleet(text({ v: 1, limits: { agents: 'two' } })))).toEqual(['$.limits.agents must be integer'])
+    expect(paths(readRepoFleet(text({ limits: {} })))).toEqual(['$.v missing'])
   })
 })

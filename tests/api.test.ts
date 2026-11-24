@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'claude-code/testing'
-import { plainText, plansFor, route, runEffects, viewLines, warmStep, type Host, type RunHost, type WarmStepInput, ACTIVITY_WHERE, liveOf } from '../core/api.ts'
+import { board, fleetfile, plainText, plansFor, route, runEffects, viewLines, warmStep, type Host, type RunHost, type WarmStepInput, ACTIVITY_WHERE, liveOf } from '../core/api.ts'
 import { idle, step, type Effect } from '../core/run.ts'
 import type { PaceFeed } from '../core/host.ts'
 import { snapshotOf } from '../core/model.ts'
@@ -263,6 +263,11 @@ describe('a step\'s effects, carried out through the host\'s port', () => {
     const host: RunHost = { ...fake().host, tick: (i, evidence) => { seen.push([i, evidence]) } }
     await runEffects(idle(), [{ kind: 'tick', index: 3, evidence: 'ran it' }, { kind: 'tick', index: 4 }], host)
     expect(seen).toEqual([[3, 'ran it'], [4, undefined]])
+  })
+
+  test('the API reaches the fleet file and the board by module: the schemas, the strict readers, the merge and the transitions', async () => {
+    expect([typeof fleetfile.mergeFleet, typeof fleetfile.readFleet, typeof fleetfile.readRepoFleet, typeof fleetfile.Fleet, typeof fleetfile.RepoFleet]).toEqual(['function', 'function', 'function', 'object', 'object'])
+    expect([typeof board.say, typeof board.claim, typeof board.requestSpawn, typeof board.readBoard, typeof board.Board, typeof board.emptyBoard]).toEqual(['function', 'function', 'function', 'function', 'object', 'function'])
   })
 
   test('a tick that names a sub-step passes it as the third argument, and one that does not passes none', async () => {

@@ -3,121 +3,84 @@
 // transitions, each taking the board and a call and returning the next board, or why the call is refused (the board
 // is then untouched). Time comes in as a call's "at"; ids come from the board's own rev, so they are unique and need no clock.
 
+import { Type, strict, validate, type Problem, type Schema, type Static } from './schema.ts'
+
 export const MAX_MESSAGES = 1000
 /** an agent with no pane that has not been heard from for this long is gone */
 export const SEEN_TTL_MS = 60_000
 const BODY_MAX = 8000
 const BRIEF_MAX = 16000
 
-export type AgentStatus = 'idle' | 'working' | 'blocked' | 'gone'
-export type TaskState = 'open' | 'claimed' | 'running' | 'review' | 'done' | 'failed' | 'cancelled'
-export type MessageKind = 'note' | 'question' | 'answer' | 'handoff' | 'alert'
-export type SpawnState = 'pending' | 'approved' | 'denied' | 'started' | 'failed'
-
-/** what an agent says of itself when it first appears */
-export type AgentInfo = {
-  host: string; template: string | null; role: string; provider: string; pane: string | null; session: string | null
-  worktree: string; branch: string | null; capabilities: string[]; parent: string | null
-}
-export type Agent = AgentInfo & { status: AgentStatus; task: string | null; seen: number }
-export type TaskResult = { summary: string; evidence: string; commit: string | null; artifacts: string[] }
-export type Task = {
-  title: string; brief: string
-  from: string | null
-  /** the agent it is addressed to; once claimed, the agent that holds it */
-  to: string | null
-  /** open for any agent of this role; exactly one of to and role while the task is open */
-  role: string | null
-  step: { plan: string; id: string } | null
-  needs: string[]
-  state: TaskState
-  worktree: { path: string; branch: string | null } | null
-  files: string[]
-  budget: { turns: number; minutes: number } | null
-  result: TaskResult | null
-  at: { created: number; claimed: number | null; finished: number | null }
-}
-export type Message = { id: string; at: number; from: string | null; to: string; kind: MessageKind; body: string; replyTo: string | null; task: string | null; readBy: string[] }
-export type Spawn = {
-  by: string | null; use: string; task: string | null; why: string; overrides: { model: string | null; effort: string | null }
-  state: SpawnState; approvedBy: 'policy' | 'user' | null; agent: string | null; at: number
-}
-export type Claim = { path: string; by: string; task: string; at: number }
-export type Board = {
-  v: 1; rev: number; repo: { root: string; commonDir: string }
-  agents: Record<string, Agent>; tasks: Record<string, Task>; messages: Message[]; spawns: Record<string, Spawn>; claims: Claim[]
-}
-
-export const emptyBoard = (repo: Board['repo']): Board => ({ v: 1, rev: 0, repo, agents: {}, tasks: {}, messages: [], spawns: {}, claims: [] })
-
-// ---- the strict read: a checker per shape, each answering the first fault as "path: what" or null ----
-
-type Check = (v: unknown, path: string) => string | null
-const at = (path: string, what: string) => (path || 'board') + ': ' + what
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-const str = (min = 0, max = Infinity): Check => (v, p) => typeof v !== 'string' ? at(p, 'expected a string') : v.length < min ? at(p, 'empty') : v.length > max ? at(p, 'longer than ' + max) : null
-const num: Check = (v, p) => typeof v === 'number' && Number.isFinite(v) ? null : at(p, 'expected a number')
-const int = (min: number): Check => (v, p) => !Number.isInteger(v) ? at(p, 'expected an integer') : (v as number) < min ? at(p, 'below ' + min) : null
-const lit = (x: number): Check => (v, p) => v === x ? null : at(p, 'expected ' + x)
-const oneOf = (xs: readonly string[]): Check => (v, p) => typeof v === 'string' && xs.includes(v) ? null : at(p, 'expected one of ' + xs.join(', '))
-const nullable = (c: Check): Check => (v, p) => v === null ? null : c(v, p)
-const list = (c: Check, max = Infinity): Check => (v, p) => {
-  if (!Array.isArray(v)) return at(p, 'expected a list')
-  if (v.length > max) return at(p, 'longer than ' + max)
-  for (let i = 0; i < v.length; i++) { const e = c(v[i], p + '.' + i); if (e) return e }
-  return null
-}
-const rec = (key: RegExp, c: Check): Check => (v, p) => {
-  if (!isObj(v)) return at(p, 'expected an object')
-  for (const [k, x] of Object.entries(v)) {
-    if (!key.test(k)) return at(p ? p + '.' + k : k, 'not a valid key')
-    const e = c(x, p ? p + '.' + k : k); if (e) return e
-  }
-  return null
-}
-const obj = (shape: Record<string, Check>): Check => (v, p) => {
-  if (!isObj(v)) return at(p, 'expected an object')
-  for (const k of Object.keys(v)) if (!(k in shape)) return at(p ? p + '.' + k : k, 'unknown key')
-  for (const [k, c] of Object.entries(shape)) {
-    const q = p ? p + '.' + k : k
-    if (!(k in v)) return at(q, 'missing')
-    const e = c(v[k], q); if (e) return e
-  }
-  return null
-}
 
 const AGENT_ID = /^a-[a-z0-9]+-\d+$/
 const TASK_ID = /^t\d+$/
 const SPAWN_ID = /^s\d+$/
 const agentId = (v: unknown): v is string => typeof v === 'string' && AGENT_ID.test(v)
-const idStr = (re: RegExp): Check => (v, p) => typeof v === 'string' && re.test(v) ? null : at(p, 'not a valid id')
-const TASK_STATES: TaskState[] = ['open', 'claimed', 'running', 'review', 'done', 'failed', 'cancelled']
-const RESULT = obj({ summary: str(), evidence: str(), commit: nullable(str()), artifacts: list(str()) })
 
-const SHAPE = obj({
-  v: lit(1),
-  rev: int(0),
-  repo: obj({ root: str(), commonDir: str() }),
-  agents: rec(AGENT_ID, obj({
-    host: str(1), template: nullable(str()), role: str(1), provider: str(), pane: nullable(str()), session: nullable(str()), worktree: str(), branch: nullable(str()),
-    status: oneOf(['idle', 'working', 'blocked', 'gone']), task: nullable(idStr(TASK_ID)), parent: nullable(idStr(AGENT_ID)), capabilities: list(str()), seen: num,
-  })),
-  tasks: rec(TASK_ID, obj({
-    title: str(1), brief: str(0, BRIEF_MAX), from: nullable(idStr(AGENT_ID)), to: nullable(idStr(AGENT_ID)), role: nullable(str(1)),
-    step: nullable(obj({ plan: str(), id: str(1) })), needs: list(idStr(TASK_ID)), state: oneOf(TASK_STATES),
-    worktree: nullable(obj({ path: str(), branch: nullable(str()) })), files: list(str(1)), budget: nullable(obj({ turns: int(0), minutes: int(0) })),
-    result: nullable(RESULT), at: obj({ created: num, claimed: nullable(num), finished: nullable(num) }),
-  })),
-  messages: list(obj({
-    id: str(1), at: num, from: nullable(idStr(AGENT_ID)), to: str(1), kind: oneOf(['note', 'question', 'answer', 'handoff', 'alert']),
-    body: str(0, BODY_MAX), replyTo: nullable(str()), task: nullable(idStr(TASK_ID)), readBy: list(idStr(AGENT_ID)),
-  }), MAX_MESSAGES),
-  spawns: rec(SPAWN_ID, obj({
-    by: nullable(idStr(AGENT_ID)), use: str(1), task: nullable(idStr(TASK_ID)), why: str(), overrides: obj({ model: nullable(str()), effort: nullable(str()) }),
-    state: oneOf(['pending', 'approved', 'denied', 'started', 'failed']), approvedBy: nullable(oneOf(['policy', 'user'])), agent: nullable(idStr(AGENT_ID)), at: num,
-  })),
-  claims: list(obj({ path: str(1), by: idStr(AGENT_ID), task: idStr(TASK_ID), at: num })),
+// ---- the schema: the board as a file holds it (ADR 0029, 0031), strict, each fault by its path ----
+
+const nullable = <T extends Schema>(schema: T) => Type.Union([schema, Type.Null()])
+/** One of these words: a union of constants, so a fault says which they are */
+const oneOf = <T extends string[]>(...words: [...T]): Type.TUnion<{ [K in keyof T]: Type.TLiteral<T[K]> }> => Type.Union(words.map(w => Type.Literal(w))) as never
+const AgentStatusS = oneOf('idle', 'working', 'blocked', 'gone')
+const TaskStateS = oneOf('open', 'claimed', 'running', 'review', 'done', 'failed', 'cancelled')
+const MessageKindS = oneOf('note', 'question', 'answer', 'handoff', 'alert')
+const SpawnStateS = oneOf('pending', 'approved', 'denied', 'started', 'failed')
+export type AgentStatus = Static<typeof AgentStatusS>
+export type TaskState = Static<typeof TaskStateS>
+export type MessageKind = Static<typeof MessageKindS>
+export type SpawnState = Static<typeof SpawnStateS>
+const text = (min = 0, max?: number) => Type.String({ minLength: min, ...(max === undefined ? {} : { maxLength: max }) })
+const AgentId = Type.String({ pattern: AGENT_ID.source })
+const TaskId = Type.String({ pattern: TASK_ID.source })
+const SpawnId = Type.String({ pattern: SPAWN_ID.source })
+
+const AgentS = Type.Object({
+  host: text(1), template: nullable(Type.String()), role: text(1), provider: Type.String(), pane: nullable(Type.String()), session: nullable(Type.String()), worktree: Type.String(), branch: nullable(Type.String()),
+  status: AgentStatusS, task: nullable(TaskId), parent: nullable(AgentId), capabilities: Type.Array(Type.String()), seen: Type.Number(),
 })
+const TaskS = Type.Object({
+  title: text(1), brief: text(0, BRIEF_MAX), from: nullable(AgentId), to: nullable(AgentId), role: nullable(text(1)),
+  step: nullable(Type.Object({ plan: Type.String(), id: text(1) })), needs: Type.Array(TaskId), state: TaskStateS,
+  worktree: nullable(Type.Object({ path: Type.String(), branch: nullable(Type.String()) })), files: Type.Array(text(1)), budget: nullable(Type.Object({ turns: Type.Integer({ minimum: 0 }), minutes: Type.Integer({ minimum: 0 }) })),
+  result: nullable(Type.Object({ summary: Type.String(), evidence: Type.String(), commit: nullable(Type.String()), artifacts: Type.Array(Type.String()) })),
+  at: Type.Object({ created: Type.Number(), claimed: nullable(Type.Number()), finished: nullable(Type.Number()) }),
+})
+const MessageS = Type.Object({
+  id: text(1), at: Type.Number(), from: nullable(AgentId), to: text(1), kind: MessageKindS,
+  body: text(0, BODY_MAX), replyTo: nullable(Type.String()), task: nullable(TaskId), readBy: Type.Array(AgentId),
+})
+const SpawnS = Type.Object({
+  by: nullable(AgentId), use: text(1), task: nullable(TaskId), why: Type.String(), overrides: Type.Object({ model: nullable(Type.String()), effort: nullable(Type.String()) }),
+  state: SpawnStateS, approvedBy: nullable(oneOf('policy', 'user')), agent: nullable(AgentId), at: Type.Number(),
+})
+const ClaimS = Type.Object({ path: text(1), by: AgentId, task: TaskId, at: Type.Number() })
+
+/** The board: who is there and what each is doing, the tasks, the messages, the asks to start an agent, and the claims on paths */
+export const Board = strict(Type.Object({
+  v: Type.Literal(1),
+  /** bumped on every write; a write that read an older one is retried */
+  rev: Type.Integer({ minimum: 0 }),
+  repo: Type.Object({ root: Type.String(), commonDir: Type.String() }),
+  agents: Type.Record(AgentId, AgentS),
+  tasks: Type.Record(TaskId, TaskS),
+  messages: Type.Array(MessageS, { maxItems: MAX_MESSAGES }),
+  spawns: Type.Record(SpawnId, SpawnS),
+  claims: Type.Array(ClaimS),
+}))
+
+export type Agent = Static<typeof AgentS>
+export type Task = Static<typeof TaskS>
+export type Message = Static<typeof MessageS>
+export type Spawn = Static<typeof SpawnS>
+export type Claim = Static<typeof ClaimS>
+export type TaskResult = NonNullable<Task['result']>
+/** The board as the file holds it: a record keyed by a pattern is typed by hand, as the run file's steps are (this TypeBox gives such a record no type) */
+export type Board = Omit<Static<typeof Board>, 'agents' | 'tasks' | 'spawns'> & { agents: Record<string, Agent>; tasks: Record<string, Task>; spawns: Record<string, Spawn> }
+/** what an agent says of itself when it first appears */
+export type AgentInfo = Omit<Agent, 'status' | 'task' | 'seen'>
+
+export const emptyBoard = (repo: Board['repo']): Board => ({ v: 1, rev: 0, repo, agents: {}, tasks: {}, messages: [], spawns: {}, claims: [] })
 
 const LIVE: TaskState[] = ['open', 'claimed', 'running', 'review']
 const HELD: TaskState[] = ['claimed', 'running']
@@ -180,11 +143,19 @@ export function invariants(b: Board): string[] {
   return out
 }
 
+/** A fault of the schema as the board has always said it: the path with dots, then what is wrong */
+const faultOf = (p: Problem): string => {
+  const path = p.path.replace(/^\$\.?/, '').replace(/\["([^"]*)"\]/g, '.$1').replace(/\[(\d+)\]/g, '.$1')
+  const said = /^must be (number|integer|string|array|object)$/.exec(p.message)
+  const words = said ? { number: 'expected a number', integer: 'expected an integer', string: 'expected a string', array: 'expected a list', object: 'expected an object' }[said[1]!]! : p.message
+  return (path || 'board') + ': ' + words
+}
+
 /** A board as read off disk: the shape strictly (an unknown key, a wrong type or a missing key names its path), then the references */
 export function readBoard(raw: unknown): { ok: true; board: Board } | { ok: false; error: string } {
-  const shape = SHAPE(raw, '')
-  if (shape) return { ok: false, error: shape }
-  const board = raw as Board
+  const shape = validate(Board, raw)
+  if (!shape.ok) return { ok: false, error: faultOf(shape.problems[0]!) }
+  const board = shape.value
   const broken = invariants(board)
   return broken.length ? { ok: false, error: broken[0]! } : { ok: true, board }
 }

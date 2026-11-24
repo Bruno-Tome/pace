@@ -248,6 +248,9 @@ export * from './planread.ts'
 export * from './runstore.ts'
 export { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type HostState, type RunEngine, type RunPorts } from './run-host.ts'
 export { stepsOf, resolvePlan, type Step } from './plan.ts'
+// The fleet file and the board (ADR 0031): the schemas, the strict readers, the merge and the pure transitions, by module, since a name like `say` or `claim` is no name for the whole surface
+export * as fleetfile from './fleetfile.ts'
+export * as board from './board.ts'
 // The fleet, as its views and the readers of ql's feeds ask for it
 export { fleetModel, fleetScreen, harnessLines, liveAgentsOf, qlFeedOf, QL_FEEDS_DIR, type FleetScreen, type FleetTab, type LiveAgent, type QlSession } from './fleet.ts'
 
