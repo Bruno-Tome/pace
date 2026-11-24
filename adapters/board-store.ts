@@ -157,13 +157,14 @@ export function updateBoard(cwd: string, change: (b: Board) => boards.Next | boa
       const next = change(base)
       if (!next.ok) return { ok: false, why: 'refused', error: next.error }
       if (next.board.rev === base.rev) return { ok: true, board: base, ...(next.id !== undefined ? { id: next.id } : {}), archived: 0, refused }
-      if (next.board.rev !== base.rev + 1) return { ok: false, why: 'refused', error: 'the change moved rev from ' + base.rev + ' to ' + next.board.rev + ', not by one' }
+      // A change made of several transitions (a caller's registration and its call) moves rev by several: it is the rev that ids come from, so it is written as the change made it, and it only grows
+      if (next.board.rev < base.rev) return { ok: false, why: 'refused', error: 'the change moved rev back, from ' + base.rev + ' to ' + next.board.rev }
       const rejected = loaded.state === 'prev' ? textOf(files.board) : null
       try {
-        const saved = saveSealed(files.board, boards.readBoardFile, (rev, was) => {
+        const saved = saveSealed(files.board, boards.readBoardFile, (_rev, was) => {
           // The file moved since it was read: another writer got in without the lock; what it wrote is not lost, the change is made again on it
           if ((was?.rev ?? 0) !== base.rev) throw new Moved()
-          return sealed({ ...next.board, rev })
+          return sealed(next.board)
         })
         if (!saved.ok) return { ok: false, why: 'refused', error: 'the board the change made does not hold: ' + problemsText(saved.problems) }
         if (rejected !== null) writeFileSync(files.board + '.rejected', rejected)

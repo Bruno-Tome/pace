@@ -123,6 +123,36 @@ describe('writing the board', () => {
     ok(updateBoard(main, note('c')))
   })
 
+  test('writes the rev a change made when it made more than one transition, so that ids, which come from the rev, stay one each', () => {
+    const { main } = repo()
+    const files = boardFilesOf(main)!
+    // a caller's registration and its call in one write: the rev moves by two
+    const both = (body: string) => (b: board.Board) => {
+      const known = b.agents['a-claude-1']
+      const h = board.heartbeat(b, { at: 1, agent: 'a-claude-1', ...(known ? {} : { info: { host: 'claude', template: null, role: 'main', provider: 'claude', pane: null, session: null, worktree: '/w', branch: null, capabilities: [], parent: null } }) })
+      return h.ok ? board.say(h.board, { at: 1, from: 'a-claude-1', to: 'all', kind: 'note', body }) : h
+    }
+    const first = ok(updateBoard(main, both('one')))
+    const second = ok(updateBoard(main, both('two')))
+    expect([first.board.rev, second.board.rev]).toEqual([2, 4])
+    expect([first.id, second.id]).toEqual(['m2', 'm4'])
+    expect(JSON.parse(text(files.board)).rev).toBe(4)
+    expect(JSON.parse(text(files.boardPrev)).rev).toBe(2)
+    expect(bodies(readBoardStore(main).state === 'ok' ? (readBoardStore(main) as { value: board.Board }).value : board.emptyBoard({ root: '', commonDir: '' }))).toEqual(['one', 'two'])
+  })
+
+  test('refuses a change that took rev back, and writes nothing', () => {
+    const { main } = repo()
+    const files = boardFilesOf(main)!
+    ok(updateBoard(main, note('one')))
+    ok(updateBoard(main, note('two')))
+    const before = text(files.board)
+    const r = updateBoard(main, b => ({ ok: true, board: { ...b, rev: b.rev - 1 } }))
+    expect(r.ok).toBe(false)
+    expect(!r.ok && r.why).toBe('refused')
+    expect(text(files.board)).toBe(before)
+  })
+
   test('keeps the messages past its bound in the archive, oldest first, and the board at the bound', () => {
     const { main } = repo()
     const files = boardFilesOf(main)!
