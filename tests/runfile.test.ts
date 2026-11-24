@@ -121,9 +121,12 @@ describe('the run file, and the run that maps onto it', () => {
     expect(fromRunFile(JSON.parse(JSON.stringify(file)), ORDER)).toEqual({ ...run, turn: null, sent: false })
   })
 
-  test('on the seeded sequences of the run\'s own invariants, every state the run reaches maps onto a valid file and back, equal', () => {
+  // In four parts, each well inside the engine's 5 s limit for a test on a loaded machine
+  for (const part of [0, 1, 2, 3]) test('on the seeded sequences of the run\'s own invariants, every state the run reaches maps onto a valid file and back, equal (part ' + (part + 1) + ' of 4)', () => {
+    const first = Math.floor(SEEDS * part / 4) + 1
+    const last = Math.floor(SEEDS * (part + 1) / 4)
     let states = 0
-    for (let seed = 1; seed <= SEEDS; seed++) {
+    for (let seed = first; seed <= last; seed++) {
       let state: Run = idle()
       for (const { e, room } of events(seed)) {
         state = step(state, e, room).state
@@ -142,7 +145,7 @@ describe('the run file, and the run that maps onto it', () => {
         expect(autoOfRun(back).plan).toBe(state.plan)
       }
     }
-    expect(states).toBeGreaterThan(SEEDS * 20)
+    expect(states).toBeGreaterThan((last - first + 1) * 20)
   })
 })
 
