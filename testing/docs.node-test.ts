@@ -41,3 +41,31 @@ describe('the contributor docs', () => {
     expect(missing).toEqual([])
   })
 })
+
+describe('the docs of the checks and the tools say what the code does', () => {
+  test('the README counts the tools, names each of them, and does not say the model claims the goal for the Check to run', async () => {
+    const { TOOLS } = await import('../core/tools.ts')
+    const readme = read('README.md')
+    expect(readme).toContain('driven by ' + ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][TOOLS.length]! + ' tools')
+    for (const t of TOOLS) expect(readme).toContain('`' + t.name + '`')
+    expect(readme).toContain('pace starts the Check')
+    expect(readme).not.toContain('When Claude calls `pace_goal`, pace runs the')
+  })
+
+  test('the ultra pace design says pace starts the goal check on the last tick, that pace_check asks for one, and what a stale pass is', () => {
+    const doc = read('.agents/ultra-pace.md')
+    expect(doc).toContain('pace starts the goal Check')
+    expect(doc).toContain('`pace_check`')
+    expect(doc).toContain('stale')
+    expect(doc).toContain('[ADR 0028]')
+  })
+
+  test('the changelog says it: the seventh tool, and who ends a run', () => {
+    const unreleased = read('CHANGELOG.md').split('\n## ')[1]!
+    expect(unreleased).toContain('seven `pace_*` tools')
+    expect(unreleased).not.toContain('six `pace_*` tools')
+    expect(unreleased).toContain('**`pace_check` runs the Check on the model\'s call.**')
+    expect(unreleased).toContain('**Pace ends an ultra run on its own pass.**')
+    expect(unreleased).toContain('**The checks are seen.**')
+  })
+})

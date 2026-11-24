@@ -63,16 +63,18 @@ a gassed-out quota or a rate that would gas one out (the meter's room), a wait, 
 **Review triggers:** every `REVIEW_EVERY = 5` work turns, a failed check, a stall (auto mode's count), `pace_replan`,
 a broken lock.
 
-**Tools:** `pace_goal` claims the goal; `pace_replan` asks for a review; `pace_step_done`, `pace_wait`, `pace_block` and `pace_room` as in auto mode (core/tools.ts, [ADR 0027](decisions/0027-meter-driver-tools.md)). The `PACE:` last lines are a deprecated fallback that `markerEvents` (core/run.ts) maps onto the same events: `GOAL` is `pace_goal`, `REPLAN` is `pace_replan`, and in ultra pace `DONE` reads as `GOAL`.
+**Tools:** `pace_goal` asks for the goal check now; `pace_check` runs it without claiming the goal; `pace_replan` asks for a review; `pace_step_done`, `pace_wait`, `pace_block` and `pace_room` as in auto mode (core/tools.ts, [ADR 0027](decisions/0027-meter-driver-tools.md)). The `PACE:` last lines are a deprecated fallback that `markerEvents` (core/run.ts) maps onto the same events: `GOAL` is `pace_goal`, `REPLAN` is `pace_replan`, and in ultra pace `DONE` reads as `GOAL`.
 
-**The goal check:** on `pace_goal`, `step` (core/run.ts) emits a `check` effect. The host runs the stored command
+**The goal check:** pace starts the goal Check itself when the last step is ticked (`finish: 'pace'`, the default; `'model'` waits for `pace_goal`), and on `pace_goal` or `pace_check` now. `checkOf` (core/checks.ts, [ADR 0028](decisions/0028-checks-first-class.md)) says what is owed: a pass belongs to the plan revision it ran on, and a revision logged while it ran makes it **stale**, so it runs again; a failure, a timeout and a Check that could not start are told apart. `step` (core/run.ts) emits a `check` effect. The host runs the stored command
 as a spawned child (`$.process.spawn`, not `$.process.run`, which the engine stops at ten minutes) on pace's own timer
 at the plan's limit, and the run steps again on `check.finished`: a pass stops with *Goal reached*; a failure starts a `review`
 whose prompt carries the last ~40 lines of output, so the failure becomes steps. A Check that outlasts its limit is
 stopped (the loop over the child is left, which kills it) and the review says it took longer than the limit; one that
 could not start says why.
 
-**Guards,** each a stop with its reason: 3 failed checks in a row; 3 reviews in a row with no new tick; the turn cap
+A run the model asked for with `pace_check` is kept as the check's last run, wakes the session with its verdict (how it ended, the exit, how long it took, the end of its output) and counts for nothing against the guards; with every step ticked, its pass is still the goal reached.
+
+**Guards,** each a stop with its reason: 3 failed checks in a row, 3 timeouts in a row or 2 Checks that could not start; 3 reviews in a row with no new tick; the turn cap
 (`ULTRA_TURNS = 80`, `/pace ultra resume` extends it).
 
 ## The lock

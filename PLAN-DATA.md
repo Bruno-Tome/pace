@@ -97,7 +97,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       `/pace status`, the plan's timeline and the closing report say each check's last result and what is running;
       `/pace auto` and `/pace ultra`'s answers name every check they will run
   (the existing rule, now for all of them). Red in the driver, ACP, pi and Claude suites.
-- [ ] **Docs for group A.**
+- [x] **Docs for group A.**
       `README.json` (the seven tools, `pace_check`, the Check as data, who ends an ultra run), `.agents/ultra-pace.md` (the goal check section: pace starts it on the last tick,
       `pace_goal` means "run it now"), `CHANGELOG.md` *Unreleased* (a titled entry for each of the five steps since ADR 0028, and the summary's line), then `node scripts/readme.ts`
   and every check under *Checks*. Steps that follow add their own lines; the last docs step reads them all once more rather than writing them all.

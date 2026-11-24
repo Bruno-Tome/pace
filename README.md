@@ -250,7 +250,7 @@ ROADMAP.md  ·  12 of 20 steps done
 
 ## The tools
 
-Auto mode and ultra pace are driven by six tools Claude calls, not by pace reading its words. Each returns at once,
+Auto mode and ultra pace are driven by seven tools Claude calls, not by pace reading its words. Each returns at once,
 says what changed and what to do next, and a refusal says why and that nothing changed. With no run on, a call is
 refused with how to start one.
 
@@ -259,9 +259,10 @@ refused with how to start one.
 | `pace_step_done` | Marks a step of the plan done (by its number or first line); pace ticks it in the file |
 | `pace_replan` | Says the plan no longer fits; a review of it is owed once the turn is over |
 | `pace_room` | Says what the quotas leave: the headroom, the gear, the subagents allowed, a hold, the context's fill |
-| `pace_wait` | Waits on a process, a PR's checks, a file, a task, a subagent, a shell or a time, each with a maximum; never blocks |
+| `pace_wait` | Waits on a process, a PR's checks, a file, a task, a subagent, a shell, a check or a time, each with a maximum; never blocks |
 | `pace_block` | Parks the run on a task for you until you answer |
-| `pace_goal` | Ultra pace: claims the goal; pace runs the Check in the background and wakes the session with the result |
+| `pace_goal` | Ultra pace: claims the goal; pace runs the Check now, in the background, and wakes the session with the result |
+| `pace_check` | Runs the plan's Check now without claiming the goal, and returns at once with a run id; pace wakes the session with how it ended, the exit, how long it took and the end of its output |
 
 Several calls may share one script; they apply in order and a repeated call changes nothing. Wait with `pace_wait`,
 never a script's `sleep`. Claude Code and pi register the tools natively; ACP agents, Codex and Hermes get them from
@@ -299,14 +300,15 @@ Check: `tsc -p . && claude plugin validate . && claude plugin test .`
 each turn is one step of work (red first), a review of the plan (every 5 steps, after a failed check, a stalled turn
 or a `pace_replan`), or a turn integrating subagents' work.
 
-- **The check.** When Claude calls `pace_goal`, pace runs the `Check:` command itself, as it read it when
-  the run started: editing the line later changes nothing, and pace says so. A pass stops the run with a closing
-  report; a failure becomes a review carrying the last 40 lines of its output. With no `Check:` line, Claude verifies
-  each *Done when* line against the code, and a second claim stops the run.
+- **The check.** When the last step is ticked (by `pace_step_done`, or by Claude in the plan file), pace starts the Check itself, as it read the `Check:` command when
+  the run started: editing the line later changes nothing, and pace says so. A pass on the plan as it stands stops the run with a closing
+  report, whatever Claude claims; a pass for a plan revised while it ran is stale and runs again; a failure becomes a review carrying the last 40 lines of its output.
+  `pace_goal` runs it now, and `pace_check` runs it without claiming the goal: a run Claude asked for wakes it with the result and counts for nothing against the run. `/pace status`, the plan's timeline and the closing report say how each check last ended.
+  With no `Check:` line, Claude verifies each *Done when* line against the code, and a second claim stops the run.
 - **The lock.** A ticked step stays ticked. Unticking, rewording or dropping one needs a line under `## Revisions`, or
   the next turn is a review that restores it or logs why. A branch checked out during a turn (or between two) replaces
   the plan with another branch's, which is no one's edit: the lock stays out of it.
-- **It stops** after 3 failed checks in a row, 3 reviews in a row with no new step done, a turn waiting on you, or 80
+- **It stops** after 3 failed checks in a row (or 3 timeouts, or 2 that could not start), 3 reviews in a row with no new step done, a turn waiting on you, or 80
   turns (`/pace ultra resume` gives it more).
 - **The throttle.** The tightest quota the session's model draws on sets the gear:
 
