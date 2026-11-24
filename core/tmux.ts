@@ -8,11 +8,11 @@ import type { AgentStatus } from './view.ts'
 /** The pane a session runs in, as tmux says it (`$TMUX_PANE`: `%` and a number); none outside tmux, and none for a value that is not a pane, which a Herdr terminal id is not */
 export const paneOfEnv = (value: string | undefined): string | undefined => (value && /^%\d+$/.test(value) ? value : undefined)
 
-/** What `list-panes -F` is asked for, tab-separated: the pane, its folder and title, the options an agent and pace set on it, its window and session */
-export const PANE_FORMAT = ['#{pane_id}', '#{pane_current_path}', '#{pane_title}', '#{@brnt_agent}', '#{@pace_view}', '#{window_id}', '#{session_name}'].join('\t')
+/** What `list-panes -F` is asked for, tab-separated: the pane, its folder and title, the options an agent and pace set on it, its window and session, and whether its program ended */
+export const PANE_FORMAT = ['#{pane_id}', '#{pane_current_path}', '#{pane_title}', '#{@brnt_agent}', '#{@pace_view}', '#{window_id}', '#{session_name}', '#{pane_dead}'].join('\t')
 
-/** A pane as listed */
-export type Pane = { id: string; cwd: string; title: string; agent: string; view: string; window: string; session: string }
+/** A pane as listed. `dead`: its program ended and tmux kept the pane (`remain-on-exit`): no agent runs in it and no view is open there */
+export type Pane = { id: string; cwd: string; title: string; agent: string; view: string; window: string; session: string; dead: boolean }
 
 export const listPanesCommand = (): string[] => ['tmux', 'list-panes', '-a', '-F', PANE_FORMAT]
 
@@ -21,10 +21,10 @@ export function parsePanes(stdout: string): Pane[] {
   const seen = new Set<string>()
   const out: Pane[] = []
   for (const l of stdout.split('\n')) {
-    const [id = '', cwd = '', title = '', agent = '', view = '', window = '', session = ''] = l.split('\t')
+    const [id = '', cwd = '', title = '', agent = '', view = '', window = '', session = '', dead = ''] = l.split('\t')
     if (!id.startsWith('%') || seen.has(id)) continue
     seen.add(id)
-    out.push({ id, cwd, title, agent, view, window, session })
+    out.push({ id, cwd, title, agent, view, window, session, dead: dead === '1' })
   }
   return out
 }
@@ -55,8 +55,8 @@ export const focusCommands = (pane: string): string[][] => [
 /** The pane option a view's pane carries: the key of what it shows (`splitKeyOf` in core/viewspec.ts), so the next /pace finds it */
 export const VIEW_OPTION = '@pace_view'
 
-/** The pane already showing the view with `key`: the first listed whose `@pace_view` is that key; none where no pane is, and none for an empty key */
-export const viewPaneOf = (panes: readonly Pane[], key: string): Pane | undefined => (key ? panes.find(p => p.view === key) : undefined)
+/** The pane already showing the view with `key`: the first live one listed whose `@pace_view` is that key; none where no pane is, and none for an empty key */
+export const viewPaneOf = (panes: readonly Pane[], key: string): Pane | undefined => (key ? panes.find(p => !p.dead && p.view === key) : undefined)
 
 /** Succeeds while the pane is there */
 export const paneExistsCommand = (pane: string): string[] => ['tmux', 'display-message', '-p', '-t', pane, '#{pane_id}']

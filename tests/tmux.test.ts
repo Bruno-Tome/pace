@@ -9,7 +9,7 @@ import {
 const NOW = 1_000_000_000_000
 const TAB = '\t'
 /** A pane as `list-panes -F PANE_FORMAT` prints it, on made-up values */
-const line = (id: string, cwd: string, title: string, agent = '', view = '', win = '@1', session = 'main') => [id, cwd, title, agent, view, win, session].join(TAB)
+const line = (id: string, cwd: string, title: string, agent = '', view = '', win = '@1', session = 'main', dead = '0') => [id, cwd, title, agent, view, win, session, dead].join(TAB)
 
 describe('the pane a session runs in', () => {
   test('is $TMUX_PANE when it names a pane, and nothing else: no tmux, an empty value or a Herdr terminal id', () => {
@@ -37,6 +37,13 @@ describe('a view found again', () => {
     // %1 has no view option: an empty key must not find it
     expect(viewPaneOf(panes, '')).toBeUndefined()
     expect(viewPaneOf([], 'activity')).toBeUndefined()
+  })
+
+  test('is never a pane whose program ended: focusing it would show a dead pane, and /pace would say the view is open', () => {
+    const gone = line('%6', '/r/a', 'pace', '', 'pane:s3', '@1', 'main', '1')
+    const alive = line('%7', '/r/a', 'pace', '', 'pane:s3')
+    expect(viewPaneOf(parsePanes(gone), 'pane:s3')).toBeUndefined()
+    expect(viewPaneOf(parsePanes([gone, alive].join('\n')), 'pane:s3')?.id).toBe('%7')
   })
 })
 
@@ -82,7 +89,7 @@ describe('the commands pace runs in tmux', () => {
 describe('listing the panes', () => {
   test('asks for every pane of every session, in the format the parse reads', () => {
     expect(listPanesCommand()).toEqual(['tmux', 'list-panes', '-a', '-F', PANE_FORMAT])
-    for (const f of ['#{pane_id}', '#{pane_current_path}', '#{pane_title}', '#{@brnt_agent}', '#{@pace_view}']) expect(PANE_FORMAT).toContain(f)
+    for (const f of ['#{pane_id}', '#{pane_current_path}', '#{pane_title}', '#{@brnt_agent}', '#{@pace_view}', '#{pane_dead}']) expect(PANE_FORMAT).toContain(f)
   })
 
   test('each pane once, whatever its window is linked into twice; blank and broken lines skipped', () => {
@@ -95,10 +102,16 @@ describe('listing the panes', () => {
       '%4\t/work/c',
     ].join('\n')
     expect(parsePanes(out)).toEqual([
-      { id: '%1', cwd: '/work/a', title: 'claude', agent: 'state=working:app=claude-code', view: 'band:%1', window: '@1', session: 'main' },
-      { id: '%2', cwd: '/work/b', title: 'codex', agent: '', view: '', window: '@1', session: 'main' },
-      { id: '%4', cwd: '/work/c', title: '', agent: '', view: '', window: '', session: '' },
+      { id: '%1', cwd: '/work/a', title: 'claude', agent: 'state=working:app=claude-code', view: 'band:%1', window: '@1', session: 'main', dead: false },
+      { id: '%2', cwd: '/work/b', title: 'codex', agent: '', view: '', window: '@1', session: 'main', dead: false },
+      { id: '%4', cwd: '/work/c', title: '', agent: '', view: '', window: '', session: '', dead: false },
     ])
+  })
+
+  test('a pane whose program ended is listed as dead: tmux keeps it under remain-on-exit', () => {
+    const [alive, gone] = parsePanes([line('%1', '/work/a', 'claude'), line('%2', '/work/a', 'claude', 'state=done', '', '@1', 'main', '1')].join('\n'))
+    expect(alive!.dead).toBe(false)
+    expect(gone!.dead).toBe(true)
   })
 })
 
@@ -117,7 +130,7 @@ describe('what a pane\'s agent says of itself', () => {
 })
 
 describe('an agent\'s status from its pane', () => {
-  const pane = (agent: string, id = '%1') => ({ id, cwd: '/w', title: '', agent, view: '', window: '@1', session: 's' })
+  const pane = (agent: string, id = '%1') => ({ id, cwd: '/w', title: '', agent, view: '', window: '@1', session: 's', dead: false })
   const feed = (terminal: string, over: Partial<PaceFeed['snapshot']> = {}, at = NOW): PaceFeed => ({
     version: 1, host: 'claude', provider: 'claude', session: 's', cwd: '/w', at, terminal,
     snapshot: { samples: [], prompts: [], cache: null, ...over },

@@ -8,6 +8,7 @@
 import { repoOf } from './dims.ts'
 import { FEED_STALE, fleetOf, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from './host.ts'
 import { FIVE_HOURS, formatDuration } from './quota.ts'
+import { agentOptionOf, agentStatusOf, type Pane } from './tmux.ts'
 import { providerLines, STATUS_LOOK, type AgentStatus, type Line, type Seg } from './view.ts'
 
 /** What the fleet reads of an agent live in a terminal pane: what it reports of itself, joined with the pane's folder and branch */
@@ -112,13 +113,41 @@ const providerOf = (host: string): PaceProvider | null => (host === 'claude' || 
 const stateOf = (s: string): AgentStatus => (STATUSES.includes(s as AgentStatus) ? (s as AgentStatus) : 'idle')
 const newest = <T extends { at: number }>(list: readonly T[]): T | undefined => list.reduce<T | undefined>((a, b) => (a && a.at >= b.at ? a : b), undefined)
 
+/**
+ * The agents among tmux's panes, as `fleetModel` reads them (what Herdr's own list gave): a pane that runs one, each listed once (`parsePanes` sees to that).
+ * A pane runs an agent when its `@brnt_agent` says so, or a live pace or ql feed names it as its terminal; a shell and a pane whose program ended
+ * (`dead`) run none. Its status is what the pane says of it, else ql's state once it has one, else what its pace feed implies (`agentStatusOf`);
+ * '' where nothing says. Its host is the pane's app, else its feed's host, else ql's. `branches` is the branch of each folder, looked up by the caller: tmux
+ * says none. The context is the feed's alone, so `ctx` is null.
+ */
+export function liveAgentsOf(
+  panes: readonly Pane[],
+  from: { pace: readonly PaceFeed[]; ql: readonly QlSession[]; branches?: Readonly<Record<string, string>>; now: number },
+): LiveAgent[] {
+  const pace = from.pace.filter(f => f.at >= from.now - FEED_STALE)
+  const ql = from.ql.filter(f => f.at >= from.now - FEED_STALE)
+  const out: LiveAgent[] = []
+  for (const pane of panes) {
+    if (pane.dead) continue
+    const said = agentOptionOf(pane.agent)
+    const mine = newest(pace.filter(f => f.terminal === pane.id))
+    const asked = newest(ql.filter(f => f.terminal === pane.id))
+    if (!Object.keys(said).length && !mine && !asked) continue
+    out.push({
+      terminal: pane.id, status: said.state ?? (asked?.state || undefined) ?? agentStatusOf(pane, pace, from.now) ?? '',
+      app: said.app ?? mine?.host ?? asked?.host ?? null, title: pane.title, cwd: pane.cwd || null, branch: from.branches?.[pane.cwd] ?? null, ctx: null,
+    })
+  }
+  return out
+}
+
 function memberOf(key: string, terminal: string | null, host: string, a: LiveAgent | null, p: PaceFeed | undefined, q: QlSession | undefined): FleetMember {
   const cwd = a?.cwd ?? q?.cwd ?? p?.cwd ?? ''
   const context = p?.context ? Math.round((p.context.tokens / p.context.window) * 100) : a?.ctx ?? null
   return {
     // A feed names the quota its session spends: pi's is Codex's or Claude's, by its sign-in
-    key, terminal, host, provider: p?.provider ?? providerOf(host), ...(p ? { session: p.session } : {}), title: a?.title ?? host,
-    state: stateOf(a?.status ?? q?.state ?? ''), since: q?.since ?? null,
+    key, terminal, host, provider: p?.provider ?? providerOf(host), ...(p ? { session: p.session } : {}), title: a?.title || host,
+    state: stateOf(a?.status || q?.state || ''), since: q?.since ?? null,
     cwd, repo: q?.repo || repoOf(cwd), branch: a?.branch ?? null, context,
     edited: q?.edited ?? 0, read: q?.read ?? 0, stale: false,
   }

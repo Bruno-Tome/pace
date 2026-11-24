@@ -107,6 +107,7 @@ core/gears.ts       ultra pace's ladders: each provider's models and thinking le
 core/command.ts     /pace's arguments as a command, read once for every host; its defaults and usage
 core/estimate.ts    quotas a host is told nothing of, estimated from its spend: windows, capacities learned
 core/host.ts        the feed every host writes (PaceFeed), and the fleet: one row per quota, provider and account
+core/fleet.ts       the fleet's model: agents (from tmux's panes and the feeds, `liveAgentsOf`) joined to pace's and ql's feeds, by provider, repo and urgency, and where work goes
 core/activity.ts    activity (ADR 0025): the log as hourly rows by provider, account, harness, repo and model, every
                     metric; an Activity kept like a History; a question as bins, groups and totals; its chips
 core/dims.ts        what views slice by and how each value is named, for the fleet and activity alike

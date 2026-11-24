@@ -22,7 +22,7 @@ if (argv[0] === 'split-window') {
 } else if (argv[0] === 'set-option') {
   if (state.panes[target] !== undefined && argv.at(-2) === '@pace_view') state.panes[target] = argv.at(-1)
 } else if (argv[0] === 'list-panes') {
-  out = Object.entries(state.panes).map(([id, view]) => [id, '/tmp', '', '', view, '@1', 'main'].join('\\t')).join('\\n') + '\\n'
+  out = Object.entries(state.panes).map(([id, view]) => [id, '/tmp', '', '', view, '@1', 'main', '0'].join('\\t')).join('\\n') + '\\n'
 } else if (argv[0] === 'display-message') {
   if (state.panes[target] === undefined) process.exit(1)
   out = target + '\\n'

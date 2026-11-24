@@ -80,7 +80,7 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
       case 'set-option':
         if (panes.has(target) && argv.at(-2) === '@pace_view') panes.set(target, argv.at(-1)!)
         return ok()
-      case 'list-panes': return ok([...panes].map(([id, view]) => [id, '/tmp', '', '', view, '@1', 'main'].join('\t')).join('\n'))
+      case 'list-panes': return ok([...panes].map(([id, view]) => [id, '/tmp', '', '', view, '@1', 'main', '0'].join('\t')).join('\n'))
       case 'display-message': return panes.has(target) ? ok(`${target}\n`) : { exitCode: 1, stdout: '', stderr: "can't find pane" }
       case 'kill-pane': panes.delete(target); return ok()
       default: return ok()
