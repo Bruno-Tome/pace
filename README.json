@@ -396,7 +396,7 @@
             ],
             [
               "`/pace fleet`",
-              "Every harness's quotas, side by side: in a tmux split beside Claude, as `/pace split` opens the charts (`bin/fleet.ts`: the tabs and agents by key or click, enter or a click goes to an agent's pane)"
+              "Every harness's quotas, side by side: in a tmux split beside Claude, as `/pace split` opens the charts (`bin/fleet.ts`: the tabs and agents by key or click, enter or a click goes to an agent's pane; its Send work chip opens `bin/send.ts`, a form for the host, the folder and the task that asks once more and starts the agent in a new tmux window with the task as its first prompt)"
             ],
             [
               "`/pace refresh`",

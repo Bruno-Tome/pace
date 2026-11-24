@@ -3,6 +3,7 @@
 
 import { execFileSync } from 'node:child_process'
 
+import { sendCommand, type SendRequest } from '../core/send.ts'
 import { focusCommands, listPanesCommand, parsePanes, setOptionCommand, splitCommand, VIEW_OPTION, viewPaneOf } from '../core/tmux.ts'
 
 /** How long tmux gets to answer: it answers at once, and a hook or a command is waiting on it */
@@ -18,6 +19,11 @@ function listed(): string {
 
 /** The split's width in columns, as it has been for every Node host */
 const WIDTH = '64'
+
+/** Starts the work Send work was asked for: a new window of this tmux running the agent on the task (core/send.ts's `sendCommand`). Throws where tmux cannot */
+export function startWork(work: SendRequest): void {
+  tmux(sendCommand(work.host, work.folder, work.task))
+}
 
 /** A pane brought to the front: its window, the pane and the client, each tried and none required */
 export function focusPane(pane: string): void {

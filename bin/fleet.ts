@@ -8,12 +8,15 @@
 // frame is worked out and drawn again only when something it shows changed: an agent, a feed, the size, the tab or the minute.
 
 import { homedir } from 'node:os'
+import { join } from 'node:path'
 
 import { chipKey, type Chip } from '../core/chips.ts'
 import { fleetModel, fleetScreen, type FleetScreen, type FleetTab } from '../core/fleet.ts'
+import { SEND_VIEW } from '../core/send.ts'
+import { commandLine } from '../core/tmux.ts'
 import { click, toAnsi } from '../core/view.ts'
 import { FleetReader } from '../adapters/fleet.ts'
-import { focusPane } from '../adapters/tmux.ts'
+import { focusPane, showInSplit } from '../adapters/tmux.ts'
 
 const args = process.argv.slice(2)
 const once = args.includes('--once')
@@ -64,11 +67,20 @@ function quit(): void {
   process.exit(0)
 }
 
-/** A chip pressed: a tab shows its view, an agent\'s goes to its pane */
+/** Send work's form, open in a pane of its own beside this one, or the one already open brought to the front; a tmux that will not split leaves the fleet as it was */
+function openSend(): void {
+  try {
+    showInSplit(SEND_VIEW, commandLine([process.execPath, join(import.meta.dirname, 'send.ts')]))
+  } catch {}
+}
+
+/** A chip pressed: a tab shows its view, Send work opens its form, an agent's goes to its pane */
 function press(chip: Chip): void {
   if (chip.group === 'tab') {
     tab = chip.value as FleetTab
     scroll = 0
+  } else if (chip.group === 'action') {
+    openSend()
   } else {
     focusPane(chip.value)
   }

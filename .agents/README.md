@@ -137,6 +137,7 @@ adapters/pi/        feed.ts: the quota a pi session spends and its feed, pure; c
 bin/viewer.ts       the full-screen window, a Node process fed through a state file
 bin/plan-viewer.ts  the plan's timeline as a tmux sidebar, fed through a file per session
 bin/band.ts         the band, or a harness's charts (every live session of it together), live, in any terminal, from the feeds
+bin/send.ts         Send work in a pane: the form (host, folder, task), asked once more, then a new tmux window running the agent on the task
 bin/fleet.ts        the fleet full screen: every agent tmux runs, by provider, repo or urgency, drawn again only when something it shows changed
 adapters/fleet.ts   what the fleet reads: tmux's panes each time, the feeds and ql's only when their files changed, a folder's branch once a minute
 bin/activity.ts     activity full screen in any terminal, from the log: chips on top, the chart under them
@@ -144,7 +145,8 @@ bin/pace-hermes.ts  the Hermes bridge: the plugin's events in, the core run on t
 bin/pace-acp.ts     pace as an ACP proxy: `pace-acp -- <agent>`; meters, answers /pace, runs auto mode
 testing/            expect.ts: the matchers, host-neutral; node.ts and register.ts: the suite on node:test;
                     herdr.ts: the suite inside Herdr; load.ts: feeds the size real use makes;
-                    fake-tmux.ts: a tmux of a Node test's own, on the PATH, that records its calls and lists the panes it made
+                    fake-tmux.ts: a tmux of a Node test's own, on the PATH, that records its calls and lists the panes it made;
+                    live.ts: a program run as in a terminal, its frames read and its keys sent
 scripts/herdr.ts    builds the Herdr mod and the check-only core suite; installs or checks them
 scripts/codex.ts    installs /prompts:pace and the pace skill into ~/.codex
 scripts/hermes.ts   installs the Hermes plugin into ~/.hermes/plugins and enables it

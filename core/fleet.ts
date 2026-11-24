@@ -316,8 +316,8 @@ type Entry = { line: Line; pane?: string }
 export type FleetScreen = { lines: Line[]; hits: Hit[]; chips: ChipRow[]; focus: number; scroll: number }
 
 /**
- * The fleet's whole screen for a terminal: the tabs as chips, the recommendation (these stay put), then the body: the groups of the tab shown, each an empty
- * line and its lines. The chips are the tabs, then a row for each agent that has a pane (one outside tmux has none to go to); `focus` is the key of the one in
+ * The fleet's whole screen for a terminal: the tabs as chips (and Send work after them), the recommendation (these stay put), then the body: the groups of the tab shown, each an empty
+ * line and its lines. The chips are the tabs and Send work, then a row for each agent that has a pane (one outside tmux has none to go to); `focus` is the key of the one in
  * focus (`tab:repo`, `agent:%3`; none given draws none), a tab in brackets, an agent with a marker, and its place across the chips comes back to move from. An
  * agent's line is a hit across the screen. A body longer than the rows scrolls: `scroll` is how many lines are above, kept while the focus stays in view and moved
  * only as far as keeps it there, with what is above and below counted in a line each, never cut in silence. A terminal of fewer rows than the tabs and three more
@@ -326,12 +326,14 @@ export type FleetScreen = { lines: Line[]; hits: Hit[]; chips: ChipRow[]; focus:
 export function fleetScreen(m: FleetModel, o: { tab: FleetTab; cols: number; rows: number; now: number; focus?: string; scroll?: number }): FleetScreen {
   const groups = TABS.find(t => t.tab === o.tab)!.groups(m)
   const withPane = groups.flatMap(g => g.agents).filter(a => a.terminal != null)
-  const tabs = oneOf('tab', 'View', TABS.map(t => ({ value: t.tab, label: t.label })), o.tab)
+  // After the tabs, on their line: Send work, which opens the form in a pane of its own and is no view
+  const views = oneOf('tab', 'View', TABS.map(t => ({ value: t.tab, label: t.label })), o.tab)
+  const tabs: ChipRow = { ...views, chips: [...views.chips, { group: 'action', value: 'send', label: 'Send work', on: false }] }
   const chips: ChipRow[] = [tabs, ...withPane.map(a => ({ group: 'agent', title: '', chips: [{ group: 'agent', value: a.terminal!, label: a.host, on: false }] }))]
   const keys = chips.flatMap(r => r.chips.map(c => `${c.group}:${c.value}`))
   const shown = o.focus !== undefined
   const focus = shown ? Math.max(0, keys.indexOf(o.focus!)) : 0
-  const top = chipLines([tabs], o.cols, shown && focus < TABS.length ? focus : undefined)
+  const top = chipLines([tabs], o.cols, shown && focus < tabs.chips.length ? focus : undefined)
 
   const body: Entry[] = groups.flatMap(g => {
     const lines = groupLines(g, o.now, o.cols)

@@ -1,6 +1,6 @@
 // A `tmux` of the test's own, for the Node tests: a program on the PATH that records every call and keeps a list of panes, so a view opened by one
-// call is listed by the next, as tmux would. Node-only (it writes files): a *.node-test.ts imports it. The panes are tmux's: `split-window` makes
-// one (%20, %21, …) and prints its id when asked, `set-option -p` marks it, `list-panes` lists them in the format core/tmux.ts asks for (a pane has a
+// call is listed by the next, as tmux would. Node-only (it writes files): a *.node-test.ts imports it. The panes are tmux's: `split-window` and `new-window` make
+// one (%20, %21, …) and print its id when asked, `set-option -p` marks it, `list-panes` lists them in the format core/tmux.ts asks for (a pane has a
 // folder, a title, an `@brnt_agent` word and may be dead, as seeded), `kill-pane` closes one; every other command succeeds and does nothing but get recorded.
 
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -18,6 +18,10 @@ let out = ''
 if (argv[0] === 'split-window') {
   const id = '%' + state.next++
   state.panes[id] = { view: '', cwd: '/tmp', title: '', agent: '', dead: false }
+  if (argv.includes('-P')) out = id + '\\n'
+} else if (argv[0] === 'new-window') {
+  const id = '%' + state.next++
+  state.panes[id] = { view: '', cwd: argv[argv.indexOf('-c') + 1] || '/tmp', title: argv[argv.indexOf('-n') + 1] || '', agent: '', dead: false }
   if (argv.includes('-P')) out = id + '\\n'
 } else if (argv[0] === 'set-option') {
   if (state.panes[target] !== undefined && argv.at(-2) === '@pace_view') state.panes[target].view = argv.at(-1)

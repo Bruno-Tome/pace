@@ -1,7 +1,7 @@
 // The fleet in a terminal, end to end: feeds and ql's in a scratch home, a tmux and a git of the test's own, one frame out. Run by Node:
 // `node --test bin/fleet.node-test.ts`; not a *.test.ts, which Claude Code would load and cannot.
 
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -10,6 +10,7 @@ import { describe, expect, test } from '../testing/node.ts'
 import { QL_FEEDS_DIR } from '../core/fleet.ts'
 import { feedFile, type PaceFeed } from '../core/host.ts'
 import { fakeTmux, type FakeTmux } from '../testing/fake-tmux.ts'
+import { live as liveProgram } from '../testing/live.ts'
 
 const H = 3600_000
 const MIN = 60_000
@@ -118,35 +119,8 @@ describe('bin/fleet.ts', () => {
   })
 })
 
-/** The fleet running as in a terminal, its output read as frames and its keys sent by the test; ended by `stop`, or by a limit of its own */
-function live(home: string, tmux: FakeTmux, env: Record<string, string> = {}) {
-  const child = spawn(process.execPath, [fleet], { env: { ...tmux.env, HOME: home, COLUMNS: '100', LINES: '40', ...env } })
-  const guard = setTimeout(() => child.kill(), 90_000)
-  let text = ''
-  let exited = false
-  child.stdout.on('data', d => { text += d })
-  child.on('exit', () => { exited = true })
-  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
-  /** Frames drawn: each starts by homing the cursor */
-  const frames = () => text.split('\x1b[H').length - 1
-  /** The last frame as the screen shows it, a line each */
-  const last = () => plain(text.split('\x1b[H').at(-1) ?? '').split('\n')
-  const until = async (done: () => boolean) => { for (let t = 0; t < 300 && !done(); t++) await sleep(50) }
-  /** A key or a click sent, and the next frame waited for */
-  const send = async (keys: string) => {
-    const before = frames()
-    child.stdin.write(keys)
-    await until(() => frames() > before)
-  }
-  /** Keys sent with no frame waited for: for what should change nothing */
-  const write = (keys: string) => { child.stdin.write(keys) }
-  return {
-    frames, last, until, send, write, sleep,
-    text: () => text,
-    exited: () => exited,
-    stop: () => { clearTimeout(guard); child.kill() },
-  }
-}
+/** The fleet running as in a terminal */
+const live = (home: string, tmux: FakeTmux, env: Record<string, string> = {}) => liveProgram(fleet, { ...tmux.env, HOME: home, COLUMNS: '100', LINES: '40', ...env })
 
 const DOWN = '\x1b[B'
 const RIGHT = '\x1b[C'
@@ -213,6 +187,30 @@ describe('bin/fleet.ts, live', () => {
       f.write(`${DOWN}${DOWN} `)
       await f.until(() => focusCalls(tmux).length >= 3)
       expect(focusCalls(tmux)).toEqual(focusOf('%2'))
+    } finally {
+      f.stop()
+    }
+  })
+
+  test('Send work, a chip after the tabs: enter on it opens the form in a split of its own, marked, and pressed again it focuses the one open', async () => {
+    const { home, tmux } = world()
+    const f = live(home, tmux)
+    try {
+      await f.until(() => f.frames() >= 1)
+      expect(f.last()[0]).toContain('Send work')
+      // Three tabs, then Send work
+      for (let i = 0; i < 3; i++) await f.send(RIGHT)
+      expect(f.last()[0]).toContain('[Send work]')
+      f.write(ENTER)
+      await f.until(() => tmux.calls().some(c => c[0] === 'split-window'))
+      const split = tmux.calls().find(c => c[0] === 'split-window')!
+      expect(split.at(-1)).toContain('bin/send.ts')
+      await f.until(() => tmux.panes().some(([, view]) => view === 'send'))
+      expect(tmux.panes().filter(([, view]) => view === 'send').length).toBe(1)
+      f.write(ENTER)
+      await f.until(() => focusCalls(tmux).length >= 3)
+      expect(tmux.calls().filter(c => c[0] === 'split-window').length).toBe(1)
+      expect(focusCalls(tmux).at(-2)).toEqual(['select-pane', '-t', tmux.panes().find(([, view]) => view === 'send')![0]])
     } finally {
       f.stop()
     }

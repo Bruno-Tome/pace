@@ -37,10 +37,23 @@ describe('the fleet\'s screen: the tabs', () => {
     const s = frame({ tab: 'urgency' })
     // The tabs are the first row of chips (the agents\' rows follow)
     expect(s.chips[0]!.group).toBe('tab')
-    expect(s.chips[0]!.chips.map(c => [c.value, c.on])).toEqual([['provider', false], ['repo', false], ['urgency', true]])
+    expect(s.chips[0]!.chips.filter(c => c.group === 'tab').map(c => [c.value, c.on])).toEqual([['provider', false], ['repo', false], ['urgency', true]])
     const first = textOf(s.lines)[0]!
     for (const label of ['By provider', 'By repo', 'By urgency']) expect(first).toContain(label)
     expect(s.hits.filter(h => h.key.startsWith('tab:')).map(h => h.key)).toEqual(['tab:provider', 'tab:repo', 'tab:urgency'])
+  })
+
+  test('Send work is a chip after the tabs on the same line, not a view: it opens the form and shows nothing under it', () => {
+    const s = frame()
+    const send = s.chips[0]!.chips.at(-1)!
+    expect(send).toEqual({ group: 'action', value: 'send', label: 'Send work', on: false })
+    const first = textOf(s.lines)[0]!
+    expect(first.indexOf('Send work')).toBeGreaterThan(first.indexOf('By urgency'))
+    const hit = s.hits.find(h => h.key === 'action:send')!
+    expect(hit.y).toBe(1)
+    expect(first.slice(hit.x - 1, hit.x - 1 + hit.w)).toContain('Send work')
+    expect(textOf(frame({ focus: 'action:send' }).lines)[0]).toContain('[Send work]')
+    expect(frame({ focus: 'action:send' }).focus).toBe(3)
   })
 
   test('with a focus, the one in focus is in brackets', () => {
@@ -143,8 +156,8 @@ describe('the fleet\'s screen: the agents as things to move across and click', (
   test('the focus is a chip\'s key: an agent in focus has the marker, and the focus comes back as its place across the chips', () => {
     const s = frame({ focus: 'agent:%2' })
     const lines = textOf(s.lines)
-    // Three tabs, then Claude\'s agent (%1), then Codex\'s (%2)
-    expect(s.focus).toBe(4)
+    // Three tabs and Send work, then Claude\'s agent (%1), then Codex\'s (%2)
+    expect(s.focus).toBe(5)
     expect(lines.find(l => l.includes('codex') && l.includes('blocked'))!.startsWith('▸ ')).toBe(true)
     expect(lines.find(l => l.includes('claude') && l.includes('feature-x'))!.startsWith('  ')).toBe(true)
   })

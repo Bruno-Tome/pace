@@ -329,7 +329,7 @@ gassed out. The onboarding pane says so before the first run.
 | `/pace` | The charts, the modes and the plan's timeline in a tmux split beside Claude, or a pane outside tmux (the split itself, with buttons, in the desktop app) |
 | `/pace pane` | The charts in a pane |
 | `/pace window` | The charts in a macOS terminal window of their own |
-| `/pace fleet` | Every harness's quotas, side by side: in a tmux split beside Claude, as `/pace split` opens the charts (`bin/fleet.ts`: the tabs and agents by key or click, enter or a click goes to an agent's pane) |
+| `/pace fleet` | Every harness's quotas, side by side: in a tmux split beside Claude, as `/pace split` opens the charts (`bin/fleet.ts`: the tabs and agents by key or click, enter or a click goes to an agent's pane; its Send work chip opens `bin/send.ts`, a form for the host, the folder and the task that asks once more and starts the agent in a new tmux window with the task as its first prompt) |
 | `/pace refresh` | Reads every source again |
 | `/pace status` | Where the run is, in a toast: mode, plan, step, turn, gear, and the command to resume or stop it; with no run, how to start one |
 | `/pace on`, `/pace off` | On pace mode |
