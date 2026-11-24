@@ -18,7 +18,7 @@ const home = homedir()
 const reader = new FleetReader(home)
 
 let state: SendState = NEW_SEND
-let form: SendForm = sendForm({}, { recommended: null, agents: [] }, home)
+let form: SendForm = sendForm({ recommended: null, agents: [] }, home)
 /** What the form was last worked out from, and what was last drawn: the key of what it was drawn from, and its text */
 let formKey = ''
 let drawnKey = ''
@@ -32,7 +32,7 @@ function follow(): void {
   if (input.key === formKey) return
   formKey = input.key
   const model = fleetModel({ pace: input.pace, ql: input.ql, agents: input.agents, now })
-  form = sendForm({}, { recommended: model.recommended, agents: model.agents }, home)
+  form = sendForm({ recommended: model.recommended, agents: model.agents }, home)
 }
 
 function draw(): void {

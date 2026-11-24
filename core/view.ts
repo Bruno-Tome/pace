@@ -710,7 +710,6 @@ export type Feed = Snapshot & {
  * for (a run, or the timeline shown), `typing` the path typed for it, `scroll` the rows of the body scrolled past
  */
 export type UiState = { focus?: number | undefined; picking?: 'auto' | 'ultra' | 'plan'; typing?: string; scroll?: number }
-export type ScreenOptions = UiState
 
 /** A button on the screen: its label at column `x`, row `y` (both 1-based), `w` wide, and the key it stands for */
 export type Hit = { x: number; y: number; w: number; label: string; key: string }
@@ -1081,7 +1080,7 @@ const ROOM: Record<Headroom, Seg> = {
 /** A context this full is close to a compaction */
 const CONTEXT_WARN = 80
 
-/** What an agent is doing, where its host knows: Herdr's status of its terminal */
+/** What an agent is doing, where its host knows: the status its pane reports */
 export type AgentStatus = 'working' | 'blocked' | 'done' | 'idle'
 
 export const STATUS_LOOK: Record<AgentStatus, Partial<Seg>> = {
@@ -1092,7 +1091,7 @@ export const STATUS_LOOK: Record<AgentStatus, Partial<Seg>> = {
 }
 
 /**
- * An agent in one line: its host, its folder, its terminal in Herdr, its context, its age once a minute old, and
+ * An agent in one line: its host, its folder, its tmux pane, its context, its age once a minute old, and
  * what it is doing when the host says
  */
 export function agentLine(a: FleetAgent, now: number, status?: AgentStatus): Line {
@@ -1299,10 +1298,4 @@ export function activityScreen(rows: readonly ActivityRow[], q: ActivityQuery, o
   const top = chipLines(chips, o.cols, o.focus)
   const result = activityQuery(rows, q, o.now, { zone: o.zone, ...(o.accounts ? { accounts: o.accounts } : {}) })
   return { lines: [...top.lines, [], ...activityLines(result, { cols: o.cols, rows: o.rows - top.lines.length - 1 })], hits: top.hits, chips }
-}
-
-/** How old the figures drawn at `drawnAt` are, once a minute or more, so a view that stopped redrawing says so */
-export function ageOf(drawnAt: number, now: number): Seg | null {
-  const seconds = (now - drawnAt) / 1000
-  return seconds < 60 ? null : { t: `figures from ${Q.formatDuration(seconds).replace(/ /g, '')} ago`, color: 'warning' }
 }

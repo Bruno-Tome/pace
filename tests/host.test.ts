@@ -213,7 +213,7 @@ describe('the agents on a provider', () => {
       feed({ session: 'before', terminal: 't9', at: NOW - 7 * MIN }),
       feed({ session: 'now', terminal: 't9', at: NOW }),
       feed({ session: 'elsewhere', terminal: 't3', at: NOW - MIN }),
-      // Outside Herdr there is no terminal to share: each session counts
+      // Outside tmux there is no pane to share: each session counts
       feed({ session: 'a' }),
       feed({ session: 'b', at: NOW - 2 * MIN }),
     ], NOW)

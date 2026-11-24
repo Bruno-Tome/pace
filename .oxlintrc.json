@@ -35,10 +35,5 @@
         "require-yield": "off"
       }
     }
-  ],
-  "ignorePatterns": [
-    "adapters/herdr/**",
-    "scripts/herdr*",
-    "testing/herdr.ts"
   ]
 }

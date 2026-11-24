@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { Activity, activityChips, activityOf, activityQuery, DEFAULT_QUERY, METRICS, pressed, valueOf, type ActivityRow } from '../core/activity.ts'
-import { checkpointFrom, checkpointOf, entriesOf, logText, type LogHead, type LogEvent } from '../core/log.ts'
+import { checkpointFrom, checkpointOf, logText, parseLog, type LogHead, type LogEvent } from '../core/log.ts'
 
 const H = 3600_000
 const DAY = 24 * H
@@ -9,6 +9,7 @@ const DAY = 24 * H
 const NOW = Date.UTC(2026, 10, 6, 12)
 const tk = (input: number, output: number, cacheRead = 0, cacheWrite = 0, reasoning = 0) => ({ input, output, cacheRead, cacheWrite, reasoning })
 const head = (o: Partial<LogHead> = {}): LogHead => ({ provider: 'claude', session: 's1', host: 'claude', cwd: '/work/pace', ...o })
+const entriesOf = (text: string) => parseLog(text, null).entries
 const log = (h: LogHead, events: LogEvent[]) => entriesOf(logText(h, events, null).text)
 const row = (o: Partial<ActivityRow>): ActivityRow => ({ hour: NOW, provider: 'claude', input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, usd: 0, prompts: 0, replies: 0, ...o })
 
@@ -28,8 +29,8 @@ describe('activity as hourly rows', () => {
   })
 
   test('a header that names the repo (a worktree\'s) is counted under it, not under its folder', () => {
-    const rows = activityOf(log(head({ cwd: '/Users/me/.maestro/worktrees/31908816', repo: 'maestro' }), [{ at: NOW, tokens: tk(1, 1) }]))
-    expect(rows[0]!.repo).toBe('maestro')
+    const rows = activityOf(log(head({ cwd: '/Users/me/.orchestrator/worktrees/31908816', repo: 'webapp' }), [{ at: NOW, tokens: tk(1, 1) }]))
+    expect(rows[0]!.repo).toBe('webapp')
   })
 
   test('readings are no activity; a header from before (no harness, no folder) still counts', () => {

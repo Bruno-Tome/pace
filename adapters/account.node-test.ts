@@ -12,11 +12,11 @@ import { accountFor, ACCOUNTS_FILE, KEY_FILE } from './account.ts'
 describe('the account a session spends', () => {
   test('is the email hashed under a key pace makes once, private to the user', () => {
     const home = mkdtempSync(join(tmpdir(), 'pace-account-'))
-    const id = accountFor(home, 'codex', 'Bruno@Example.com')!
+    const id = accountFor(home, 'codex', 'Alex@Example.com')!
     expect(id).toMatch(/^[0-9a-f]{16}$/)
     expect(statSync(join(home, KEY_FILE)).mode & 0o777).toBe(0o600)
-    expect(accountFor(home, 'claude', 'bruno@example.com')).toBe(id)
-    expect(readFileSync(join(home, KEY_FILE), 'utf8')).not.toContain('bruno')
+    expect(accountFor(home, 'claude', 'alex@example.com')).toBe(id)
+    expect(readFileSync(join(home, KEY_FILE), 'utf8')).not.toContain('alex')
   })
 
   test('is numbered per provider as first seen, and none without an email', () => {

@@ -14,7 +14,7 @@ const quotas = (five: number, week: number) => ({
   prompts: [], cache: null,
 })
 const pace = (over: Partial<PaceFeed>): PaceFeed => ({ version: 1, host: 'claude', provider: 'claude', session: 's', cwd: '/work/api', at: NOW, snapshot: quotas(30, 30), ...over })
-const live = (over: Partial<LiveAgent>): LiveAgent => ({ terminal: '%1', status: 'working', app: 'claude-code', title: 'claude', cwd: '/work/api', branch: 'feature-x', ctx: null, ...over })
+const live = (over: Partial<LiveAgent>): LiveAgent => ({ terminal: '%1', status: 'working', app: 'claude-code', title: 'claude', cwd: '/work/api', branch: 'feature-x', ...over })
 const ql = (over: Partial<QlSession>): QlSession => ({ host: 'codex', session: 'q', terminal: '%2', cwd: '/work/web', at: NOW, state: 'working', since: NOW - 5 * MIN, repo: 'me/web', tree: 'web', edited: 2, read: 3, ...over })
 
 /** Claude with room and one agent, Codex running low with one agent that ql says is blocked */

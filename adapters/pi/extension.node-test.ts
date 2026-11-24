@@ -57,7 +57,8 @@ function fakePi(o: { oauth?: boolean; provider?: string; cwd?: string } = {}) {
     for (const h of handlers.get(name) ?? []) out = (await h({ type: name, ...event }, ctx)) ?? out
     return out
   }
-  return { pi, fire, drawn, pace, tools }
+  // What the extension uses of pi, not pi's whole type
+  return { pi: pi as unknown as Parameters<typeof extension>[0], fire, drawn, pace, tools }
 }
 
 /** A scratch home; with `codex`, a live Codex session's feed in it: the 5-hour window 40% used, a prompt five minutes ago */
@@ -70,7 +71,7 @@ function home(codex = false): string {
     snapshot: { samples: [{ at: now - 60_000, quotas: { five_hour: { percent: 40, resetsAt: now + 2 * 3600_000 } } }], prompts: [now - 300_000], cache: null, noCache: true },
   }))
   process.env.HOME = dir
-  // Outside Herdr and tmux, whatever runs the tests: /pace must never reach the real apps
+  // Outside tmux, whatever runs the tests: /pace must never reach the real apps
   delete process.env.HC_TERMINAL_ID
   delete process.env.TMUX
   delete process.env.TMUX_PANE
@@ -218,7 +219,7 @@ describe('the pi extension', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
-  test('/pace outside Herdr opens the charts over pi; what it cannot read, it says in a notification', async () => {
+  test('/pace outside tmux opens the charts over pi; what it cannot read, it says in a notification', async () => {
     home(true)
     const { pi, fire, drawn, pace } = fakePi()
     extension(pi)
@@ -291,7 +292,7 @@ describe('the pi extension', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
-  test('under tmux the feed names the pane the session runs in; a Herdr terminal id is none', async () => {
+  test('under tmux the feed names the pane the session runs in; a terminal id from another tool is none', async () => {
     const dir = home()
     process.env.TMUX_PANE = '%9'
     process.env.HC_TERMINAL_ID = 't9'
@@ -311,22 +312,19 @@ describe('the pi extension', () => {
     }
   })
 
-  test('in Herdr /pace opens there first, and over pi when Herdr cannot', async () => {
+  test('a terminal id from another tool is no surface: /pace draws the charts over pi, and says nothing of a split or a window', async () => {
     home(true)
     const { pi, fire, drawn, pace } = fakePi()
     extension(pi)
     await fire('session_start', { reason: 'startup' })
-    // A Herdr with no herdr-app on the PATH: the charts open over pi instead
     process.env.HC_TERMINAL_ID = 't9'
-    process.env.PATH = '/nonexistent'
     try {
       await pace('pane')
     } finally {
       delete process.env.HC_TERMINAL_ID
-      process.env.PATH = PATH
     }
     expect(drawn.overlay!.join('\n')).toContain('40%')
-    expect(drawn.notes.at(-1)).toContain('Could not open pace in Herdr')
+    expect(drawn.notes.filter(n => /split|window|opened/i.test(n))).toEqual([])
     await fire('session_shutdown', { reason: 'quit' })
   })
 

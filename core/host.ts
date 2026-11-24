@@ -32,7 +32,7 @@ export type PaceFeed = {
   session: string
   /** The model the session runs on, where the host knows it: its band draws the weeks that model draws on (a feed from before had none, and shows every week) */
   model?: string
-  /** The tmux pane the session runs in (`$TMUX_PANE`, `%12`). A feed written before tmux was the surface may hold a Herdr terminal id: it parses and matches no pane, and ages out */
+  /** The tmux pane the session runs in (`$TMUX_PANE`, `%12`). A feed an older pace wrote may hold another tool's terminal id: it parses and matches no pane, and ages out */
   terminal?: string
   cwd: string
   /** When the host last wrote it */
@@ -126,7 +126,7 @@ export const snapshotFor = (f: PaceFeed): Snapshot => (f.model ? { ...f.snapshot
 export type FleetAgent = {
   host: PaceHost
   session: string
-  /** Herdr's terminal id; null outside Herdr */
+  /** The tmux pane the session runs in; null outside tmux */
   terminal: string | null
   cwd: string
   at: number

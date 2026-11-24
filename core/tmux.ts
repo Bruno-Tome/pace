@@ -1,11 +1,11 @@
 // tmux in one place: every command pace runs in it, built as an argument list (never a shell string, so nothing typed into it is read as shell), the pane
 // listing's format and its parse, a pane's `@brnt_agent` option as an agent's status, and the quoting for the one command line tmux itself hands to a shell.
-// Pure: a host runs the commands, so a test reads them on made-up values and nothing here touches a session. See .agents/decisions/0026-tmux-not-herdr.md.
+// Pure: a host runs the commands, so a test reads them on made-up values and nothing here touches a session. See ADR 0026 in .agents/decisions/.
 
 import type { PaceFeed } from './host.ts'
 import type { AgentStatus } from './view.ts'
 
-/** The pane a session runs in, as tmux says it (`$TMUX_PANE`: `%` and a number); none outside tmux, and none for a value that is not a pane, which a Herdr terminal id is not */
+/** The pane a session runs in, as tmux says it (`$TMUX_PANE`: `%` and a number); none outside tmux, and none for a value that is not a pane, which another tool's terminal id is not */
 export const paneOfEnv = (value: string | undefined): string | undefined => (value && /^%\d+$/.test(value) ? value : undefined)
 
 /** What `list-panes -F` is asked for, tab-separated: the pane, its folder and title, the options an agent and pace set on it, its window and session, and whether its program ended */
@@ -43,7 +43,6 @@ export function windowCommand(o: { name: string; cwd: string; argv: readonly str
 }
 
 export const setOptionCommand = (pane: string, name: string, value: string): string[] => ['tmux', 'set-option', '-p', '-t', pane, name, value]
-export const readOptionCommand = (pane: string, name: string): string[] => ['tmux', 'show-options', '-p', '-q', '-v', '-t', pane, name]
 
 /** Focusing a pane: its window selected, the pane in it, and the client brought there */
 export const focusCommands = (pane: string): string[][] => [

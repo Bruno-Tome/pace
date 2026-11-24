@@ -70,7 +70,7 @@ describe('a pi session\'s feed', () => {
     expect(f.snapshot.prompts).toEqual([])
   })
 
-  test('carries its Herdr terminal when it runs in Herdr', () => {
+  test('carries its tmux pane when it runs in tmux', () => {
     expect(nextFeed(null, event({ terminal: 't7' }), []).terminal).toBe('t7')
     expect('terminal' in nextFeed(null, event({}), [])).toBe(false)
   })

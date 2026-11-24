@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { clearedBy, describeItem, endsAtMax, maxMs, probeOf, readProbe, type WaitItem } from '../core/waits.ts'
+import { clearedBy, describeItem, endsAtMax, probeOf, readProbe, type WaitItem } from '../core/waits.ts'
 
 const proc: WaitItem = { kind: 'process', pid: 4242, max: 600 }
 const file: WaitItem = { kind: 'file', path: 'out/build.done', max: 120 }
@@ -27,8 +27,7 @@ describe('a wait kind\'s probe, as data', () => {
     }
   })
 
-  test('an item\'s maximum is in seconds, and only a time ends at it without having timed out', () => {
-    expect(maxMs(proc)).toBe(600_000)
+  test('only a time ends at its maximum without having timed out', () => {
     expect(endsAtMax({ kind: 'time', max: 300 })).toBe(true)
     expect([proc, file, pr].some(endsAtMax)).toBe(false)
   })

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { byProvider, byRepo, byUrgency, fleetModel, groupLines, memberLine, openAgents, qlFeedOf, recommendLine, statusOf, type FleetMember, type LiveAgent, type QlSession } from '../core/fleet.ts'
+import { byProvider, byRepo, byUrgency, fleetModel, groupLines, memberLine, qlFeedOf, recommendLine, type FleetMember, type LiveAgent, type QlSession } from '../core/fleet.ts'
 import type { PaceFeed } from '../core/host.ts'
 import type { Snapshot } from '../core/model.ts'
 import type { Line } from '../core/view.ts'
@@ -22,7 +22,7 @@ const pace = (over: Partial<PaceFeed>): PaceFeed => ({
 })
 
 const live = (over: Partial<LiveAgent>): LiveAgent => ({
-  terminal: 't1', status: 'working', app: 'claude-code', title: 'claude', cwd: '/work/pace', branch: 'main', ctx: null, ...over,
+  terminal: 't1', status: 'working', app: 'claude-code', title: 'claude', cwd: '/work/pace', branch: 'main', ...over,
 })
 
 const ql = (over: Partial<QlSession>): QlSession => ({
@@ -64,7 +64,7 @@ describe('the agents', () => {
     expect(m.providers.find(p => p.provider === 'codex')!.agents).toEqual(['t2', 't3'])
   })
 
-  test('one per Herdr agent, joined to its feeds by terminal: host, state, repo, branch, context and files', () => {
+  test('one per agent tmux runs, joined to its feeds by pane: host, state, repo, branch, context and files', () => {
     const m = fleetModel({
       pace: [pace({ host: 'codex', provider: 'codex', session: 'c', terminal: 't2', context: { tokens: 50_000, window: 200_000 } })],
       ql: [ql({})],
@@ -77,17 +77,17 @@ describe('the agents', () => {
     }])
   })
 
-  test("Herdr's status wins over a feed's; a Claude agent's context comes from its ctx label when no feed has it", () => {
-    const m = fleetModel({ pace: [], ql: [ql({ terminal: 't1', state: 'done' })], agents: [live({ ctx: 64 })], now: NOW })
-    expect(m.agents[0]).toMatchObject({ host: 'claude', provider: 'claude', state: 'working', context: 64 })
+  test("the pane's own status wins over ql's; with no feed an agent has no context", () => {
+    const m = fleetModel({ pace: [], ql: [ql({ terminal: 't1', state: 'done' })], agents: [live({})], now: NOW })
+    expect(m.agents[0]).toMatchObject({ host: 'claude', provider: 'claude', state: 'working', context: null })
   })
 
-  test('an agent no feed knows: its folder for a repo, Herdr for the rest; a host with no quotas has no provider', () => {
+  test('an agent no feed knows: its folder for a repo, the app its pane runs for the host; a host with no quotas has no provider', () => {
     const m = fleetModel({ pace: [], ql: [], agents: [live({ terminal: 't5', app: 'gemini', cwd: '/work/site', branch: null })], now: NOW })
     expect(m.agents[0]).toMatchObject({ host: 'gemini', provider: null, repo: 'site', branch: null, context: null, edited: 0, since: null })
   })
 
-  test('a live feed from outside Herdr is an agent too, with no terminal; a stale one is dropped', () => {
+  test('a live feed from outside tmux is an agent too, with no pane; a stale one is dropped', () => {
     const m = fleetModel({
       pace: [pace({ host: 'codex', provider: 'codex', session: 'out', at: NOW - MIN }), pace({ session: 'old', at: NOW - 7 * H })],
       ql: [ql({ session: 'out', terminal: undefined, state: 'done' })],
@@ -141,11 +141,11 @@ describe('the providers', () => {
 
 describe('the views', () => {
   const m = fleetModel({
-    pace: [pace({ session: 'a', terminal: 't1', snapshot: quotas(20, 20) })],
+    pace: [pace({ session: 'a', terminal: 't1', snapshot: quotas(20, 20) }), pace({ session: 'b', terminal: 't2', snapshot: quotas(20, 20), context: { tokens: 85_000, window: 100_000 } })],
     ql: [],
     agents: [
       live({ terminal: 't1', status: 'working', cwd: '/work/pace', branch: 'main' }),
-      live({ terminal: 't2', status: 'done', cwd: '/work/pace', branch: 'main', ctx: 85 }),
+      live({ terminal: 't2', status: 'done', cwd: '/work/pace', branch: 'main' }),
       live({ terminal: 't3', status: 'blocked', cwd: '/work/ql', branch: 'main' }),
       live({ terminal: 't4', status: 'working', app: 'gemini', cwd: '/work/site', branch: 'dev' }),
     ],
@@ -223,24 +223,5 @@ describe('drawing the fleet', () => {
     expect(lines[0]).toBe('Claude · room to push')
     expect(lines.filter(l => l.startsWith('  ● working')).length).toBe(2)
     expect(text(groupLines(byRepo(m)[0]!, NOW, 100)[0]!)).toBe('pace · main · 2 agents on one tree')
-  })
-})
-
-describe('an agent\'s status in a terminal', () => {
-  test('is the status the terminal\'s agent reports, among the ones pace draws', () => {
-    const agents = [{ terminal: 't7', status: 'blocked' }, { terminal: 't8', status: 'unknown' }]
-    expect(statusOf(agents, 't7')).toBe('blocked')
-    expect(statusOf(agents, 't8')).toBeUndefined()
-    expect(statusOf(agents, 't9')).toBeUndefined()
-    expect(statusOf(agents, undefined)).toBeUndefined()
-  })
-})
-
-describe('the agents the fleet lists', () => {
-  const agent = (session: string, terminal: string | null) => ({ host: 'claude' as const, session, terminal, cwd: '/w', at: 0, context: null })
-
-  test('leave out one whose terminal is gone: its session ended with it; one with no terminal stays', () => {
-    const listed = openAgents([agent('open', 't8'), agent('closed', 't17'), agent('outside', null)], ['t8', 't2'])
-    expect(listed.map(a => a.session)).toEqual(['open', 'outside'])
   })
 })

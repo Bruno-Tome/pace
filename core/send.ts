@@ -9,11 +9,8 @@ import { chipLines, type Hit, type Line } from './view.ts'
 /** The hosts Send work can start */
 export type SendHost = Extract<PaceProvider, 'claude' | 'codex'>
 
-/** Where a copy of Send work is: a popup (given `props().overlay`) or a pane */
-export type SendWhere = 'overlay' | 'pane'
-
 /** What the form offers: the host picked first, and the folders to pick from */
-export type SendForm = { where: SendWhere; recommended: SendHost; folders: string[] }
+export type SendForm = { recommended: SendHost; folders: string[] }
 
 /** The fleet as the form reads it: the provider recommended, and the folders its agents work in */
 type FleetNow = { recommended: { provider: PaceProvider } | null; agents: readonly { cwd: string | null }[] }
@@ -21,21 +18,12 @@ type FleetNow = { recommended: { provider: PaceProvider } | null; agents: readon
 const hostOf = (v: unknown): SendHost => (v === 'codex' ? 'codex' : 'claude')
 
 /**
- * The form a copy shows. A popup keeps what it was opened with; a pane follows the fleet live: the host recommended
- * now (one Send work cannot start falls back to Claude), the folders the agents work in now, else home
+ * The form, following the fleet live: the host recommended now (one Send work cannot start falls back to Claude), the folders the agents work in now, else home
  */
-export function sendForm(props: unknown, fleet: FleetNow, home: string): SendForm {
-  const p = (typeof props === 'object' && props != null ? props : {}) as Record<string, unknown>
-  if (p.overlay) {
-    const folders = Array.isArray(p.folders) ? p.folders.filter((f): f is string => typeof f === 'string') : []
-    return { where: 'overlay', recommended: hostOf(p.host), folders: folders.length ? folders : [home] }
-  }
+export function sendForm(fleet: FleetNow, home: string): SendForm {
   const folders = [...new Set(fleet.agents.map(a => a.cwd).filter((f): f is string => !!f))]
-  return { where: 'pane', recommended: hostOf(fleet.recommended?.provider), folders: folders.length ? folders : [home] }
+  return { recommended: hostOf(fleet.recommended?.provider), folders: folders.length ? folders : [home] }
 }
-
-/** Once an agent is started: the popup closes, the pane clears for the next task */
-export const afterStart = (where: SendWhere): 'close' | 'clear' => (where === 'overlay' ? 'close' : 'clear')
 
 /** The `@pace_view` key of Send work's pane: one for every session, so a second press finds it open */
 export const SEND_VIEW = 'send'

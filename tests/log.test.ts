@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceFeed } from '../core/host.ts'
-import { checkpointDays, checkpointFrom, checkpointOf, entriesOf, eventsOf, expiredDays, History, hydrate, logDays, logFile, logText, parseLog, slim, type LogHead } from '../core/log.ts'
+import { checkpointDays, checkpointFrom, checkpointOf, eventsOf, expiredDays, History, hydrate, logDays, logFile, logText, parseLog, slim, type LogHead } from '../core/log.ts'
 import type { Metered } from '../core/meter.ts'
 
 const NOW = Date.UTC(2026, 10, 6, 12)
@@ -15,6 +15,8 @@ const feed = (session: string, over: Partial<PaceFeed> = {}): PaceFeed => ({
   version: 1, host: 'codex', provider: 'codex', session, cwd: '/w', at: NOW - MIN,
   snapshot: { samples: [], prompts: [], cache: null }, ...over,
 })
+/** A log's events as read back, each under its header */
+const entriesOf = (text: string) => parseLog(text, null).entries
 /** A session's log as written: its header, then its events */
 const logOf = (h: LogHead, events: Parameters<typeof logText>[1]) => entriesOf(logText(h, events, null).text)
 const total = (f: PaceFeed) => (f.snapshot.spend ?? []).reduce((n, s) => n + s.usd, 0)
@@ -224,8 +226,8 @@ describe('tokens in the log', () => {
   })
 
   test('a header may name the repo too, a worktree\'s', () => {
-    const { text } = logText({ provider: 'codex', session: 's1', cwd: '/w/.maestro/worktrees/x', repo: 'maestro' }, [{ at: NOW, prompt: true }], null)
-    expect(entriesOf(text)[0]!.repo).toBe('maestro')
+    const { text } = logText({ provider: 'codex', session: 's1', cwd: '/w/.orchestrator/worktrees/x', repo: 'webapp' }, [{ at: NOW, prompt: true }], null)
+    expect(entriesOf(text)[0]!.repo).toBe('webapp')
   })
 
   test('a header from before names neither, and reads as before', () => {

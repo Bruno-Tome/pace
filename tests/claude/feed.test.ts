@@ -54,7 +54,7 @@ test('the feed names the model the session runs on, once the band knows it', asy
   expect(feedOf(files[`${FEED}.tmp`] ?? '')!.model).toBe('claude-fable-5-1')
 })
 
-test('a terminal id of Herdr\'s, or a pane that is not one, is no terminal of the feed\'s', async ($, on) => {
+test('a terminal id from another tool, or a pane that is not one, is no terminal of the feed\'s', async ($, on) => {
   const { files } = world(on, { HC_TERMINAL_ID: 't5', TMUX_PANE: 'not-a-pane' })
   await $.session.start({ cwd: '/work/pace', surface: 'terminal', isInteractive: true } as any)
   await $.prompt.submit({ text: 'p' } as any)
@@ -133,10 +133,10 @@ test('pruning keeps a day past nine as its checkpoint, with its activity, and de
 
 test('the log\'s header names the repo the session\'s folder belongs to, a worktree\'s its repo, as git says', async ($, on) => {
   const { files, git } = world(on)
-  git.commonDir = '/Users/me/work/maestro/.git'
-  await $.session.start({ cwd: '/Users/me/.maestro/worktrees/31908816', surface: 'terminal', isInteractive: true } as any)
+  git.commonDir = '/Users/me/work/webapp/.git'
+  await $.session.start({ cwd: '/Users/me/.orchestrator/worktrees/31908816', surface: 'terminal', isInteractive: true } as any)
   await $.prompt.submit({ text: 'p' } as any)
-  expect(JSON.parse((files[LOG] ?? '').split('\n')[0]!)).toMatchObject({ c: '/Users/me/.maestro/worktrees/31908816', r: 'maestro' })
+  expect(JSON.parse((files[LOG] ?? '').split('\n')[0]!)).toMatchObject({ c: '/Users/me/.orchestrator/worktrees/31908816', r: 'webapp' })
 })
 
 test('a session\'s own limits, unchanged since it last said them, are not a new reading: an idle session repeats its last reply\'s', async ($, on) => {

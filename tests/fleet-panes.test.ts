@@ -52,7 +52,6 @@ describe('the fleet\'s agents from tmux\'s panes', () => {
   test('a folder whose branch is not known has none, and no label of the pane gives the context: only the feed does', () => {
     const [bare] = rowsOf(listing(line('%1', '/work/api', 'claude', 'state=idle:app=claude-code')))
     expect(bare).toMatchObject({ branch: null, context: null })
-    expect(agentsOf(listing(line('%1', '/work/api', 'claude', 'state=idle:app=claude-code')))[0]).toMatchObject({ ctx: null })
   })
 
   test('a pane that is no agent has no row: a shell, one whose program ended even when its agent said so', () => {

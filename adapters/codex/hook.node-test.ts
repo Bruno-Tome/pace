@@ -2,7 +2,7 @@
 // `node --test adapters/codex/hook.node-test.ts`; not a *.test.ts, which Claude Code would load and cannot.
 
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -21,14 +21,6 @@ function run(home: string, stdin: string, env: Record<string, string> = {}) {
   return spawnSync(process.execPath, [hook], { input: stdin, encoding: 'utf8', env: { PATH: `${join(home, 'bin')}:${process.env.PATH ?? ''}`, HOME: home, ...env } })
 }
 
-/** A herdr-app that writes each call's arguments, a line each, to calls.txt in the home */
-function fakeHerdr(home: string): string {
-  const calls = join(home, 'calls.txt')
-  mkdirSync(join(home, 'bin'), { recursive: true })
-  writeFileSync(join(home, 'bin', 'herdr-app'), `#!/bin/sh\necho "$*" >> '${calls}'\necho '{"ok":true}'\n`)
-  chmodSync(join(home, 'bin', 'herdr-app'), 0o755)
-  return calls
-}
 
 const prompt = (text: string) => JSON.stringify({ ...JSON.parse(hookInput('UserPromptSubmit', null)), prompt: text })
 
@@ -64,7 +56,7 @@ describe('the Codex hook', () => {
     expect(feedIn(bare).model).toBeUndefined()
   })
 
-  test('a terminal id of Herdr\'s is no terminal of the feed\'s', () => {
+  test('a terminal id from another tool is no terminal of the feed\'s', () => {
     const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
     run(home, hookInput('SessionStart', null), { HC_TERMINAL_ID: 't4' })
     expect(feedIn(home).terminal).toBeUndefined()
@@ -125,14 +117,16 @@ describe('the Codex hook', () => {
     expect(feedIn(home).snapshot.samples).toEqual([])
   })
 
-  test('/pace in Herdr opens the band beside the session and stops the prompt before the model', () => {
+  test('/pace band in tmux opens the band in a short split under the session, marked with its session, and stops the prompt before the model', () => {
     const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
-    const calls = fakeHerdr(home)
-    const r = run(home, prompt('/pace band'), { HC_TERMINAL_ID: 't4' })
-    expect(r.status).toBe(0)
-    expect(JSON.parse(r.stdout)).toMatchObject({ decision: 'block' })
-    expect(readFileSync(calls, 'utf8')).toBe(
-      'do pane.focus {"terminal":"t4"}\ndo pane.split {"direction":"down","mod":"pace","props":{"view":"band","terminal":"t4"}}\n')
+    const tmux = fakeTmux(home)
+    const env = { ...tmux.env, TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%4' }
+    const r = run(home, prompt('/pace band'), env)
+    expect(JSON.parse(r.stdout)).toMatchObject({ decision: 'block', reason: 'Pace opened in a tmux split; q there closes it' })
+    const split = tmux.calls().find(c => c[0] === 'split-window')!
+    expect(split.slice(0, 5)).toEqual(['split-window', '-v', '-d', '-l', '8'])
+    expect(split.at(-1)).toContain('bin/band.ts')
+    expect(tmux.panes().map(p => p[1].split(':')[0])).toEqual(['band'])
     expect(feedIn(home).snapshot.prompts).toEqual([])
   })
 
@@ -164,36 +158,18 @@ describe('the Codex hook', () => {
     expect(JSON.parse(run(home, prompt('/pace fleet'), env).stdout).reason).toBe('Pace is already open in a tmux split')
   })
 
-  test('/pace outside Herdr and tmux stops the prompt and draws the charts into the answer, opening nothing', () => {
+  test('/pace outside tmux stops the prompt and draws the charts into the answer, opening nothing: a terminal id from another tool is no surface', () => {
     const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
-    const calls = fakeHerdr(home)
-    const r = JSON.parse(run(home, prompt('/pace')).stdout)
+    const tmux = fakeTmux(home)
+    const r = JSON.parse(run(home, prompt('/pace'), { ...tmux.env, HC_TERMINAL_ID: 't4' }).stdout)
     expect(r.decision).toBe('block')
     expect(r.reason).toContain('codex · pace')
-    expect(existsSync(calls)).toBe(false)
-  })
-
-  test('/pace in Herdr with no herdr-app falls back to the charts drawn into the answer, saying why', () => {
-    const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
-    const r = JSON.parse(spawnSync(process.execPath, [hook], { input: prompt('/pace'), encoding: 'utf8', env: { PATH: '/nonexistent', HOME: home, HC_TERMINAL_ID: 't4' } }).stdout)
-    expect(r.reason).toContain('Could not open pace in Herdr')
-    expect(r.reason).toContain('codex · pace')
+    expect(tmux.calls()).toEqual([])
   })
 
   test('any other prompt goes on to the model, the hook silent', () => {
     const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
-    fakeHerdr(home)
     expect(run(home, prompt('fix the tests'), { HC_TERMINAL_ID: 't4' }).stdout).toBe('')
-  })
-
-  test('/pace focuses the pace pane already open for that view', () => {
-    const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
-    const calls = fakeHerdr(home)
-    mkdirSync(join(home, '.config', 'herdr-app'), { recursive: true })
-    writeFileSync(join(home, '.config', 'herdr-app', 'shared.json'), JSON.stringify({ 'pace.panes': { p9: 'pane:codex' } }))
-    const r = JSON.parse(run(home, prompt('/pace'), { HC_TERMINAL_ID: 't4' }).stdout)
-    expect(readFileSync(calls, 'utf8')).toBe('do pane.focus {"pane":"p9"}\n')
-    expect(r.reason).toBe('Pace is already open in Herdr')
   })
 
   test('the feed carries the other live Codex sessions\' readings and prompts, as Claude\'s shared store does', () => {
@@ -244,7 +220,7 @@ function homeWith(o: { percent?: number; auto?: object } = {}): string {
 const out = (r: { stdout: string }) => (r.stdout ? JSON.parse(r.stdout) : {})
 
 describe('/pace\'s commands in Codex', () => {
-  test('a view outside Herdr and tmux is drawn into the answer: the fleet', () => {
+  test('a view outside tmux is drawn into the answer: the fleet', () => {
     const r = run(homeWith(), prompt('/pace fleet'))
     expect(out(r).decision).toBe('block')
     expect(out(r).reason).toContain('Codex · ')

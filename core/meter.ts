@@ -26,7 +26,7 @@ export type Metered = {
   session: string
   cwd: string
   now: number
-  /** Herdr's terminal id when the session runs in Herdr */
+  /** The tmux pane when the session runs in tmux */
   terminal?: string
   /** The user sent a prompt that goes on to the model */
   prompted?: boolean

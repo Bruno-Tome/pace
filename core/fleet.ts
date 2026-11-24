@@ -1,9 +1,9 @@
-// The fleet across hosts: every agent Herdr runs, joined by terminal to what pace and ql report of it, and every
+// The fleet across hosts: every agent tmux runs, joined by its pane to what pace and ql report of it, and every
 // provider's quotas, so work goes where there is room for it. Pure; times in ms.
 //
-// Herdr says which agents are live and what each is doing; pace's feeds say each provider's quotas and an agent's
+// tmux says which agents are live (a pane that runs one) and what each is doing; pace's feeds say each provider's quotas and an agent's
 // context; ql's feeds say its repo, how long it has held its state and the files it touched. A feed from outside
-// Herdr (no terminal) is an agent too. ql's feed is read here by its shape, not imported: pace and ql share no code.
+// tmux (no pane) is an agent too. ql's feed is read here by its shape, not imported: pace and ql share no code.
 
 import { repoOf } from './dims.ts'
 import { FEED_STALE, fleetOf, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from './host.ts'
@@ -13,7 +13,7 @@ import { chipLines, fittedLayout, paneLines, providerLines, STATUS_LOOK, type Ag
 import { oneOf, type ChipRow } from './chips.ts'
 
 /** What the fleet reads of an agent live in a terminal pane: what it reports of itself, joined with the pane's folder and branch */
-export type LiveAgent = { terminal: string; status: string; app: string | null; title: string; cwd: string | null; branch: string | null; ctx: number | null }
+export type LiveAgent = { terminal: string; status: string; app: string | null; title: string; cwd: string | null; branch: string | null }
 
 /** What the fleet reads of a ql feed (`~/.local/state/ql/feeds/<host>-<session>.json`) */
 export type QlSession = {
@@ -52,9 +52,9 @@ export function qlFeedOf(v: unknown): QlSession | null {
 
 /** One agent: who runs it, on whose quotas, what it is doing since when, where, and how full its context is */
 export type FleetMember = {
-  /** Its terminal, or `<host>-<session>` for one outside Herdr */
+  /** Its tmux pane, or `<host>-<session>` for one outside tmux */
   key: string
-  /** Herdr's terminal; null outside Herdr */
+  /** Its tmux pane; null outside tmux */
   terminal: string | null
   host: string
   /** Whose quotas it draws on; null for a host pace does not read */
@@ -108,18 +108,18 @@ export { PROVIDER_NAME }
 const ROOM = ['push', 'cruise', 'ease', 'hold']
 const STATUSES: readonly AgentStatus[] = ['working', 'blocked', 'done', 'idle']
 
-/** The host an agent's report names: Herdr's `app` */
+/** The host an agent's report names: its pane's `app` */
 const hostOf = (app: string | null): string => (app === 'claude-code' || app === 'claude' ? 'claude' : app ?? 'agent')
 const providerOf = (host: string): PaceProvider | null => (host === 'claude' || host === 'codex' || host === 'antigravity' ? host : null)
 const stateOf = (s: string): AgentStatus => (STATUSES.includes(s as AgentStatus) ? (s as AgentStatus) : 'idle')
 const newest = <T extends { at: number }>(list: readonly T[]): T | undefined => list.reduce<T | undefined>((a, b) => (a && a.at >= b.at ? a : b), undefined)
 
 /**
- * The agents among tmux's panes, as `fleetModel` reads them (what Herdr's own list gave): a pane that runs one, each listed once (`parsePanes` sees to that).
+ * The agents among tmux's panes, as `fleetModel` reads them: a pane that runs one, each listed once (`parsePanes` sees to that).
  * A pane runs an agent when its `@brnt_agent` says so, or a live pace or ql feed names it as its terminal; a shell and a pane whose program ended
  * (`dead`) run none. Its status is what the pane says of it, else ql's state once it has one, else what its pace feed implies (`agentStatusOf`);
  * '' where nothing says. Its host is the pane's app, else its feed's host, else ql's. `branchOf` is asked the branch of an agent's folder only (tmux says
- * none; the caller looks it up, and may cache it). The context is the feed's alone, so `ctx` is null.
+ * none; the caller looks it up, and may cache it).
  */
 export function liveAgentsOf(
   panes: readonly Pane[],
@@ -136,7 +136,7 @@ export function liveAgentsOf(
     if (!Object.keys(said).length && !mine && !asked) continue
     out.push({
       terminal: pane.id, status: said.state ?? (asked?.state || undefined) ?? agentStatusOf(pane, pace, from.now) ?? '',
-      app: said.app ?? mine?.host ?? asked?.host ?? null, title: pane.title, cwd: pane.cwd || null, branch: from.branchOf?.(pane.cwd) ?? null, ctx: null,
+      app: said.app ?? mine?.host ?? asked?.host ?? null, title: pane.title, cwd: pane.cwd || null, branch: from.branchOf?.(pane.cwd) ?? null,
     })
   }
   return out
@@ -144,7 +144,7 @@ export function liveAgentsOf(
 
 function memberOf(key: string, terminal: string | null, host: string, a: LiveAgent | null, p: PaceFeed | undefined, q: QlSession | undefined): FleetMember {
   const cwd = a?.cwd ?? q?.cwd ?? p?.cwd ?? ''
-  const context = p?.context ? Math.round((p.context.tokens / p.context.window) * 100) : a?.ctx ?? null
+  const context = p?.context ? Math.round((p.context.tokens / p.context.window) * 100) : null
   return {
     // A feed names the quota its session spends: pi's is Codex's or Claude's, by its sign-in
     key, terminal, host, provider: p?.provider ?? providerOf(host), ...(p ? { session: p.session } : {}), title: a?.title || host,
@@ -185,10 +185,10 @@ export function fleetModel(input: { pace: readonly PaceFeed[]; ql: readonly QlSe
   const { now } = input
   const pace = input.pace.filter(f => f.at >= now - FEED_STALE)
   const ql = input.ql.filter(f => f.at >= now - FEED_STALE)
-  const inHerdr = input.agents.map(a => memberOf(
+  const inPanes = input.agents.map(a => memberOf(
     a.terminal, a.terminal, hostOf(a.app), a, newest(pace.filter(f => f.terminal === a.terminal)), newest(ql.filter(f => f.terminal === a.terminal)),
   ))
-  // Outside Herdr: a live feed with no terminal, pace's and ql's of one session together
+  // Outside tmux: a live feed with no pane, pace's and ql's of one session together
   const outside = new Map<string, { host: string; p?: PaceFeed; q?: QlSession; at: number }>()
   for (const p of pace.filter(f => f.terminal == null)) outside.set(`${p.host}-${p.session}`, { host: p.host, p, at: p.at })
   for (const q of ql.filter(f => f.terminal == null)) {
@@ -197,7 +197,7 @@ export function fleetModel(input: { pace: readonly PaceFeed[]; ql: readonly QlSe
     outside.set(key, { host: q.host, ...was, q, at: Math.max(was?.at ?? 0, q.at) })
   }
   const elsewhere = [...outside].sort(([, a], [, b]) => b.at - a.at).map(([key, o]) => memberOf(key, null, o.host, null, o.p, o.q))
-  const members = [...inHerdr, ...elsewhere]
+  const members = [...inPanes, ...elsewhere]
   const rows = fleetOf(pace, now)
   const providers = rows.map(row => providerRow(row, members, now, rows.find(r => r.provider === row.provider) === row)).sort(rank)
   const stale = new Set(providers.filter(p => p.stale).map(p => p.provider))
@@ -283,20 +283,6 @@ export function groupLines(g: FleetGroup, now: number, cols: number): Line[] {
     : [[{ t: g.title, bold: true }, ...(g.clash ? [DOT, { t: `${n} agents on one tree`, color: 'warning' }] : [])]]
   if (g.provider?.stale) head[0] = [...head[0]!, DOT, { t: 'stale: no reading in 5 hours', dim: true }]
   return [...head, ...(n ? g.agents.map(a => [{ t: '  ' }, ...memberLine(a, now)]) : [[{ t: '  no agents', dim: true }]])]
-}
-
-const STATUSES_SAID: readonly AgentStatus[] = ['working', 'blocked', 'done', 'idle']
-
-/** What the agent in `terminal` is doing, by the status its terminal reports of it (what an agent says, ql's included); none when it says nothing pace draws */
-export function statusOf(agents: readonly { terminal: string; status: unknown }[], terminal: string | undefined): AgentStatus | undefined {
-  const status = terminal ? agents.find(a => a.terminal === terminal)?.status : undefined
-  return STATUSES_SAID.includes(status as AgentStatus) ? (status as AgentStatus) : undefined
-}
-
-/** The agents still open: one whose terminal is gone has ended with it; one outside a terminal (none) stays */
-export function openAgents<T extends { terminal: string | null }>(agents: readonly T[], open: readonly string[]): T[] {
-  const live = new Set(open)
-  return agents.filter(a => a.terminal == null || live.has(a.terminal))
 }
 
 /** The fleet's three views */

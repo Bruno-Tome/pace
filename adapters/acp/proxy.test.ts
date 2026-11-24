@@ -83,8 +83,8 @@ describe('what the agent sends', () => {
 
 describe('what pace sends itself', () => {
   test('/pace\'s answer, shown to the user as the turn\'s message, the turn ended', () => {
-    expect(answerPrompt('s1', 4, 'Pace opened in Herdr')).toEqual([
-      update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Pace opened in Herdr' } }),
+    expect(answerPrompt('s1', 4, 'Pace opened in a tmux split; q there closes it')).toEqual([
+      update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Pace opened in a tmux split; q there closes it' } }),
       { jsonrpc: '2.0', id: 4, result: { stopReason: 'end_turn' } },
     ])
   })

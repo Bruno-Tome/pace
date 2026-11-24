@@ -9,11 +9,12 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { feedOf } from '../core/host.ts'
 import { logFile } from '../core/log.ts'
+import { fakeTmux } from '../testing/fake-tmux.ts'
 import { readFeeds } from '../adapters/log.ts'
 
 const BIN = join(import.meta.dirname, 'pace-acp.ts')
 
-// Whatever runs the tests: nothing here may reach the real Herdr or tmux
+// Whatever runs the tests: nothing here may reach the real tmux
 delete process.env.HC_TERMINAL_ID
 delete process.env.TMUX
 delete process.env.TMUX_PANE
@@ -89,6 +90,21 @@ describe('pace between an ACP client and an agent', () => {
     const none = mkdtempSync(join(tmpdir(), 'pace-acp-'))
     await session(none, ['--host', 'codex', '--provider', 'codex'], [...START, ask(3, 'fix the tests')], 800, { HC_TERMINAL_ID: 't6' })
     expect(readFeeds(none, Date.now()).find(f => f.session === 's1')!.terminal).toBeUndefined()
+  })
+
+  test('a /pace typed under tmux opens the harness\'s charts in a split, marked as the pane, and typed again focuses it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    const tmux = fakeTmux(dir)
+    const env = { ...tmux.env, TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%6' }
+    const got = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...START, ask(3, 'fix the tests'), ask(4, '/pace'), ask(5, '/pace')], 500, env)
+    const said = got.filter(m => m.method === 'session/update' && m.params.update.sessionUpdate === 'agent_message_chunk').map(m => m.params.update.content.text)
+    expect(said).toContain('Pace opened in a tmux split; q there closes it')
+    expect(said).toContain('Pace is already open in a tmux split')
+    const split = tmux.calls().filter(c => c[0] === 'split-window')
+    expect(split.length).toBe(1)
+    expect(split[0]!.at(-1)).toContain('--harness')
+    expect(tmux.panes()).toEqual([['%20', 'pane:codex']])
+    expect(tmux.calls().map(c => c.join(' '))).toContain('select-pane -t %20')
   })
 
   test('the feed names the model the agent offers as the session\'s now; an agent that offers none leaves it out', async () => {

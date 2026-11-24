@@ -5,7 +5,6 @@
 //   node bin/band.ts --terminal <pane> the band of the agent in that tmux pane ($TMUX_PANE, as its feed names it)
 //   node bin/band.ts --harness <provider> [--account <id>]
 //                                      a harness's charts, as /pace's pane draws them: every live session of it together
-//   --pane                             one feed's charts, for a host with no pane (Codex)
 //   --once                             draws once and exits, for a script or a test
 //
 // Reads the feeds in ~/.local/state/pace/feeds/, redraws when they change, every second for the clocks, and on
@@ -19,11 +18,10 @@ import { harnessLines } from '../core/fleet.ts'
 import { agentOf, FEEDS_DIR, feedFor, feedOf, fleetOf, PROVIDERS, snapshotFor, type PaceFeed } from '../core/host.ts'
 import { accountsIn } from '../adapters/account.ts'
 import { readFeeds, withHistory } from '../adapters/log.ts'
-import { agentLine, bandLines, paneLayout, paneLines, toAnsi, type Line } from '../core/view.ts'
+import { agentLine, bandLines, toAnsi, type Line } from '../core/view.ts'
 
 const args = process.argv.slice(2)
 const once = args.includes('--once')
-const pane = args.includes('--pane')
 /** The value after a flag, none where the flag is not given */
 const value = (flag: string) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined)
 const terminal = value('--terminal')
@@ -54,7 +52,7 @@ function frame(now: number, cols: number): Line[] {
   // A file given is drawn however old it is: it was asked for by name
   const feed = file ? (all[0] ?? null) : feedFor(all, now, terminal)
   if (!feed) return [[{ t: terminal ? `waiting for ${terminal}: no live feed from it yet` : 'waiting for an agent: no live feed yet', dim: true }]]
-  return [agentLine(agentOf(feed), now), ...(pane ? paneLines(snapshotFor(feed), now, paneLayout(cols)) : bandLines(snapshotFor(feed), now, cols))]
+  return [agentLine(agentOf(feed), now), ...bandLines(snapshotFor(feed), now, cols)]
 }
 
 /** What was last written: a second with nothing changed on screen writes nothing */

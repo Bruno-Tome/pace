@@ -35,9 +35,6 @@ const SECOND = 1000
 const POLL_FAST = 15 * SECOND
 const POLL_PR = 60 * SECOND
 
-/** An item's maximum in ms */
-export const maxMs = (item: WaitItem): number => item.max * SECOND
-
 /** Whether reaching the maximum is how the item clears: a time, which is over then, where any other item has timed out */
 export const endsAtMax = (item: WaitItem): boolean => item.kind === 'time'
 

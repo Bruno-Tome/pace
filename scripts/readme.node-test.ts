@@ -7,13 +7,45 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { render, validate } from '../core/readme.ts'
+import { FEEDS_DIR, HOSTS, PROVIDERS } from '../core/host.ts'
+import { LOG_DIR } from '../core/log.ts'
+import { ACCOUNTS_FILE, KEY_FILE, ROW_FILE } from '../hooks/files.ts'
 
 const root = join(import.meta.dirname, '..')
 const doc = () => JSON.parse(readFileSync(join(root, 'README.json'), 'utf8')) as unknown
 
+/** Every string in the document: the text of each block, list item and table cell */
+const strings = (v: unknown): string[] => (typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(strings) : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : [])
+
 describe('README.json', () => {
   test('is a valid document', () => {
     expect(validate(doc())).toEqual([])
+  })
+
+  test('names no terminal multiplexer pace left, nor the environment variable it set', () => {
+    // The names in pieces: this file is read by the Check's grep for them
+    const left = [['her', 'dr'].join(''), ['HC_TERMINAL', 'ID'].join('_')]
+    const text = strings(doc()).join('\n').toLowerCase()
+    expect(left.filter(w => text.includes(w.toLowerCase()))).toEqual([])
+  })
+
+  test('says where pace keeps its files: the feeds, the log, the account key and accounts, the MCP folder and the status-line row', () => {
+    const text = strings(doc()).join('\n')
+    const paths = [FEEDS_DIR, LOG_DIR, KEY_FILE, ACCOUNTS_FILE, '.local/state/pace/mcp', ROW_FILE]
+    expect(paths.filter(p => !text.includes(`~/${p}`))).toEqual([])
+  })
+
+  test('says how to install from a clone, and where a contributor gets the types tsc needs', () => {
+    const text = strings(doc()).join('\n')
+    expect(text).toContain('claude plugin marketplace add')
+    expect(text).toMatch(/\.claude-plugin\/types[^\n]*(lays|laid)|(lays|laid)[^\n]*\.claude-plugin\/types/)
+  })
+
+  test('says how to run pace-acp: the bin, and every host and provider it accepts', () => {
+    const section = strings(doc()).find(t => t.includes('bin/pace-acp.ts')) ?? ''
+    expect(section).toContain('--host')
+    expect(section).toContain('--provider')
+    expect([...HOSTS, ...PROVIDERS].filter(name => !section.includes(`\`${name}\``))).toEqual([])
   })
 
   test('renders to README.md byte for byte', () => {

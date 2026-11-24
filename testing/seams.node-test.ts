@@ -75,3 +75,58 @@ describe('the pure core', () => {
     expect(found).toEqual([])
   })
 })
+
+describe('what the terminal multiplexer pace left is gone', () => {
+  /** The name of that multiplexer, in pieces: this file is read by the Check's grep for the name */
+  const NAME = ['her', 'dr'].join('')
+  const gone = [`adapters/${NAME}`, `scripts/${NAME}.ts`, `scripts/${NAME}.node-test.ts`, `testing/${NAME}.ts`]
+
+  test('its mods, its build script and its test runner are not in the tree', () => {
+    expect(gone.filter(p => existsSync(join(ROOT, p)))).toEqual([])
+  })
+
+  test('the type checker, the linter and the definition of done name none of them', () => {
+    const named = ['tsconfig.json', '.oxlintrc.json', '.agents/README.md'].filter(f => {
+      const text = readFileSync(join(ROOT, f), 'utf8').toLowerCase()
+      return gone.some(p => text.includes(p.replace(/\.(node-test\.)?ts$/, '')))
+    })
+    expect(named).toEqual([])
+  })
+})
+
+describe('the code the views left is gone', () => {
+  /** What was written for another terminal tool's views or for a popup, and what a host once called for the charts of one feed: each has no caller, so no export */
+  const GONE: Record<string, string[]> = {
+    '../core/fleet.ts': ['statusOf', 'openAgents'],
+    '../core/view.ts': ['ageOf'],
+    '../core/send.ts': ['afterStart'],
+    '../core/tmux.ts': ['readOptionCommand'],
+    '../core/gearing.ts': ['startGears', 'shiftGears'],
+    '../core/waits.ts': ['maxMs'],
+    '../core/log.ts': ['entriesOf'],
+    '../adapters/antigravity/commands.ts': ['bandArgs'],
+  }
+
+  test('nothing exports them', async () => {
+    const left: string[] = []
+    for (const [file, names] of Object.entries(GONE)) {
+      // A module that is gone altogether has none to export
+      const exported = await import(file).catch((e: { code?: string }) => { if (e.code === 'ERR_MODULE_NOT_FOUND') return {}; throw e }) as Record<string, unknown>
+      left.push(...names.filter(n => n in exported).map(n => `${file} ${n}`))
+    }
+    expect(left).toEqual([])
+  })
+})
+
+describe('the terminal id another tool sets', () => {
+  /** The variable's name, in pieces: this file is read by the Check's grep for the tool it belonged to */
+  const VARIABLE = ['HC_TERMINAL', 'ID'].join('_')
+
+  test('no module outside the tests reads it: a view opens where tmux says, never where that variable does', () => {
+    const readers = ['core', 'hooks', 'adapters', 'bin', 'scripts', 'testing']
+      .flatMap(sources)
+      .filter(f => !/\.(node-)?test\.tsx?$/.test(f) && !f.startsWith('testing/'))
+      .filter(f => readFileSync(join(ROOT, f), 'utf8').includes(VARIABLE))
+    expect(readers).toEqual([])
+  })
+})

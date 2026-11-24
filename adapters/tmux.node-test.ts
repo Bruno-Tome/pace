@@ -8,9 +8,25 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { fakeTmux } from '../testing/fake-tmux.ts'
-import { startWork } from './tmux.ts'
+import { showInSplit, startWork } from './tmux.ts'
 
 const hasTmux = spawnSync('tmux', ['-V']).status === 0
+
+describe('a view in a split', () => {
+  test('goes where its view says: the band short and under, every other beside, 64 columns', () => {
+    const tmux = fakeTmux()
+    const was = { PATH: process.env.PATH, FAKE_TMUX_DIR: process.env.FAKE_TMUX_DIR }
+    Object.assign(process.env, tmux.env)
+    try {
+      showInSplit('band:s1', 'band', 'band')
+      showInSplit('panel', 'fleet', 'fleet')
+      showInSplit('pane:codex', 'charts')
+    } finally {
+      Object.assign(process.env, was)
+    }
+    expect(tmux.calls().filter(c => c[0] === 'split-window').map(c => c.slice(1, 5))).toEqual([['-v', '-d', '-l', '8'], ['-h', '-d', '-l', '64'], ['-h', '-d', '-l', '64']])
+  })
+})
 
 describe('starting work', () => {
   test('asks tmux for a new window in the folder, running the agent on the task as an argument of its own', () => {
@@ -35,7 +51,7 @@ describe('starting work', () => {
     writeFileSync(join(bin, 'claude'), `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a" >> '${written}'; done\nsleep 3\n`)
     chmodSync(join(bin, 'claude'), 0o755)
     const task = `#(echo hi)x; touch ${root}/pwned && echo '$(whoami)' "y" --dangerously-skip-permissions`
-    const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, TMUX_TMPDIR: root }
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}`, TMUX_TMPDIR: root }
     delete env.TMUX
     const tmux = (...args: string[]) => execFileSync('tmux', ['-f', '/dev/null', ...args], { env, encoding: 'utf8' })
     const was = { PATH: process.env.PATH, TMUX_TMPDIR: process.env.TMUX_TMPDIR, TMUX: process.env.TMUX }

@@ -60,7 +60,7 @@ function accountOfIdentity(q: PaceProvider, identity: string): string | undefine
 }
 
 const say = (m: object) => process.stdout.write(`${JSON.stringify(m)}\n`)
-const where = () => ({ herdr: !!process.env.HC_TERMINAL_ID, tmux: !!process.env.TMUX, mac: process.platform === 'darwin' })
+const where = () => ({ tmux: !!process.env.TMUX, mac: process.platform === 'darwin' })
 /** A session's feed on a quota: one file per session and quota, so a move between Claude and ChatGPT keeps both */
 const fileOf = (session: string, q: PaceProvider) => feedFile('hermes', `${session}-${q}`)
 /** The live feeds but this session's (core/meter.ts leaves its own out by host and session) */

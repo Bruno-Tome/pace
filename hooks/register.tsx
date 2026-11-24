@@ -25,9 +25,8 @@ import { FEED_STALE, FEEDS_DIR, feedFile, feedOf as parseFeed, type PaceFeed } f
 import { checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, History, LOG_DIR, logDays, logFile, logText, parseLog, slimSnapshot, type LogEntry, type LogEvent, type LogHead } from '../core/log.ts'
 import { pooled } from '../core/meter.ts'
 import { repoOfGitDir } from '../core/dims.ts'
-import { herdrOpen, herdrReuse, registryIn, sharedFile } from '../adapters/herdr/open.ts'
-import { ALREADY_OPEN, paceViewOf, splitKeyOf } from '../core/viewspec.ts'
-import { focusCommands, listPanesCommand, paneOfEnv, parsePanes, setOptionCommand, splitCommand, VIEW_OPTION, viewPaneOf } from '../core/tmux.ts'
+import { splitKeyOf } from '../core/viewspec.ts'
+import { focusCommands, killPaneCommand, listPanesCommand, paneExistsCommand, paneOfEnv, parsePanes, setOptionCommand, splitCommand, VIEW_OPTION, viewPaneOf } from '../core/tmux.ts'
 import { ACCOUNTS_FILE, KEY_FILE, keysFile, planFeedFile, ROW_FILE, stateFile, viewFile } from './files.ts'
 import { isSessionKey, isStale, prefsFrom, sessionKey, sessionOf, sharedOf } from '../core/prefs.ts'
 import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../core/cache.ts'
@@ -409,15 +408,12 @@ let spendId = ''
 /** Where the session is drawn: the terminal, or an app that draws the split in a pane */
 let surface = 'terminal'
 
-/** HOME, the tmux pane and the Herdr terminal id do not change under a session: asked once, at its start (null: not asked yet) */
+/** HOME and the tmux pane do not change under a session: asked once, at its start (null: not asked yet) */
 let homeDir: string | undefined | null = null
 let terminalId: string | undefined | null = null
-let herdrId: string | undefined | null = null
 const homeOf = async ($: Engine): Promise<string | undefined> => (homeDir === null ? (homeDir = await $.env.get('HOME')) : homeDir)
 /** The tmux pane the session runs in, the feed's terminal; none outside tmux */
 const terminalOf = async ($: Engine): Promise<string | undefined> => (terminalId === null ? (terminalId = paneOfEnv(await $.env.get('TMUX_PANE'))) : terminalId)
-/** The Herdr terminal the session runs in, until Herdr's surface is removed */
-const herdrOf = async ($: Engine): Promise<string | undefined> => (herdrId === null ? (herdrId = await $.env.get('HC_TERMINAL_ID')) : herdrId)
 
 /** What `$.pace.snapshot()` answers: kept here, since the noun has no `$` of its own to read the state through */
 let published: PaceSnapshot | undefined
@@ -483,7 +479,7 @@ async function writeState($: Engine, s: Snapshot, now: number): Promise<void> {
   lastState = text
 }
 
-/** Writes this session's host feed, for the band beside other hosts and Herdr's fleet: aside, then moved into place */
+/** Writes this session's host feed, for the band beside other hosts and the fleet: aside, then moved into place */
 /** The account this session's feed names, worked out once per email; undefined signed out */
 let accountCache: { email: string; id: string } | undefined
 
@@ -630,26 +626,6 @@ async function openSplit($: Engine): Promise<'opened' | 'open' | false> {
   if (pane === null) return false
   splitPane = pane || undefined
   return 'opened'
-}
-
-/**
- * Opens what `/pace <arg>` asks for in Herdr beside this session, when it runs in Herdr: Claude's charts, its band
- * or the fleet. What to answer; null to go on to tmux and the pane, where Herdr is not there or did not open it.
- */
-async function openHerdr($: Engine, arg: string): Promise<string | null> {
-  const terminal = await $.env.get('HC_TERMINAL_ID')
-  const herdrOnly = arg === 'band' || arg === 'fleet' || arg === 'activity'
-  if (!terminal) return null
-  const view = paceViewOf(arg, 'claude', terminal, accountCache?.id)
-  if (!view) return null
-  const shared = sharedFile((await $.env.get('HERDR_APP_HOME')) || `${await homeOf($)}/.config/herdr-app`)
-  const reuse = herdrReuse(await $.fs.read(shared).then(t => registryIn(String(t))).catch(() => ({})), view)
-  if (reuse && (await $.process.run(reuse).catch(() => null))?.exitCode === 0) return ALREADY_OPEN
-  for (const argv of herdrOpen(terminal, view)) {
-    const r = await $.process.run(argv).catch(() => null)
-    if (r?.exitCode !== 0) return null
-  }
-  return `Pace opened in Herdr${herdrOnly ? `: ${arg}` : ''}`
 }
 
 /** The last answer a command from the window got, for its feed */
@@ -1199,7 +1175,7 @@ let planSplit: string | undefined
 async function killPanes($: Engine, panes: readonly (string | undefined)[]): Promise<void> {
   for (const pane of panes) {
     if (!pane) continue
-    try { await $.process.run(['tmux', 'kill-pane', '-t', pane]) } catch {}
+    try { await $.process.run(killPaneCommand(pane)) } catch {}
     if (pane === splitPane) splitPane = undefined
     if (pane === planSplit) planSplit = undefined
   }
@@ -1608,9 +1584,9 @@ async function paceCommand($: Engine, args: string, columns: number): Promise<st
   }
 }
 
-/** Claude Code as pace's host: Herdr and tmux where it runs in them, its pane, a window, the band, the status line, toasts; pace drives it all */
+/** Claude Code as pace's host: tmux where it runs in it, its pane, a window, the band, the status line, toasts; pace drives it all */
 async function claudeHost($: Engine): Promise<Host> {
-  const surfaces: Surface[] = [...((await herdrOf($)) ? ['herdr' as const] : []), ...((await inTmux($)) ? ['split' as const] : []), 'pane', 'window', 'band', 'status', 'toast']
+  const surfaces: Surface[] = [...((await inTmux($)) ? ['split' as const] : []), 'pane', 'window', 'band', 'status', 'toast']
   return { name: 'Claude Code', input: 'prompt', surfaces, drives: ['prompt', 'compact', 'clear', 'effort', 'model', 'ping'], cache: true }
 }
 
@@ -1622,7 +1598,7 @@ async function planCommand($: Engine, files: readonly string[]): Promise<string>
 
 /** The split's timeline button: the plan's timeline under the Pace split, closed again when it is open; the sidebar beside Claude without a split */
 async function timelineCommand($: Engine): Promise<string> {
-  if (planSplit && (await $.process.run(['tmux', 'display-message', '-p', '-t', planSplit, '#{pane_id}'])).exitCode === 0) {
+  if (planSplit && (await $.process.run(paneExistsCommand(planSplit))).exitCode === 0) {
     await killPanes($, [planSplit])
     return 'Plan timeline closed'
   }
@@ -1630,19 +1606,13 @@ async function timelineCommand($: Engine): Promise<string> {
   return planCommand($, [])
 }
 
-/** A view opened where core/api.ts routed it: Herdr, a tmux split or a window, each falling back to Claude's own pane */
+/** A view opened where core/api.ts routed it: a tmux split or a window, each falling back to Claude's own pane */
 async function openAt($: Engine, a: Extract<PaceAction, { kind: 'open' }>, columns: number): Promise<string> {
-  // Activity runs bin/activity.ts in a split or a window (ADR 0025); in Herdr it is the pace mod's own split
-  if (a.view === 'activity' && a.surface !== 'herdr') return openLive($, 'activity', a.surface === 'split' ? 'split' : 'window')
+  // Activity runs bin/activity.ts in a split or a window (ADR 0025)
+  if (a.view === 'activity') return openLive($, 'activity', a.surface === 'split' ? 'split' : 'window')
   // The fleet in tmux is bin/fleet.ts in a split, as /pace split is the viewer in one
   if (a.view === 'fleet' && a.surface === 'split') return openLive($, 'fleet', 'split')
   switch (a.surface) {
-    case 'herdr': {
-      const opened = await openHerdr($, a.view === 'pane' ? '' : a.view).catch(() => null)
-      if (opened) return opened
-      if (a.fallback?.kind === 'open') return openAt($, a.fallback, columns)
-      return `Could not open pace in Herdr: is herdr-app on the PATH?${a.fallback?.kind === 'say' ? ` ${a.fallback.text}` : ''}`
-    }
     case 'split': {
       let split: 'opened' | 'open' | false = false
       try { split = await openSplit($) } catch {}
@@ -1730,7 +1700,6 @@ export const register: Register = (on, options) => {
     keysTimer = undefined
     homeDir = null
     terminalId = null
-    herdrId = null
     accountSeen = undefined
     // A new session knows its own model (or none yet): the band's weeks follow it
     seenModel = '\0'

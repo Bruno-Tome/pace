@@ -108,7 +108,7 @@ describe('an Antigravity conversation\'s feed', () => {
     expect(feedOfHistory(EMPTY, input(), NOW).account).toBeUndefined()
   })
 
-  test('carries its Herdr terminal when it runs in Herdr', () => {
+  test('carries its tmux pane when it runs in tmux', () => {
     expect(feedOfHistory(EMPTY, input(), NOW, 't7').terminal).toBe('t7')
   })
 })

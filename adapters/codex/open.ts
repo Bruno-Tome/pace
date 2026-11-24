@@ -1,48 +1,47 @@
-// Opens pace in Herdr beside this Codex session: its charts, or with `band` its band, or with `fleet` the fleet.
-// The hook runs it for a `/pace` or `$pace` prompt, and pi's extension for its `/pace`, with the provider pi spends;
-// the pace skill runs it as a command when the hook did not:
+// Opens pace beside this Codex session: its charts, or with `band` its band, or with `fleet` the fleet, in a tmux split (found again, never opened twice).
+// The pace skill runs it as a command when the hook did not open the view:
 // `node adapters/codex/open.ts [band|fleet]`, which prints one line and exits 1 when nothing opened.
 
-import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import type { PaceProvider } from '../../core/host.ts'
-import { herdrOpen, herdrReuse, registryIn, sharedFile } from '../herdr/open.ts'
-import { ALREADY_OPEN, paceViewOf } from '../../core/viewspec.ts'
+import { liveOf } from '../../core/api.ts'
+import { feedFile, harnessIdOf, type PaceFeed } from '../../core/host.ts'
+import { commandLine } from '../../core/tmux.ts'
+import { hostKeyOf } from '../../core/viewspec.ts'
+import { readFeeds } from '../log.ts'
+import { showInSplit } from '../tmux.ts'
 
-const run = (argv: readonly string[]) => execFileSync(argv[0]!, argv.slice(1), { stdio: 'ignore', timeout: 5000 })
+/** The views `/pace <arg>` names, by the argument: none for the harness's charts */
+const VIEWS = { '': 'pane', band: 'band', fleet: 'fleet', activity: 'activity' } as const
+
+/** The newest feed of the Codex running in tmux pane `pane`: its terminal is the pane, as the hook writes it */
+function feedOfPane(home: string, pane: string, now: number): PaceFeed | null {
+  return readFeeds(home, now).filter(f => f.host === 'codex' && f.terminal === pane).sort((a, b) => b.at - a.at)[0] ?? null
+}
 
 /**
- * Opens what `/pace <arg>` asks for, beside the session of `host` spending `provider`'s quota, or focuses the pane
- * already showing it: whether it did, and what to say
+ * Opens what `/pace <arg>` asks for in a tmux split of this pane, or focuses the split already showing it (the key the hook marks it with, so the two find each
+ * other): whether it did, and what to say. The session is the Codex in this pane, found by its feed.
  */
-export function openInHerdr(arg: string, provider: PaceProvider = 'codex', host = 'Codex', account?: string): { opened: boolean; text: string } {
-  const terminal = process.env.HC_TERMINAL_ID
-  if (!terminal) return { opened: false, text: `/pace opens pace in Herdr, and this ${host} is not running in Herdr` }
-  const view = paceViewOf(arg, provider, terminal, account)
+export function openInTmux(arg: string, home = homedir(), now = Date.now()): { opened: boolean; text: string } {
+  const pane = process.env.TMUX_PANE
+  if (!pane) return { opened: false, text: '/pace opens pace in a tmux split, and this Codex is not running in tmux' }
+  const view = VIEWS[arg as keyof typeof VIEWS]
   if (!view) return { opened: false, text: `/pace ${arg}: use /pace, /pace band or /pace fleet` }
-  const shared = sharedFile(process.env.HERDR_APP_HOME || join(homedir(), '.config', 'herdr-app'))
-  const reuse = herdrReuse(existsSync(shared) ? registryIn(readFileSync(shared, 'utf8')) : {}, view)
-  if (reuse) {
-    try {
-      run(reuse)
-      return { opened: true, text: ALREADY_OPEN }
-    } catch {
-      // The pane recorded is gone: open another
-    }
-  }
+  const feed = feedOfPane(home, pane, now)
+  if (!feed) return { opened: false, text: 'pace has no feed from this Codex yet: send it a prompt first' }
+  const run = liveOf(view, join(home, feedFile(feed.host, feed.session)), harnessIdOf(feed))
   try {
-    for (const argv of herdrOpen(terminal, view)) run(argv)
+    const where = showInSplit(hostKeyOf(view, feed), commandLine([process.execPath, join(import.meta.dirname, '..', '..', run.bin), ...run.args]), view)
+    return { opened: true, text: where === 'opened' ? 'Pace opened in a tmux split; q there closes it' : 'Pace is already open in a tmux split' }
   } catch {
-    return { opened: false, text: 'Could not open pace in Herdr: is herdr-app on the PATH?' }
+    return { opened: false, text: 'Could not open pace in a tmux split' }
   }
-  return { opened: true, text: `Pace opened in Herdr${arg ? `: ${arg}` : ''}` }
 }
 
 if (import.meta.main) {
-  const { opened, text } = openInHerdr(process.argv.slice(2).join(' '))
+  const { opened, text } = openInTmux(process.argv.slice(2).join(' '))
   process.stdout.write(`${text}\n`)
   process.exitCode = opened ? 0 : 1
 }

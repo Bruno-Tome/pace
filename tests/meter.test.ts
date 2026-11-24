@@ -96,7 +96,7 @@ describe('what the host was told', () => {
     expect(meter(own, ev({ context: { tokens: 12_000, window: 100_000 } }), [], PLAIN).context).toEqual({ tokens: 12_000, window: 100_000 })
   })
 
-  test('auto mode\'s run and the Herdr terminal are carried', () => {
+  test('auto mode\'s run and the tmux pane are carried', () => {
     const auto = { plan: 'ROADMAP.md', turns: 3, max: 40 }
     const own = feed({ host: 'pi', session: 'p1', snapshot: { ...reading(NOW - MIN, 30), auto } })
     const f = meter(own, ev({ terminal: 't8' }), [], PLAIN)

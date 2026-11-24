@@ -96,7 +96,7 @@ describe('rendering a README document', () => {
   })
 
   test('a heading becomes the anchor GitHub gives it', () => {
-    expect(slugOf('Codex, pi and Herdr')).toBe('codex-pi-and-herdr')
+    expect(slugOf('Codex, pi, ACP and tmux')).toBe('codex-pi-acp-and-tmux')
     expect(slugOf('Where the numbers come from')).toBe('where-the-numbers-come-from')
     expect(slugOf("The plan's timeline")).toBe('the-plans-timeline')
     expect(slugOf('Statuses and rates')).toBe('statuses-and-rates')

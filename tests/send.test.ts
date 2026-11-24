@@ -1,30 +1,20 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { afterStart, NEW_SEND, sendCommand, sendForm, sendKey, sendPress, sendScreen, type SendForm, type SendState } from '../core/send.ts'
+import { NEW_SEND, sendCommand, sendForm, sendKey, sendPress, sendScreen, type SendForm, type SendState } from '../core/send.ts'
 
 const model = (provider: 'claude' | 'codex' | 'antigravity' | null, cwds: (string | null)[]) => ({
   recommended: provider ? { provider } : null,
   agents: cwds.map(cwd => ({ cwd })),
 })
 
-describe('Send work, in a popup or in a pane', () => {
-  test('the popup keeps the host and folders it was opened with', () => {
-    const props = { view: 'send', overlay: 'o1', host: 'codex', folders: ['/r/a'] }
-    expect(sendForm(props, model('claude', ['/r/b']), '/h')).toEqual({ where: 'overlay', recommended: 'codex', folders: ['/r/a'] })
+describe('the form Send work shows', () => {
+  test('follows the fleet live: the host recommended now, the folders the agents work in now', () => {
+    expect(sendForm(model('codex', ['/r/a', null, '/r/b', '/r/a']), '/h')).toEqual({ recommended: 'codex', folders: ['/r/a', '/r/b'] })
   })
 
-  test('the pane follows the fleet live: the host recommended now, the folders the agents work in now', () => {
-    expect(sendForm({ view: 'send' }, model('codex', ['/r/a', null, '/r/b', '/r/a']), '/h')).toEqual({ where: 'pane', recommended: 'codex', folders: ['/r/a', '/r/b'] })
-  })
-
-  test('with no agents the pane offers home, and a host it cannot start falls back to Claude', () => {
-    expect(sendForm({ view: 'send' }, model('antigravity', []), '/h')).toEqual({ where: 'pane', recommended: 'claude', folders: ['/h'] })
-    expect(sendForm({ view: 'send' }, model(null, []), '/h').recommended).toBe('claude')
-  })
-
-  test('once started, the popup closes and the pane clears for the next task', () => {
-    expect(afterStart('overlay')).toBe('close')
-    expect(afterStart('pane')).toBe('clear')
+  test('with no agents offers home, and a host it cannot start falls back to Claude', () => {
+    expect(sendForm(model('antigravity', []), '/h')).toEqual({ recommended: 'claude', folders: ['/h'] })
+    expect(sendForm(model(null, []), '/h').recommended).toBe('claude')
   })
 })
 
@@ -57,7 +47,7 @@ describe('the tmux command that starts the work', () => {
   })
 })
 
-const form: SendForm = { where: 'pane', recommended: 'codex', folders: ['/r/a', '/r/b'] }
+const form: SendForm = { recommended: 'codex', folders: ['/r/a', '/r/b'] }
 /** Keys typed one after the other, the state each leaves, and the last request to start */
 function typed(keys: string[], from: SendState = NEW_SEND, f: SendForm = form): { state: SendState; start?: ReturnType<typeof sendKey>['start'] } {
   let state = from

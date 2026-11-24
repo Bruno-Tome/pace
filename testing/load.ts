@@ -60,7 +60,7 @@ export function loadFeeds(now: number): PaceFeed[] {
 }
 
 /**
- * A year of activity as heavy use makes it, for the Herdr load check: every hour, three providers, three harnesses,
+ * A year of activity as heavy use makes it, for the load check: every hour, three providers, three harnesses,
  * three repos and two models each, about 44,000 rows
  */
 export function loadActivity(now: number): ActivityRow[] {
@@ -74,10 +74,10 @@ export function loadActivity(now: number): ActivityRow[] {
   ]
   for (let t = first, i = 0; t <= now; t += hour, i++) {
     const c = combos[i % combos.length]!
-    rows.push({ hour: t, ...c, repo: ['pace', 'ql', 'maestro'][i % 3]!, input: 40_000 + (i % 97) * 100, output: 3_000 + (i % 31) * 50, cacheRead: 400_000, cacheWrite: 9_000, reasoning: 500, usd: 1.2, prompts: 3, replies: 9 })
+    rows.push({ hour: t, ...c, repo: ['pace', 'ql', 'webapp'][i % 3]!, input: 40_000 + (i % 97) * 100, output: 3_000 + (i % 31) * 50, cacheRead: 400_000, cacheWrite: 9_000, reasoning: 500, usd: 1.2, prompts: 3, replies: 9 })
     rows.push({ hour: t, ...combos[(i + 1) % combos.length]!, repo: 'pace', input: 1_000, output: 100, cacheRead: 0, cacheWrite: 0, reasoning: 0, usd: 0.05, prompts: 1, replies: 1 })
     rows.push({ hour: t, ...combos[(i + 2) % combos.length]!, repo: 'ql', input: 2_000, output: 200, cacheRead: 10_000, cacheWrite: 0, reasoning: 0, usd: 0.1, prompts: 0, replies: 2 })
-    rows.push({ hour: t, ...combos[(i + 3) % combos.length]!, repo: 'maestro', input: 500, output: 50, cacheRead: 0, cacheWrite: 0, reasoning: 0, usd: 0.01, prompts: 1, replies: 1 })
+    rows.push({ hour: t, ...combos[(i + 3) % combos.length]!, repo: 'webapp', input: 500, output: 50, cacheRead: 0, cacheWrite: 0, reasoning: 0, usd: 0.01, prompts: 1, replies: 1 })
     rows.push({ hour: t, ...combos[(i + 4) % combos.length]!, repo: 'pace', input: 100, output: 10, cacheRead: 0, cacheWrite: 0, reasoning: 0, usd: 0, prompts: 0, replies: 1 })
   }
   return rows

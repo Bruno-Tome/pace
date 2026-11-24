@@ -13,7 +13,6 @@ const claude: Host = { name: 'Claude Code', input: 'prompt', surfaces: ['split',
 const codex: Host = { name: 'Codex', input: 'prompt', surfaces: ['split', 'answer', 'window'], drives: ['prompt'], cache: false, holdUpTo: 9 * 60_000 }
 const pi: Host = { name: 'pi', input: 'editor', surfaces: ['overlay', 'split', 'band', 'status', 'toast'], drives: ['prompt', 'compact', 'effort'], cache: true }
 const agy: Host = { name: 'Antigravity', input: 'prompt', surfaces: ['window', 'toast'], drives: [], cache: false }
-const inHerdr = (h: Host): Host => ({ ...h, surfaces: ['herdr', ...h.surfaces] })
 const noTmux = (h: Host): Host => ({ ...h, surfaces: h.surfaces.filter(s => s !== 'split') })
 
 const r = (args: string, h: Host) => route(commandOf(args), h)
@@ -27,16 +26,8 @@ describe('views go to the surface the host prefers', () => {
     expect(r('', agy)).toEqual({ kind: 'open', view: 'pane', surface: 'window' })
   })
 
-  test('in Herdr every view opens there first, the host\'s own surface as the fallback', () => {
-    expect(r('', inHerdr(pi))).toEqual({ kind: 'open', view: 'pane', surface: 'herdr', fallback: { kind: 'open', view: 'pane', surface: 'overlay' } })
-    expect(r('window', inHerdr(codex))).toEqual({ kind: 'open', view: 'pane', surface: 'herdr', fallback: { kind: 'open', view: 'pane', surface: 'window' } })
-    const band = { kind: 'say', text: 'The band is above the prompt; /pace hide hides it, and in Herdr /pace band opens it under the session' }
-    expect(r('band', inHerdr(claude))).toEqual({ kind: 'open', view: 'band', surface: 'herdr', fallback: band })
-    expect(r('fleet', inHerdr(agy))).toEqual({ kind: 'open', view: 'fleet', surface: 'herdr', fallback: { kind: 'open', view: 'fleet', surface: 'window' } })
-  })
-
-  test('the plan never opens in Herdr: it shows no plan', () => {
-    expect(r('timeline', inHerdr(pi))).toEqual({ kind: 'open', view: 'plan', surface: 'split', files: [] })
+  test('the plan opens in a split, else the host\'s own surface', () => {
+    expect(r('timeline', pi)).toEqual({ kind: 'open', view: 'plan', surface: 'split', files: [] })
     expect(r('plan a.md b.md', noTmux(pi))).toEqual({ kind: 'open', view: 'plan', surface: 'overlay', files: ['a.md', 'b.md'] })
     expect(r('timeline', noTmux(codex))).toEqual({ kind: 'open', view: 'plan', surface: 'answer', files: [] })
   })
@@ -52,15 +43,15 @@ describe('views go to the surface the host prefers', () => {
   })
 
   test('the band is said to be in place where the host shows it, and opens beside the others', () => {
-    expect(r('band', pi)).toEqual({ kind: 'say', text: 'The band is above the editor; /pace hide hides it, and in Herdr /pace band opens it under the session' })
-    expect(r('band', claude)).toEqual({ kind: 'say', text: 'The band is above the prompt; /pace hide hides it, and in Herdr /pace band opens it under the session' })
+    expect(r('band', pi)).toEqual({ kind: 'say', text: 'The band is above the editor; /pace hide hides it' })
+    expect(r('band', claude)).toEqual({ kind: 'say', text: 'The band is above the prompt; /pace hide hides it' })
     expect(r('band', codex)).toEqual({ kind: 'open', view: 'band', surface: 'split' })
     expect(r('band', noTmux(codex))).toEqual({ kind: 'open', view: 'band', surface: 'answer' })
     expect(r('band', agy)).toEqual({ kind: 'open', view: 'band', surface: 'window' })
   })
 
-  test('activity opens in a split, as /pace split does: Herdr first, else tmux, else a terminal window, never a pane', () => {
-    expect(r('activity', inHerdr(claude))).toEqual({ kind: 'open', view: 'activity', surface: 'herdr', fallback: { kind: 'open', view: 'activity', surface: 'split' } })
+  test('activity opens in a split, as /pace split does: tmux, else a terminal window, never a pane', () => {
+    expect(r('activity', claude)).toEqual({ kind: 'open', view: 'activity', surface: 'split' })
     expect(r('activity', codex)).toEqual({ kind: 'open', view: 'activity', surface: 'split' })
     expect(r('activity', agy)).toEqual({ kind: 'open', view: 'activity', surface: 'window' })
     // pi with neither has nowhere to draw it: it says where it opens
@@ -206,12 +197,22 @@ describe('a view drawn for a surface that shows text', () => {
 describe('a view drawn live in a terminal', () => {
   test('activity is bin/activity.ts; the charts, the band and the fleet are bin/band.ts on the session\'s feed', () => {
     expect(liveOf('activity', '/h/f.json')).toEqual({ bin: 'bin/activity.ts', args: [] })
-    expect(liveOf('pane', '/h/f.json')).toEqual({ bin: 'bin/band.ts', args: ['--pane', '/h/f.json'] })
     // A harness's pane: every live session of it, by its provider and its account
     expect(liveOf('pane', '/h/f.json', { provider: 'codex' })).toEqual({ bin: 'bin/band.ts', args: ['--harness', 'codex'] })
     expect(liveOf('pane', '/h/f.json', { provider: 'codex', account: '1233abcd' })).toEqual({ bin: 'bin/band.ts', args: ['--harness', 'codex', '--account', '1233abcd'] })
     expect(liveOf('band', '/h/f.json')).toEqual({ bin: 'bin/band.ts', args: ['/h/f.json'] })
     expect(liveOf('fleet', '/h/f.json')).toEqual({ bin: 'bin/fleet.ts', args: [] })
+  })
+
+  test('the charts are a harness\'s: with no harness named there are none to draw, in the types and when run', () => {
+    let refused = ''
+    try {
+      // @ts-expect-error a pane is drawn for a harness
+      liveOf('pane', '/h/f.json')
+    } catch (error) {
+      refused = (error as Error).message
+    }
+    expect(refused).toMatch(/harness/)
   })
 })
 

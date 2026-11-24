@@ -58,7 +58,7 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
   const shell = { exitCode: 0, stdout: '', stderr: '', takes: 0, cannotStart: '', stopped: false }
   /** What `git rev-parse --git-common-dir` answers: none, outside git */
   const git = { commonDir: '', branch: 'main' }
-  /** Programs that fail when run: herdr-app missing, say */
+  /** Programs that fail when run: tmux missing, say */
   const failing = new Set<string>()
   /** Milliseconds the clock moves while tmux opens a split: real time, in which timers fire */
   const slow = { split: 0 }

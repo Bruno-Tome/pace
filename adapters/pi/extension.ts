@@ -22,7 +22,6 @@ import { eventsOf, type Tokens } from '../../core/log.ts'
 import { snapshotOf } from '../../core/model.ts'
 import { revisionsOf, stepsOf } from '../../core/plan.ts'
 import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line } from '../../core/view.ts'
-import { openInHerdr } from '../codex/open.ts'
 import { showInSplit } from '../tmux.ts'
 import { HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
 import { nodeRunHost } from '../run-host.ts'
@@ -138,7 +137,7 @@ function piAccount(home: string, provider: PaceProvider, piProvider: string | un
 
 /** pi as pace's host: its own overlay, band and footer, a split in tmux; pace sends its prompts, compacts it and lowers its thinking */
 function piHost(): Host {
-  const surfaces: Host['surfaces'] = [...(process.env.HC_TERMINAL_ID ? ['herdr' as const] : []), 'overlay', ...(process.env.TMUX ? ['split' as const] : []), 'band', 'status', 'toast']
+  const surfaces: Host['surfaces'] = ['overlay', ...(process.env.TMUX ? ['split' as const] : []), 'band', 'status', 'toast']
   return { name: 'pi', input: 'editor', surfaces, drives: ['prompt', 'compact', 'effort', 'model'], cache: true }
 }
 
@@ -230,7 +229,7 @@ export default function pace(pi: Pi): void {
     carry(route(commandOf(args), piHost()), ctx)
   }
 
-  /** Carries out what /pace decided; a view Herdr could not open falls back to pi's own */
+  /** Carries out what /pace decided */
   function carry(action: PaceAction, ctx: Ctx): void {
     const home = homedir()
     const say = (text: string) => ctx.ui.notify(text, 'info')
@@ -248,11 +247,6 @@ export default function pace(pi: Pi): void {
       case 'auto': case 'ultra': case 'resume': case 'stop': case 'burst': case 'ignore': case 'status': return void runCommand(action, ctx)
       case 'close': case 'preview': return say('Not in pi')
       case 'open': {
-        if (action.surface === 'herdr') {
-          const r = openInHerdr(action.view === 'pane' ? '' : action.view, prev?.provider ?? 'codex', 'pi', prev?.account)
-          if (!r.opened && action.fallback) carry(action.fallback, ctx)
-          return say(r.text)
-        }
         if (action.note) say(action.note)
         if (action.surface === 'split') {
           const feed = prev ? join(home, feedFile('pi', prev.session)) : ''
@@ -265,7 +259,7 @@ export default function pace(pi: Pi): void {
             : ['node', join(ROOT, run.bin), ...run.args].map(p => (p === 'node' ? p : `'${p}'`)).join(' ')
           const what = action.view === 'plan' ? 'plan timeline' : 'view'
           try {
-            const where = showInSplit(hostKeyOf(action.view, who), command)
+            const where = showInSplit(hostKeyOf(action.view, who), command, action.view)
             return say(where === 'opened' ? `Pace ${what} opened in a tmux split; q there closes it` : `Pace ${what} is already open in a tmux split`)
           } catch {
             return say('Could not open a tmux split')

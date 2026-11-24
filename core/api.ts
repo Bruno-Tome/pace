@@ -24,13 +24,12 @@ export const PACE_API: number = 2
 
 /**
  * Where pace can show something for a host:
- * - `herdr` a Herdr pane beside the session (only while it runs in Herdr)
  * - `split` a terminal split beside it (tmux), `window` a terminal window of its own
  * - `pane` a pane inside the harness, `overlay` lines over its TUI
  * - `band` lines above its input, `status` a line in its footer, `toast` a short notice
  * - `answer` text the user reads in place of a reply (a blocked prompt's reason)
  */
-export type Surface = 'herdr' | 'split' | 'window' | 'pane' | 'overlay' | 'band' | 'status' | 'toast' | 'answer'
+export type Surface = 'split' | 'window' | 'pane' | 'overlay' | 'band' | 'status' | 'toast' | 'answer'
 
 /** What pace can do to a host's agent: send a prompt, compact or clear its context, lower its effort, change its model, ping its cache */
 export type Drive = 'prompt' | 'compact' | 'clear' | 'effort' | 'model' | 'ping'
@@ -41,7 +40,7 @@ export type Host = {
   name: string
   /** What its input is called, where the band sits above it: `prompt`, `editor` */
   input: string
-  /** The surfaces it has, in the order it prefers them; `herdr` and `split` only where they are */
+  /** The surfaces it has, in the order it prefers them; `split` only where tmux is */
   surfaces: readonly Surface[]
   drives: readonly Drive[]
   /** Whether it reports its prompt cache */
@@ -60,8 +59,8 @@ export const HOST_PREFS: HostPrefs = { band: true, line: true, onPace: false, wa
 
 /** What a host does for a command; every `text` and `note` is said to the user, never to the model */
 export type PaceAction =
-  /** Show `view` on `surface`; `fallback` when it fails there (Herdr first) */
-  | { kind: 'open'; view: PaceView; surface: Surface; files?: string[]; note?: string; fallback?: PaceAction }
+  /** Show `view` on `surface` */
+  | { kind: 'open'; view: PaceView; surface: Surface; files?: string[]; note?: string }
   | { kind: 'prefs'; prefs: Partial<HostPrefs>; text: string }
   | { kind: 'refresh'; text: string }
   | { kind: 'say'; text: string }
@@ -94,25 +93,29 @@ function open(view: PaceView, surface: Surface | null, h: Host, extra: { files?:
   return { kind: 'open', view, surface, ...extra }
 }
 
+/** A harness, by its provider and its account where it has one */
+type Harness = { provider: PaceProvider; account?: string }
+
 /**
  * What draws a view live in a terminal (a tmux split, a window), relative to pace's root: activity is
  * bin/activity.ts, reading the log, and the fleet bin/fleet.ts, reading every feed and tmux's panes; the band is bin/band.ts on the session's feed, and the charts
- * are bin/band.ts for the `harness` (its provider and account) when one is named: every live session of it together
+ * are bin/band.ts for the `harness` (its provider and account, required for them): every live session of it together
  */
-export function liveOf(view: Exclude<PaceView, 'plan'>, feed: string, harness?: { provider: PaceProvider; account?: string }): { bin: string; args: string[] } {
+export function liveOf<V extends Exclude<PaceView, 'plan'>>(view: V, feed: string, ...harness: V extends 'pane' ? [Harness] : [Harness?]): { bin: string; args: string[] } {
   if (view === 'activity') return { bin: 'bin/activity.ts', args: [] }
   if (view === 'fleet') return { bin: 'bin/fleet.ts', args: [] }
   if (view === 'band') return { bin: 'bin/band.ts', args: [feed] }
-  // The charts of a harness, every live session of it together; of one feed when no harness is named
-  if (harness) return { bin: 'bin/band.ts', args: ['--harness', harness.provider, ...(harness.account ? ['--account', harness.account] : [])] }
-  return { bin: 'bin/band.ts', args: ['--pane', feed] }
+  // The charts of a harness, every live session of it together
+  const [h] = harness
+  if (!h) throw new Error('the charts are a harness\'s: name its provider')
+  return { bin: 'bin/band.ts', args: ['--harness', h.provider, ...(h.account ? ['--account', h.account] : [])] }
 }
 
 /** Where activity opens, for a host that cannot open it itself */
-export const ACTIVITY_WHERE = 'Activity opens in a split: in Herdr or tmux, or run `node bin/activity.ts` in a terminal'
+export const ACTIVITY_WHERE = 'Activity opens in a split: in tmux, or run `node bin/activity.ts` in a terminal'
 
-/** A view outside Herdr: on the surface the command asks for, else the host's own choice, saying why */
-function outside(w: ViewWhere, h: Host): PaceAction {
+/** A view: on the surface the command asks for, else the host's own choice, saying why; the band is in place where the host has one */
+function viewAt(w: ViewWhere, h: Host): PaceAction {
   switch (w) {
     case '': return open('pane', pick(h, SHOWS), h)
     case 'split':
@@ -121,7 +124,7 @@ function outside(w: ViewWhere, h: Host): PaceAction {
     case 'window':
       return has(h, 'window') ? open('pane', 'window', h) : open('pane', pick(h, SHOWS), h, { note: `${h.name} has no window of its own; the charts open here` })
     case 'band':
-      if (has(h, 'band')) return { kind: 'say', text: `The band is above the ${h.input}; /pace hide hides it, and in Herdr /pace band opens it under the session` }
+      if (has(h, 'band')) return { kind: 'say', text: `The band is above the ${h.input}; /pace hide hides it` }
       return open('band', pick(h, ['split', 'window', 'overlay', 'answer']), h)
     // The fleet opens as /pace split does: a tmux split where there is one, else the pane pace has
     case 'fleet': return open('fleet', pick(h, ['split', 'pane', 'overlay', 'answer', 'window'], true), h)
@@ -131,14 +134,6 @@ function outside(w: ViewWhere, h: Host): PaceAction {
       return where ? open('activity', where, h) : { kind: 'say', text: ACTIVITY_WHERE }
     }
   }
-}
-
-/** A view: in Herdr first, the host's own its fallback; outside Herdr, the band is in place where the host has one */
-function viewAt(w: ViewWhere, h: Host): PaceAction {
-  const own = outside(w, h)
-  if (!has(h, 'herdr')) return own
-  const view: PaceView = w === 'band' || w === 'fleet' || w === 'activity' ? w : 'pane'
-  return { kind: 'open', view, surface: 'herdr', fallback: own }
 }
 
 const WARM_TEXT = (how: string) => `with under 10 minutes of cache left and the agent idle, ${how} (once until your next prompt)`

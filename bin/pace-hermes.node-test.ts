@@ -1,12 +1,13 @@
 // The Hermes bridge end to end: the plugin's events in as JSON lines, the feed and the answers out, in a scratch home.
 // Run by Node: `node --test bin/pace-hermes.node-test.ts`.
 
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
+import { runBridge, type BridgeEvent } from '../testing/bridge.ts'
 import { feedOf } from '../core/host.ts'
 import { logFile } from '../core/log.ts'
 import { readFeeds } from '../adapters/log.ts'
@@ -20,23 +21,11 @@ delete process.env.HC_TERMINAL_ID
 delete process.env.TMUX
 delete process.env.TMUX_PANE
 
-/** Runs the bridge, sends the plugin's events a line each, and collects what it answers */
-async function bridge(dir: string, events: (object | (() => unknown))[], env: Record<string, string> = {}): Promise<any[]> {
-  const child = spawn(process.execPath, [BIN], { env: { ...process.env, HOME: dir, ...env } })
-  const exited = new Promise(r => child.on('exit', r))
-  setTimeout(() => child.kill(), 15_000).unref()
-  let text = ''
-  child.stdout.on('data', d => { text += d })
-  for (const e of events as ({ id?: number } | (() => unknown))[]) {
-    if (typeof e === 'function') { await e(); continue }
-    child.stdin.write(JSON.stringify(e) + '\n')
-    for (let t = 0; t < 60 && e.id != null && !text.includes(`"id":${e.id},`); t++) await new Promise(r => setTimeout(r, 50))
-  }
-  await new Promise(r => setTimeout(r, 300))
-  child.stdin.end()
-  await exited
-  return text.trim().split('\n').filter(Boolean).map(l => JSON.parse(l))
-}
+/** Runs the bridge, sends the plugin's events a line each, and collects what it answers, once `until` says it is all there */
+const bridge = (dir: string, events: BridgeEvent[], env: Record<string, string> = {}, until?: (out: any[]) => boolean): Promise<any[]> => runBridge(BIN, dir, events, env, until)
+
+/** The bridge has injected `n` prompts */
+const injected = (n: number) => (out: any[]) => out.filter(m => m.method === '_pace/inject').length >= n
 
 const NOW = Date.now()
 const start = (mode = 'session') => ({ method: 'session/new', params: { session: 'h1', cwd: '/work/pace', mode, key: mode === 'bot' ? 'agent:main:telegram:dm:42' : undefined } })
@@ -76,7 +65,7 @@ describe('pace for Hermes', () => {
     expect(feedIn(dir).model).toBe('gpt-5.6-sol')
   })
 
-  test('under tmux the feed names the pane the session runs in; a Herdr terminal id is none', async () => {
+  test('under tmux the feed names the pane the session runs in; a terminal id from another tool is none', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
     await bridge(dir, [start(), usage], { TMUX_PANE: '%8', HC_TERMINAL_ID: 't8' })
     expect(feedIn(dir).terminal).toBe('%8')
@@ -134,7 +123,7 @@ describe('pace for Hermes', () => {
       { method: 'session/new', params: { session: 'h1', cwd: work(), mode: 'bot', key: 'agent:main:telegram:dm:42' } },
       usage, cmd(1, 'auto PLAN.md'),
       { method: 'turn_end', params: { session: 'h1', answer: 'Step one done.\nPACE: NEXT' } },
-    ])
+    ], {}, injected(2))
     const sent = got.filter(m => m.method === '_pace/inject').map(m => m.params)
     expect(sent[0]).toMatchObject({ session: 'h1', key: 'agent:main:telegram:dm:42' })
     expect(sent[0].text).toContain('# Auto mode (pace)')
@@ -151,7 +140,8 @@ describe('pace for Hermes', () => {
 
   test('a turn that made no pace call is nudged once', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
-    const got = await bridge(dir, [startIn(work()), usage, cmd(1, 'auto PLAN.md'), { method: 'turn_end', params: { session: 'h1', answer: 'Thought about it.' } }, { method: 'turn_end', params: { session: 'h1', answer: 'Still thinking.' } }])
+    // The second turn ends once the nudge for the first is out: turns are one after another, as the agent's are
+    const got = await bridge(dir, [startIn(work()), usage, cmd(1, 'auto PLAN.md'), { method: 'turn_end', params: { session: 'h1', answer: 'Thought about it.' } }, ({ until }) => until(injected(2)), { method: 'turn_end', params: { session: 'h1', answer: 'Still thinking.' } }])
     const sent = got.filter(m => m.method === '_pace/inject').map(m => m.params.text)
     expect(sent.length).toBe(2)
     expect(sent[1]).toContain('Say what you did with a pace tool')
@@ -170,7 +160,7 @@ describe('pace for Hermes', () => {
       startIn(cwd), usage, cmd(1, 'auto PLAN.md'),
       async () => { await new Promise(r => setTimeout(r, 300)); answer = mcp('pace_step_done', { step: 1, evidence: 'did it' }) },
       { method: 'turn_end', params: { session: 'h1', answer: 'Done with one.' } },
-    ])
+    ], {}, injected(2))
     expect(answer.content[0].text).toContain('Ticked step 1')
     expect(readFileSync(join(cwd, 'PLAN.md'), 'utf8')).toContain('- [x] one')
     const sent = got.filter(m => m.method === '_pace/inject').map(m => m.params.text)

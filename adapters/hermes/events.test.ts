@@ -44,15 +44,15 @@ describe('Hermes\'s account windows, as pace\'s readings', () => {
 })
 
 describe('Hermes as pace\'s host', () => {
-  test('in a session: Herdr, a tmux split and a window where it has them, and the command\'s answer; pace sends its prompts', () => {
-    const h = hermesHost('session', { herdr: true, tmux: true, mac: true })
-    expect(h.surfaces).toEqual(['herdr', 'split', 'answer', 'window'])
+  test('in a session: a tmux split and a window where it has them, and the command\'s answer; pace sends its prompts', () => {
+    const h = hermesHost('session', { tmux: true, mac: true })
+    expect(h.surfaces).toEqual(['split', 'answer', 'window'])
     expect(h.drives).toEqual(['prompt'])
     expect(h.name).toBe('Hermes')
   })
 
   test('as a bot: the chat alone, where every answer goes', () => {
-    const h = hermesHost('bot', { herdr: true, tmux: true, mac: true })
+    const h = hermesHost('bot', { tmux: true, mac: true })
     expect(h.surfaces).toEqual(['answer'])
     expect(h.name).toBe('Hermes (bot)')
   })

@@ -15,7 +15,7 @@ const send = join(import.meta.dirname, 'send.ts')
 
 const quotas = (now: number, five: number, week: number) => ({
   samples: [{ at: now, quotas: { five_hour: { percent: five, resetsAt: now + 2.5 * H }, seven_day: { percent: week, resetsAt: now + 80 * H } } }],
-  prompts: [], cache: null, noCache: true,
+  prompts: [], cache: null, noCache: true as const,
 })
 
 /** A home where Claude has the room (and runs in /work/api) and Codex is running low (in /work/web), and a tmux whose panes are those two agents */

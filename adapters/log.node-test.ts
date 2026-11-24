@@ -47,7 +47,7 @@ describe('appending to a session\'s log', () => {
 describe('a log\'s header names the repo', () => {
   test('a worktree\'s is the repo it belongs to, resolved once by git', () => {
     const home = scratch()
-    const repo = join(home, 'work', 'maestro')
+    const repo = join(home, 'work', 'webapp')
     mkdirSync(repo, { recursive: true })
     const git = (...a: string[]) => execFileSync('git', a, { cwd: repo, stdio: 'ignore' })
     git('init', '-q')
@@ -55,7 +55,7 @@ describe('a log\'s header names the repo', () => {
     const tree = join(home, 'trees', '31908816')
     git('worktree', 'add', '-q', tree)
     appendLog(home, 'codex', { ...head, cwd: tree }, [{ at: NOW, prompt: true }], NOW)
-    expect(JSON.parse(readFileSync(join(home, logFile('codex', 's1', NOW)), 'utf8').split('\n')[0]!).r).toBe('maestro')
+    expect(JSON.parse(readFileSync(join(home, logFile('codex', 's1', NOW)), 'utf8').split('\n')[0]!).r).toBe('webapp')
   })
 
   test('a day folded later names the repo its older lines did not', () => {

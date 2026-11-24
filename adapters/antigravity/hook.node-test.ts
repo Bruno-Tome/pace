@@ -1,6 +1,6 @@
 // The Antigravity hook end to end: a hook's payload in, the conversation's feed and /pace's answer out, in a scratch
 // home. Antigravity's language server is faked by an HTTP server on loopback, and `ps`, `lsof`, `open`, `osascript`
-// and `herdr-app` by scripts on the PATH that log their arguments. Run by Node:
+// and `tmux` by scripts on the PATH that log their arguments. Run by Node:
 // `node --test adapters/antigravity/hook.node-test.ts`.
 
 import { execFile } from 'node:child_process'
@@ -10,12 +10,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../../testing/node.ts'
+import { fakeTmux } from '../../testing/fake-tmux.ts'
 
 const HOOK = join(import.meta.dirname, 'hook.ts')
 const CSRF = '0f3c-41aa'
 const H = 3600_000
 
-// Whatever runs the tests: nothing here may reach the real Herdr or tmux
+// Whatever runs the tests: nothing here may reach the real tmux
 delete process.env.HC_TERMINAL_ID
 delete process.env.TMUX
 delete process.env.TMUX_PANE
@@ -44,7 +45,7 @@ async function fakeServer(): Promise<{ server: Server; port: number; asked: stri
 }
 
 /** A scratch home with fake tools on its PATH; `server` the port of a language server running the hook */
-function home(o: { server?: number; herdrFails?: boolean; cli?: boolean } = {}) {
+function home(o: { server?: number; cli?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'pace-agy-'))
   const bin = join(dir, 'bin')
   mkdirSync(bin)
@@ -59,13 +60,13 @@ function home(o: { server?: number; herdrFails?: boolean; cli?: boolean } = {}) 
   fake('lsof', o.server ? `printf 'p4242\\nf12\\nn127.0.0.1:${o.server}\\n'` : 'exit 1')
   fake('open', '')
   fake('osascript', '')
-  fake('herdr-app', o.herdrFails ? 'exit 1' : '')
+  fake('tmux', '')
   return { dir, bin }
 }
 
 /** Runs the hook on `event` with `payload` on stdin, as Antigravity does: what it printed */
 function hook(h: { dir: string; bin: string }, event: string, payload: object | string, env: Record<string, string> = {}): Promise<string> {
-  const childEnv: Record<string, string | undefined> = { ...process.env, HOME: h.dir, PATH: `${h.bin}:${process.env.PATH}`, HERDR_APP_HOME: join(h.dir, 'herdr'), ...env }
+  const childEnv: Record<string, string | undefined> = { ...process.env, HOME: h.dir, PATH: `${h.bin}:${process.env.PATH}`, ...env }
   return new Promise((resolve, reject) => {
     const child = execFile(process.execPath, [HOOK, event], { env: childEnv, timeout: 20_000 }, (error, stdout) => (error ? reject(error) : resolve(stdout)))
     child.stdin!.end(typeof payload === 'string' ? payload : JSON.stringify(payload))
@@ -139,7 +140,7 @@ describe('the Antigravity hook', () => {
 })
 
 describe('/pace in Antigravity', () => {
-  test('outside Herdr opens the charts in a terminal window, answers in Antigravity, and ends the run before the model', async () => {
+  test('outside tmux opens the charts in a terminal window, answers in Antigravity, and ends the run before the model', async () => {
     const h = home()
     const out = await hook(h, 'PreInvocation', pre({ lastUserInput: '/pace' }))
     expect(JSON.parse(out).terminationBehavior).toBe('terminate')
@@ -163,19 +164,29 @@ describe('/pace in Antigravity', () => {
     expect(calls(h.dir).filter(c => c.startsWith('open ')).length).toBe(1)
   })
 
-  test('in Herdr opens the view there first', async () => {
+  test('a terminal id from another tool is no surface: no tmux is asked, and the window opens as it does outside tmux', async () => {
     const h = home()
-    await hook(h, 'PreInvocation', pre({ lastUserInput: '/pace fleet' }), { HC_TERMINAL_ID: 't7', TMUX_PANE: '%7' })
-    expect(calls(h.dir).filter(c => c.startsWith('herdr-app do pane.split')).length).toBe(1)
-    expect(calls(h.dir).some(c => c.startsWith('open '))).toBe(false)
+    const out = await hook(h, 'PreInvocation', pre({ lastUserInput: '/pace' }), { HC_TERMINAL_ID: 't7', TMUX_PANE: '%7' })
+    expect(calls(h.dir).some(c => c.startsWith('tmux'))).toBe(false)
+    expect(calls(h.dir).some(c => c.startsWith('open -a Terminal'))).toBe(true)
+    expect(said(out)).toBe('Pace opened in a terminal window; q closes it')
     expect(feedIn(h.dir).terminal).toBe('%7')
   })
 
-  test('when Herdr fails, opens the window instead and says why', async () => {
-    const h = home({ herdrFails: true })
-    const out = await hook(h, 'PreInvocation', pre({ lastUserInput: '/pace' }), { HC_TERMINAL_ID: 't7' })
-    expect(calls(h.dir).some(c => c.startsWith('open -a Terminal'))).toBe(true)
-    expect(said(out)).toContain('Could not open pace in Herdr')
+  test('under tmux opens the view in a split, and asked again in another run focuses it', async () => {
+    const h = home()
+    const tmux = fakeTmux(h.dir)
+    const env = { PATH: `${join(tmux.dir, 'bin')}:${h.bin}:${process.env.PATH}`, FAKE_TMUX_DIR: tmux.dir, TMUX: '/tmp/tmux-1/default,1,0', TMUX_PANE: '%7' }
+    const first = await hook(h, 'PreInvocation', pre({ lastUserInput: '/pace fleet' }), env)
+    expect(said(first)).toBe('Pace opened in a tmux split; q there closes it')
+    const splits = () => tmux.calls().filter(c => c[0] === 'split-window')
+    expect(splits().length).toBe(1)
+    expect(splits()[0]!.join(' ')).toContain('bin/fleet.ts')
+    expect(tmux.panes()).toEqual([['%20', 'panel']])
+    const again = await hook(h, 'PreInvocation', pre({ lastUserInput: '/pace fleet', executionId: 'e2' }), env)
+    expect(said(again)).toBe('Pace is already open in a tmux split')
+    expect(splits().length).toBe(1)
+    expect(calls(h.dir).some(c => c.startsWith('open '))).toBe(false)
   })
 
   test('says what Antigravity cannot do, in Antigravity', async () => {

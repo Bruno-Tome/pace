@@ -86,10 +86,4 @@ describe('bin/band.ts', () => {
     expect(plain(run(dir, ['--harness', 'claude']).stdout)).toContain('Claude · none live yet')
     expect(plain(run(dir, ['--harness', 'gemini']).stdout)).toContain('claude, codex or antigravity')
   })
-
-  test('--pane draws the feed\'s charts, as /pace\'s pane does, for a host with no pane of its own', () => {
-    const out = plain(run(home([codex(Date.now())]), ['--pane']).stdout)
-    expect(out).toContain('codex · api · t7')
-    expect(out).toContain('resets in')
-  })
 })

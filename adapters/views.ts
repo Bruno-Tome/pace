@@ -1,4 +1,4 @@
-// A view opened for a Node adapter where core/api.ts routed it: in Herdr (its fallback when Herdr fails), a tmux
+// A view opened for a Node adapter where core/api.ts routed it: a tmux
 // split (adapters/tmux.ts: found again, not opened twice) or a terminal window running bin/band.ts, else drawn as text for the answer. Shared by the bridges that run
 // the core for a host (bin/pace-acp.ts, bin/pace-hermes.ts); the live feeds the fleet reads, too.
 
@@ -10,7 +10,6 @@ import { liveOf, plainText, plansFor, viewLines, type PaceAction } from '../core
 import { FEED_STALE, harnessIdOf, type PaceFeed } from '../core/host.ts'
 import { hostKeyOf } from '../core/viewspec.ts'
 import { readFeeds } from './log.ts'
-import { openInHerdr } from './codex/open.ts'
 import { showInSplit } from './tmux.ts'
 
 const TEXT_COLS = 90
@@ -26,22 +25,18 @@ export function liveFeeds(home: string, now: number, except: (f: PaceFeed) => bo
   return readFeeds(home, now).filter(f => f.at >= now - FEED_STALE && !except(f))
 }
 
-/** Where a view is opened from: the home, the session's feed and its file, the name Herdr says it for */
+/** Where a view is opened from: the home, the session's feed and its file, the name of the host */
 export type ViewContext = { home: string; feed: PaceFeed; feedPath: string; hostName: string; others: () => PaceFeed[] }
 
 /** A view opened where the core routed it; what to say back */
 export function openView(c: ViewContext, a: Extract<PaceAction, { kind: 'open' }>): string {
   const { feed } = c
   const note = a.note ? `${a.note}\n\n` : ''
-  if (a.surface === 'herdr') {
-    const r = openInHerdr(a.view === 'pane' ? '' : a.view, feed.provider, c.hostName, feed.account)
-    return r.opened || a.fallback?.kind !== 'open' ? r.text : `${r.text}\n\n${openView(c, a.fallback)}`
-  }
   const run = a.view === 'plan' ? null : liveOf(a.view, c.feedPath, harnessIdOf(feed))
   const live = run ? [process.execPath, join(import.meta.dirname, '..', run.bin), ...run.args].map(p => `'${p}'`).join(' ') : ''
   try {
     if (a.surface === 'split' && a.view !== 'plan') {
-      return showInSplit(hostKeyOf(a.view, feed), live) === 'opened' ? `${note}Pace opened in a tmux split; q there closes it` : `${note}Pace is already open in a tmux split`
+      return showInSplit(hostKeyOf(a.view, feed), live, a.view) === 'opened' ? `${note}Pace opened in a tmux split; q there closes it` : `${note}Pace is already open in a tmux split`
     }
     if (a.surface === 'window' && a.view !== 'plan') {
       const script = join(c.home, `.local/state/pace/views/${feed.host}-${feed.session.replace(/[^A-Za-z0-9_-]/g, '_')}.command`)

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { Snapshot } from '../core/model.ts'
 import { plainText, viewLines } from '../core/api.ts'
-import { ageOf, bandLines, chartHeight, click, fittedLayout, lineText, paneLines, picked, press, screen, screenOf, sideBySide, splitParts, statusRow, type Line, type Feed, type UiState } from '../core/view.ts'
+import { bandLines, chartHeight, click, fittedLayout, lineText, paneLines, picked, press, screen, screenOf, sideBySide, splitParts, statusRow, type Line, type Feed, type UiState } from '../core/view.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
 const H = 3600_000
@@ -512,12 +512,6 @@ test('the band names the models whose weeks a run ignores, and says nothing whil
   // An ultra run, and the split's status row (the key that turns it off last)
   expect(plainLine(bandLines({ ...STATE, auto: { ...ULTRA_RUN, ignore: ['fable'] } }, NOW, 120).at(-1))).toContain('turn 4/80 · ignoring fable wk')
   expect(plain(screen({ ...STATE, auto: { ...run, ignore: ['fable'] } }, NOW, 100, 60)).split('\n')[1]).toContain('turn 3/20 · ignoring fable wk · [a] off')
-})
-
-test('how old a view\'s figures are: nothing under a minute, then their age in the warning color', () => {
-  const at = 1_000_000_000_000
-  expect(ageOf(at, at + 59_000)).toBeNull()
-  expect(ageOf(at, at + 3 * 60_000 + 5_000)).toEqual({ t: 'figures from 3m ago', color: 'warning' })
 })
 
 // A feed's band is drawn for its session's model: the weeks that model draws on, not every week the plan has

@@ -19,7 +19,7 @@ const plain = (s: string) => s.replace(/\x1b\[[0-9;?<]*[a-zA-Z]/g, '')
 
 const quotas = (now: number, five: number, week: number) => ({
   samples: [{ at: now, quotas: { five_hour: { percent: five, resetsAt: now + 2.5 * H }, seven_day: { percent: week, resetsAt: now + 80 * H } } }],
-  prompts: [], cache: null, noCache: true,
+  prompts: [], cache: null, noCache: true as const,
 })
 
 function write(path: string, value: unknown): void {

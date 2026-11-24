@@ -17,43 +17,5 @@
     "typeRoots": [".claude-plugin/types", "node_modules/@types"],
     "types": ["claude-code", "claude-code-tools", "claude-code-mcp", "node"]
   },
-  "include": [
-    "hooks",
-    "core",
-    "types",
-    "tests",
-    "testing/expect.ts",
-    "testing/herdr.ts",
-    "adapters/codex/rollout.ts",
-    "adapters/codex/fixtures.ts",
-    "adapters/codex/rollout.test.ts",
-    "adapters/pi/feed.ts",
-    "adapters/pi/feed.test.ts",
-    "adapters/pi/commands.ts",
-    "adapters/pi/commands.test.ts",
-    "adapters/antigravity/status.ts",
-    "adapters/antigravity/status.test.ts",
-    "adapters/antigravity/feed.ts",
-    "adapters/antigravity/feed.test.ts",
-    "adapters/antigravity/commands.ts",
-    "adapters/antigravity/commands.test.ts",
-    "adapters/hermes/events.ts",
-    "adapters/hermes/events.test.ts",
-    "adapters/acp/proxy.ts",
-    "adapters/acp/proxy.test.ts",
-    "adapters/herdr/draw.ts",
-    "adapters/herdr/draw.test.ts",
-    "adapters/herdr/open.ts",
-    "adapters/herdr/open.test.ts",
-    "testing/load.ts",
-    "adapters/herdr/seed.ts",
-    "bin/*.ts",
-    "adapters/*.ts",
-    "adapters/codex/*.ts",
-    "adapters/pi/*.ts",
-    "adapters/antigravity/*.ts"
-  ],
-  "exclude": [
-    "**/*.node-test.ts"
-  ]
+  "include": ["hooks", "core", "types", "tests", "testing", "scripts", "bin", "adapters"]
 }

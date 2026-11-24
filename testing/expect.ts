@@ -1,5 +1,5 @@
 // claude-code/testing's expect, host-neutral: the matchers the core's tests use, with the same meaning (toEqual
-// ignores properties holding undefined). No imports, so it runs on Node and inside Herdr alike.
+// ignores properties holding undefined). No imports, so it runs on Node and in the engine alike.
 
 /** The checks on a value, as claude-code/testing's `expect(received)` offers them */
 export type Matchers = {

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import type { PaceFeed } from '../core/host.ts'
 import {
   agentOptionOf, agentStatusOf, commandLine, paneOfEnv, focusCommands, listPanesCommand, PANE_FORMAT, paneExistsCommand, killPaneCommand, parsePanes,
-  readOptionCommand, setOptionCommand, shellQuote, splitCommand, viewPaneOf, VIEW_OPTION, windowCommand,
+  setOptionCommand, shellQuote, splitCommand, viewPaneOf, VIEW_OPTION, windowCommand,
 } from '../core/tmux.ts'
 
 const NOW = 1_000_000_000_000
@@ -12,7 +12,7 @@ const TAB = '\t'
 const line = (id: string, cwd: string, title: string, agent = '', view = '', win = '@1', session = 'main', dead = '0') => [id, cwd, title, agent, view, win, session, dead].join(TAB)
 
 describe('the pane a session runs in', () => {
-  test('is $TMUX_PANE when it names a pane, and nothing else: no tmux, an empty value or a Herdr terminal id', () => {
+  test('is $TMUX_PANE when it names a pane, and nothing else: no tmux, an empty value or another tool\'s terminal id', () => {
     expect(paneOfEnv('%12')).toBe('%12')
     expect(paneOfEnv(undefined)).toBeUndefined()
     expect(paneOfEnv('')).toBeUndefined()
@@ -61,9 +61,8 @@ describe('the commands pace runs in tmux', () => {
     expect(windowCommand({ name: 'w', cwd: '/r', argv: ['codex'] })).toEqual(['tmux', 'new-window', '-n', 'w', '-c', '/r', 'codex'])
   })
 
-  test('a pane option is set and read on one pane', () => {
+  test('a pane option is set on one pane', () => {
     expect(setOptionCommand('%3', '@pace_view', 'pane:claude')).toEqual(['tmux', 'set-option', '-p', '-t', '%3', '@pace_view', 'pane:claude'])
-    expect(readOptionCommand('%3', '@pace_view')).toEqual(['tmux', 'show-options', '-p', '-q', '-v', '-t', '%3', '@pace_view'])
   })
 
   test('focusing a pane selects its window and the pane, and brings its client to it', () => {

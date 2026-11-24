@@ -1,9 +1,8 @@
 // Ultra pace's gear policy: what a run does with the room the meter leaves it. The climb to a heavier gear (one notch at a
-// time, after two decisions), the models and subagents a gear allows, which subagents are quality gates, and the gears of a
-// host with a ladder of its own. core/gears.ts says what each notch is on a ladder; the meter's `roomOf` says which notch the
-// quotas allow. Pure.
+// time, after two decisions), the models and subagents a gear allows, and which subagents are quality gates. core/gears.ts
+// says what each notch is on a ladder; the meter's `roomOf` says which notch the quotas allow. Pure.
 
-import type { PaceGear, PaceGears } from '../types'
+import type { PaceGear } from '../types'
 import { CLAUDE_LADDER, gearOf, type Bounds, type Ladder } from './gears.ts'
 import type { Headroom } from './throttle.ts'
 
@@ -97,29 +96,4 @@ export const notchName = (g: PaceGear): 'push' | 'cruise' | 'ease' =>
 export function gearText(g: PaceGear): string {
   const model = familyOf(g.model) ?? g.model
   return `${notchName(g)} · ${model} ${g.effort} · ${g.subagents} agent${g.subagents === 1 ? '' : 's'}`
-}
-
-/** The rung of `ladder` a name the user gave stands for: the first model holding it; `fallback` for none */
-const rungOf = (ladder: Ladder, name: string | undefined, fallback: string) => (name && ladder.models.find(m => m.toLowerCase().includes(name.toLowerCase()))) || fallback
-
-/**
- * Gears for a run on a host other than Claude Code (pi, an ACP agent): cruising on the user's model and thinking,
- * ranging from `floor` (the ladder's second rung by default, as Claude's floor is sonnet) to `ceiling` (its top)
- */
-export function startGears(ladder: Ladder, model: string, effort: string, floor?: string, ceiling?: string): PaceGears {
-  const ms = ladder.models.length ? ladder.models : [model]
-  const bounds = { floor: rungOf(ladder, floor, ms[Math.min(1, ms.length - 1)]!), ceiling: rungOf(ladder, ceiling, ms[ms.length - 1]!), model, effort }
-  return { ...bounds, gear: gearAt('cruise', bounds, ladder), streak: 0 }
-}
-
-/**
- * The next turn's gears, and what the host has to set for them: the model only once the cache is cold (a new model
- * starts with a cold cache), the thinking level at once
- */
-export function shiftGears(g: PaceGears, headroom: Headroom, ladder: Ladder, cold: boolean): { gears: PaceGears; set: { model?: string; effort?: string } } {
-  const { gear, streak } = gearFor(headroom, g, { gear: g.gear, streak: g.streak, cold }, ladder)
-  return {
-    gears: { ...g, gear, streak },
-    set: { ...(gear.model !== g.gear.model ? { model: gear.model } : {}), ...(gear.effort !== g.gear.effort ? { effort: gear.effort } : {}) },
-  }
 }

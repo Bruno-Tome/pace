@@ -20,14 +20,14 @@ describe('an account', () => {
   })
 
   test('is the same id for the same email in every harness: trimmed, any case', () => {
-    const id = accountId('Bruno@Example.com ', KEY)
+    const id = accountId('Alex@Example.com ', KEY)
     expect(id).toMatch(/^[0-9a-f]{16}$/)
-    expect(accountId('bruno@example.com', KEY)).toBe(id)
+    expect(accountId('alex@example.com', KEY)).toBe(id)
     expect(accountId('other@example.com', KEY)).not.toBe(id)
   })
 
   test('is another id under another key: without the key it cannot be traced to the email', () => {
-    expect(accountId('bruno@example.com', KEY.replace(/^00/, '01'))).not.toBe(accountId('bruno@example.com', KEY))
+    expect(accountId('alex@example.com', KEY.replace(/^00/, '01'))).not.toBe(accountId('alex@example.com', KEY))
   })
 
   test('is numbered per provider in the order pace first saw it', () => {

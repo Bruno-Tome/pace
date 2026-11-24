@@ -42,9 +42,9 @@ export function readingsOf(windows: readonly HermesWindow[], at: number): PaceSa
   return Object.keys(quotas).length ? { at, quotas } : null
 }
 
-/** Hermes as pace's host. A session has the answer to `/pace`, and Herdr, tmux or a window beside it; a bot has its chat */
-export function hermesHost(mode: 'session' | 'bot', where: { herdr: boolean; tmux: boolean; mac: boolean }): Host {
+/** Hermes as pace's host. A session has the answer to `/pace`, and tmux or a window beside it; a bot has its chat */
+export function hermesHost(mode: 'session' | 'bot', where: { tmux: boolean; mac: boolean }): Host {
   if (mode === 'bot') return { name: 'Hermes (bot)', input: 'message', surfaces: ['answer'], drives: ['prompt'], cache: true }
-  const surfaces: Host['surfaces'] = [...(where.herdr ? ['herdr' as const] : []), ...(where.tmux ? ['split' as const] : []), 'answer', ...(where.mac ? ['window' as const] : [])]
+  const surfaces: Host['surfaces'] = [...(where.tmux ? ['split' as const] : []), 'answer', ...(where.mac ? ['window' as const] : [])]
   return { name: 'Hermes', input: 'prompt', surfaces, drives: ['prompt'], cache: true }
 }

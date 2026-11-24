@@ -2,7 +2,7 @@
 // line (`node adapters/antigravity/hook.ts PreInvocation`) and the payload's JSON on stdin. Asks the language server
 // that runs it for each model's quota, at most once a minute, keeps the history every Antigravity conversation
 // shares, ~/.local/state/pace/antigravity/history.json, and writes the conversation's feed,
-// ~/.local/state/pace/feeds/antigravity-<conversation>.json, for the band and Herdr's fleet.
+// ~/.local/state/pace/feeds/antigravity-<conversation>.json, for the band and the fleet.
 //
 // Hooks block Antigravity's agent, so the hook keeps short timeouts, prints one JSON object as Antigravity requires,
 // and always exits 0: pace never gets in Antigravity's way. Parallel conversations share the history, so a lock keeps
@@ -10,7 +10,7 @@
 //
 // The one message it answers is pace's own, `/pace`, routed by the core (core/api.ts) for Antigravity as a host: once
 // per run, as the message of the turn it ends before the model is called, so never in the conversation. A view opens
-// in Herdr first (.agents/decisions/0001-herdr-first.md), else in a Terminal window running bin/band.ts, else as text.
+// in a tmux split, else in a Terminal window running bin/band.ts, else as text.
 //
 // The CLI runs its language server inside `agy`, and gives no hook its CSRF token: started with
 // `ANTIGRAVITY_CSRF_TOKEN` set, `agy` takes that one, and its hooks inherit it (.agents/decisions/0020-antigravity-cli.md).
@@ -23,12 +23,12 @@ import { dirname, join } from 'node:path'
 import { plainText, route, viewLines, type Host, type PaceAction, type PaceView, liveOf } from '../../core/api.ts'
 import { commandOf } from '../../core/command.ts'
 import { FEED_STALE, FEEDS_DIR, feedOf, harnessIdOf, type PaceFeed, type PaceProvider } from '../../core/host.ts'
-import { openInHerdr } from '../codex/open.ts'
 import { feedOfHistory, historyOf, hookInputOf, nextHistory, paceArgOf, type History } from './feed.ts'
 import { readingNow } from './server.ts'
 import { paneOfEnv } from '../../core/tmux.ts'
 import { accountFor } from '../account.ts'
 import { readFeeds } from '../log.ts'
+import { openView } from '../views.ts'
 
 /** Where Antigravity's conversations keep their history, its lock, and the script a terminal window runs, relative to the home directory */
 const STATE_DIR = '.local/state/pace/antigravity'
@@ -78,9 +78,9 @@ function withLock(path: string, body: () => void): void {
 
 const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 
-/** Antigravity as pace's host: no surface a hook draws in but its answer, a window beside it, Herdr's; pace cannot drive it yet */
+/** Antigravity as pace's host: no surface a hook draws in but its answer, a tmux split or a window beside it; pace cannot drive it yet */
 function agyHost(): Host {
-  const surfaces: Host['surfaces'] = [...(process.env.HC_TERMINAL_ID ? ['herdr' as const] : []), ...(process.platform === 'darwin' ? ['window' as const] : []), 'answer']
+  const surfaces: Host['surfaces'] = [...(process.env.TMUX ? ['split' as const] : []), ...(process.platform === 'darwin' ? ['window' as const] : []), 'answer']
   return { name: 'Antigravity', input: 'prompt', surfaces, drives: [], cache: false }
 }
 
@@ -105,11 +105,9 @@ const feedsIn = (home: string, now: number): PaceFeed[] => readFeeds(home, now).
 function carryOut(home: string, a: PaceAction, path: string): string {
   if (a.kind === 'say' || a.kind === 'refresh' || a.kind === 'prefs') return a.text
   if (a.kind !== 'open') return 'Antigravity cannot do that yet'
-  if (a.surface === 'herdr') {
+  if (a.surface === 'split') {
     const own = existsSync(path) ? feedOf(readFileSync(path, 'utf8')) : null
-    const r = openInHerdr(a.view === 'pane' ? '' : a.view, 'antigravity', 'Antigravity', own?.account)
-    if (r.opened || !a.fallback) return r.text
-    return `Could not open pace in Herdr: ${carryOut(home, a.fallback, path)}`
+    if (own) return openView({ home, feed: own, feedPath: path, hostName: 'Antigravity', others: () => feedsIn(home, Date.now()).filter(f => f.session !== own.session) }, a)
   }
   if (a.surface === 'window' && a.view !== 'plan' && openWindow(home, a.view, path, harnessIdOf({ provider: 'antigravity', account: (existsSync(path) ? feedOf(readFileSync(path, 'utf8')) : null)?.account }))) return 'Pace opened in a terminal window; q closes it'
   const now = Date.now()

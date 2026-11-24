@@ -13,8 +13,8 @@ describe('what activity and the fleet slice by', () => {
   })
 
   test('a worktree\'s repo is the one its git common folder belongs to', () => {
-    expect(repoOfGitDir('/Users/me/work/maestro/.git')).toBe('maestro')
-    expect(repoOfGitDir('/Users/me/work/maestro/.git/')).toBe('maestro')
+    expect(repoOfGitDir('/Users/me/work/webapp/.git')).toBe('webapp')
+    expect(repoOfGitDir('/Users/me/work/webapp/.git/')).toBe('webapp')
     // A bare repo is its own folder
     expect(repoOfGitDir('/srv/git/pace.git')).toBe('pace')
     expect(repoOfGitDir('')).toBe(null)

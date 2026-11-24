@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // pace as an ACP proxy (.agents/decisions/0019-acp-adapter.md): `pace-acp [--host h] [--provider p] -- <agent command>`.
-// An ACP client (Zed, Herdr, any) runs this in the agent's place; it runs the agent, passes every message through
+// An ACP client (Zed, a JetBrains IDE, any client that starts its agent by a command) runs this in the agent's place; it runs the agent, passes every message through
 // (adapters/acp/proxy.ts), and meters the sessions into their feeds (core/meter.ts). `/pace` is answered here and
 // never reaches the agent; auto mode's next prompts go to the agent from here. Under `agy`, pace starts it with a
 // CSRF token of its own (ANTIGRAVITY_CSRF_TOKEN), so it can ask its language server for each model's quota.
@@ -109,10 +109,10 @@ async function recordNow(session: string, e: { prompted?: boolean; spent?: numbe
   return feed
 }
 
-/** The host this agent is, over ACP: an answer, Herdr, tmux, a window; pace sends its prompts, and sets its gear where it offers one */
+/** The host this agent is, over ACP: an answer, tmux, a window; pace sends its prompts, and sets its gear where it offers one */
 function acpHost(session?: string): Host {
   const o = session ? state.options[session] : undefined
-  const surfaces: Host['surfaces'] = [...(process.env.HC_TERMINAL_ID ? ['herdr' as const] : []), ...(process.env.TMUX ? ['split' as const] : []), 'answer', ...(process.platform === 'darwin' ? ['window' as const] : [])]
+  const surfaces: Host['surfaces'] = [...(process.env.TMUX ? ['split' as const] : []), 'answer', ...(process.platform === 'darwin' ? ['window' as const] : [])]
   const drives: Host['drives'] = ['prompt', ...(o?.model ? ['model' as const] : []), ...(o?.thought ? ['effort' as const] : [])]
   // The proxy keeps no modes of its own: auto mode and ultra pace live in the feed, on pace and warm mode nowhere yet
   return { name: host === 'antigravity' ? 'Antigravity' : `this ${host} agent`, input: 'prompt', surfaces, drives, cache: false, keeps: [] }

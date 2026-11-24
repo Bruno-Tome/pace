@@ -24,7 +24,7 @@ export type PiEvent = {
   account?: string
   cwd: string
   now: number
-  /** Herdr's terminal id when pi runs in Herdr */
+  /** The tmux pane when pi runs in tmux */
   terminal?: string
   /** Whether the event was a prompt the user sent */
   prompted: boolean

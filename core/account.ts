@@ -5,7 +5,7 @@
 
 import type { PaceFeed, PaceProvider } from './host.ts'
 
-/** A string's UTF-8 bytes, by hand: Herdr's runtime has no TextEncoder */
+/** A string's UTF-8 bytes, by hand, so the core uses no runtime's codec (it was written for one with no TextEncoder; the engine and Node have one, and this still serves both) */
 export function utf8(s: string): Uint8Array {
   const out: number[] = []
   for (const ch of s) {
@@ -117,7 +117,7 @@ function fromBase64url(s: string): string | null {
       out.push((acc >> bits) & 0xff)
     }
   }
-  // UTF-8 by hand: Herdr's runtime has no TextDecoder
+  // UTF-8 by hand, as `utf8` is: the core uses no runtime's codec
   try {
     return decodeURIComponent(out.map(b => `%${b.toString(16).padStart(2, '0')}`).join(''))
   } catch {

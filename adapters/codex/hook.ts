@@ -1,6 +1,6 @@
 // The Codex hook: run by Codex on SessionStart, UserPromptSubmit, PostToolUse, Stop and Interrupt with the event's
 // JSON on stdin. Reads the session's rollout on from where it last stopped and writes the session's feed,
-// ~/.local/state/pace/feeds/codex-<session>.json, for the band and Herdr's fleet. Run by Node, which strips the
+// ~/.local/state/pace/feeds/codex-<session>.json, for the band and the fleet. Run by Node, which strips the
 // types: `node adapters/codex/hook.ts`.
 //
 // It always exits 0: pace never gets in Codex's way. Async hooks can overlap, so a lock keeps one writer at a time.
@@ -11,7 +11,7 @@
 // resume, which go on to Codex with auto mode's instructions. At a turn's end (Stop, run synchronously) auto mode
 // steps the run (core/run.ts, the machine every host shares): the next prompt keeps Codex going, a short hold or wait
 // is waited out in the hook, a longer one is looked at again by the next hook. The agent's tool calls come from pace's
-// MCP server (bin/pace-mcp.ts) through a file this hook is the one writer of. In Herdr every view opens there first (.agents/decisions/0001-herdr-first.md).
+// MCP server (bin/pace-mcp.ts) through a file this hook is the one writer of. In tmux a view opens in a split (adapters/tmux.ts).
 
 import { execFileSync } from 'node:child_process'
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -35,7 +35,6 @@ import { inboxFrom, readRunFile, runPath, type RunFile } from '../mcp/state.ts'
 import { paneOfEnv } from '../../core/tmux.ts'
 import { hostKeyOf } from '../../core/viewspec.ts'
 import { showInSplit } from '../tmux.ts'
-import { openInHerdr } from './open.ts'
 import { carry, dueEvents, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
 import { codexMetered, hookInputOf, nextFeed, rolloutOf, type HookInput, type RolloutLast } from './rollout.ts'
 
@@ -198,20 +197,16 @@ function liveCommand(home: string, feed: PaceFeed, view: PaceView, files?: reado
 
 /** Codex as pace's host: no pane or band of its own, so a split, a window or the answer; it can only be sent prompts */
 function codexHost(): Host {
-  const surfaces: Host['surfaces'] = [...(process.env.HC_TERMINAL_ID ? ['herdr' as const] : []), ...(process.env.TMUX ? ['split' as const] : []), 'answer', ...(process.platform === 'darwin' ? ['window' as const] : [])]
+  const surfaces: Host['surfaces'] = [...(process.env.TMUX ? ['split' as const] : []), 'answer', ...(process.platform === 'darwin' ? ['window' as const] : [])]
   return { name: 'Codex', input: 'prompt', surfaces, drives: ['prompt'], cache: false, holdUpTo: HOOK_BUDGET_MS }
 }
 
-/** A view opened on one of Codex's surfaces, or Herdr's with its fallback; what to say back */
+/** A view opened on one of Codex's surfaces; what to say back */
 function show(home: string, feed: PaceFeed, a: Extract<PaceAction, { kind: 'open' }>): string {
   const note = a.note ? `${a.note}\n\n` : ''
-  if (a.surface === 'herdr') {
-    const r = openInHerdr(a.view === 'pane' ? '' : a.view, 'codex', 'Codex', feed.account)
-    return r.opened || !a.fallback || a.fallback.kind !== 'open' ? r.text : `${r.text}\n\n${show(home, feed, a.fallback)}`
-  }
   if (a.surface === 'split') {
     try {
-      const where = showInSplit(hostKeyOf(a.view, feed), liveCommand(home, feed, a.view, a.files))
+      const where = showInSplit(hostKeyOf(a.view, feed), liveCommand(home, feed, a.view, a.files), a.view)
       return note + (where === 'opened' ? 'Pace opened in a tmux split; q there closes it' : 'Pace is already open in a tmux split')
     } catch {
       return note + viewText(home, feed, a.view, a.files)

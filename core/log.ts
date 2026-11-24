@@ -110,9 +110,6 @@ function eventOf(v: Record<string, unknown>): LogEvent | null {
   return null
 }
 
-/** A log's events as read back, each under its header; a line that does not parse, or comes before any header, dropped */
-export const entriesOf = (text: string): LogEntry[] => parseLog(text, null).entries
-
 /**
  * Lines of a log read on from where a reader left it, under `head`, the header in force there: their events, and
  * the header in force after them, to read on from next
