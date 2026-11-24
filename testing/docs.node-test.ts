@@ -99,9 +99,9 @@ describe('the decisions', () => {
     expect(read('.agents/decisions/0029-typebox.md')).toContain('# 29. TypeBox is the one validator')
   })
 
-  test('every link in a decision lands on a file', () => {
+  test('every link in a decision, in the documents of .agents/ and in the README lands on a file', () => {
     const broken: string[] = []
-    for (const file of tracked('.agents/decisions/*.md')) {
+    for (const file of [...tracked('.agents/decisions/*.md'), ...tracked('.agents/*.md'), 'README.md']) {
       for (const match of read(file).matchAll(/\]\(([^)\s]+)\)/g)) {
         const target = match[1]!
         const path = target.split('#')[0]!

@@ -1,6 +1,6 @@
 # pace roadmap
 
-Worked top to bottom, one step per turn. Each step follows [`.agents/README.md`](.agents/README.md): a failing test
+Worked top to bottom, one step per turn. Each step follows [`.agents/README.md`](README.md): a failing test
 first, then the change, then `claude plugin test .`, `claude plugin validate .` and `tsc -p .` green, the
 changelog updated, and the step ticked here. Steps marked **(needs you)** wait for the user: stop and say so.
 
@@ -54,7 +54,7 @@ changelog updated, and the step ticked here. Steps marked **(needs you)** wait f
 
 Auto mode given a goal instead of a checklist: the agent owns the plan, works until the goal's check passes, and
 spends the quota at the pace it allows. The design, every rule and the contract are in
-[`.agents/ultra-pace.md`](.agents/ultra-pace.md); read it before any step here.
+[`.agents/ultra-pace.md`](ultra-pace.md); read it before any step here.
 
 - [x] **The goal block.** `goalOf(markdown)` in `plan.ts` answers `{ text, criteria, check } | null` from `## Goal`;
       `stepsOf` skips `Goal` and `Revisions`, and reads `(parallel)` on a step.
