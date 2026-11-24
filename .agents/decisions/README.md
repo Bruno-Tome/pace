@@ -44,3 +44,4 @@ Number a new one after the last, and never rewrite an accepted one: supersede it
 - [24. History in an append-only log, feeds back to live state](0024-append-only-log.md)
 - [25. Activity: every metric over all history, in a split with chips](0025-activity.md)
 - [27. The meter and the driver, and runs driven by tools](0027-meter-driver-tools.md)
+- [28. Checks are data, and pace decides when the run stops](0028-checks-first-class.md)
