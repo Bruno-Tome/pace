@@ -140,6 +140,7 @@ export function codexMetered(input: HookInput, read: RolloutRead, now: number, t
     ...(terminal ? { terminal } : {}),
     prompted: input.event === 'UserPromptSubmit' && reachesModel(input.prompt ?? ''),
     samples: read.samples, context: read.context,
+    ...(read.last.model ? { sessionModel: read.last.model } : {}),
   }
 }
 

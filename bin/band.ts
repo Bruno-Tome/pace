@@ -14,7 +14,7 @@ import { existsSync, readFileSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { agentOf, FEEDS_DIR, feedFor, feedOf, fleetOf, type PaceFeed } from '../core/host.ts'
+import { agentOf, FEEDS_DIR, feedFor, feedOf, fleetOf, snapshotFor, type PaceFeed } from '../core/host.ts'
 import { readFeeds, withHistory } from '../adapters/log.ts'
 import { agentLine, bandLines, fleetLines, paneLayout, paneLines, toAnsi, type Line } from '../core/view.ts'
 
@@ -43,7 +43,7 @@ function frame(now: number, cols: number): Line[] {
   // A file given is drawn however old it is: it was asked for by name
   const feed = file ? (all[0] ?? null) : feedFor(all, now, terminal)
   if (!feed) return [[{ t: terminal ? `waiting for ${terminal}: no live feed from it yet` : 'waiting for an agent: no live feed yet', dim: true }]]
-  return [agentLine(agentOf(feed), now), ...(pane ? paneLines(feed.snapshot, now, paneLayout(cols)) : bandLines(feed.snapshot, now, cols))]
+  return [agentLine(agentOf(feed), now), ...(pane ? paneLines(snapshotFor(feed), now, paneLayout(cols)) : bandLines(snapshotFor(feed), now, cols))]
 }
 
 function draw(): void {

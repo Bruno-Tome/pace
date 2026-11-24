@@ -10,7 +10,7 @@ import type { WaitItem } from './waits.ts'
 import { warmModeFor } from './onpace.ts'
 import { warmAction } from './cache.ts'
 import { DEFAULT_PLAN, type PaceCommand, type ViewWhere } from './command.ts'
-import { agentOf, fleetOf, type PaceFeed } from './host.ts'
+import { agentOf, fleetOf, snapshotFor, type PaceFeed } from './host.ts'
 import { stepsOf } from './plan.ts'
 import { agentLine, bandLines, fleetLines, paneLayout, paneLines, planLines, type Line } from './view.ts'
 
@@ -216,14 +216,14 @@ export function viewLines(view: PaceView, i: ViewInput): Line[] {
   // Activity reads the whole log, not the feeds: an answer says where it opens
   if (view === 'activity') return [[{ t: ACTIVITY_WHERE, dim: true }]]
   if (view === 'fleet') return fleetLines(fleetOf([feed, ...i.others], now), now, cols)
-  if (view === 'band') return [agentLine(agentOf(feed), now), ...bandLines(feed.snapshot, now, cols)]
+  if (view === 'band') return [agentLine(agentOf(feed), now), ...bandLines(snapshotFor(feed), now, cols)]
   if (view === 'plan') {
     return i.plans.flatMap(({ plan, text }, n) => [
       ...(n ? [[] as Line] : []),
       ...planLines(stepsOf(text, false), { plan, auto: feed.snapshot.auto?.plan === plan ? feed.snapshot.auto : null, cols, now }),
     ])
   }
-  return [agentLine(agentOf(feed), now), ...paneLines(feed.snapshot, now, paneLayout(cols))]
+  return [agentLine(agentOf(feed), now), ...paneLines(snapshotFor(feed), now, paneLayout(cols))]
 }
 
 /** Lines as plain text, for a surface that shows text as it is (an answer) */

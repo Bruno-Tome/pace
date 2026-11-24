@@ -30,6 +30,8 @@ export type PaceFeed = {
    */
   account?: string
   session: string
+  /** The model the session runs on, where the host knows it: its band draws the weeks that model draws on (a feed from before had none, and shows every week) */
+  model?: string
   /** The tmux pane the session runs in (`$TMUX_PANE`, `%12`). A feed written before tmux was the surface may hold a Herdr terminal id: it parses and matches no pane, and ages out */
   terminal?: string
   cwd: string
@@ -112,9 +114,13 @@ export function feedOf(text: string): PaceFeed | null {
     snapshot,
     ...(typeof v.account === 'string' && v.account ? { account: v.account } : {}),
     ...(typeof v.terminal === 'string' ? { terminal: v.terminal } : {}),
+    ...(typeof v.model === 'string' && v.model ? { model: v.model } : {}),
     ...(context ? { context } : {}),
   }
 }
+
+/** The feed's snapshot, for the model its session runs on: the band and the pane draw that model's weeks (core/model.ts's `bandRows`) */
+export const snapshotFor = (f: PaceFeed): Snapshot => (f.model ? { ...f.snapshot, model: f.model } : f.snapshot)
 
 /** One agent on a provider: where it runs and how full its context is, in percent of its window too */
 export type FleetAgent = {
@@ -172,8 +178,12 @@ export function fleetOf(feeds: readonly PaceFeed[], now: number, accounts: Accou
     for (const id of [...new Set(mine.map(keyOf))].filter(Boolean).sort()) reg = numbered(reg, provider, id)
     return [...new Set(mine.map(keyOf))].map((account): FleetRow => {
       const own = mine.filter(f => keyOf(f) === account)
-      const snapshot = harnessOf(own)
-      const snap = snapshotOf(snapshot, now)
+      const history = harnessOf(own)
+      const snap = snapshotOf(history, now)
+      // The row is drawn for the one model every session on the quota runs on; sessions on different models, or one that does not say, leave every week
+      const models = new Set(own.map(f => f.model ?? ''))
+      const only = models.size === 1 ? [...models][0]! : ''
+      const snapshot = only ? { ...history, model: only } : history
       // A terminal that ran more than one session is its newest one: the others ended there
       const newest = [...own].sort((a, b) => b.at - a.at)
       const agents = newest.filter((f, i) => !f.terminal || newest.findIndex(g => g.terminal === f.terminal) === i).map(agentOf)

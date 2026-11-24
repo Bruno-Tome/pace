@@ -238,6 +238,7 @@ createInterface({ input: process.stdin }).on('line', line => {
         const window = n(p.context_length)
         record(id, {
           ...spent,
+          ...(p.model ? { sessionModel: String(p.model) } : {}),
           ...(n(u.cache_read_tokens) + n(u.cache_write_tokens) > 0 ? { cached: { tokens: held, ttl: cacheTtlOf(q) } } : {}),
           ...(window > 0 ? { context: { tokens: held, window } } : {}),
         })

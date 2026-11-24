@@ -1,6 +1,7 @@
-import { expect, test } from 'claude-code/testing'
+import { describe, expect, test } from 'claude-code/testing'
 
 import type { Snapshot } from '../core/model.ts'
+import { plainText, viewLines } from '../core/api.ts'
 import { ageOf, bandLines, chartHeight, click, fittedLayout, lineText, paneLines, picked, press, screen, screenOf, sideBySide, splitParts, statusRow, type Line, type Feed, type UiState } from '../core/view.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
@@ -517,4 +518,35 @@ test('how old a view\'s figures are: nothing under a minute, then their age in t
   const at = 1_000_000_000_000
   expect(ageOf(at, at + 59_000)).toBeNull()
   expect(ageOf(at, at + 3 * 60_000 + 5_000)).toEqual({ t: 'figures from 3m ago', color: 'warning' })
+})
+
+// A feed's band is drawn for its session's model: the weeks that model draws on, not every week the plan has
+describe('a feed\'s band by its model', () => {
+  const AT = Date.UTC(2026, 10, 5, 12)
+  const HOUR = 3600_000
+  const week = (key: string, name: string, percent: number) => [key, { percent, resetsAt: AT + 3 * 24 * HOUR, name }] as const
+  const feed = (model?: string) => ({
+    version: 1 as const, host: 'claude' as const, provider: 'claude' as const, session: 's', cwd: '/w', at: AT,
+    ...(model ? { model } : {}),
+    snapshot: {
+      samples: [{ at: AT, quotas: Object.fromEntries([['five_hour', { percent: 30, resetsAt: AT + 2 * HOUR }], week('seven_day', 'All models', 20), week('seven_day_fable', 'Fable', 41), week('seven_day_opus', 'Opus', 55)]) }],
+      prompts: [], cache: null,
+    },
+  })
+  const band = (model?: string) => plainText(viewLines('band', { feed: feed(model), others: [], plans: [], now: AT, cols: 140 }))
+
+  test('a session on Fable shows the Fable week and the all-models week, not the Opus one', () => {
+    const text = band('claude-fable-5-1')
+    expect(text).toContain('Fable')
+    expect(text).not.toContain('Opus')
+  })
+
+  test('a session on Opus shows the Opus week, not Fable\'s; one that names no model shows every week', () => {
+    const opus = band('claude-opus-5-5')
+    expect(opus).toContain('Opus')
+    expect(opus).not.toContain('Fable')
+    const any = band()
+    expect(any).toContain('Fable')
+    expect(any).toContain('Opus')
+  })
 })

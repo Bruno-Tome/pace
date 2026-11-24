@@ -17,6 +17,8 @@ export type PiEvent = {
   /** A reply's tokens, and the model that answered (core/log.ts) */
   tokens?: Tokens
   model?: string
+  /** The model the session runs on, whatever the event was */
+  sessionModel?: string
   provider: PaceProvider
   /** The account it spends (core/account.ts), when pi's sign-in names one */
   account?: string
@@ -55,6 +57,7 @@ export function piMetered(e: PiEvent): Metered {
   return {
     host: 'pi', provider: e.provider, ...(e.account ? { account: e.account } : {}), session: e.session, cwd: e.cwd, now: e.now,
     ...(e.terminal ? { terminal: e.terminal } : {}),
+    ...(e.sessionModel ? { sessionModel: e.sessionModel } : {}),
     prompted: e.prompted, spent: e.spent,
     ...(e.tokens ? { tokens: e.tokens, ...(e.model ? { model: e.model } : {}) } : {}),
     ...(e.cached != null ? { cached: { tokens: e.cached, ttl: CACHE_TTL } } : {}),

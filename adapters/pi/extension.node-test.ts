@@ -229,6 +229,16 @@ describe('the pi extension', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
+  test('the feed names the model the session runs on', async () => {
+    const dir = home()
+    const { pi, fire } = fakePi()
+    extension(pi)
+    await fire('session_start', { reason: 'startup' })
+    await fire('input', { source: 'interactive' })
+    expect(feedIn(dir).model).toBe('gpt-5.6-sol')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
   test('under tmux the feed names the pane the session runs in; a Herdr terminal id is none', async () => {
     const dir = home()
     process.env.TMUX_PANE = '%9'

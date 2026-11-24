@@ -51,6 +51,18 @@ describe('the Codex hook', () => {
     expect(feed.context).toEqual({ tokens: 19_011, window: 258_400 })
   })
 
+  test('the feed names the model the rollout says the session runs on', () => {
+    const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
+    const rollout = join(home, 'rollout.jsonl')
+    const turn = JSON.stringify({ timestamp: new Date(Date.now() - 70_000).toISOString(), type: 'turn_context', payload: { model: 'gpt-6-luna' } })
+    writeFileSync(rollout, `${turn}\n${tokenCount(Date.now() - 60_000, 12, 40)}\n`)
+    run(home, hookInput('UserPromptSubmit', rollout))
+    expect(feedIn(home).model).toBe('gpt-6-luna')
+    const bare = mkdtempSync(join(tmpdir(), 'pace-codex-'))
+    run(bare, hookInput('SessionStart', null))
+    expect(feedIn(bare).model).toBeUndefined()
+  })
+
   test('a terminal id of Herdr\'s is no terminal of the feed\'s', () => {
     const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
     run(home, hookInput('SessionStart', null), { HC_TERMINAL_ID: 't4' })

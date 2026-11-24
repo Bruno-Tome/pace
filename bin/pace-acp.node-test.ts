@@ -91,6 +91,15 @@ describe('pace between an ACP client and an agent', () => {
     expect(readFeeds(none, Date.now()).find(f => f.session === 's1')!.terminal).toBeUndefined()
   })
 
+  test('the feed names the model the agent offers as the session\'s now; an agent that offers none leaves it out', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    await session(dir, ['--host', 'antigravity', '--provider', 'antigravity'], [...START, ask(3, 'fix the tests')], 800, { FAKE_OPTIONS: '1' })
+    expect(readFeeds(dir, Date.now()).find(f => f.session === 's1')!.model).toBe('claude-sonnet-4-6')
+    const none = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    await session(none, ['--host', 'codex', '--provider', 'codex'], [...START, ask(3, 'fix the tests')], 800)
+    expect(readFeeds(none, Date.now()).find(f => f.session === 's1')!.model).toBeUndefined()
+  })
+
   test('answers /pace itself: the agent never gets it', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
     const got = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...START, ask(3, '/pace hide')])

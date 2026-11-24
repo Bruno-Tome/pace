@@ -70,6 +70,12 @@ describe('pace for Hermes', () => {
     expect(lines.filter(l => l.tk).map(l => [l.m, l.tk])).toEqual([['gpt-5.6-sol', [2000, 300, 8000, 0, 0]]])
   })
 
+  test('the feed names the model of the session\'s own calls, and a background call\'s model is not it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    await bridge(dir, [start(), usage, { method: '_pace/usage', params: { ...usage.params, aux: true, model: 'gpt-5.4-mini' } }])
+    expect(feedIn(dir).model).toBe('gpt-5.6-sol')
+  })
+
   test('under tmux the feed names the pane the session runs in; a Herdr terminal id is none', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
     await bridge(dir, [start(), usage], { TMUX_PANE: '%8', HC_TERMINAL_ID: 't8' })

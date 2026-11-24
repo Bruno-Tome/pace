@@ -37,6 +37,8 @@ export type Metered = {
   /** A reply's tokens, and the model that answered, where the host reports them (core/log.ts) */
   tokens?: Tokens
   model?: string
+  /** The model the session runs on, where the host knows it: the feed keeps the last one told (a background call's model is not it) */
+  sessionModel?: string
   /** The tokens a reply held in the prompt cache, when it read or wrote it, and how long the cache keeps them */
   cached?: { tokens: number; ttl: PaceCacheTtl }
   /** The context as of the last reply; null tokens (right after a compaction) keep the last one known */
@@ -86,6 +88,7 @@ export function meter(prev: PaceFeed | null, e: Metered, others: readonly PaceFe
   return {
     version: 1, host: e.host, provider: e.provider, ...(e.account ? { account: e.account } : {}), session: e.session,
     ...(e.terminal ? { terminal: e.terminal } : {}),
+    ...((e.sessionModel ?? own?.model) ? { model: (e.sessionModel ?? own?.model)! } : {}),
     cwd: e.cwd, at: e.now,
     snapshot: {
       samples: estimate ? [...history, estimate] : history, prompts,

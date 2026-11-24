@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { FEED_STALE, feedFile, feedFor, feedOf, fleetOf, type PaceFeed } from '../core/host.ts'
+import { FEED_STALE, feedFile, feedFor, feedOf, fleetOf, snapshotFor, type PaceFeed } from '../core/host.ts'
 import type { Snapshot } from '../core/model.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
@@ -27,6 +27,21 @@ describe('a feed', () => {
   test('reads back what a host wrote', () => {
     const written = feed({ terminal: 't3', context: { tokens: 50_000, window: 200_000 }, snapshot: { ...fiveHour(NOW, 50), noCache: true } })
     expect(feedOf(JSON.stringify(written))).toEqual(written)
+  })
+
+  test('reads back the model the session runs on, and an older feed with none; what is not a model is dropped', () => {
+    const written = feed({ model: 'claude-opus-5-5' })
+    expect(feedOf(JSON.stringify(written))!.model).toBe('claude-opus-5-5')
+    expect(feedOf(JSON.stringify(feed({})))!.model).toBeUndefined()
+    for (const bad of [7, '', null, ['x']]) expect(feedOf(JSON.stringify({ ...feed({}), model: bad }))!.model).toBeUndefined()
+  })
+
+  test('its snapshot is read for its model: the feed\'s model rides on the snapshot, and with none the snapshot is as it was', () => {
+    const f = feed({ model: 'claude-opus-5-5' })
+    expect(snapshotFor(f).model).toBe('claude-opus-5-5')
+    expect(snapshotFor(f).samples).toBe(f.snapshot.samples)
+    const plain = feed({})
+    expect(snapshotFor(plain)).toBe(plain.snapshot)
   })
 
   test('reads back an Antigravity conversation\'s, its quotas Antigravity\'s own', () => {
@@ -203,5 +218,16 @@ describe('the agents on a provider', () => {
       feed({ session: 'b', at: NOW - 2 * MIN }),
     ], NOW)
     expect(fleet[0]!.agents.map(a => a.session)).toEqual(['now', 'a', 'elsewhere', 'b'])
+  })
+})
+
+describe('the fleet row\'s model', () => {
+  const live = (session: string, model?: string) => feed({ session, at: NOW, ...(model ? { model } : {}) })
+
+  test('is the one model every session on the quota runs on; sessions on different models, or one that does not say, leave every week', () => {
+    expect(fleetOf([live('a', 'claude-opus-5-5'), live('b', 'claude-opus-5-5')], NOW)[0]!.snapshot.model).toBe('claude-opus-5-5')
+    expect(fleetOf([live('a', 'claude-opus-5-5'), live('b', 'claude-fable-5-1')], NOW)[0]!.snapshot.model).toBeUndefined()
+    expect(fleetOf([live('a', 'claude-opus-5-5'), live('b')], NOW)[0]!.snapshot.model).toBeUndefined()
+    expect(fleetOf([live('a')], NOW)[0]!.snapshot.model).toBeUndefined()
   })
 })

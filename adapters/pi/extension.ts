@@ -18,7 +18,7 @@ import { alertsOf } from '../../core/alerts.ts'
 import { runsOut } from '../../core/throttle.ts'
 import { commandOf, DEFAULT_PLAN, USAGE } from '../../core/command.ts'
 import { learn, type Capacities } from '../../core/estimate.ts'
-import { FEED_STALE, feedFile, fleetOf, type PaceFeed, type PaceProvider } from '../../core/host.ts'
+import { FEED_STALE, feedFile, fleetOf, snapshotFor, type PaceFeed, type PaceProvider } from '../../core/host.ts'
 import { eventsOf, type Tokens } from '../../core/log.ts'
 import { snapshotOf } from '../../core/model.ts'
 import { revisionsOf, stepsOf } from '../../core/plan.ts'
@@ -155,8 +155,8 @@ export default function pace(pi: Pi): void {
     if (ctx.hasUI === false) return
     const prefs = prefsIn(join(homedir(), PREFS_FILE))
     const cols = process.stdout.columns || 100
-    ctx.ui.setWidget(KEY, prefs.band ? bandLines(feed.snapshot, now, cols).map(toAnsi) : undefined)
-    ctx.ui.setStatus(KEY, prefs.line ? lineText(feed.snapshot, now) : undefined)
+    ctx.ui.setWidget(KEY, prefs.band ? bandLines(snapshotFor(feed), now, cols).map(toAnsi) : undefined)
+    ctx.ui.setStatus(KEY, prefs.line ? lineText(snapshotFor(feed), now) : undefined)
   }
 
   /** Says each warning once per window across pi's sessions */
@@ -186,6 +186,7 @@ export default function pace(pi: Pi): void {
     const event = {
       session, provider, ...(account ? { account } : {}), cwd: ctx.cwd, now, prompted: happened.prompted ?? false, spent: happened.spent ?? 0,
       ...(happened.cached ? { cached: happened.cached } : {}),
+      ...(ctx.model?.id ? { sessionModel: ctx.model.id } : {}),
       ...(happened.tokens ? { tokens: happened.tokens, ...(ctx.model?.id ? { model: ctx.model.id } : {}) } : {}),
       context: ctx.getContextUsage() ?? null,
       ...(paneOfEnv(process.env.TMUX_PANE) ? { terminal: paneOfEnv(process.env.TMUX_PANE)! } : {}),
@@ -272,7 +273,7 @@ export default function pace(pi: Pi): void {
           ...(i ? [[] as Line] : []),
           ...planLines(stepsOf(planText(ctx.cwd, plan), false), { plan, auto: prev?.snapshot.auto?.plan === plan ? prev.snapshot.auto : null, cols: width, now: Date.now() }),
         ]))
-        else overlay(ctx, width => (prev ? paneLines(prev.snapshot, Date.now(), paneLayout(Math.max(40, width - 4))) : [[{ t: 'pace has no quota to pace on this sign-in', dim: true }]]))
+        else overlay(ctx, width => (prev ? paneLines(snapshotFor(prev), Date.now(), paneLayout(Math.max(40, width - 4))) : [[{ t: 'pace has no quota to pace on this sign-in', dim: true }]]))
         return
       }
       // Every kind is named above: a kind added to PaceAction that pi does not carry fails here, in tsc

@@ -96,6 +96,7 @@ async function recordNow(session: string, e: { prompted?: boolean; spent?: numbe
     host, provider, ...(account ? { account } : {}), session, cwd: s.cwd, now,
     ...(paneOfEnv(process.env.TMUX_PANE) ? { terminal: paneOfEnv(process.env.TMUX_PANE)! } : {}),
     samples, ...e,
+    ...(modelOf(session) ? { sessionModel: modelOf(session)! } : {}),
   }
   // A proxy started again carries on from the session's own history
   const feeds = sessionFeeds(home, now, own(session))

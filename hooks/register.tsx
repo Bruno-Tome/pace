@@ -531,6 +531,7 @@ async function writeFeed($: Engine, s: Snapshot, now: number): Promise<void> {
   const feed: Omit<PaceFeed, 'at'> = {
     version: 1, host: 'claude', provider: 'claude', ...(account ? { account } : {}), session: spendId,
     ...(terminal ? { terminal } : {}),
+    ...(s.model ? { model: s.model } : {}),
     cwd,
     // Its history is in its log (core/log.ts)
     snapshot: slimSnapshot(s),

@@ -46,6 +46,14 @@ test('under tmux the feed names the pane the session runs in', async ($, on) => 
   expect(feedOf(files[`${FEED}.tmp`] ?? '')!.terminal).toBe('%5')
 })
 
+test('the feed names the model the session runs on, once the band knows it', async ($, on) => {
+  const { files } = world(on)
+  await $.session.start({ cwd: '/work/pace', surface: 'terminal', isInteractive: true } as any)
+  await $.classic.PostModelSwitch({ from_model: 'claude-opus-5-5', to_model: 'claude-fable-5-1', requested_model: null, source: 'command', context_tokens: 0, prompt_cache_warm: true, cache_ttl: '1h', estimated_cost_usd: 0 } as any)
+  await $.prompt.submit({ text: 'p' } as any)
+  expect(feedOf(files[`${FEED}.tmp`] ?? '')!.model).toBe('claude-fable-5-1')
+})
+
 test('a terminal id of Herdr\'s, or a pane that is not one, is no terminal of the feed\'s', async ($, on) => {
   const { files } = world(on, { HC_TERMINAL_ID: 't5', TMUX_PANE: 'not-a-pane' })
   await $.session.start({ cwd: '/work/pace', surface: 'terminal', isInteractive: true } as any)
