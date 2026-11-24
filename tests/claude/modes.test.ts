@@ -46,6 +46,8 @@ test('starting ultra pace while auto mode runs stops auto mode first, and says s
   expect(runOf(w)?.plan).toBe('PLAN.md')
   expect(runOf(w)?.ultra).toBeDefined()
   expect(w.toasts.some(t => /Auto mode stopped/.test(t) && /Ultra pace on/.test(t))).toBe(true)
+  // The Check runs through sh when the goal is claimed: the answer names it
+  expect(w.toasts.some(t => t.includes('Ultra pace on: PLAN.md (Check: claude plugin test .)'))).toBe(true)
 })
 
 test('a run replaced by another of its own mode is not "stopped": there is still one mode', async ($, on) => {

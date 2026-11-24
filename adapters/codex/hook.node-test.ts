@@ -10,6 +10,7 @@ import { describe, expect, test } from '../../testing/node.ts'
 import { feedFile, feedOf } from '../../core/host.ts'
 import { logFile } from '../../core/log.ts'
 import { fakeTmux } from '../../testing/fake-tmux.ts'
+import { shellWords } from '../../testing/shell.ts'
 import { readFeeds } from '../log.ts'
 import { hookInput, tokenCount, tokenCountNoInfo } from './fixtures.ts'
 
@@ -145,6 +146,17 @@ describe('the Codex hook', () => {
     tmux.close('%20')
     expect(answer().reason).toBe('Pace opened in a tmux split; q there closes it')
     expect(tmux.panes()).toEqual([['%21', 'pane:codex']])
+  })
+
+  test('/pace band in tmux runs as written when the home holds a quote or a space: the path of the feed is one argument', () => {
+    const home = mkdtempSync(join(tmpdir(), "pace it's codex "))
+    const tmux = fakeTmux(home)
+    const env = { ...tmux.env, TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%4' }
+    expect(JSON.parse(run(home, prompt('/pace band'), env).stdout).reason).toBe('Pace opened in a tmux split; q there closes it')
+    const words = shellWords(tmux.calls().find(c => c[0] === 'split-window')!.at(-1)!)
+    expect(words.length).toBe(3)
+    expect(words[1]!.endsWith('bin/band.ts')).toBe(true)
+    expect(words[2]!.startsWith(join(home, '.local/state/pace/feeds/codex-'))).toBe(true)
   })
 
   test('/pace fleet in tmux opens bin/fleet.ts in a split, marked as the fleet, and finds it again', () => {

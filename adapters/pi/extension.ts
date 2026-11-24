@@ -254,9 +254,7 @@ export default function pace(pi: Pi): void {
           const harness = harnessIdOf({ provider: prev?.provider ?? 'codex', account: prev?.account })
           const who = { session: prev?.session ?? 'pi', ...harness }
           const run = action.view === 'plan' ? null : liveOf(action.view, feed, harness)
-          const command = !run
-            ? `node '${join(ROOT, 'bin/plan-viewer.ts')}' '${planFeed(home, ctx.cwd, action.files ?? [])}'`
-            : ['node', join(ROOT, run.bin), ...run.args].map(p => (p === 'node' ? p : `'${p}'`)).join(' ')
+          const command = !run ? ['node', join(ROOT, 'bin/plan-viewer.ts'), planFeed(home, ctx.cwd, action.files ?? [])] : ['node', join(ROOT, run.bin), ...run.args]
           const what = action.view === 'plan' ? 'plan timeline' : 'view'
           try {
             const where = showInSplit(hostKeyOf(action.view, who), command, action.view)

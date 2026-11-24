@@ -7,6 +7,7 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { fakeTmux, type FakeTmux } from '../testing/fake-tmux.ts'
+import { shellWords } from '../testing/shell.ts'
 import type { PaceView } from '../core/api.ts'
 import type { PaceFeed } from '../core/host.ts'
 import { openView, type ViewContext } from './views.ts'
@@ -14,9 +15,9 @@ import { openView, type ViewContext } from './views.ts'
 const NOW = Date.now()
 
 /** Pace's view of one session, opened as a bridge opens it: on tmux's fake, in a home of the test's own */
-function opener(session: string, tmux: FakeTmux, account?: string) {
+function opener(session: string, tmux: FakeTmux, account?: string, folder = 'pace-views-') {
   const feed: PaceFeed = { version: 1, host: 'hermes', provider: 'codex', session, cwd: '/work/api', at: NOW, ...(account ? { account } : {}), snapshot: { samples: [], prompts: [], cache: null, noCache: true } }
-  const home = mkdtempSync(join(tmpdir(), 'pace-views-'))
+  const home = mkdtempSync(join(tmpdir(), folder))
   const c: ViewContext = { home, feed, feedPath: join(home, 'feed.json'), hostName: 'Hermes', others: () => [] }
   return (view: PaceView) => {
     const was = { PATH: process.env.PATH, FAKE_TMUX_DIR: process.env.FAKE_TMUX_DIR }
@@ -36,6 +37,16 @@ describe('a view a Node bridge opens in a tmux split', () => {
     expect(tmux.calls().map(c => c.join(' '))).toContain('set-option -p -t %20 @pace_view pane:codex')
     expect(tmux.panes()).toEqual([['%20', 'pane:codex']])
     expect(splits(tmux)[0]!.at(-1)).toContain("'--harness' 'codex'")
+  })
+
+  test('is run as written when the home holds a quote or a space: the path of the feed is one argument of the program', () => {
+    const tmux = fakeTmux()
+    const open = opener('h1', tmux, undefined, "pace it's views ")
+    expect(open('band')).toBe('Pace opened in a tmux split; q there closes it')
+    const words = shellWords(splits(tmux)[0]!.at(-1)!)
+    expect(words.slice(0, 2)).toEqual([process.execPath, join(import.meta.dirname, '..', 'bin/band.ts')])
+    expect(words.length).toBe(3)
+    expect(words[2]!.includes("pace it's views ") && words[2]!.endsWith('feed.json')).toBe(true)
   })
 
   test('of an account is its own pane: two accounts of one harness are two panes, each drawn for its account', () => {

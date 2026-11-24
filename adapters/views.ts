@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 
 import { liveOf, plainText, plansFor, viewLines, type PaceAction } from '../core/api.ts'
 import { FEED_STALE, harnessIdOf, type PaceFeed } from '../core/host.ts'
+import { commandLine } from '../core/tmux.ts'
 import { hostKeyOf } from '../core/viewspec.ts'
 import { readFeeds } from './log.ts'
 import { showInSplit } from './tmux.ts'
@@ -33,14 +34,14 @@ export function openView(c: ViewContext, a: Extract<PaceAction, { kind: 'open' }
   const { feed } = c
   const note = a.note ? `${a.note}\n\n` : ''
   const run = a.view === 'plan' ? null : liveOf(a.view, c.feedPath, harnessIdOf(feed))
-  const live = run ? [process.execPath, join(import.meta.dirname, '..', run.bin), ...run.args].map(p => `'${p}'`).join(' ') : ''
+  const live = run ? [process.execPath, join(import.meta.dirname, '..', run.bin), ...run.args] : []
   try {
     if (a.surface === 'split' && a.view !== 'plan') {
       return showInSplit(hostKeyOf(a.view, feed), live, a.view) === 'opened' ? `${note}Pace opened in a tmux split; q there closes it` : `${note}Pace is already open in a tmux split`
     }
     if (a.surface === 'window' && a.view !== 'plan') {
       const script = join(c.home, `.local/state/pace/views/${feed.host}-${feed.session.replace(/[^A-Za-z0-9_-]/g, '_')}.command`)
-      writeAtomically(script, `#!/bin/sh\nexec ${live}\n`)
+      writeAtomically(script, `#!/bin/sh\nexec ${commandLine(live)}\n`)
       execFileSync('chmod', ['755', script])
       execFileSync('open', ['-a', 'Terminal', script], { stdio: 'ignore', timeout: 5000 })
       return `${note}Pace opened in a terminal window; q closes it`

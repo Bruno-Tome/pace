@@ -9,6 +9,7 @@ import { describe, expect, test } from '../../testing/node.ts'
 import { feedFile, feedOf } from '../../core/host.ts'
 import { logFile } from '../../core/log.ts'
 import { fakeTmux } from '../../testing/fake-tmux.ts'
+import { shellWords } from '../../testing/shell.ts'
 import { readFeeds } from '../log.ts'
 import extension from './extension.ts'
 
@@ -62,8 +63,8 @@ function fakePi(o: { oauth?: boolean; provider?: string; cwd?: string } = {}) {
 }
 
 /** A scratch home; with `codex`, a live Codex session's feed in it: the 5-hour window 40% used, a prompt five minutes ago */
-function home(codex = false): string {
-  const dir = mkdtempSync(join(tmpdir(), 'pace-pi-'))
+function home(codex = false, folder = 'pace-pi-'): string {
+  const dir = mkdtempSync(join(tmpdir(), folder))
   const now = Date.now()
   mkdirSync(join(dir, '.local/state/pace/feeds'), { recursive: true })
   if (codex) writeFileSync(join(dir, feedFile('codex', 'c1')), JSON.stringify({
@@ -328,6 +329,30 @@ describe('the pi extension', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
+  test('/pace plan in tmux runs as written when the home holds a quote or a space: the path of the plan feed is one argument', async () => {
+    const dir = home(true, "pace it's pi ")
+    writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n')
+    const tmux = fakeTmux()
+    Object.assign(process.env, tmux.env, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%9' })
+    try {
+      const { pi, fire, pace } = fakePi({ cwd: dir })
+      extension(pi)
+      await fire('session_start', { reason: 'startup' })
+      await fire('input', { source: 'interactive' })
+      await pace('plan PLAN.md')
+      const words = shellWords(tmux.calls().find(c => c[0] === 'split-window')!.at(-1)!)
+      expect(words.length).toBe(3)
+      expect(words[1]!.endsWith('bin/plan-viewer.ts')).toBe(true)
+      expect(words[2]!.includes("pace it's pi ") && words[2]!.endsWith('.plan.json')).toBe(true)
+      await fire('session_shutdown', { reason: 'quit' })
+    } finally {
+      process.env.PATH = PATH
+      delete process.env.FAKE_TMUX_DIR
+      delete process.env.TMUX
+      delete process.env.TMUX_PANE
+    }
+  })
+
   test('a reply that read the cache starts its hour: the cache is in the feed', async () => {
     const dir = home()
     const { pi, fire } = fakePi()
@@ -503,7 +528,7 @@ describe('auto mode in pi', () => {
     extension(pi)
     await fire('session_start', { reason: 'startup' })
     await pace('ultra PLAN.md 10')
-    expect(drawn.notes).toContain('Ultra pace on: PLAN.md')
+    expect(drawn.notes).toContain('Ultra pace on: PLAN.md (Check: true)')
     expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: 'PLAN.md', max: 10, ultra: { phase: 'plan' } })
     expect(drawn.sent.length).toBe(1)
     const r = (await fire('before_agent_start', { systemPrompt: 'You are pi.' })) as { systemPrompt: string }

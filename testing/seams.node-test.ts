@@ -130,3 +130,15 @@ describe('the terminal id another tool sets', () => {
     expect(readers).toEqual([])
   })
 })
+
+describe('a command line for a shell', () => {
+  test('is quoted in one place, core/tmux.ts: no other module has its own copy of the quoting', () => {
+    // The escape of a single quote inside single quotes, as a source file spells it: '\\''
+    const escape = "'\\\\''"
+    const copies = ['core', 'hooks', 'adapters', 'bin', 'scripts']
+      .flatMap(sources)
+      .filter(f => f !== 'core/tmux.ts' && !/\.(node-)?test\.tsx?$/.test(f))
+      .filter(f => readFileSync(join(ROOT, f), 'utf8').includes(escape))
+    expect(copies).toEqual([])
+  })
+})

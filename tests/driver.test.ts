@@ -38,11 +38,12 @@ describe('a run command for a host with no commands of its own', () => {
     expect(u).toMatchObject({ check: 'npm test', checkTimeout: 20, reviewers: ['code-reviewer'], phase: 'plan', models: { floor: 'sonnet', ceiling: 'opus' } })
     expect(u.goal).toContain('pace ships.')
     expect(u.gear.model).toBe('opus')
-    expect(r.say).toBe('Ultra pace on: PLAN.md')
+    // The Check runs through sh when the goal is claimed: the answer names it
+    expect(r.say).toBe('Ultra pace on: PLAN.md (Check: npm test)')
   })
   test('a start while a run is stored says which it stopped', async () => {
     const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80 }, ctx({ 'PLAN.md': GOAL }, { stored: AUTO() })))!
-    expect(r.say).toBe('Auto mode stopped. Ultra pace on: PLAN.md')
+    expect(r.say).toBe('Auto mode stopped. Ultra pace on: PLAN.md (Check: npm test)')
   })
   test('resume on a plan that has gone says so, and on a plan that lost its steps says what it needs; neither resumes', async () => {
     const gone = (await drive({ kind: 'resume' }, ctx({}, { stored: AUTO() })))!

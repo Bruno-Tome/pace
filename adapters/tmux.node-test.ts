@@ -8,19 +8,36 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { fakeTmux } from '../testing/fake-tmux.ts'
-import { showInSplit, startWork } from './tmux.ts'
+import { shellWords } from '../testing/shell.ts'
+import { NotAFolder, showInSplit, startWork } from './tmux.ts'
 
 const hasTmux = spawnSync('tmux', ['-V']).status === 0
 
 describe('a view in a split', () => {
+  test('is the program and its arguments as the shell hands them over, whatever they hold: a quote, a space, $(…), a leading dash', () => {
+    const tmux = fakeTmux()
+    const mark = `pwned-${Date.now()}`
+    const argv = ["/home/it's here/node", 'bin/band.ts', 'a b', `$(touch ${mark})`, '-x', '"d"', '']
+    const was = { PATH: process.env.PATH, FAKE_TMUX_DIR: process.env.FAKE_TMUX_DIR }
+    Object.assign(process.env, tmux.env)
+    try {
+      showInSplit('k', argv)
+    } finally {
+      Object.assign(process.env, was)
+    }
+    const run = tmux.calls().find(c => c[0] === 'split-window')!.at(-1)!
+    expect(shellWords(run)).toEqual(argv)
+    expect(existsSync(join(process.cwd(), mark))).toBe(false)
+  })
+
   test('goes where its view says: the band short and under, every other beside, 64 columns', () => {
     const tmux = fakeTmux()
     const was = { PATH: process.env.PATH, FAKE_TMUX_DIR: process.env.FAKE_TMUX_DIR }
     Object.assign(process.env, tmux.env)
     try {
-      showInSplit('band:s1', 'band', 'band')
-      showInSplit('panel', 'fleet', 'fleet')
-      showInSplit('pane:codex', 'charts')
+      showInSplit('band:s1', ['band'], 'band')
+      showInSplit('panel', ['fleet'], 'fleet')
+      showInSplit('pane:codex', ['charts'])
     } finally {
       Object.assign(process.env, was)
     }
@@ -29,16 +46,54 @@ describe('a view in a split', () => {
 })
 
 describe('starting work', () => {
+  /** A folder that is there, for the agent to start in */
+  const api = mkdtempSync(join(tmpdir(), 'pace-api-'))
+
   test('asks tmux for a new window in the folder, running the agent on the task as an argument of its own', () => {
     const tmux = fakeTmux()
     const was = { PATH: process.env.PATH, FAKE_TMUX_DIR: process.env.FAKE_TMUX_DIR }
     Object.assign(process.env, tmux.env)
     try {
-      startWork({ host: 'claude', folder: '/work/api', task: 'fix the tests' })
+      startWork({ host: 'claude', folder: api, task: 'fix the tests' })
     } finally {
       Object.assign(process.env, was)
     }
-    expect(tmux.calls().filter(c => c[0] === 'new-window')).toEqual([['new-window', '-d', '-n', 'fix the tests', '-c', '/work/api', 'claude', '--', 'fix the tests']])
+    expect(tmux.calls().filter(c => c[0] === 'new-window')).toEqual([['new-window', '-d', '-n', 'fix the tests', '-c', api, 'claude', '--', 'fix the tests']])
+  })
+
+  test('a folder with a quote, spaces, $(…) and a leading dash is one argument of tmux, and nothing it names runs', () => {
+    const root = mkdtempSync(join(tmpdir(), 'pace-folder-'))
+    // A name that would create a file in the working folder if a shell ever read it
+    const mark = `pwned-${Date.now()}`
+    const odd = join(root, `-a b'c"d $(touch ${mark}) ;x`)
+    mkdirSync(odd)
+    const tmux = fakeTmux()
+    const was = { PATH: process.env.PATH, FAKE_TMUX_DIR: process.env.FAKE_TMUX_DIR }
+    Object.assign(process.env, tmux.env)
+    try {
+      startWork({ host: 'codex', folder: odd, task: 'go' })
+    } finally {
+      Object.assign(process.env, was)
+    }
+    expect(tmux.calls().filter(c => c[0] === 'new-window')[0]!.slice(4, 6)).toEqual(['-c', odd])
+    expect(existsSync(join(process.cwd(), mark))).toBe(false)
+  })
+
+  test('a folder that is no directory starts nothing and says so: tmux would start the agent somewhere else without a word', () => {
+    const tmux = fakeTmux()
+    const was = { PATH: process.env.PATH, FAKE_TMUX_DIR: process.env.FAKE_TMUX_DIR }
+    Object.assign(process.env, tmux.env)
+    let error: unknown
+    try {
+      startWork({ host: 'claude', folder: '/no/such/folder', task: 'go' })
+    } catch (e) {
+      error = e
+    } finally {
+      Object.assign(process.env, was)
+    }
+    expect(error instanceof NotAFolder).toBe(true)
+    expect((error as Error).message).toBe('/no/such/folder is not a directory')
+    expect(tmux.calls().filter(c => c[0] === 'new-window')).toEqual([])
   })
 
   test('with a real tmux, a task of shell and flag syntax reaches the agent as one argument after --, and the window is named for it', () => {

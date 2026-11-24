@@ -26,7 +26,7 @@ import { checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, Hi
 import { pooled } from '../core/meter.ts'
 import { repoOfGitDir } from '../core/dims.ts'
 import { splitKeyOf } from '../core/viewspec.ts'
-import { focusCommands, killPaneCommand, listPanesCommand, paneExistsCommand, paneOfEnv, parsePanes, setOptionCommand, splitCommand, VIEW_OPTION, viewPaneOf } from '../core/tmux.ts'
+import { commandLine, focusCommands, killPaneCommand, listPanesCommand, paneExistsCommand, paneOfEnv, parsePanes, setOptionCommand, splitCommand, VIEW_OPTION, viewPaneOf } from '../core/tmux.ts'
 import { ACCOUNTS_FILE, KEY_FILE, keysFile, planFeedFile, ROW_FILE, stateFile, viewFile } from './files.ts'
 import { isSessionKey, isStale, prefsFrom, sessionKey, sessionOf, sharedOf } from '../core/prefs.ts'
 import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../core/cache.ts'
@@ -542,8 +542,6 @@ async function writeFeed($: Engine, s: Snapshot, now: number): Promise<void> {
   lastFeedAt = now
 }
 
-const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
-
 /** Node on the PATH, which runs the viewers; empty when there is none */
 async function nodeOf($: Engine): Promise<string> {
   const which = await $.process.run(['/usr/bin/which', 'node'])
@@ -571,7 +569,7 @@ async function viewerScript($: Engine): Promise<string | undefined> {
   await $.fs.write(script, [
     '#!/bin/sh',
     "printf '\\033]0;Pace\\007'",
-    `exec ${shellQuote(node)} ${shellQuote(`${$.plugin.root}/bin/viewer.ts`)} ${shellQuote(`${home}/${stateFile(spendId)}`)} ${shellQuote(`${home}/${keysFile(spendId)}`)}`,
+    `exec ${commandLine([node, `${$.plugin.root}/bin/viewer.ts`, `${home}/${stateFile(spendId)}`, `${home}/${keysFile(spendId)}`])}`,
     '',
   ].join('\n'))
   if ((await $.process.run(['chmod', '+x', script])).exitCode !== 0) return undefined
@@ -1208,7 +1206,7 @@ async function openPlanSplit($: Engine, o: { inside?: boolean; focus?: boolean }
   }
   const node = await nodeOf($)
   if (!node) return false
-  const run = `exec ${shellQuote(node)} ${shellQuote(`${$.plugin.root}/bin/plan-viewer.ts`)} ${shellQuote(`${home}/${planFeedFile(spendId)}`)}`
+  const run = `exec ${commandLine([node, `${$.plugin.root}/bin/plan-viewer.ts`, `${home}/${planFeedFile(spendId)}`])}`
   // Under the Pace split, half its height; else beside Claude, two plans side by side taking twice the width
   const under = !!o.inside && !!splitPane
   const beside = under ? splitPane : await $.env.get('TMUX_PANE')
@@ -1540,7 +1538,8 @@ async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'ultra' }
     return 'Ultra pace: read what it does and press Start'
   }
   const stopped = await startAuto($, plan, max, ultra)
-  return `${stopped ? `${stopped}. ` : ''}Ultra pace on: ${plan}`
+  // The Check runs through sh when the goal is claimed, so what starts the run says which command it is
+  return `${stopped ? `${stopped}. ` : ''}Ultra pace on: ${plan}${goal.check ? ` (Check: ${goal.check})` : ''}`
 }
 
 // ======================================================================
@@ -1645,7 +1644,7 @@ async function openLive($: Engine, view: 'activity' | 'fleet', where: 'split' | 
   if (!node || !home) return failed
   const run = liveOf(view, '')
   const script = `${home}/.claude/pace-${view}.command`
-  await $.fs.write(script, `#!/bin/sh\nprintf '\\033]0;Pace ${view}\\007'\nexec ${[node, `${$.plugin.root}/${run.bin}`, ...run.args].map(shellQuote).join(' ')}\n`)
+  await $.fs.write(script, `#!/bin/sh\nprintf '\\033]0;Pace ${view}\\007'\nexec ${commandLine([node, `${$.plugin.root}/${run.bin}`, ...run.args])}\n`)
   await $.process.run(['chmod', '755', script])
   if (split) {
     const pane = await openMarked($, key, { direction: 'right', detached: true, size: view === 'activity' ? '55%' : '45%', beside: await $.env.get('TMUX_PANE'), run: script })

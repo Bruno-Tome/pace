@@ -9,6 +9,10 @@ import { join } from 'node:path'
 
 const root = join(import.meta.dirname, '..')
 
+/** What to add to config.yaml for pace's tools as an MCP server: the node and the path YAML strings, whatever they hold (a JSON string is one) */
+export const mcpLines = (node: string, repo: string): string =>
+  `\nTo let Hermes call pace's tools, add this to ~/.hermes/config.yaml:\n\nmcp_servers:\n  pace:\n    command: ${JSON.stringify(node)}\n    args: [${JSON.stringify(join(repo, 'bin/pace-mcp.ts'))}]\n    env:\n      PACE_MCP_KEY: hermes`
+
 function install(): void {
   const dir = join(homedir(), '.hermes/plugins/pace')
   mkdirSync(dir, { recursive: true })
@@ -21,9 +25,12 @@ function install(): void {
     console.log(`✔ pace installed in Hermes: ${dir}. Enable it with: hermes plugins enable pace`)
   }
   // The agent's way to tell a run where it stands: pace's tools as an MCP server. Added by hand; this never writes config.yaml
-  console.log(`\nTo let Hermes call pace's tools, add this to ~/.hermes/config.yaml:\n\nmcp_servers:\n  pace:\n    command: ${process.execPath}\n    args: ["${join(root, 'bin/pace-mcp.ts')}"]\n    env:\n      PACE_MCP_KEY: hermes`)
+  console.log(mcpLines(process.execPath, root))
   console.log('  Bot mode: auto mode sends its prompts into the chat once plugins.entries.pace.allow_gateway_injection is true in ~/.hermes/config.yaml')
 }
 
-if (process.argv[2] === 'install') install()
-else console.log('Use: node scripts/hermes.ts install')
+// Run as the installer; imported by a test, for its text builders, it installs nothing
+if (import.meta.main) {
+  if (process.argv[2] === 'install') install()
+  else console.log('Use: node scripts/hermes.ts install')
+}

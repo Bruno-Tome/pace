@@ -81,7 +81,9 @@ export async function drive(a: PaceAction, c: DriverCtx): Promise<Driven | null>
         }
         start = { ...start, ultra: { goal: u.goal, check: u.check, models: u.models, gear: u.gear, phase: 'plan', ...(u.reviewers ? { reviewers: u.reviewers } : {}), ...(u.checkTimeout ? { checkTimeout: u.checkTimeout } : {}) } }
       }
-      return { say: `${stopped ? `${stopped}. ` : ''}${ultra ? 'Ultra pace' : 'Auto mode'} on: ${found.plan}`, events: [start] }
+      // The Check runs through sh when the goal is claimed, so what starts the run says which command it is
+      const check = start.ultra?.check
+      return { say: `${stopped ? `${stopped}. ` : ''}${ultra ? 'Ultra pace' : 'Auto mode'} on: ${found.plan}${check ? ` (Check: ${check})` : ''}`, events: [start] }
     }
     default: return null
   }

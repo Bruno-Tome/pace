@@ -11,7 +11,7 @@ import { fleetModel } from '../core/fleet.ts'
 import { NEW_SEND, sendForm, sendKey, sendPress, sendScreen, type SendForm, type SendRequest, type SendState } from '../core/send.ts'
 import { click, toAnsi } from '../core/view.ts'
 import { FleetReader } from '../adapters/fleet.ts'
-import { startWork } from '../adapters/tmux.ts'
+import { NotAFolder, startWork } from '../adapters/tmux.ts'
 
 const once = process.argv.slice(2).includes('--once')
 const home = homedir()
@@ -67,8 +67,8 @@ function apply(result: { state: SendState; start?: SendRequest }): void {
     try {
       startWork(result.start)
       state = result.state
-    } catch {
-      state = { ...before, confirming: false, focus: 0, started: 'Could not start: is tmux running?' }
+    } catch (error) {
+      state = { ...before, confirming: false, focus: 0, started: `Could not start: ${error instanceof NotAFolder ? error.message : 'is tmux running?'}` }
     }
   }
   draw()

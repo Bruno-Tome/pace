@@ -14,6 +14,6 @@ describe('node scripts/pi.ts install', () => {
     const home = mkdtempSync(join(tmpdir(), 'pace-pi-install-'))
     const r = spawnSync(process.execPath, [join(root, 'scripts/pi.ts'), 'install'], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: home } })
     expect(r.status).toBe(0)
-    expect(readFileSync(join(home, '.pi/agent/extensions/pace.ts'), 'utf8')).toContain(`export { default } from '${join(root, 'adapters/pi/extension.ts')}'`)
+    expect(readFileSync(join(home, '.pi/agent/extensions/pace.ts'), 'utf8')).toContain(`export { default } from ${JSON.stringify(join(root, 'adapters/pi/extension.ts'))}`)
   })
 })

@@ -103,7 +103,9 @@ Codex has hooks but no custom prompt area, status line or pane (its `tui.status_
   for every session of it; the band and the plan are one session's; the fleet and activity are everyone's).
 - A split is marked in the pane option `@pace_view` and the next `/pace` finds it with `tmux list-panes -a` and focuses it (`select-window`,
   `select-pane`, `switch-client`) rather than open another; a pane that is gone, or whose program ended, is opened anew. `adapters/tmux.ts`'s `showInSplit` does
-  it for the Node hosts, `openMarked` in `hooks/register.tsx` for Claude Code.
+  it for the Node hosts, `openMarked` in `hooks/register.tsx` for Claude Code. A host hands `showInSplit` the program as an argv and `core/tmux.ts`'s `commandLine` quotes it
+  for the shell tmux hands it to, so a path with a quote or a space is one word; the launcher scripts quote the same way, and the install scripts write a path as a string of
+  the language it lands in (`JSON.stringify` for JavaScript, TOML and YAML, `shellWord` for a shell). No module has a quoting of its own (`testing/seams.node-test.ts`).
 - `/pace` opens a view beside the session. Claude's shell runs the commands; the Codex hook does for a `/pace` or `$pace` prompt
   (`adapters/codex/open.ts` is also a command the pace skill runs: it finds the session's feed by the pane it runs in), then blocks the prompt. Codex's TUI refuses an unknown slash command, so the way in
   is the custom prompt `/prompts:pace` or the skill `$pace`, both installed by `node scripts/codex.ts install`.

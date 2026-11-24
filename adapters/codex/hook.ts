@@ -32,7 +32,7 @@ import { accountFor } from '../account.ts'
 import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../log.ts'
 import { diskFiles } from '../mcp/disk.ts'
 import { inboxFrom, readRunFile, runPath, type RunFile } from '../mcp/state.ts'
-import { paneOfEnv } from '../../core/tmux.ts'
+import { commandLine, paneOfEnv } from '../../core/tmux.ts'
 import { hostKeyOf } from '../../core/viewspec.ts'
 import { showInSplit } from '../tmux.ts'
 import { carry, dueEvents, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
@@ -180,19 +180,19 @@ function viewText(home: string, feed: PaceFeed, view: PaceView, files: readonly 
   return plainText(viewLines(view, { feed, others: view === 'fleet' ? feedsOf(home, feed.session, now).others : [], plans, now, cols: TEXT_COLS }))
 }
 
-/** The command that shows `view` live, in a split or a window */
-function liveCommand(home: string, feed: PaceFeed, view: PaceView, files?: readonly string[]): string {
+/** The program that shows `view` live, in a split or a window: its argv, for the host to quote */
+function liveCommand(home: string, feed: PaceFeed, view: PaceView, files?: readonly string[]): string[] {
   const feedPath = join(home, feedFile('codex', feed.session))
   if (view !== 'plan') {
     const run = liveOf(view, feedPath, harnessIdOf(feed))
-    return ['node', join(root, run.bin), ...run.args].map(p => (p === 'node' ? p : `'${p}'`)).join(' ')
+    return ['node', join(root, run.bin), ...run.args]
   }
   // The timeline's sidebar reads a plan feed: the plans shown, and auto mode's run on the first
   const [plan, also] = plansFor(feed, files ?? [])
   const planFeed = join(home, `.local/state/pace/codex/${feed.session.replace(/[^A-Za-z0-9_-]/g, '_')}.plan.json`)
   const entry = (p: string) => ({ plan: p, path: join(feed.cwd, p), auto: feed.snapshot.auto?.plan === p ? feed.snapshot.auto : null })
   writeAtomically(planFeed, JSON.stringify({ ...entry(plan!), at: Date.now(), ...(also ? { also: entry(also) } : {}) }))
-  return `node '${join(root, 'bin/plan-viewer.ts')}' '${planFeed}'`
+  return ['node', join(root, 'bin/plan-viewer.ts'), planFeed]
 }
 
 /** Codex as pace's host: no pane or band of its own, so a split, a window or the answer; it can only be sent prompts */
@@ -214,7 +214,7 @@ function show(home: string, feed: PaceFeed, a: Extract<PaceAction, { kind: 'open
   }
   if (a.surface === 'window') {
     const file = join(home, `.local/state/pace/codex/${feed.session.replace(/[^A-Za-z0-9_-]/g, '_')}.command`)
-    writeAtomically(file, `#!/bin/sh\nexec ${liveCommand(home, feed, a.view, a.files)}\n`)
+    writeAtomically(file, `#!/bin/sh\nexec ${commandLine(liveCommand(home, feed, a.view, a.files))}\n`)
     chmodSync(file, 0o755)
     try {
       execFileSync('open', [file], { stdio: 'ignore', timeout: 5000 })

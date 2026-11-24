@@ -9,12 +9,18 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+import { commandLine } from '../core/tmux.ts'
+
 const root = join(import.meta.dirname, '..')
 
 /** How long Antigravity lets a hook run, in seconds; the hook keeps well under it */
 const TIMEOUT = 10
 
-const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
+/** The plugin's hooks.json: each event runs the node and the hook as a shell reads them, one word each whatever the paths hold */
+export const hooksJson = (node: string, repo: string): object => {
+  const hook = (event: string) => [{ type: 'command', command: `${commandLine([node, join(repo, 'adapters/antigravity/hook.ts')])} ${event}`, timeout: TIMEOUT }]
+  return { pace: { PreInvocation: hook('PreInvocation'), Stop: hook('Stop') } }
+}
 
 const PACE_SKILL = `---
 name: pace
@@ -30,20 +36,22 @@ hooks are not enabled). Reply with one line: "pace's hook did not answer: check 
 
 function install(): void {
   const dir = join(homedir(), '.gemini', 'config', 'plugins', 'pace')
-  const hook = (event: string) => [{ type: 'command', command: `${shellQuote(process.execPath)} ${shellQuote(join(root, 'adapters/antigravity/hook.ts'))} ${event}`, timeout: TIMEOUT }]
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'plugin.json'), `${JSON.stringify({ name: 'pace' }, null, 2)}\n`)
   // A /pace skill: agy completes an unknown slash command to the nearest skill it knows, so /pace has to be one. The
   // hook answers it before the model; the skill only speaks when the hook did not
   mkdirSync(join(dir, 'skills/pace'), { recursive: true })
   writeFileSync(join(dir, 'skills/pace/SKILL.md'), PACE_SKILL)
-  writeFileSync(join(dir, 'hooks.json'), `${JSON.stringify({ pace: { PreInvocation: hook('PreInvocation'), Stop: hook('Stop') } }, null, 2)}\n`)
+  writeFileSync(join(dir, 'hooks.json'), `${JSON.stringify(hooksJson(process.execPath, root), null, 2)}\n`)
   process.stdout.write(`✔ pace installed in Antigravity: ${dir}\n`)
 }
 
-if (process.argv[2] === 'install') {
-  install()
-} else {
-  process.stderr.write('usage: node scripts/antigravity.ts install\n')
-  process.exitCode = 2
+// Run as the installer; imported by a test, for its text builders, it installs nothing
+if (import.meta.main) {
+  if (process.argv[2] === 'install') {
+    install()
+  } else {
+    process.stderr.write('usage: node scripts/antigravity.ts install\n')
+    process.exitCode = 2
+  }
 }

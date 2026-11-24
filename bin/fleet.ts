@@ -13,7 +13,6 @@ import { join } from 'node:path'
 import { chipKey, type Chip } from '../core/chips.ts'
 import { fleetModel, fleetScreen, type FleetScreen, type FleetTab } from '../core/fleet.ts'
 import { SEND_VIEW } from '../core/send.ts'
-import { commandLine } from '../core/tmux.ts'
 import { click, toAnsi } from '../core/view.ts'
 import { FleetReader } from '../adapters/fleet.ts'
 import { focusPane, showInSplit } from '../adapters/tmux.ts'
@@ -70,7 +69,7 @@ function quit(): void {
 /** Send work's form, open in a pane of its own beside this one, or the one already open brought to the front; a tmux that will not split leaves the fleet as it was */
 function openSend(): void {
   try {
-    showInSplit(SEND_VIEW, commandLine([process.execPath, join(import.meta.dirname, 'send.ts')]))
+    showInSplit(SEND_VIEW, [process.execPath, join(import.meta.dirname, 'send.ts')])
   } catch {}
 }
 

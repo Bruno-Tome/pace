@@ -64,6 +64,9 @@ export const killPaneCommand = (pane: string): string[] => ['tmux', 'kill-pane',
 /** A word for a shell, single-quoted: nothing in it is read as shell */
 export const shellQuote = (s: string): string => `'${s.replace(/'/g, `'\\''`)}'`
 
+/** A word for a shell as plainly as it can be written: bare when nothing in it is special, quoted when something is */
+export const shellWord = (s: string): string => (/^[\w@%+=:,./-]+$/.test(s) ? s : shellQuote(s))
+
 /** The command line tmux hands its shell (a split's `run`), every word quoted */
 export const commandLine = (argv: readonly string[]): string => argv.map(shellQuote).join(' ')
 

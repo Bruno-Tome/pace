@@ -1,14 +1,14 @@
 // The fleet's I/O, against a scratch home and a tmux and a git of the test's own: tmux asked each time, the feeds and ql's read on only when their files
 // changed, an agent's branch asked of git once a minute for each folder. Run by Node: `node --test adapters/fleet.node-test.ts`.
 
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { QL_FEEDS_DIR } from '../core/fleet.ts'
 import { feedFile, type PaceFeed } from '../core/host.ts'
-import { FleetReader, type FleetDeps } from './fleet.ts'
+import { FleetReader, REAL, type FleetDeps } from './fleet.ts'
 
 const MIN = 60_000
 /** Ten seconds into a minute, so a test that moves the clock a few seconds stays in it */
@@ -171,5 +171,26 @@ describe('when the fleet need not be drawn again', () => {
     writeFileSync(logPath, '{}\n')
     utimesSync(logPath, new Date(NOW + 1000), new Date(NOW + 1000))
     expect(reader.read(NOW + 1000).key).not.toBe(before)
+  })
+})
+
+describe('a folder handed to git', () => {
+  test('is one argument, whatever it holds: nothing it names runs', () => {
+    const root = mkdtempSync(join(tmpdir(), 'pace-git-'))
+    const bin = join(root, 'bin')
+    mkdirSync(bin)
+    // A git that writes each argument it got on a line, and answers a branch
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\nfor a in "$@"; do printf '%s\\n' "$a" >> '${join(root, 'args.txt')}'; done\necho main\n`)
+    chmodSync(join(bin, 'git'), 0o755)
+    const odd = `-a b'c"d $(touch ${join(root, 'pwned')}) ;x`
+    const was = process.env.PATH
+    process.env.PATH = `${bin}:${was ?? ''}`
+    try {
+      expect(REAL.branch(odd)).toBe('main')
+    } finally {
+      process.env.PATH = was
+    }
+    expect(readFileSync(join(root, 'args.txt'), 'utf8').split('\n').filter(Boolean)).toEqual(['-C', odd, 'branch', '--show-current'])
+    expect(existsSync(join(root, 'pwned'))).toBe(false)
   })
 })

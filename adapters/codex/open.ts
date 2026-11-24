@@ -7,7 +7,6 @@ import { join } from 'node:path'
 
 import { liveOf } from '../../core/api.ts'
 import { feedFile, harnessIdOf, type PaceFeed } from '../../core/host.ts'
-import { commandLine } from '../../core/tmux.ts'
 import { hostKeyOf } from '../../core/viewspec.ts'
 import { readFeeds } from '../log.ts'
 import { showInSplit } from '../tmux.ts'
@@ -33,7 +32,7 @@ export function openInTmux(arg: string, home = homedir(), now = Date.now()): { o
   if (!feed) return { opened: false, text: 'pace has no feed from this Codex yet: send it a prompt first' }
   const run = liveOf(view, join(home, feedFile(feed.host, feed.session)), harnessIdOf(feed))
   try {
-    const where = showInSplit(hostKeyOf(view, feed), commandLine([process.execPath, join(import.meta.dirname, '..', '..', run.bin), ...run.args]), view)
+    const where = showInSplit(hostKeyOf(view, feed), [process.execPath, join(import.meta.dirname, '..', '..', run.bin), ...run.args], view)
     return { opened: true, text: where === 'opened' ? 'Pace opened in a tmux split; q there closes it' : 'Pace is already open in a tmux split' }
   } catch {
     return { opened: false, text: 'Could not open pace in a tmux split' }

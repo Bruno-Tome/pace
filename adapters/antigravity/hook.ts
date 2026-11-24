@@ -25,7 +25,7 @@ import { commandOf } from '../../core/command.ts'
 import { FEED_STALE, FEEDS_DIR, feedOf, harnessIdOf, type PaceFeed, type PaceProvider } from '../../core/host.ts'
 import { feedOfHistory, historyOf, hookInputOf, nextHistory, paceArgOf, type History } from './feed.ts'
 import { readingNow } from './server.ts'
-import { paneOfEnv } from '../../core/tmux.ts'
+import { commandLine, paneOfEnv } from '../../core/tmux.ts'
 import { accountFor } from '../account.ts'
 import { readFeeds } from '../log.ts'
 import { openView } from '../views.ts'
@@ -76,8 +76,6 @@ function withLock(path: string, body: () => void): void {
   }
 }
 
-const shellQuote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
-
 /** Antigravity as pace's host: no surface a hook draws in but its answer, a tmux split or a window beside it; pace cannot drive it yet */
 function agyHost(): Host {
   const surfaces: Host['surfaces'] = [...(process.env.TMUX ? ['split' as const] : []), ...(process.platform === 'darwin' ? ['window' as const] : []), 'answer']
@@ -88,7 +86,7 @@ function agyHost(): Host {
 function openWindow(home: string, view: Exclude<PaceView, 'plan'>, feed: string, harness: { provider: PaceProvider; account?: string }): boolean {
   const script = join(home, VIEW_SCRIPT)
   const run = liveOf(view, feed, harness)
-  writeAtomically(script, ['#!/bin/sh', "printf '\\033]0;Pace\\007'", `exec ${[process.execPath, join(import.meta.dirname, '../..', run.bin), ...run.args].map(shellQuote).join(' ')}`, ''].join('\n'))
+  writeAtomically(script, ['#!/bin/sh', "printf '\\033]0;Pace\\007'", `exec ${commandLine([process.execPath, join(import.meta.dirname, '../..', run.bin), ...run.args])}`, ''].join('\n'))
   chmodSync(script, 0o755)
   try {
     execFileSync('open', ['-a', 'Terminal', script], { stdio: 'ignore', timeout: 5000 })

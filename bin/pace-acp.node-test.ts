@@ -131,7 +131,7 @@ describe('pace between an ACP client and an agent', () => {
     const start = [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }]
     const got = await session(dir, ['--host', 'antigravity', '--provider', 'antigravity'], [...start, ask(3, '/pace ultra plan.md 10')], 800, { FAKE_OPTIONS: '1' })
     const said = got.find(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').params.update.content.text
-    expect(said).toBe('Ultra pace on: PLAN.md')
+    expect(said).toBe('Ultra pace on: PLAN.md (Check: true)')
     const log = readFileSync(join(dir, 'agent.log'), 'utf8')
     expect(log).toContain('# Ultra pace (pace)')
     expect(log).toContain('PLAN.md')
