@@ -5,7 +5,7 @@
 
 import { sha256Hex } from './account.ts'
 import type { Check } from './checks.ts'
-import { PREV_SUFFIX } from './paths.ts'
+import { isJsonPlan, PREV_SUFFIX } from './paths.ts'
 import { checksOf, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, revisionsOf, stepsOf, tickStep, type Goal, type Step } from './plan.ts'
 import { seedRun } from './planconvert.ts'
 import { planProblems, readPlan, type Plan } from './planfile.ts'
@@ -21,13 +21,12 @@ export type PlanIO = SealedIO
 /** What reading a plan asks of files */
 type PlanReader = Pick<PlanIO, 'read' | 'exists'>
 
-/** Whether a plan is a JSON plan file: its path ends in .json; any other is a Markdown plan */
-export const isJsonPlan = (plan: string): boolean => /\.json$/i.test(plan)
+export { isJsonPlan }
 
 /** The run file of a JSON plan: run.json in the plan's own folder */
 export const runFileOf = (plan: string): string => plan.replace(/[^/]*$/, 'run.json')
 
-const said = (problems: readonly Problem[]): string => problems.slice(0, 5).map(p => `${p.path} ${p.message}`).join('; ')
+export const said = (problems: readonly Problem[]): string => problems.slice(0, 5).map(p => `${p.path} ${p.message}`).join('; ')
 const finished = (run: RunFile | null, id: string): boolean => {
   const state = run && Object.hasOwn(run.steps, id) ? run.steps[id]!.state : undefined
   return state === 'done' || state === 'skipped'
@@ -57,7 +56,7 @@ export function goalOfPlan(plan: Plan): Goal {
 export type PlanState = { kind: 'markdown' | 'json'; steps: Step[]; revision: number; ticks: number; mark: string; text: string; refused: string | null }
 
 /** Why a run file is refused, with its path, or null when it holds (or is not there) */
-const refusal = (path: string, loaded: Loaded<RunFile>): string | null =>
+export const refusal = (path: string, loaded: Loaded<RunFile>): string | null =>
   loaded.state === 'prev' ? `${path} is refused: ${said(loaded.refused)}` : loaded.state === 'refused' ? `${path} is refused: ${said(loaded.problems)}` : null
 
 /** The run file for a plan, as read: its text, and the file it comes to (the `.prev` when that one stands in for a refused file, looked at only then) */

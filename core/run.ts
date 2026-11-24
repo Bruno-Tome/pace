@@ -4,6 +4,7 @@
 // rules; ultra pace's phases come in their own step. The state is versioned and reads back equal through JSON.
 
 import type { PaceGear, PaceRun, PaceTurnOwner, PaceUltra } from '../types'
+import { isJsonPlan } from './paths.ts'
 import type { PaceAuto } from '../types'
 import { AUTO_TURNS, ULTRA_TURNS } from './command.ts'
 import { clockOf as clockAt } from './status.ts'
@@ -31,9 +32,10 @@ const goalCheck = (u: PaceUltra): Check | null => (u.check ? lineCheck(u.check, 
 
 /**
  * Where the plan stands for `checkOf`: its revision and its ticks (a step ticked, reopened or dropped makes a pass stale: a host that counts them says so, and the count of steps done stands in for
- * a Markdown plan, which does not); a claim or a Check that ended says the steps are done, since the plan's own Check is what says the goal holds, whatever steps are left (ADR 0028)
+ * a Markdown plan, which does not); a claim or a Check that ended says the steps are done on a Markdown plan, since the plan's own Check is what says the goal holds, whatever steps are left (ADR 0028),
+ * and on a plan file a run is done only with every step, as its run file says (the caller says whether they are)
  */
-const checksAt = (s: Run, revision: number, asked: string[], ticks = s.done): ChecksState => ({ revision, ticks, allDone: true, reviewing: false, asked, failLimit: CHECK_FAILS, checks: s.checks ?? {} })
+const checksAt = (s: Run, revision: number, asked: string[], ticks = s.done, allDone = true): ChecksState => ({ revision, ticks, allDone, reviewing: false, asked, failLimit: CHECK_FAILS, checks: s.checks ?? {} })
 
 /** The goal's Check, when pace is the one that starts it on the last tick (`finish` is pace's unless the run asks the model to claim the goal) */
 const finishCheck = (u: PaceUltra | undefined): Check | null => (u && u.finish !== 'model' ? goalCheck(u) : null)
@@ -331,7 +333,11 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       const check = goalCheck(u)
       if (check) {
         // Asking runs it, unless it already passed on this very plan
-        if (!checkOf([check], checksAt(s, revision, [check.id], ticks), at).start.length) return finish(s, fx, 'Goal reached: ' + u.goal)
+        if (!checkOf([check], checksAt(s, revision, [check.id], ticks), at).start.length) {
+          // A pass already on this plan ends the run unless the plan is a plan file with steps left
+          if (isJsonPlan(s.plan) && steps.some(x => x.state !== 'done')) return counted(withProgress(s, progressOf(steps)))
+          return finish(s, fx, 'Goal reached: ' + u.goal)
+        }
         return counted(withProgress(startCheck(s, fx, check, revision, ticks, at), progressOf(steps)))
       }
       if (u.phase === 'verify') return finish(s, fx, 'Goal verified: ' + u.goal)
@@ -616,11 +622,13 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
         if (e.result === 'pass' && e.revision === e.current && e.allTicked) return finish(ran, fx, 'Goal reached: ' + u.goal)
         return wakeWith(ran, detail)
       }
-      const owed = checkOf([check], checksAt(ran, e.current, [], e.ticks ?? ran.done), at)
+      const owed = checkOf([check], checksAt(ran, e.current, [], e.ticks ?? ran.done, !isJsonPlan(ran.plan) || e.allTicked), at)
       // The plan's own Check is what says the goal holds, on the plan as it stands
       if (owed.done) return finish(ran, fx, 'Goal reached: ' + u.goal)
       // A step changed while the Check ran: its pass, or its failure, says nothing of the plan as it stands, so it runs again
       if (owed.start.length) return startCheck(ran, fx, check, e.current, e.ticks ?? ran.done, at)
+      // On a plan file a pass with a step reopened while it ran is no failure and not the goal reached: the work goes on, and the last tick starts the Check again
+      if (e.result === 'pass') return wakeWith(ran, detail)
       const streak = checks[check.id]!.streak
       if (owed.parked) {
         const why = 'The goal\'s check ' + streakText(e.result, streak) + ': ' + (e.output?.trim().split('\n').pop() ?? e.result)

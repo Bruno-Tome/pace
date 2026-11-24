@@ -17,6 +17,9 @@ export const MACHINE_FLEET_FILE = '.config/pace/fleet.json'
 /** The last good copy of a file only pace writes (`run.json`, `board.json`) */
 export const PREV_SUFFIX = '.prev'
 
+/** Whether a plan is a plan file: its path ends in .json; any other is a Markdown plan */
+export const isJsonPlan = (plan: string): boolean => /\.json$/i.test(plan)
+
 /** Every file pace keeps for a run in a worktree, as absolute paths */
 export type PaceFiles = {
   dir: string

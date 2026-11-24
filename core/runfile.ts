@@ -237,11 +237,11 @@ export function runProblems(file: RunFile, plan: Plan): Problem[] {
   // A check the file keeps is the plan's
   for (const id of Object.keys(file.checks ?? {})) if (!plan.checks.some(c => c.id === id)) add(childPath('$.checks', id), 'is no check of the plan')
 
-  // A run is done only when every step is done or skipped, and each check that gates the goal passed on the plan's revision as it is now
+  // A run is done only when every step is done or skipped, and an ultra run too when each check that gates the goal passed on the plan's revision as it is now (auto mode runs no check)
   if (file.phase === 'done') {
     const open = plan.steps.filter(s => !finished(own(file.steps, s.id)?.state)).map(s => s.id)
     if (open.length) add('$.phase', 'is done while a step is not (' + open.join(', ') + ')')
-    for (const c of plan.checks.filter(c => c.gate === 'goal')) {
+    for (const c of plan.checks.filter(c => c.gate === 'goal' && file.mode === 'ultra')) {
       const last = own(file.checks, c.id)?.last
       if (!(last && last.result === 'pass' && last.revision === file.plan.revision)) add('$.phase', 'is done but the check ' + c.id + ' has no pass at the plan\'s revision (' + file.plan.revision + ')')
     }

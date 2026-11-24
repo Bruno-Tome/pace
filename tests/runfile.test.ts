@@ -211,6 +211,14 @@ describe('the run file, and the plan it follows', () => {
     expect(problems({ ...done, phase: 'running' })).toEqual([])
   })
 
+  test('an auto run is done when its steps are, with no pass of a goal check (auto mode runs none); an ultra run still needs its pass', () => {
+    const steps = Object.fromEntries(PLAN.steps.map(s => [s.id, stepOf(s.id, { state: 'done', done: DONE, substeps: Object.fromEntries(s.substeps.map(x => [x.id, 'done' as const])) })]))
+    const auto = { ...GOOD(), mode: 'auto' as const, phase: 'done' as const, steps }
+    expect(problems(auto)).toEqual([])
+    expect(problems({ ...auto, mode: 'ultra' as const }).map(p => p.message)).toEqual(['is done but the check goal has no pass at the plan\'s revision (2)'])
+    expect(problems({ ...auto, steps: { ...steps, live: stepOf('live') } }).map(p => p.message)).toEqual(['is done while a step is not (live)'])
+  })
+
   test('the plan\'s revision is the plan\'s: the lines it has under its revisions', () => {
     const file = GOOD()
     expect(problems({ ...file, plan: { ...file.plan, revision: 5 } })).toEqual([{ path: '$.plan.revision', message: 'is not the plan\'s revision (2)' }])

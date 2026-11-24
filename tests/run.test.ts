@@ -1079,6 +1079,19 @@ describe('ultra pace, ending on its own pass (run.finish: pace)', () => {
     expect(out.state.checks!.goal!.running!.ticks).toBe(9)
   })
 
+  test('on a plan file a pass with a step reopened while it ran is not the goal reached, as the run file says a run is done only with every step: the work goes on, owing no review', () => {
+    const waiting = play([{ ...U_START, plan: '.pace/plan.json' }, PACE_TURN, { ...LAST(), ticks: 7 }, END])
+    const left = play([finished({ allTicked: false, ticks: 8 })], room(), waiting.state)
+    expect(left.state.phase).toBe('running')
+    expect(left.state.due).toBeUndefined()
+    expect(checks(left.effects)).toEqual([])
+    expect(sent(left.effects)[0]!.prompt).toContain('passed')
+    expect(play([finished({ allTicked: true, ticks: 8 })], room(), waiting.state).state.phase).toBe('done')
+    // A Markdown plan is as ADR 0028 pinned it: the plan's own Check says the goal holds
+    const markdown = play([U_START, PACE_TURN, { ...LAST(), ticks: 7 }, END])
+    expect(play([finished({ allTicked: false, ticks: 8 })], room(), markdown.state).state.phase).toBe('done')
+  })
+
   test('a failure goes to the next prompt with the output, the run goes on, and the next last tick starts the Check again', () => {
     const failed = play([U_START, PACE_TURN, LAST(), END, finished({ result: 'fail', output: 'FAIL 3 tests' })])
     expect(failed.state.phase).toBe('running')
@@ -1267,6 +1280,13 @@ describe('review after group A: what reading the checks again found', () => {
     expect(answered(same.effects)[0]!.text).toContain('already passed')
     const again = play([PACE_TURN, { ...CHECK(2), ticks: 6 }], room(), asked)
     expect(checks(again.effects)).toEqual([{ kind: 'check', revision: 2 }])
+  })
+
+  test('on a plan file a claim with steps left and a pass already on this plan does not end the run; on a Markdown plan it does', () => {
+    const asked = (start: typeof U_START) => play([start, PACE_TURN, { ...CHECK(2), ticks: 5 }, ended({ ticks: 5 }), END]).state
+    const json = asked({ ...U_START, plan: '.pace/plan.json' })
+    expect(play([PACE_TURN, { ...GOAL_NOW(2), ticks: 5 }], room(), json).state.phase).not.toBe('done')
+    expect(play([PACE_TURN, { ...GOAL_NOW(2), ticks: 5 }], room(), asked(U_START)).state.phase).toBe('done')
   })
 
   test('a repeat with no step ticked since still answers with the pass', () => {
