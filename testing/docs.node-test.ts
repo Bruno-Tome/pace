@@ -70,6 +70,15 @@ describe('the docs of the checks and the tools say what the code does', () => {
   })
 })
 
+describe('the README on what the plugin needs', () => {
+  test('says it needs no npm install, and that the one library it uses is vendored, with where', () => {
+    const readme = read('README.md')
+    expect(readme).toContain('needs no `npm install`')
+    expect(readme).toContain('TypeBox')
+    expect(readme).toContain('vendor/typebox/')
+  })
+})
+
 describe('the decisions', () => {
   test('every decision is in the index', () => {
     const index = read('.agents/decisions/README.md')

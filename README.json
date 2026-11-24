@@ -43,7 +43,7 @@
         },
         {
           "type": "paragraph",
-          "text": "The plugin has no dependencies and needs no `npm install` (that is for contributors, under Development). Its views need Node 23.6 or later and tmux, as the table below says; the tests run against Claude Code 2.1.302."
+          "text": "The plugin has nothing to install and needs no `npm install` (that is for contributors, under Development): the one library it uses, TypeBox, is vendored in `vendor/typebox/` with its version, licence and hash. Its views need Node 23.6 or later and tmux, as the table below says; the tests run against Claude Code 2.1.302."
         },
         {
           "type": "paragraph",
@@ -727,7 +727,7 @@
       "blocks": [
         {
           "type": "code",
-          "text": "npm install                  # once: the type declarations, TypeScript and the linter (dev tools; pace itself has no dependencies)\nclaude --plugin-dir .        # run it from this folder; loading it lays the engine's types in .claude-plugin/types\nclaude plugin test .         # the tests, in Claude Code's engine\nclaude plugin validate .     # what the engine would refuse\nnpm run typecheck            # the types, strict: tsc -p . over every TypeScript file in the repo, tests and scripts too\nnpm run lint                 # oxlint, under a second: correctness and suspicious code\n\n# the core suite and the adapters' tests on Node\nnode --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts\nnode --test testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts\n\nnode scripts/readme.ts --check  # README.md is what README.json renders"
+          "text": "npm install                  # once: the type declarations, TypeScript and the linter (dev tools; pace itself installs nothing: TypeBox is vendored)\nclaude --plugin-dir .        # run it from this folder; loading it lays the engine's types in .claude-plugin/types\nclaude plugin test .         # the tests, in Claude Code's engine\nclaude plugin validate .     # what the engine would refuse\nnpm run typecheck            # the types, strict: tsc -p . over every TypeScript file in the repo, tests and scripts too\nnpm run lint                 # oxlint, under a second: correctness and suspicious code\n\n# the core suite and the adapters' tests on Node\nnode --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts\nnode --test testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts\n\nnode scripts/readme.ts --check  # README.md is what README.json renders"
         },
         {
           "type": "paragraph",

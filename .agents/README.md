@@ -163,6 +163,7 @@ scripts/antigravity.ts installs the Antigravity plugin whose hooks run adapters/
 scripts/hermes.ts   installs the Hermes plugin into ~/.hermes/plugins and enables it
 scripts/pi.ts       installs the pi extension into ~/.pi/agent/extensions
 types/index.d.ts    the public contract: stored shapes and `$.pace`
+vendor/typebox/     TypeBox, the one library pace loads (ADR 0029): one bundled ES module, its declarations, its licence and VERSION (version, source, hashes)
 ```
 
 ### Rules

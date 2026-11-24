@@ -114,7 +114,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       No code. `.agents/decisions/0029-typebox.md`: why it (schemas are JSON Schema, which the tools already speak;
       strict by `additionalProperties: false`; inferred types),
   the exception it makes to "no new dependencies" (one vendored file, its version, licence and hash recorded), what was weighed (Zod, Valibot, a hand-written one). Amend the rule in `.agents/README.md`.
-- [ ] **TypeBox vendored, and loaded in the engine.**
+- [x] **TypeBox vendored, and loaded in the engine.**
       `vendor/typebox/` (the current release, bundled to one ES module with no Node API; version, licence and sha256
       in `vendor/typebox/VERSION`), imported by a test
   that runs in `claude plugin test .` and one on Node; `tsc` and `oxlint` cover or ignore it on purpose; the README's requirements say the plugin still needs no `npm install`. If the engine cannot load it, stop:

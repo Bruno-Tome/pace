@@ -50,7 +50,7 @@ claude plugin install pace@pace
 claude --plugin-dir /path/to/pace    # or: one session, nothing installed
 ```
 
-The plugin has no dependencies and needs no `npm install` (that is for contributors, under Development). Its views need Node 23.6 or later and tmux, as the table below says; the tests run against Claude Code 2.1.302.
+The plugin has nothing to install and needs no `npm install` (that is for contributors, under Development): the one library it uses, TypeBox, is vendored in `vendor/typebox/` with its version, licence and hash. Its views need Node 23.6 or later and tmux, as the table below says; the tests run against Claude Code 2.1.302.
 
 The band appears above the prompt after the first reply. Then:
 
@@ -603,7 +603,7 @@ done) are in [`.agents/README.md`](.agents/README.md).
 ## Development
 
 ```
-npm install                  # once: the type declarations, TypeScript and the linter (dev tools; pace itself has no dependencies)
+npm install                  # once: the type declarations, TypeScript and the linter (dev tools; pace itself installs nothing: TypeBox is vendored)
 claude --plugin-dir .        # run it from this folder; loading it lays the engine's types in .claude-plugin/types
 claude plugin test .         # the tests, in Claude Code's engine
 claude plugin validate .     # what the engine would refuse
