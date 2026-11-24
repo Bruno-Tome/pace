@@ -27,6 +27,7 @@ import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAn
 import { showInSplit } from '../tmux.ts'
 import { HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
 import { nodeRunHost } from '../run-host.ts'
+import { planGuard, type PlanGuard } from '../plan-guard.ts'
 import { PI_THINKING, thinkingFor } from './commands.ts'
 import { roomOf } from '../../core/throttle.ts'
 import { paneOfEnv } from '../../core/tmux.ts'
@@ -328,16 +329,21 @@ export default function pace(pi: Pi): void {
 
   /** The run: core/run.ts's machine on the Node host, over pi's ways of sending a prompt and saying a thing; rebuilt at each session start from what the feed stores */
   let rn: Runner | null = null
+  /** The plan file's guard, made with the runner: pace's own writes of the plan move its baseline, a model's do not */
+  let guard: PlanGuard | null = null
   /** The toasts of the effects are held back while a command answers in its own words */
   let muted = false
   /** Whether the first prompt of a run is yet to go: the instructions are in the system prompt, so nothing more is added */
   function runnerOf(ctx: Ctx): Runner {
     if (rn) return rn
     const room = () => roomOf(snapshotOf((prev ?? ({} as PaceFeed)).snapshot ?? ({} as PaceFeed['snapshot']), Date.now()), (last ?? ctx).model?.id, prev?.snapshot.auto ? roomRunOf(prev.snapshot.auto) : {})
+    const g = planGuard(ctx.cwd)
+    guard = g
     const host = nodeRunHost({
       cwd: ctx.cwd,
       send: async text => { send(last ?? ctx, text) },
       say: text => { if (!muted) (last ?? ctx).ui.notify(`pace: ${text}`, 'info') },
+      wrote: (path, text) => g.wrote(path, text),
     }, {
       run: () => rn!.state(),
       save: async r => { setAuto(last ?? ctx, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
@@ -391,10 +397,13 @@ export default function pace(pi: Pi): void {
     const r = rn
     const now = Date.now()
     if (!r.state().turn) await r.dispatch({ at: now, kind: 'turn.start', owner: r.state().sent ? 'pace' : 'other' })
+    // Before the plan is read: a plan changed by anything but pace_replan is put back first
+    const edited = await guard?.end(r.state().plan)
+    if (edited) ctx.ui.notify(`pace: ${edited}`, 'info')
     const plan = await planState(planIO(ctx.cwd), r.state().plan)
     if (plan.refused && plan.refused !== refusedSaid) ctx.ui.notify(`pace: ${plan.refused}`, 'info')
     refusedSaid = plan.refused
-    for (const e of markerEvents(said, { at: now, steps: plan.steps, mode: r.state().mode, why: interrupted ? 'interrupt' : 'answer', revision: plan.revision, ticks: plan.ticks })) await r.dispatch(e)
+    for (const e of markerEvents(said, { at: now, steps: plan.steps, mode: r.state().mode, why: interrupted ? 'interrupt' : 'answer', revision: plan.revision, ticks: plan.ticks, ...(edited ? { edited } : {}) })) await r.dispatch(e)
     applyGear(ctx)
   }
 
@@ -477,6 +486,7 @@ export default function pace(pi: Pi): void {
   })
   pi.on('input', (e, ctx) => {
     if (e?.source !== 'extension') warmActions = 0
+    if (rn && prev?.snapshot.auto) guard?.begin(rn.state().plan)
     if (rn && prev?.snapshot.auto) void rn.dispatch({ at: Date.now(), kind: 'turn.start', owner: e?.source === 'extension' ? 'pace' : 'user' }).catch(() => {})
     safely(ctx, { prompted: e?.source !== 'extension' })
   })
@@ -496,6 +506,13 @@ export default function pace(pi: Pi): void {
       ...(touched > 0 ? { cached: n(m.usage?.input) + touched } : {}),
       ...(tokens.input || tokens.output || tokens.cacheRead || tokens.cacheWrite ? { tokens } : {}),
     })
+  })
+  // A model's write or edit of the plan file is refused where pi sees the call before it runs
+  pi.on('tool_call', e => {
+    const auto = prev?.snapshot.auto
+    if (!rn || !guard || !auto || auto.paused || (e?.toolName !== 'write' && e?.toolName !== 'edit')) return undefined
+    const reason = guard.denies(rn.state().plan, e.input?.path ?? e.input?.file_path)
+    return reason ? { block: true, reason } : undefined
   })
   pi.on('model_select', (_e, ctx) => safely(ctx))
   pi.on('agent_settled', (_e, ctx) => {

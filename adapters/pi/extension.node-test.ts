@@ -805,3 +805,88 @@ describe('a plan file in pi', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 })
+
+describe('a plan file guarded in pi', () => {
+  const PLAN = '.pace/plan.json'
+  const started = async () => {
+    home()
+    const f = planFolder()
+    const p = fakePi({ cwd: f.cwd })
+    extension(p.pi)
+    await p.pace('auto ' + PLAN)
+    return { ...f, ...p }
+  }
+
+  test('a write or an edit that names the plan file is blocked before it runs, with pace_replan as the way; any other call is let through', async () => {
+    const { cwd, fire } = await started()
+    const w = await fire('tool_call', { toolName: 'write', input: { path: PLAN, content: '{}' } }) as { block: boolean; reason: string }
+    expect(w.block).toBe(true)
+    expect(w.reason).toContain('pace_replan')
+    const e = await fire('tool_call', { toolName: 'edit', input: { path: join(cwd, PLAN), edits: [] } }) as { block: boolean; reason: string }
+    expect(e.block).toBe(true)
+    expect(e.reason).toContain('pace_replan')
+    expect(await fire('tool_call', { toolName: 'write', input: { path: 'src/a.ts', content: '' } })).toBeUndefined()
+    expect(await fire('tool_call', { toolName: 'read', input: { path: PLAN } })).toBeUndefined()
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('with no run, a paused run or a Markdown plan, a call that names the file is let through', async () => {
+    home()
+    const f = planFolder()
+    const a = fakePi({ cwd: f.cwd })
+    extension(a.pi)
+    expect(await a.fire('tool_call', { toolName: 'write', input: { path: PLAN } })).toBeUndefined()
+    await a.pace('auto ' + PLAN)
+    await settle(a.fire, reply({ aborted: true }))
+    expect(await a.fire('tool_call', { toolName: 'write', input: { path: PLAN } })).toBeUndefined()
+    await a.fire('session_shutdown', { reason: 'quit' })
+    const md = fakePi({ cwd: work() })
+    extension(md.pi)
+    await md.pace('auto PLAN.md')
+    expect(await md.fire('tool_call', { toolName: 'write', input: { path: 'PLAN.md' } })).toBeUndefined()
+    await md.fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('a shell rewrite of plan.json in a turn is put back byte for byte, kept in plan.json.rejected, notified, and the review owed says so', async () => {
+    const { cwd, text, fire, drawn, tools } = await started()
+    await fire('input', { source: 'extension' })
+    // A step ticked by the tool makes the turn progress, so the review is what comes next
+    await tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'did it' })
+    const edited = text + ' '
+    writeFileSync(join(cwd, PLAN), edited)
+    await settle(fire, reply({ text: 'Done.' }))
+    await until(() => drawn.sent.length > 1)
+    expect(readFileSync(join(cwd, PLAN), 'utf8')).toBe(text)
+    expect(readFileSync(join(cwd, PLAN + '.rejected'), 'utf8')).toBe(edited)
+    expect(drawn.notes.some(n => n.includes('pace put it back'))).toBe(true)
+    expect(drawn.sent.at(-1)).toContain('Review the plan')
+    expect(drawn.sent.at(-1)).toContain('pace_replan')
+    expect(drawn.sent.at(-1)).toContain('pace put it back')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('a pace_replan applied in the turn is pace\'s own write: it is not put back', async () => {
+    const { cwd, fire, drawn, tools } = await started()
+    await fire('input', { source: 'extension' })
+    await tools.get('pace_replan')!.execute('1', { why: 'a step is missing', patch: [{ kind: 'add', title: 'Three' }] })
+    const after = readFileSync(join(cwd, PLAN), 'utf8')
+    await settle(fire, reply({ text: 'Noted.' }))
+    expect(readFileSync(join(cwd, PLAN), 'utf8')).toBe(after)
+    expect(existsSync(join(cwd, PLAN + '.rejected'))).toBe(false)
+    expect(drawn.notes.some(n => n.includes('pace put it back'))).toBe(false)
+    expect(drawn.sent.at(-1)).not.toContain('pace put it back')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('a person\'s edit before the turn is the plan the turn begins with: it is kept', async () => {
+    const { cwd, text, fire, drawn } = await started()
+    const mine = text + ' '
+    writeFileSync(join(cwd, PLAN), mine)
+    await fire('input', { source: 'interactive' })
+    await settle(fire, reply({ text: 'Done.' }))
+    expect(readFileSync(join(cwd, PLAN), 'utf8')).toBe(mine)
+    expect(existsSync(join(cwd, PLAN + '.rejected'))).toBe(false)
+    expect(drawn.notes.some(n => n.includes('pace put it back'))).toBe(false)
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+})
