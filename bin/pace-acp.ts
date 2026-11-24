@@ -14,6 +14,7 @@ import { createInterface } from 'node:readline'
 
 import type { PaceSample } from '../types'
 import { roomOf } from '../core/throttle.ts'
+import { paneOfEnv } from '../core/tmux.ts'
 import { revisionsOf, stepsOf } from '../core/plan.ts'
 import { autoOfRun, drive, idle, markerEvents, route, runOfAuto, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner } from '../core/api.ts'
 import { commandOf } from '../core/command.ts'
@@ -93,7 +94,7 @@ async function recordNow(session: string, e: { prompted?: boolean; spent?: numbe
   const samples = await readNow(now)
   const metered: Metered = {
     host, provider, ...(account ? { account } : {}), session, cwd: s.cwd, now,
-    ...(process.env.HC_TERMINAL_ID ? { terminal: process.env.HC_TERMINAL_ID } : {}),
+    ...(paneOfEnv(process.env.TMUX_PANE) ? { terminal: paneOfEnv(process.env.TMUX_PANE)! } : {}),
     samples, ...e,
   }
   // A proxy started again carries on from the session's own history

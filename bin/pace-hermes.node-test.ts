@@ -18,10 +18,11 @@ const BIN = join(import.meta.dirname, 'pace-hermes.ts')
 
 delete process.env.HC_TERMINAL_ID
 delete process.env.TMUX
+delete process.env.TMUX_PANE
 
 /** Runs the bridge, sends the plugin's events a line each, and collects what it answers */
-async function bridge(dir: string, events: (object | (() => unknown))[]): Promise<any[]> {
-  const child = spawn(process.execPath, [BIN], { env: { ...process.env, HOME: dir } })
+async function bridge(dir: string, events: (object | (() => unknown))[], env: Record<string, string> = {}): Promise<any[]> {
+  const child = spawn(process.execPath, [BIN], { env: { ...process.env, HOME: dir, ...env } })
   const exited = new Promise(r => child.on('exit', r))
   setTimeout(() => child.kill(), 15_000).unref()
   let text = ''
@@ -67,6 +68,15 @@ describe('pace for Hermes', () => {
     // The call's tokens, with its model, under a header naming Hermes and the folder
     expect(lines.find(l => l.q)).toMatchObject({ h: 'hermes', c: '/work/pace' })
     expect(lines.filter(l => l.tk).map(l => [l.m, l.tk])).toEqual([['gpt-5.6-sol', [2000, 300, 8000, 0, 0]]])
+  })
+
+  test('under tmux the feed names the pane the session runs in; a Herdr terminal id is none', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    await bridge(dir, [start(), usage], { TMUX_PANE: '%8', HC_TERMINAL_ID: 't8' })
+    expect(feedIn(dir).terminal).toBe('%8')
+    const none = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    await bridge(none, [start(), usage], { HC_TERMINAL_ID: 't8' })
+    expect(feedIn(none).terminal).toBeUndefined()
   })
 
   test('answers /pace in a session, and in a bot\'s chat, where only the chat shows anything', async () => {

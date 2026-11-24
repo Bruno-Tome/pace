@@ -32,6 +32,7 @@ import { accountFor } from '../account.ts'
 import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../log.ts'
 import { diskFiles } from '../mcp/disk.ts'
 import { inboxFrom, readRunFile, runPath, type RunFile } from '../mcp/state.ts'
+import { paneOfEnv } from '../../core/tmux.ts'
 import { openInHerdr } from './open.ts'
 import { carry, dueEvents, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
 import { codexMetered, hookInputOf, nextFeed, rolloutOf, type HookInput, type RolloutLast } from './rollout.ts'
@@ -141,7 +142,7 @@ function update(home: string, input: HookInput): PaceFeed {
   const now = Date.now()
   const { own, others } = feedsOf(home, input.session, now)
   const rolled = rolloutOf(read.text, last && last.path === input.transcript ? last.last : undefined)
-  const terminal = process.env.HC_TERMINAL_ID || undefined
+  const terminal = paneOfEnv(process.env.TMUX_PANE)
   const account = accountFor(home, 'codex', codexEmail(home))
   const feed = nextFeed(own, input, rolled, now, terminal, others, account)
   // The events after the feed is worked out from the log, so none is counted twice

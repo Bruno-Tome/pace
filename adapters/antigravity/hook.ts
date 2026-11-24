@@ -26,6 +26,7 @@ import { FEED_STALE, FEEDS_DIR, feedOf, type PaceFeed } from '../../core/host.ts
 import { openInHerdr } from '../codex/open.ts'
 import { feedOfHistory, historyOf, hookInputOf, nextHistory, paceArgOf, type History } from './feed.ts'
 import { readingNow } from './server.ts'
+import { paneOfEnv } from '../../core/tmux.ts'
 import { accountFor } from '../account.ts'
 import { readFeeds } from '../log.ts'
 
@@ -136,7 +137,7 @@ async function main(): Promise<void> {
     firstOfRun = !h.runs.includes(`${input.session}:${input.run}`)
     const next = { ...nextHistory(h, input, read?.sample ?? null, now), ...(account ? { account } : {}) }
     writeAtomically(historyPath, JSON.stringify(next))
-    writeAtomically(feed, JSON.stringify(feedOfHistory(next, input, now, process.env.HC_TERMINAL_ID || undefined)))
+    writeAtomically(feed, JSON.stringify(feedOfHistory(next, input, now, paneOfEnv(process.env.TMUX_PANE))))
   })
   if (!action) return void answer({})
   if (!firstOfRun) return void answer({ terminationBehavior: 'terminate' })

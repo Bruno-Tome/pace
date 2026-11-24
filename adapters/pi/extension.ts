@@ -28,6 +28,7 @@ import { HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf,
 import { nodeRunHost } from '../run-host.ts'
 import { PI_THINKING, thinkingFor } from './commands.ts'
 import { roomOf } from '../../core/throttle.ts'
+import { paneOfEnv } from '../../core/tmux.ts'
 import { emailOfJwt, soleAccount } from '../../core/account.ts'
 import { accountFor } from '../account.ts'
 import { appendLog, pruneLog, readFeeds, sessionFeeds, writeFeed } from '../log.ts'
@@ -187,7 +188,7 @@ export default function pace(pi: Pi): void {
       ...(happened.cached ? { cached: happened.cached } : {}),
       ...(happened.tokens ? { tokens: happened.tokens, ...(ctx.model?.id ? { model: ctx.model.id } : {}) } : {}),
       context: ctx.getContextUsage() ?? null,
-      ...(process.env.HC_TERMINAL_ID ? { terminal: process.env.HC_TERMINAL_ID } : {}),
+      ...(paneOfEnv(process.env.TMUX_PANE) ? { terminal: paneOfEnv(process.env.TMUX_PANE)! } : {}),
     }
     const capPath = join(home, capacityFile(provider))
     const known = capacitiesIn(capPath)

@@ -72,6 +72,7 @@ function home(codex = false): string {
   // Outside Herdr and tmux, whatever runs the tests: /pace must never reach the real apps
   delete process.env.HC_TERMINAL_ID
   delete process.env.TMUX
+  delete process.env.TMUX_PANE
   return dir
 }
 
@@ -226,6 +227,26 @@ describe('the pi extension', () => {
     await pace('faster')
     expect(drawn.notes.at(-1)).toContain('Unknown argument "faster"')
     await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('under tmux the feed names the pane the session runs in; a Herdr terminal id is none', async () => {
+    const dir = home()
+    process.env.TMUX_PANE = '%9'
+    process.env.HC_TERMINAL_ID = 't9'
+    try {
+      const { pi, fire } = fakePi()
+      extension(pi)
+      await fire('session_start', { reason: 'startup' })
+      await fire('input', { source: 'interactive' })
+      expect(feedIn(dir).terminal).toBe('%9')
+      delete process.env.TMUX_PANE
+      await fire('input', { source: 'interactive' })
+      expect(feedIn(dir).terminal).toBeUndefined()
+      await fire('session_shutdown', { reason: 'quit' })
+    } finally {
+      delete process.env.TMUX_PANE
+      delete process.env.HC_TERMINAL_ID
+    }
   })
 
   test('in Herdr /pace opens there first, and over pi when Herdr cannot', async () => {

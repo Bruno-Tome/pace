@@ -55,6 +55,7 @@ test('an idle minute of a session with a warm cache asks the engine for little, 
   // The environment does not change under a session: HOME and the terminal are asked at its start, not again
   atMost('env.get HOME', 0)
   atMost('env.get HC_TERMINAL_ID', 0)
+  atMost('env.get TMUX_PANE', 0)
   // The account is read from ~/.claude.json at most once a minute
   atMost('fs.read /home/u/.claude.json', MINUTES)
   // The minute's tick runs once a minute: the 3-minute timer does not run it again

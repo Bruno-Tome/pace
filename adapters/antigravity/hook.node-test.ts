@@ -18,6 +18,7 @@ const H = 3600_000
 // Whatever runs the tests: nothing here may reach the real Herdr or tmux
 delete process.env.HC_TERMINAL_ID
 delete process.env.TMUX
+delete process.env.TMUX_PANE
 
 /** The language server's GetUserStatus answer: Gemini 3.1 Pro's 5-hour window 40% used */
 const answer = () => JSON.stringify({
@@ -162,10 +163,10 @@ describe('/pace in Antigravity', () => {
 
   test('in Herdr opens the view there first', async () => {
     const h = home()
-    await hook(h, 'PreInvocation', pre({ lastUserInput: '/pace fleet' }), { HC_TERMINAL_ID: 't7' })
+    await hook(h, 'PreInvocation', pre({ lastUserInput: '/pace fleet' }), { HC_TERMINAL_ID: 't7', TMUX_PANE: '%7' })
     expect(calls(h.dir).filter(c => c.startsWith('herdr-app do pane.split')).length).toBe(1)
     expect(calls(h.dir).some(c => c.startsWith('open '))).toBe(false)
-    expect(feedIn(h.dir).terminal).toBe('t7')
+    expect(feedIn(h.dir).terminal).toBe('%7')
   })
 
   test('when Herdr fails, opens the window instead and says why', async () => {

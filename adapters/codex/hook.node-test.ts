@@ -41,14 +41,20 @@ describe('the Codex hook', () => {
     const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
     const rollout = join(home, 'rollout.jsonl')
     writeFileSync(rollout, `${tokenCount(Date.now() - 60_000, 12, 40)}\n`)
-    const r = run(home, hookInput('UserPromptSubmit', rollout), { HC_TERMINAL_ID: 't4' })
+    const r = run(home, hookInput('UserPromptSubmit', rollout), { TMUX_PANE: '%4' })
     expect(r.status).toBe(0)
     expect(r.stdout).toBe('')
     const feed = feedIn(home)
-    expect(feed).toMatchObject({ host: 'codex', provider: 'codex', session: SESSION, cwd: '/work/pace', terminal: 't4' })
+    expect(feed).toMatchObject({ host: 'codex', provider: 'codex', session: SESSION, cwd: '/work/pace', terminal: '%4' })
     expect(feed.snapshot.prompts.length).toBe(1)
     expect(feed.snapshot.samples.map(s => s.quotas.five_hour!.percent)).toEqual([12])
     expect(feed.context).toEqual({ tokens: 19_011, window: 258_400 })
+  })
+
+  test('a terminal id of Herdr\'s is no terminal of the feed\'s', () => {
+    const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
+    run(home, hookInput('SessionStart', null), { HC_TERMINAL_ID: 't4' })
+    expect(feedIn(home).terminal).toBeUndefined()
   })
 
   test('writes the history to the session\'s log, a line an event, and its feed slim', () => {

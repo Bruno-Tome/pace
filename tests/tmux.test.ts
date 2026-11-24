@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceFeed } from '../core/host.ts'
 import {
-  agentOptionOf, agentStatusOf, commandLine, focusCommands, listPanesCommand, PANE_FORMAT, paneExistsCommand, killPaneCommand, parsePanes,
+  agentOptionOf, agentStatusOf, commandLine, paneOfEnv, focusCommands, listPanesCommand, PANE_FORMAT, paneExistsCommand, killPaneCommand, parsePanes,
   readOptionCommand, setOptionCommand, shellQuote, splitCommand, windowCommand,
 } from '../core/tmux.ts'
 
@@ -10,6 +10,16 @@ const NOW = 1_000_000_000_000
 const TAB = '\t'
 /** A pane as `list-panes -F PANE_FORMAT` prints it, on made-up values */
 const line = (id: string, cwd: string, title: string, agent = '', view = '', win = '@1', session = 'main') => [id, cwd, title, agent, view, win, session].join(TAB)
+
+describe('the pane a session runs in', () => {
+  test('is $TMUX_PANE when it names a pane, and nothing else: no tmux, an empty value or a Herdr terminal id', () => {
+    expect(paneOfEnv('%12')).toBe('%12')
+    expect(paneOfEnv(undefined)).toBeUndefined()
+    expect(paneOfEnv('')).toBeUndefined()
+    expect(paneOfEnv('t5')).toBeUndefined()
+    expect(paneOfEnv('%3; rm -rf x')).toBeUndefined()
+  })
+})
 
 describe('the commands pace runs in tmux', () => {
   test('a split: beside or below, the size, which pane it is beside, detached, its pane id printed, then what it runs', () => {

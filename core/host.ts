@@ -30,7 +30,7 @@ export type PaceFeed = {
    */
   account?: string
   session: string
-  /** Herdr's terminal id (`HC_TERMINAL_ID`) when the session runs in Herdr */
+  /** The tmux pane the session runs in (`$TMUX_PANE`, `%12`). A feed written before tmux was the surface may hold a Herdr terminal id: it parses and matches no pane, and ages out */
   terminal?: string
   cwd: string
   /** When the host last wrote it */

@@ -14,6 +14,7 @@ import type { PaceSample } from '../types'
 import { autoOfRun, drive, idle, markerEvents, protocol, roomRunOf, route, runner, runOfAuto, type Run, type Runner } from '../core/api.ts'
 import { revisionsOf, stepsOf } from '../core/plan.ts'
 import { roomOf } from '../core/throttle.ts'
+import { paneOfEnv } from '../core/tmux.ts'
 import { emailOfJwt, soleAccount } from '../core/account.ts'
 import { accountFor, accountForIdentity } from '../adapters/account.ts'
 import { commandOf } from '../core/command.ts'
@@ -85,7 +86,7 @@ function record(id: string, e: Partial<Metered> = {}): PaceFeed | null {
   s.prompted = 0
   const metered: Metered = {
     host: 'hermes', provider: s.provider, ...(account ? { account } : {}), session: id, cwd: s.cwd, now,
-    ...(process.env.HC_TERMINAL_ID ? { terminal: process.env.HC_TERMINAL_ID } : {}),
+    ...(paneOfEnv(process.env.TMUX_PANE) ? { terminal: paneOfEnv(process.env.TMUX_PANE)! } : {}),
     ...e, prompted, samples: reading ? [reading] : [],
   }
   // A bridge started again carries on from the session's own history on this quota

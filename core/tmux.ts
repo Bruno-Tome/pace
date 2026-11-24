@@ -5,6 +5,9 @@
 import type { PaceFeed } from './host.ts'
 import type { AgentStatus } from './view.ts'
 
+/** The pane a session runs in, as tmux says it (`$TMUX_PANE`: `%` and a number); none outside tmux, and none for a value that is not a pane, which a Herdr terminal id is not */
+export const paneOfEnv = (value: string | undefined): string | undefined => (value && /^%\d+$/.test(value) ? value : undefined)
+
 /** What `list-panes -F` is asked for, tab-separated: the pane, its folder and title, the options an agent and pace set on it, its window and session */
 export const PANE_FORMAT = ['#{pane_id}', '#{pane_current_path}', '#{pane_title}', '#{@brnt_agent}', '#{@pace_view}', '#{window_id}', '#{session_name}'].join('\t')
 

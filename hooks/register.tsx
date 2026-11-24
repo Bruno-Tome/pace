@@ -27,6 +27,7 @@ import { pooled } from '../core/meter.ts'
 import { repoOfGitDir } from '../core/dims.ts'
 import { herdrOpen, herdrReuse, registryIn, sharedFile } from '../adapters/herdr/open.ts'
 import { ALREADY_OPEN, paceViewOf } from '../core/viewspec.ts'
+import { paneOfEnv } from '../core/tmux.ts'
 import { ACCOUNTS_FILE, KEY_FILE, keysFile, planFeedFile, ROW_FILE, stateFile, viewFile } from './files.ts'
 import { isSessionKey, isStale, prefsFrom, sessionKey, sessionOf, sharedOf } from '../core/prefs.ts'
 import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../core/cache.ts'
@@ -408,11 +409,15 @@ let spendId = ''
 /** Where the session is drawn: the terminal, or an app that draws the split in a pane */
 let surface = 'terminal'
 
-/** HOME and the Herdr terminal id do not change under a session: asked once, at its start (null: not asked yet) */
+/** HOME, the tmux pane and the Herdr terminal id do not change under a session: asked once, at its start (null: not asked yet) */
 let homeDir: string | undefined | null = null
 let terminalId: string | undefined | null = null
+let herdrId: string | undefined | null = null
 const homeOf = async ($: Engine): Promise<string | undefined> => (homeDir === null ? (homeDir = await $.env.get('HOME')) : homeDir)
-const terminalOf = async ($: Engine): Promise<string | undefined> => (terminalId === null ? (terminalId = await $.env.get('HC_TERMINAL_ID')) : terminalId)
+/** The tmux pane the session runs in, the feed's terminal; none outside tmux */
+const terminalOf = async ($: Engine): Promise<string | undefined> => (terminalId === null ? (terminalId = paneOfEnv(await $.env.get('TMUX_PANE'))) : terminalId)
+/** The Herdr terminal the session runs in, until Herdr's surface is removed */
+const herdrOf = async ($: Engine): Promise<string | undefined> => (herdrId === null ? (herdrId = await $.env.get('HC_TERMINAL_ID')) : herdrId)
 
 /** What `$.pace.snapshot()` answers: kept here, since the noun has no `$` of its own to read the state through */
 let published: PaceSnapshot | undefined
@@ -1571,7 +1576,7 @@ async function paceCommand($: Engine, args: string, columns: number): Promise<st
 
 /** Claude Code as pace's host: Herdr and tmux where it runs in them, its pane, a window, the band, the status line, toasts; pace drives it all */
 async function claudeHost($: Engine): Promise<Host> {
-  const surfaces: Surface[] = [...((await terminalOf($)) ? ['herdr' as const] : []), ...((await inTmux($)) ? ['split' as const] : []), 'pane', 'window', 'band', 'status', 'toast']
+  const surfaces: Surface[] = [...((await herdrOf($)) ? ['herdr' as const] : []), ...((await inTmux($)) ? ['split' as const] : []), 'pane', 'window', 'band', 'status', 'toast']
   return { name: 'Claude Code', input: 'prompt', surfaces, drives: ['prompt', 'compact', 'clear', 'effort', 'model', 'ping'], cache: true }
 }
 
@@ -1685,6 +1690,7 @@ export const register: Register = (on, options) => {
     keysTimer = undefined
     homeDir = null
     terminalId = null
+    herdrId = null
     accountSeen = undefined
     // A new session knows its own model (or none yet): the band's weeks follow it
     seenModel = '\0'

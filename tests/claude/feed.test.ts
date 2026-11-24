@@ -39,11 +39,18 @@ test('the session\'s prompts, readings and costs go to its log, a line an event,
   expect(lines.filter(l => l.usd != null).map(l => l.usd)).toEqual([0.125])
 })
 
-test('under Herdr the feed names the terminal the session runs in', async ($, on) => {
-  const { files } = world(on, { HC_TERMINAL_ID: 't5' })
+test('under tmux the feed names the pane the session runs in', async ($, on) => {
+  const { files } = world(on, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%5' })
   await $.session.start({ cwd: '/work/pace', surface: 'terminal', isInteractive: true } as any)
   await $.prompt.submit({ text: 'p' } as any)
-  expect(feedOf(files[`${FEED}.tmp`] ?? '')!.terminal).toBe('t5')
+  expect(feedOf(files[`${FEED}.tmp`] ?? '')!.terminal).toBe('%5')
+})
+
+test('a terminal id of Herdr\'s, or a pane that is not one, is no terminal of the feed\'s', async ($, on) => {
+  const { files } = world(on, { HC_TERMINAL_ID: 't5', TMUX_PANE: 'not-a-pane' })
+  await $.session.start({ cwd: '/work/pace', surface: 'terminal', isInteractive: true } as any)
+  await $.prompt.submit({ text: 'p' } as any)
+  expect(feedOf(files[`${FEED}.tmp`] ?? '')!.terminal).toBeUndefined()
 })
 
 test('the feed names the account Claude Code is signed in with, as a keyed hash of its email, and none signed out', async ($, on) => {

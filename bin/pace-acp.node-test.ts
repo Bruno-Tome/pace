@@ -16,6 +16,7 @@ const BIN = join(import.meta.dirname, 'pace-acp.ts')
 // Whatever runs the tests: nothing here may reach the real Herdr or tmux
 delete process.env.HC_TERMINAL_ID
 delete process.env.TMUX
+delete process.env.TMUX_PANE
 
 /** An ACP agent of the test's own: logs each method it gets, answers a session and a prompt, a prompt costing $0.50 */
 function fakeAgent(dir: string): string {
@@ -79,6 +80,15 @@ describe('pace between an ACP client and an agent', () => {
     const lines = readFileSync(join(dir, logFile('codex', 's1', Date.now())), 'utf8').trim().split('\n').map(l => JSON.parse(l))
     expect(lines.filter(l => l.p === 1).length).toBe(1)
     expect(lines.filter(l => l.usd != null).map(l => l.usd)).toEqual([0.5])
+  })
+
+  test('under tmux the feed names the pane the session runs in', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    await session(dir, ['--host', 'codex', '--provider', 'codex'], [...START, ask(3, 'fix the tests')], 800, { TMUX_PANE: '%6', HC_TERMINAL_ID: 't6' })
+    expect(readFeeds(dir, Date.now()).find(f => f.session === 's1')!.terminal).toBe('%6')
+    const none = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    await session(none, ['--host', 'codex', '--provider', 'codex'], [...START, ask(3, 'fix the tests')], 800, { HC_TERMINAL_ID: 't6' })
+    expect(readFeeds(none, Date.now()).find(f => f.session === 's1')!.terminal).toBeUndefined()
   })
 
   test('answers /pace itself: the agent never gets it', async () => {
