@@ -1007,6 +1007,7 @@ function engineOf($: Engine): RunEngine {
     clear: () => $.command.run({ command: 'clear' }),
     toast: text => { if (!muted) void tell($, text) },
     later: () => inCommand,
+    board: () => boardReading($),
     readFile: path => fileText($, path).catch(() => ''),
     writeFile: async (path, text) => {
       await $.fs.write(absPath(path), text)
@@ -1152,6 +1153,70 @@ async function boardTool($: Engine, name: string, e: Record<string, unknown>): P
 }
 
 type BoardCaller = { host: string; provider: string; session: string | null; pane: string | null }
+
+/**
+ * The board as this session reads it, for a wait on it and for the wake: the repo's, by its git common directory, read as a sealed file is (boardRead). The identity is the one the board's tools
+ * register this session under (boardTool): claude, its session id and its pane, or the board would see an agent that is not on it. None: no board yet (nothing unread); null: it cannot be read.
+ */
+let boardAt: { dir: string; worktree: string } | null | undefined
+/** When a folder with no repository is asked again: a repository made later is found, git is not asked every poll */
+let noRepoUntil = 0
+/** The session's id as the board's tools register it, asked of the engine once: the wake polls every 15 s, and a session at rest asks the engine for little (tests/claude/idle.test.ts) */
+let boardSession: string | null | undefined
+async function boardReading($: Engine): Promise<Awaited<ReturnType<NonNullable<RunEngine['board']>>>> {
+  try {
+    if (!cwd) return null
+    const git = async (...args: string[]) => {
+      const r = await $.process.run(['git', '-C', cwd, ...args]).catch(() => null)
+      return r?.exitCode === 0 ? r.stdout.trim() : ''
+    }
+    if (!boardAt) {
+      if (Date.now() < noRepoUntil) return null
+      const dir = await git('rev-parse', '--path-format=absolute', '--git-common-dir')
+      if (!dir) { noRepoUntil = Date.now() + 5 * MIN; return null }
+      boardAt = { dir, worktree: (await git('rev-parse', '--show-toplevel')) || cwd }
+    }
+    const { dir, worktree } = boardAt
+    if (boardSession === undefined) boardSession = await $.session.id().catch(() => null)
+    const who = { host: 'claude', session: boardSession, pane: (await terminalOf($)) ?? null, worktree }
+    const io = { read: (p: string) => $.fs.read(p).catch(() => ''), exists: (p: string) => $.fs.exists(p).catch(() => false) }
+    const file = `${dir}/${BOARD_FILE}`
+    // Most sessions have no board, and one look says so: that is all the poll costs them. The .prev is read only for a board that fails
+    if (!(await io.exists(file))) return boardtools.readingOf(boards.emptyBoard({ root: worktree, commonDir: dir }), who)
+    const current = await sealedText(io, file)
+    let loaded = sealedState(current, null, boards.readBoardFile)
+    if (loaded.state === 'refused') loaded = sealedState(current, await sealedText(io, file + PREV_SUFFIX), boards.readBoardFile)
+    if (loaded.state === 'refused') return null
+    return boardtools.readingOf(loaded.state === 'none' ? boards.emptyBoard({ root: worktree, commonDir: dir }) : loaded.value, who)
+  } catch { return null }
+}
+
+/** The ids of the unread messages the session was last woken for (core/boardtools.ts wakeOf), and whether the board is being read now */
+let wakeTold = ''
+let waking = false
+let wakeTimer: { cancel: () => void } | undefined
+
+/** A message on the board wakes the session by itself, once, when no turn is under way: the wake says who wrote and never what */
+async function wakeCheck($: Engine): Promise<void> {
+  // A turn, a command or a prompt of the run on its way is what the wake waits for: the next poll, or the turn's end, asks again
+  const busy = () => working || inCommand || currentRun.sent
+  if (waking || busy()) return
+  waking = true
+  try {
+    const w = boardtools.wakeOf(await boardReading($), wakeTold)
+    if (w.text === null) { wakeTold = w.told; return }
+    if (busy()) return
+    const was = wakeTold
+    wakeTold = w.told
+    try { await $.prompt.submit({ text: w.text }) } catch { wakeTold = was }
+  } catch {} finally { waking = false }
+}
+
+/** The poll that wakes, one for the session: started where the session starts (or at its first turn, after a reload), ended with it */
+function startWake($: Engine): void {
+  wakeTimer?.cancel()
+  wakeTimer = $.clock.every(15_000, () => { void wakeCheck($).catch(() => {}) })
+}
 
 /** pace_board, read here: the board file and its .prev under the repo's common directory, as a sealed file is read; nothing is written */
 async function boardRead($: Engine, call: BoardToolCall, who: BoardCaller): Promise<{ ok: boolean; text: string }> {
@@ -1830,6 +1895,11 @@ export const register: Register = (on, options) => {
     }
     // A fresh set of timers before `load`, which re-arms a resumed run's hold among them
     for (const t of timers) t.cancel()
+    boardAt = undefined
+    boardSession = undefined
+    noRepoUntil = 0
+    wakeTold = ''
+    startWake($)
     hostState = newHostState()
     keysTimer = undefined
     homeDir = null
@@ -1905,6 +1975,7 @@ export const register: Register = (on, options) => {
     // A subagent's turn is not the session's: its end is never heard as one
     if (e.agentId !== undefined) return next(e)
     working = true
+    if (!wakeTimer) startWake($)
     try { await turnStarted($) } catch {}
     return next(e)
   })
@@ -1932,6 +2003,8 @@ export const register: Register = (on, options) => {
     const waitingOn = inFlight
     inFlight = undefined
     try { await afterTurn($, e.answer, e.isAborted, waitingOn) } catch {}
+    // A message that came during the turn is told as it ends
+    void wakeCheck($).catch(() => {})
     return r
   })
 
@@ -2041,6 +2114,8 @@ export const register: Register = (on, options) => {
   // The split's viewer would show stale figures once the session that feeds it is gone
   on('session.end', async ($, e, next) => {
     await killPanes($, [splitPane, planSplit])
+    wakeTimer?.cancel()
+    wakeTimer = undefined
     return next(e)
   })
 
