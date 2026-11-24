@@ -5,7 +5,8 @@
 import { sha256Hex } from './account.ts'
 import { AUTO_TURNS, ULTRA_TURNS } from './command.ts'
 import { checksOf, goalOf, neverAutoAnswerOf } from './plan.ts'
-import type { Plan, PlanStep } from './planfile.ts'
+import { PLAN_FILE, RUN_FILE } from './paths.ts'
+import { planProblems, readPlan, type Plan, type PlanStep } from './planfile.ts'
 import { idle } from './run.ts'
 import { toRunFile, type RunFile } from './runfile.ts'
 
@@ -226,7 +227,7 @@ export function convertMarkdown(markdown: string): Conversion {
   let block: { line: number; text: string[] } | null = null
   const flush = () => { if (block) unconverted.push({ line: block.line, text: block.text.join(' '), why: 'has no place in the plan file' }); block = null }
   lines.forEach((line, i) => {
-    if (!used[i] && line.trim()) { if (!block) block = { line: i + 1, text: [] }; block.text.push(line.trim()) } else flush()
+    if (!used[i] && line.trim() && !/^\s*<!--.*-->\s*$/.test(line)) { if (!block) block = { line: i + 1, text: [] }; block.text.push(line.trim()) } else flush()
   })
   flush()
   unconverted.sort((a, b) => (a.line ?? 0) - (b.line ?? 0))
@@ -295,4 +296,39 @@ export function seedRun(plan: Plan, done: readonly string[], at: number, rev = 1
   }))
   const run = { ...idle(), mode: plan.run.mode, plan: '.pace/plan.json', phase: 'idle' as const, max: plan.run.maxTurns, total: plan.steps.length }
   return toRunFile(run, { rev, plan: { sha256: sha256Hex(planText(plan)), revision: plan.revisions.length }, steps })
+}
+
+/** The banner of a rendered roadmap: it says the file is generated, from which files, and that the plan is what to edit */
+const BANNER = `<!-- This roadmap is generated from ${PLAN_FILE} and ${RUN_FILE} by node scripts/plan.ts render: edit the plan, not this file. -->`
+
+/** The steps a run says are done, in the plan's order */
+export function doneSteps(plan: Plan, run: RunFile): string[] {
+  return plan.steps.filter(s => Object.hasOwn(run.steps, s.id) && run.steps[s.id]!.state === 'done').map(s => s.id)
+}
+
+/** The roadmap for people: the plan as Markdown with the steps in `done` ticked, under a banner that says it is generated */
+export function renderRoadmap(plan: Plan, done: readonly string[]): string {
+  return `${BANNER}\n\n${renderMarkdown(plan, done)}`
+}
+
+const unticked = (text: string) => text.replace(/^(\s*- )\[x\]( )/gm, '$1[ ]$2')
+
+/**
+ * Whether a roadmap on disk is what the plan and the run render. With no run the ticks are not known, so a roadmap that carries ticks (written where there was a run file, and read where there
+ * is none, as in a fresh clone) is current while everything but its ticks is the plan's.
+ */
+export function roadmapIsCurrent(text: string, plan: Plan, run: RunFile | null): boolean {
+  const expected = renderRoadmap(plan, run ? doneSteps(plan, run) : [])
+  return text === expected || (run === null && unticked(text) === unticked(expected))
+}
+
+/** What keeps a Markdown plan from converting, as lines to say: the plan file's schema or rules refusing what it comes to, or its rendering coming back as another plan; none when it converts */
+export function convertProblems(markdown: string): string[] {
+  const { plan, done } = convertMarkdown(markdown)
+  const read = readPlan(planText(plan))
+  if (!read.ok) return read.problems.map(p => `${p.path} ${p.message}`)
+  const broken = planProblems(plan).map(p => `${p.path} ${p.message}`)
+  if (broken.length) return broken
+  const again = convertMarkdown(renderMarkdown(plan, done))
+  return JSON.stringify(again.plan) === JSON.stringify(plan) && again.done.join() === done.join() ? [] : ['rendering the plan and converting that gives another plan']
 }

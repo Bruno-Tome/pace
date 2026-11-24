@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { lineCheck } from '../core/checks.ts'
-import { convertMarkdown, planText, renderMarkdown, seedRun } from '../core/planconvert.ts'
+import { convertMarkdown, convertProblems, doneSteps, planText, renderMarkdown, renderRoadmap, roadmapIsCurrent, seedRun } from '../core/planconvert.ts'
 import { planProblems, readPlan } from '../core/planfile.ts'
 import { readRunFile } from '../core/runfile.ts'
 import { sha256Hex } from '../core/account.ts'
@@ -187,4 +187,64 @@ describe('the run file a converted plan starts with', () => {
     expect(seed.plan).toEqual({ path: '.pace/plan.json', sha256: sha256Hex(planText(plan)), revision: 2 })
     expect(readRunFile(JSON.stringify(seed), plan).ok).toBe(true)
   })
+})
+
+describe('the roadmap rendered from the plan and the run', () => {
+  const { plan } = convertMarkdown(TOY)
+  const run = (ids: string[]) => seedRun(plan, ids, 1)
+
+  test('doneSteps are the steps the run says are done, in the plan\'s order', () => {
+    expect(doneSteps(plan, run(['move-unreleased', 'write-the-adr']))).toEqual(['write-the-adr', 'move-unreleased'])
+    expect(doneSteps(plan, run([]))).toEqual([])
+  })
+
+  test('a roadmap says it is generated and from which files, then is the plan as Markdown with the ticks', () => {
+    const text = renderRoadmap(plan, ['write-the-adr'])
+    expect(text.startsWith('<!-- ')).toBe(true)
+    const banner = text.slice(0, text.indexOf('-->'))
+    expect(banner).toContain('generated')
+    expect(banner).toContain('.pace/plan.json')
+    expect(banner).toContain('.pace/run.json')
+    expect(banner).toContain('edit the plan')
+    expect(text).toContain(renderMarkdown(plan, ['write-the-adr']))
+  })
+
+  test('converting a roadmap gives the plan and the ticks back, and the banner is not a line left over', () => {
+    const back = convertMarkdown(renderRoadmap(plan, ['write-the-adr']))
+    expect(back.plan).toEqual(plan)
+    expect(back.done).toEqual(['write-the-adr'])
+    expect(back.unconverted).toEqual([])
+  })
+
+  test('is current when its text is what the plan and the run render, and not when a step or a tick differs', () => {
+    const done = ['write-the-adr']
+    const text = renderRoadmap(plan, done)
+    expect(roadmapIsCurrent(text, plan, run(done))).toBe(true)
+    expect(roadmapIsCurrent(text.replace('Add the test.', 'Add a test.'), plan, run(done))).toBe(false)
+    expect(roadmapIsCurrent(text, plan, run(['write-the-adr', 'add-the-test']))).toBe(false)
+    expect(roadmapIsCurrent(text + 'a line added by hand\n', plan, run(done))).toBe(false)
+  })
+
+  test('with no run the ticks are not known: a roadmap with any ticks is current while the rest of it is the plan\'s, and not when the rest is not', () => {
+    const text = renderRoadmap(plan, ['write-the-adr', 'add-the-test'])
+    expect(roadmapIsCurrent(text, plan, null)).toBe(true)
+    expect(roadmapIsCurrent(renderRoadmap(plan, []), plan, null)).toBe(true)
+    expect(roadmapIsCurrent(text.replace('Add the test.', 'Add a test.'), plan, null)).toBe(false)
+  })
+})
+
+describe('what keeps a Markdown plan from converting', () => {
+  test('nothing, for a plan that converts to a valid plan and comes back from its rendering equal', () => {
+    expect(convertProblems(TOY)).toEqual([])
+  })
+
+  test('the schema\'s path, for a plan with no step', () => {
+    const problems = convertProblems('# T\n\n## Goal\nG.\n\nDone when:\n- one\n')
+    expect(problems.length).toBe(1)
+    expect(problems[0]).toContain('$.steps')
+  })
+})
+
+test('a comment on a line of its own is not content: it is not listed as left out', () => {
+  expect(convertMarkdown('<!-- a note for the generator -->\n# T\n\n## Goal\nG.\n\nDone when:\n- one\n\n## Steps\n- [ ] **A.**\n').unconverted).toEqual([])
 })

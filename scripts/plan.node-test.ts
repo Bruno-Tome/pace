@@ -2,11 +2,13 @@
 // said, nothing is written outside the .pace folder, and a plan or a run that is there is not replaced without --force. Run by Node: `node --test scripts/plan.node-test.ts`.
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
+import { saveSealed } from '../adapters/filestore.ts'
+import { seedRun } from '../core/planconvert.ts'
 import { readPlan } from '../core/planfile.ts'
 import { readRunFile } from '../core/runfile.ts'
 
@@ -116,5 +118,162 @@ describe('plan.ts convert', () => {
     const r = spawnSync('node', [join(ROOT, 'scripts/plan.ts'), 'convert', 'plan.md', '--dir', w.worktree], { cwd: w.home, env: { ...process.env, HOME: w.home }, encoding: 'utf8' })
     expect(r.status).toBe(0)
     expect(existsSync(join(w.worktree, '.pace/plan.json'))).toBe(true)
+  })
+})
+
+// The roadmap and the check
+
+const converted = () => {
+  const w = scratch()
+  run(w, 'convert', 'plan.md')
+  return w
+}
+const planOf = (w: { worktree: string }) => {
+  const read = readPlan(readFileSync(join(w.worktree, '.pace/plan.json'), 'utf8'))
+  if (!read.ok) throw new Error('the plan is not valid')
+  return read.value
+}
+/** The run file saved again with these steps done: one more rev, sealed, as pace would write it */
+const tick = (w: { worktree: string }, ids: string[]) => {
+  const plan = planOf(w)
+  const saved = saveSealed(join(w.worktree, '.pace/run.json'), text => readRunFile(text, plan), rev => seedRun(plan, ids, 5, rev))
+  expect(saved.ok).toBe(true)
+}
+const editJson = (path: string, change: (f: Record<string, unknown>) => void) => {
+  const f = JSON.parse(readFileSync(path, 'utf8'))
+  change(f)
+  writeFileSync(path, JSON.stringify(f, null, 2))
+}
+const roadmapOf = (w: { worktree: string }, out = '.pace/roadmap.md') => readFileSync(join(w.worktree, out), 'utf8')
+
+describe('plan.ts render', () => {
+  test('writes .pace/roadmap.md: the banner, the plan, and a tick for each step the run says is done', () => {
+    const w = converted()
+    tick(w, ['write-the-adr', 'add-the-test'])
+    const r = run(w, 'render')
+    expect(r.status).toBe(0)
+    expect(r.stdout).toContain('Wrote .pace/roadmap.md: 3 steps, 2 done')
+    const text = roadmapOf(w)
+    expect(text.startsWith('<!-- This roadmap is generated')).toBe(true)
+    expect(text).toContain('- [x] **Write the ADR.**')
+    expect(text).toContain('- [x] **Add the test.**')
+    expect(text).toContain('- [ ] **Try it live.** *(you)*')
+  })
+
+  test('--out names the file, and writes nothing else', () => {
+    const w = converted()
+    expect(run(w, 'render', '--out', 'docs/ROADMAP.md').status).toBe(0)
+    expect(existsSync(join(w.worktree, 'docs/ROADMAP.md'))).toBe(true)
+    expect(existsSync(join(w.worktree, '.pace/roadmap.md'))).toBe(false)
+    expect(walk(w.root)).toEqual(['worktree/.pace/plan.json', 'worktree/.pace/run.json', 'worktree/docs/ROADMAP.md', 'worktree/plan.md'])
+  })
+
+  test('says why and writes nothing when there is no plan, or the plan is not valid', () => {
+    const none = scratch()
+    const missing = run(none, 'render')
+    expect(missing.status).toBe(1)
+    expect(missing.stderr).toContain('.pace/plan.json')
+    expect(existsSync(join(none.worktree, '.pace'))).toBe(false)
+    const bad = converted()
+    editJson(join(bad.worktree, '.pace/plan.json'), f => { f.extra = true })
+    const refused = run(bad, 'render')
+    expect(refused.status).toBe(1)
+    expect(refused.stderr).toContain('$.extra')
+    expect(existsSync(join(bad.worktree, '.pace/roadmap.md'))).toBe(false)
+  })
+
+  test('does not render from a run file edited by hand: it says so, and writes nothing', () => {
+    const w = converted()
+    tick(w, ['write-the-adr'])
+    editJson(join(w.worktree, '.pace/run.json'), f => { f.turns = 99 })
+    const r = run(w, 'render')
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('.pace/run.json')
+    expect(r.stderr).toContain('edited by hand')
+    expect(existsSync(join(w.worktree, '.pace/roadmap.md'))).toBe(false)
+  })
+
+  test('renders from a plan with no run file yet: nothing ticked', () => {
+    const w = converted()
+    rmSync(join(w.worktree, '.pace/run.json'))
+    expect(run(w, 'render').status).toBe(0)
+    expect(roadmapOf(w)).not.toContain('- [x]')
+  })
+})
+
+describe('plan.ts --check', () => {
+  test('passes, saying nothing, on a plan just converted and on one rendered', () => {
+    const w = converted()
+    const before = run(w, '--check')
+    expect([before.status, before.stdout, before.stderr]).toEqual([0, '', ''])
+    run(w, 'render')
+    const after = run(w, '--check')
+    expect([after.status, after.stdout, after.stderr]).toEqual([0, '', ''])
+  })
+
+  test('fails on a plan file that is not valid, naming the path', () => {
+    const w = converted()
+    editJson(join(w.worktree, '.pace/plan.json'), f => { f.extra = true })
+    const r = run(w, '--check')
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('.pace/plan.json')
+    expect(r.stderr).toContain('$.extra')
+  })
+
+  test('fails when the roadmap is stale: the plan changed since, or the run ticked a step since', () => {
+    const w = converted()
+    run(w, 'render')
+    tick(w, ['write-the-adr', 'add-the-test'])
+    const ticked = run(w, '--check')
+    expect(ticked.status).toBe(1)
+    expect(ticked.stderr).toContain('.pace/roadmap.md is not what .pace/plan.json and .pace/run.json render')
+    expect(ticked.stderr).toContain('node scripts/plan.ts render')
+    run(w, 'render')
+    expect(run(w, '--check').status).toBe(0)
+    editJson(join(w.worktree, '.pace/plan.json'), f => { f.title = 'Another title' })
+    expect(run(w, '--check').status).toBe(1)
+  })
+
+  test('with no run file the ticks are not held against the roadmap, and the rest of it still is', () => {
+    const w = converted()
+    tick(w, ['write-the-adr', 'add-the-test'])
+    run(w, 'render')
+    rmSync(join(w.worktree, '.pace/run.json'))
+    rmSync(join(w.worktree, '.pace/run.json.prev'), { force: true })
+    expect(run(w, '--check').status).toBe(0)
+    editJson(join(w.worktree, '.pace/plan.json'), f => { f.title = 'Another title' })
+    expect(run(w, '--check').status).toBe(1)
+  })
+
+  test('fails on a run file edited by hand', () => {
+    const w = converted()
+    editJson(join(w.worktree, '.pace/run.json'), f => { f.turns = 99 })
+    const r = run(w, '--check')
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('.pace/run.json')
+    expect(r.stderr).toContain('edited by hand')
+  })
+
+  test('fails on a Markdown plan of the folder that no longer converts, naming the file, and passes on the ones that do', () => {
+    const w = converted()
+    expect(run(w, '--check').status).toBe(0)
+    writeFileSync(join(w.worktree, 'PLAN-broken.md'), '# Broken\n\n## Goal\nG.\n\nDone when:\n- one\n')
+    const r = run(w, '--check')
+    expect(r.status).toBe(1)
+    expect(r.stderr).toContain('PLAN-broken.md')
+    expect(r.stderr).toContain('$.steps')
+    expect(r.stderr).not.toContain('plan.md:')
+  })
+
+  test('writes nothing, and --out says where the roadmap is', () => {
+    const w = converted()
+    run(w, 'render', '--out', 'R.md')
+    const files = walk(w.root)
+    expect(run(w, '--check', '--out', 'R.md').status).toBe(0)
+    editJson(join(w.worktree, '.pace/plan.json'), f => { f.title = 'Another title' })
+    expect(run(w, '--check', '--out', 'R.md').status).toBe(1)
+    // No roadmap at the default place is no roadmap to be stale
+    expect(run(w, '--check').status).toBe(0)
+    expect(walk(w.root)).toEqual(files)
   })
 })

@@ -39,5 +39,8 @@ jobs:
       # README.md is generated from README.json: a README edited by hand, or a README.json not written out, fails here
       - name: Check the README is generated
         run: node scripts/readme.ts --check
+      # The plan files: .pace/plan.json valid, the roadmap rendered from it current, and the repo's Markdown plans still converting
+      - name: Check the plan files
+        run: node scripts/plan.ts --check
       # `tsc -p .` needs the engine's types in .claude-plugin/types, which Claude Code lays only when a session loads
       # the plugin from this folder: it runs locally, before every change is called done.

@@ -151,3 +151,14 @@ describe('where pace\'s files are', () => {
     for (const path of ['.pace/plan.json', '.pace/fleet.json']) expect([path, ignored(path)]).toEqual([path, false])
   })
 })
+
+describe('the checks every change passes', () => {
+  test('include the plan files\' check, in the contributor guide and in CI, beside the README\'s', () => {
+    const guide = read('.agents/README.md')
+    const ci = read('.github/workflows/ci.yml')
+    for (const check of ['node scripts/readme.ts --check', 'node scripts/plan.ts --check']) {
+      expect([check, guide.includes(check)]).toEqual([check, true])
+      expect([check, ci.includes(check)]).toEqual([check, true])
+    }
+  })
+})

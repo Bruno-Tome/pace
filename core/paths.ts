@@ -8,6 +8,8 @@ export const RUN_FILE = '.pace/run.json'
 export const FLEET_FILE = '.pace/fleet.json'
 /** The note a run's agent leaves for its next session: prose, not data, and not committed */
 export const HANDOFF_FILE = '.pace/handoff.md'
+/** The Markdown roadmap rendered from the plan and the run, for people to read: generated, never edited */
+export const ROADMAP_FILE = '.pace/roadmap.md'
 /** The board, relative to the git common directory */
 export const BOARD_FILE = 'pace/board.json'
 /** The machine's fleet, relative to the home folder */

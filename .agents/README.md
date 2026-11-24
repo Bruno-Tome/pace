@@ -100,7 +100,7 @@ core/schema.ts      strict validation of the JSON pace reads on the vendored Typ
 core/runfile.ts     the run file's schema (the plan it follows, each step by its id, the waits, the checks, a log of 500) and how a run maps onto it and back: the durable part, not a turn under way
 core/planfile.ts    the plan file's schema (goal, checks, the run's policy, steps with their needs, groups, sub-steps and agents) and `planProblems`: what a schema cannot say
 core/paths.ts       where pace's files are, by name: the plan, the run, the fleet and the note in a worktree's .pace/, the board in the git common directory, the machine's fleet (ADR 0030)
-core/planconvert.ts a Markdown plan as a plan file and back: the steps with their marks, groups and ticks, every line with no place listed, and the seed run file (ADR 0030)
+core/planconvert.ts a Markdown plan as a plan file and back: the steps with their marks, groups and ticks, every line with no place listed, the seed run file, and the roadmap rendered from the plan and the run (ADR 0030)
 core/seal.ts        the seal on the files only pace writes: canonical JSON, a rev that only grows and a sum, and what a sum that does not match says (ADR 0030)
 core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (start, stop, a stale pass, a fail's tail, parked, done), pure
 core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused
@@ -165,7 +165,7 @@ testing/            expect.ts: the matchers, host-neutral; node.ts and register.
                     fake-tmux.ts: a tmux of a Node test's own, on the PATH, that records its calls and lists the panes it made;
                     live.ts: a program run as in a terminal, its frames read and its keys sent
 scripts/codex.ts    installs /prompts:pace and the pace skill into ~/.codex
-scripts/plan.ts     plan files from the command line: `convert` writes .pace/plan.json and a seed .pace/run.json from a Markdown plan, and lists what it could not convert
+scripts/plan.ts     plan files from the command line: `convert` writes .pace/plan.json and a seed .pace/run.json from a Markdown plan and lists what it could not convert, `render` writes the roadmap from the plan and the run, `--check` fails on a plan, a run file or a roadmap that is not right and on a Markdown plan that no longer converts
 scripts/readme.ts   writes README.md from README.json; `--check` fails when it is stale
 scripts/antigravity.ts installs the Antigravity plugin whose hooks run adapters/antigravity/hook.ts
 scripts/hermes.ts   installs the Hermes plugin into ~/.hermes/plugins and enables it
@@ -247,6 +247,7 @@ npm run lint                            # oxlint (.oxlintrc.json): correctness a
 node --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts      # the core suite on Node
 node --test testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts  # Node-only
 node scripts/readme.ts --check          # README.md is what README.json renders (edit README.json, then node scripts/readme.ts)
+node scripts/plan.ts --check            # .pace/plan.json is valid, the run file is pace's, the roadmap rendered from them is current, and the repo's Markdown plans still convert
 ```
 
 Node 23.6 or later runs these (it strips the types).
