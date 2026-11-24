@@ -33,7 +33,8 @@ import { addPrice, priceOf, replyEquivalents, ttlSeconds, warmAction } from '../
 import { snapshotOf, type Snapshot } from '../core/model.ts'
 import * as Q from '../core/quota.ts'
 import { parseClaudeJson, parseUsage } from './usage.ts'
-import { goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
+import { namedChecks } from '../core/checks.ts'
+import { checksOf, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, resolvePlan, revisionsOf, stepsOf } from '../core/plan.ts'
 import { coldAt, roomOf, type Room } from '../core/throttle.ts'
 import { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type RunEngine } from '../core/run-host.ts'
 import { statusText } from '../core/status.ts'
@@ -1538,8 +1539,9 @@ async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'ultra' }
     return 'Ultra pace: read what it does and press Start'
   }
   const stopped = await startAuto($, plan, max, ultra)
+  const named = namedChecks(checksOf(text))
   // The Check runs through sh when the goal is claimed, so what starts the run says which command it is
-  return `${stopped ? `${stopped}. ` : ''}Ultra pace on: ${plan}${goal.check ? ` (Check: ${goal.check})` : ''}`
+  return `${stopped ? `${stopped}. ` : ''}Ultra pace on: ${plan}${named ? ` (${named})` : ''}`
 }
 
 // ======================================================================

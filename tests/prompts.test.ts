@@ -44,6 +44,12 @@ describe('the prompts ultra pace sends', () => {
     for (const h of ['What got done', 'Why it stopped', 'What needs you', 'How to do it', 'The plan now']) expect(p).toContain(`**${h}**`)
   })
 
+  test('the closing report names each check\'s last result, when it has any', () => {
+    expect(closingPrompt(PLAN, 'All green.')).not.toContain('checks at the end')
+    const p = closingPrompt(PLAN, 'All green.', ['goal passed', 'lint failed'])
+    expect(p).toContain('The checks at the end: goal passed; lint failed.')
+  })
+
   test('verifying asks for the PACE: GOAL line', () => {
     expect(verifyPrompt(PLAN)).toContain('pace_goal')
   })

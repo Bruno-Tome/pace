@@ -364,6 +364,20 @@ test('a failing Check wakes the session with its output and a review owed; a Che
   expect((w.stored['session:session-a'] as any).auto.ultra.checkFails).toBe(1)
 })
 
+test('/pace status says a check under way with how long, and then its last result', async ($, on) => {
+  const w = world(on)
+  await ultraRunning($, w)
+  Object.assign(w.shell, { takes: 120_000, exitCode: 1, stdout: '(fail) the cache key\n' })
+  await call($, 'pace_check', {})
+  await w.clock.advance(61_000)
+  await pace($, 'status')
+  expect(w.toasts.at(-1)).toContain('check goal running 1m')
+  await w.clock.advance(65_000)
+  await pace($, 'status')
+  expect(w.toasts.at(-1)).toContain('check goal failed')
+  expect(w.toasts.at(-1)).not.toContain('running')
+})
+
 const stop = ($: any, more: object) => $.classic.Stop({ stop_hook_active: false, ...more } as any)
 
 test('a turn that ends with a script still running is waiting on it: no nudge, and its result\'s turn goes on', async ($, on) => {

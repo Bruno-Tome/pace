@@ -2,6 +2,7 @@
 // stands, which to start, which to stop, which result stands, and whether the goal's checks are all passed. Pure; times in ms.
 
 import type { PaceCheckResult, PaceCheckRun, PaceCheckState } from '../types'
+import { formatDuration } from './quota.ts'
 
 /** The most minutes a Check may run */
 export const MAX_TIMEOUT_MINUTES = 60
@@ -85,6 +86,37 @@ export function recordRun(st: CheckState | undefined, run: CheckRun): CheckState
 export function streakText(result: CheckResult, n: number): string {
   const what = result === 'fail' ? 'failed' : result === 'timeout' ? 'timed out' : result === 'unstarted' ? 'could not start' : 'passed'
   return what + ' ' + n + ' times in a row'
+}
+
+/** A Check's command as a person reads it: its shell line as it is, or its argv with a word that has a space or a quote in it in double quotes (for reading: nothing runs this text) */
+export const commandText = (c: Check): string => ('shell' in c.command ? c.command.shell : c.command.argv.map(w => (/^[\w@%+=:,./-]+$/.test(w) ? w : JSON.stringify(w))).join(' '))
+
+const WHEN: Record<Check['when'], string> = { 'last-step': 'last step', 'each-step': 'each step', review: 'review', manual: 'when asked' }
+
+/** The checks a run will run, named for the answer to `/pace auto` and `/pace ultra`: the `Check:` line as it always was, else each check with when it runs; empty when there are none */
+export function namedChecks(checks: readonly Check[]): string {
+  const only = checks[0]
+  if (!only) return ''
+  if (checks.length === 1 && only.id === 'goal' && only.gate === 'goal' && only.when === 'last-step') return 'Check: ' + commandText(only)
+  return 'Checks: ' + checks.map(c => c.id + ': ' + commandText(c) + (c.when === 'last-step' ? '' : ' (' + WHEN[c.when] + ')')).join('; ')
+}
+
+const ENDED: Record<CheckResult, string> = { pass: 'passed', fail: 'failed', timeout: 'timed out', unstarted: 'could not start' }
+
+/**
+ * What each Check's last run left, by id, in words for `/pace status`, the timeline and the closing report: how it ended (a streak of failures
+ * with how many), or that it is running and for how long, with what it last did. A check that never ran is not said; `bad` is a last result that is no pass
+ */
+export function seenChecks(checks: Record<string, PaceCheckState> | undefined, now: number): { id: string; text: string; bad: boolean }[] {
+  return Object.entries(checks ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).flatMap(([id, st]) => {
+    if (st.running) {
+      const howLong = formatDuration(Math.max(0, (now - st.running.startedAt) / 1000))
+      return [{ id, text: 'running ' + howLong + (st.last ? ' (last: ' + ENDED[st.last.result] + ')' : ''), bad: false }]
+    }
+    if (!st.last) return []
+    const text = st.last.result !== 'pass' && st.streak > 1 ? ENDED[st.last.result] + ' ' + st.streak + '× in a row' : ENDED[st.last.result]
+    return [{ id, text, bad: st.last.result !== 'pass' }]
+  })
 }
 
 /** The last lines of a Check's output: what the next prompt carries */

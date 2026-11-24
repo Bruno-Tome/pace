@@ -93,7 +93,7 @@ Check timeout: 10m (the Check runs in about 3 minutes on this machine)
       detached on pace's timer, returns at once with a run id, and wakes
   the session with the verdict, the exit, the duration and the output's tail once the turn under way has ended; a second call while one runs answers with the one under way; a repeat with
   nothing changed since the last pass answers with that pass. A wait item kind `check` in `pace_wait`. Claude Code, the MCP server and pi build it from `core/tools.ts`; the contract suite passes on every host.
-- [ ] **The checks are seen.**
+- [x] **The checks are seen.**
       `/pace status`, the plan's timeline and the closing report say each check's last result and what is running;
       `/pace auto` and `/pace ultra`'s answers name every check they will run
   (the existing rule, now for all of them). Red in the driver, ACP, pi and Claude suites.

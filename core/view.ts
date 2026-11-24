@@ -6,9 +6,10 @@ import { activityChips, activityQuery, METRIC_NAME, RANGE_NAME, type ActivityQue
 import type { Accounts } from './account.ts'
 import type { ChipRow } from './chips.ts'
 import { DIM_NAME } from './dims.ts'
-import type { PaceAuto, PaceCacheInfo, PacePrefs, PaceWarmMode } from '../types'
+import type { PaceAuto, PaceCacheInfo, PacePrefs, PaceRun, PaceWarmMode } from '../types'
 import { cacheLeft, formatTokens, formatUsd, nextCost, ttlSeconds, type Suggestion } from './cache.ts'
 import { chart, chartSvg, type Layer } from './chart.ts'
+import { seenChecks } from './checks.ts'
 import type { Step } from './plan.ts'
 import { runsOut } from './throttle.ts'
 import { adviceOf, bandRows, isFable, ratedOf, rowsOf, snapshotOf, verdictOf, worstOf, type Row, type Snapshot } from './model.ts'
@@ -652,6 +653,14 @@ function byPriority(focus: number, n: number): number[] {
  * The plan's timeline: its name and the steps done, a progress bar and what auto mode is doing, then the steps
  * around the one under way (or the next one up), with the rest folded away to fit the rows.
  */
+/** What each check last did, one line under the goal, the ones that did not pass in the warning color; none before a check has run */
+function checkLines(checks: PaceRun['checks'], now: number, cols: number): Line[] {
+  const seen = seenChecks(checks, now)
+  if (!seen.length) return []
+  const segs: Seg[] = seen.flatMap((c, i): Seg[] => [...(i ? [{ t: '  ·  ', dim: true }] : []), { t: c.id + ' ' + c.text, ...(c.bad ? { color: 'warning' as const } : {}) }])
+  return wrapSegs([{ t: 'check  ', dim: true }, ...segs], cols)
+}
+
 export function planLines(steps: readonly Step[], o: PlanLayout): Line[] {
   const title: Seg = { t: o.plan, bold: true }
   if (!steps.length) return [[title, { t: '  ·  ', dim: true }, runText(o.auto, o.now)], [], [{ t: NO_STEPS, dim: true }]]
@@ -671,6 +680,7 @@ export function planLines(steps: readonly Step[], o: PlanLayout): Line[] {
   const head: Line[] = [
     ...wrapSegs([title, { t: `  ·  ${done} of ${steps.length} steps done`, dim: true }], o.cols),
     ...(u ? wrapSegs([{ t: 'goal  ', dim: true }, { t: u.goal }], o.cols) : []),
+    ...(u ? checkLines(o.auto?.run?.checks, o.now, o.cols) : []),
     ...(width(bar) + 5 + width([run]) <= o.cols ? [[...bar, { t: '  ·  ', dim: true }, run]] : [bar, ...wrapSegs([run], o.cols)]),
     [],
   ]

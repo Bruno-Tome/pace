@@ -627,6 +627,11 @@ describe('ultra pace, the goal and its Check', () => {
     expect(again.effects.find(e => e.kind === 'check')).toEqual({ kind: 'check', revision: 5 })
   })
 
+  test('the closing report names the Check and how it ended', () => {
+    const out = finished({})
+    expect(sent(out.effects)[0]!.prompt).toContain('The checks at the end: goal passed.')
+  })
+
   test('with no Check, the claim is verified first, and a second claim ends the run', () => {
     const noCheck = { ...U_START, ultra: { ...ULTRA, check: null } }
     const a = play([noCheck, PACE_TURN, GOAL(), END])

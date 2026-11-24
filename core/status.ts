@@ -1,6 +1,7 @@
 // What `/pace status` says about a run, in one line for a toast: where it is, and how to resume or stop it. Pure; times in ms.
 
 import type { PaceAuto } from '../types'
+import { seenChecks } from './checks.ts'
 import { gearText } from './gearing.ts'
 import type { Step } from './plan.ts'
 import { clockAt } from './quota.ts'
@@ -49,6 +50,7 @@ export function statusText(a: PaceAuto | null, o: { steps?: readonly Step[]; now
     ...where, ...progressText(o.steps ?? stepsOfRun(a.run)), `turn ${a.turns}/${a.max}`,
     ...(a.ultra ? [`phase ${a.ultra.phase}`] : []), ...(gear ? [gearText(gear)] : []),
     ...(a.burst ? ['burst'] : []), ...(a.ignore?.length ? [`ignoring ${a.ignore.join(', ')} wk`] : []),
+    ...seenChecks(a.run?.checks, o.now).map(c => `check ${c.id} ${c.text}`),
     way,
   ].join(' · ')
 }

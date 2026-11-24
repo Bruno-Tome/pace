@@ -10,7 +10,7 @@ import { clockOf as clockAt } from './status.ts'
 import { continueWith, HANDOFF_FILE, ignoreText, markerOf, withIgnore, handoffWith, needsHandoff, startPrompt, stallWait, STALL_LIMIT } from './auto.ts'
 import { gearFor } from './gearing.ts'
 import { checkMinutes, type Step } from './plan.ts'
-import { checkOf, lineCheck, recordRun, streakText, type Check, type ChecksState } from './checks.ts'
+import { checkOf, lineCheck, recordRun, seenChecks, streakText, type Check, type ChecksState } from './checks.ts'
 import type { Room } from './throttle.ts'
 import {
   blockResult, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, roomResult, stepDoneResult, waitResult, type ToolCall, type ToolResult,
@@ -53,6 +53,9 @@ function startCheck(s: Run, fx: Effect[], check: Check, revision: number, at: nu
   const prev = s.checks?.[check.id] ?? { last: null, running: null, runs: 0, streak: 0 }
   return { ...s, check: { revision, ...(probe ? { probe: true as const } : {}) }, checks: { ...s.checks, [check.id]: { ...prev, running: { startedAt: at, revision, ticks: 0 } } } }
 }
+
+/** How each Check ended, for the closing report: what it last did, none of it still under way */
+const endedChecks = (s: Run): string[] => seenChecks(Object.fromEntries(Object.entries(s.checks ?? {}).map(([id, st]) => [id, { ...st, running: null }])), 0).map(c => c.id + ' ' + c.text)
 
 /** The id of the Check's next run: its runs so far, and one */
 const runIdOf = (s: Run, check: Check): string => check.id + '-' + ((s.checks?.[check.id]?.runs ?? 0) + 1)
@@ -377,7 +380,7 @@ function finish(s: Run, fx: Effect[], why: string): Run {
   fx.push({ kind: 'disarm', timer: 'all' }, toast('Auto mode off. ' + why))
   // The closing report is the last prompt, unless a turn is under way or a prompt waits: it would land on top
   if (s.turn || s.sent) return { ...drop(s, 'verify'), check: null, phase: 'done', closing: true, ...(s.wait ? { wait: null } : {}) }
-  fx.push({ kind: 'send', prompt: closingPrompt(s.plan, s.ultra?.goal ?? '') })
+  fx.push({ kind: 'send', prompt: closingPrompt(s.plan, s.ultra?.goal ?? '', endedChecks(s)) })
   return { ...drop(s, 'verify'), check: null, phase: 'done', sent: true, ...(s.wait ? { wait: null } : {}) }
 }
 
@@ -528,7 +531,7 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       const n: Run = { ...s, turn: null }
       // A goal reached under way: its closing report goes now the turn is over
       if (n.phase === 'done' && n.closing && !n.sent) {
-        fx.push({ kind: 'send', prompt: closingPrompt(n.plan, n.ultra?.goal ?? '') })
+        fx.push({ kind: 'send', prompt: closingPrompt(n.plan, n.ultra?.goal ?? '', endedChecks(n)) })
         return { ...drop(n, 'closing'), sent: true }
       }
       if (!live(n) || n.phase === 'held' || n.phase === 'paused') return n

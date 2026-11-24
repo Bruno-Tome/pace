@@ -3,6 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import type { PaceAuto, PaceGear, PaceUltra } from '../types'
 import type { Step } from '../core/plan.ts'
 import { clockAt } from '../core/quota.ts'
+import { idle } from '../core/run.ts'
 import { statusText } from '../core/status.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
@@ -92,5 +93,28 @@ describe('/pace status on a host that reads no plan file: the run says where it 
 
   test('steps a host did read win over the run\'s', () => {
     expect(statusText(run(), { steps: [{ text: 'Own', state: 'now', section: null }], now: NOW })).toContain('step: Own (0 of 1 done)')
+  })
+})
+
+describe('/pace status says the checks', () => {
+  const steps: Step[] = [{ text: 'Read the feed', state: 'done', section: 'A' }, { text: 'Ship it', state: 'next', section: 'A' }]
+  const last = (result: 'pass' | 'fail' | 'timeout' | 'unstarted') => ({ result, revision: 2, ticks: 0, attempt: 1, at: NOW - 60_000, output: 'x' })
+  const withChecks = (checks: NonNullable<PaceAuto['run']>['checks']) => run({}, { run: { ...idle(), mode: 'ultra' as const, plan: 'PLAN.md', phase: 'running' as const, checks } })
+
+  test('the last result of each check that ran, between the gear and how to stop it', () => {
+    const t = statusText(withChecks({ goal: { last: last('fail'), running: null, runs: 2, streak: 2 } }), { steps, now: NOW })
+    expect(t).toBe('Ultra pace ▶ PLAN.md · step: Ship it (1 of 2 done) · turn 3/80 · phase work · cruise · opus high · 2 agents · check goal failed 2× in a row · /pace ultra off stops it')
+  })
+
+  test('a check under way, with how long and what it last did', () => {
+    const t = statusText(withChecks({ goal: { last: last('fail'), running: { startedAt: NOW - 3 * 60_000, revision: 2, ticks: 0 }, runs: 1, streak: 1 } }), { steps, now: NOW })
+    expect(t).toContain('check goal running 3m (last: failed) · /pace ultra off stops it')
+  })
+
+  test('each check on its own, and none for a check that never ran, or a run with no checks', () => {
+    const t = statusText(withChecks({ goal: { last: last('pass'), running: null, runs: 1, streak: 1 }, lint: { last: last('timeout'), running: null, runs: 1, streak: 1 }, idle: { last: null, running: null, runs: 0, streak: 0 } }), { steps, now: NOW })
+    expect(t).toContain('check goal passed · check lint timed out · /pace ultra off')
+    expect(t).not.toContain('check idle')
+    expect(statusText(run(), { steps, now: NOW })).not.toContain('check ')
   })
 })

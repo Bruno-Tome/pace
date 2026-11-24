@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { TAIL_LINES, checkOf, lineCheck, recordRun, streakText, type Check, type CheckRun, type CheckState, type ChecksState } from '../core/checks.ts'
+import { TAIL_LINES, checkOf, commandText, lineCheck, namedChecks, recordRun, seenChecks, streakText, type Check, type CheckRun, type CheckState, type ChecksState } from '../core/checks.ts'
 
 const T0 = Date.UTC(2026, 10, 24, 12)
 const MIN = 60_000
@@ -242,5 +242,49 @@ describe('a streak in words', () => {
     expect(streakText('timeout', 3)).toBe('timed out 3 times in a row')
     expect(streakText('unstarted', 2)).toBe('could not start 2 times in a row')
     expect(streakText('pass', 2)).toBe('passed 2 times in a row')
+  })
+})
+
+describe('the checks a run will run, named', () => {
+  const lint = check('lint', { command: { argv: ['npm', 'run', 'lint'] }, gate: 'none', when: 'each-step' })
+
+  test('a check\'s command is its shell line as it is, or its argv with a word that has a space or a quote in double quotes, for reading', () => {
+    expect(commandText(check('goal'))).toBe('sh scripts/goal-check.sh')
+    expect(commandText(check('x', { command: { argv: ['node', 'a b.ts', "it's", 'plain'] } }))).toBe('node "a b.ts" "it\'s" plain')
+  })
+
+  test('the one goal check of a Check: line is named as it always was', () => {
+    expect(namedChecks([check('goal', { command: { shell: 'npm test' } })])).toBe('Check: npm test')
+  })
+
+  test('no checks are none, and several are each named with when it runs', () => {
+    expect(namedChecks([])).toBe('')
+    expect(namedChecks([check('goal', { command: { shell: 'npm test' } }), lint])).toBe('Checks: goal: npm test; lint: npm run lint (each step)')
+    expect(namedChecks([lint])).toBe('Checks: lint: npm run lint (each step)')
+  })
+})
+
+describe('what each check left, in words', () => {
+  const NOW = T0 + 3 * MIN
+
+  test('a check that never ran is not said', () => {
+    expect(seenChecks(undefined, NOW)).toEqual([])
+    expect(seenChecks({ goal: state() }, NOW)).toEqual([])
+  })
+
+  test('the last result of each, by id, and which are no pass', () => {
+    const seen = seenChecks({ lint: state(run('pass')), goal: state(run('fail'), { streak: 2 }), slow: state(run('timeout')), dead: state(run('unstarted')) }, NOW)
+    expect(seen).toEqual([
+      { id: 'dead', text: 'could not start', bad: true },
+      { id: 'goal', text: 'failed 2× in a row', bad: true },
+      { id: 'lint', text: 'passed', bad: false },
+      { id: 'slow', text: 'timed out', bad: true },
+    ])
+  })
+
+  test('a check under way is said with how long, and what it last did', () => {
+    const under = { startedAt: T0, revision: 1, ticks: 0 }
+    expect(seenChecks({ goal: state(null, { running: under }) }, NOW)).toEqual([{ id: 'goal', text: 'running 3m', bad: false }])
+    expect(seenChecks({ goal: state(run('fail'), { running: under }) }, NOW)).toEqual([{ id: 'goal', text: 'running 3m (last: failed)', bad: false }])
   })
 })

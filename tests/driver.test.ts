@@ -2,6 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceAuto } from '../types'
 import { drive, type DriverCtx } from '../core/driver.ts'
+import { idle } from '../core/run.ts'
 
 const GOAL = ['## Goal', 'pace ships.', 'Done when:', '- CI runs', 'Check: `npm test`', 'Check timeout: 20m', 'Reviewers: code-reviewer', 'Never auto-answer: pricing', '## Steps', '- [ ] one'].join('\n')
 const PLAIN = '- [ ] one\n- [ ] two'
@@ -10,6 +11,7 @@ function ctx(files: Record<string, string>, more: Partial<DriverCtx> = {}): Driv
   return { cwd: '/w', now: 1000, stored: null, model: 'opus', list: async dir => (dir === '/w' ? Object.keys(files) : []), read: async p => files[p.replace('/w/', '')] ?? '', ...more }
 }
 const AUTO = (over: Partial<PaceAuto> = {}): PaceAuto => ({ plan: 'PLAN.md', turns: 1, max: 40, ...over })
+const ULTRA_STORED = { goal: 'pace ships.', check: 'npm test', phase: 'work' as const, sinceReview: 0, quietReviews: 0, checkFails: 2, models: { floor: 'sonnet', ceiling: 'opus' }, headroomStreak: 0, gear: { model: 'opus', effort: 'high' as const, subagents: 2, subagentModel: 'sonnet', fanout: false } }
 
 describe('a run command for a host with no commands of its own', () => {
   test('a plan that is not there is refused with the files it could mean, and starts nothing', async () => {
@@ -41,6 +43,18 @@ describe('a run command for a host with no commands of its own', () => {
     // The Check runs through sh when the goal is claimed: the answer names it
     expect(r.say).toBe('Ultra pace on: PLAN.md (Check: npm test)')
   })
+  test("an auto mode run runs no Check, so its answer names none; an ultra run's names each it will run", async () => {
+    expect((await drive({ kind: 'auto', plan: 'PLAN.md', max: 40 }, ctx({ 'PLAN.md': GOAL })))!.say).toBe('Auto mode on: PLAN.md')
+    expect((await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80 }, ctx({ 'PLAN.md': GOAL.replace('Check: `npm test`\n', '') })))!.say).toBe('Ultra pace on: PLAN.md')
+  })
+
+  test('status says the last result of each check the run has run', async () => {
+    const checks = { goal: { last: { result: 'fail' as const, revision: 2, ticks: 0, attempt: 1, at: 900, output: 'x' }, running: null, runs: 2, streak: 2 } }
+    const run = { ...idle(), mode: 'ultra' as const, plan: 'PLAN.md', phase: 'running' as const, checks }
+    const s = (await drive({ kind: 'status' }, ctx({ 'PLAN.md': GOAL }, { stored: AUTO({ ultra: ULTRA_STORED, run }) })))!
+    expect(s.say).toContain('check goal failed 2× in a row')
+  })
+
   test('a start while a run is stored says which it stopped', async () => {
     const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80 }, ctx({ 'PLAN.md': GOAL }, { stored: AUTO() })))!
     expect(r.say).toBe('Auto mode stopped. Ultra pace on: PLAN.md (Check: npm test)')

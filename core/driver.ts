@@ -6,7 +6,8 @@ import type { PaceAuto, PaceUltra } from '../types'
 import type { PaceAction } from './api.ts'
 import { ignoreText } from './auto.ts'
 import { startingGear } from './gearing.ts'
-import { goalOf, neverAutoAnswerOf, planLacks, resolvePlan, stepsOf } from './plan.ts'
+import { namedChecks } from './checks.ts'
+import { checksOf, goalOf, neverAutoAnswerOf, planLacks, resolvePlan, stepsOf } from './plan.ts'
 import type { RunEvent } from './run.ts'
 import { statusText } from './status.ts'
 
@@ -81,9 +82,9 @@ export async function drive(a: PaceAction, c: DriverCtx): Promise<Driven | null>
         }
         start = { ...start, ultra: { goal: u.goal, check: u.check, models: u.models, gear: u.gear, phase: 'plan', ...(u.reviewers ? { reviewers: u.reviewers } : {}), ...(u.checkTimeout ? { checkTimeout: u.checkTimeout } : {}) } }
       }
-      // The Check runs through sh when the goal is claimed, so what starts the run says which command it is
-      const check = start.ultra?.check
-      return { say: `${stopped ? `${stopped}. ` : ''}${ultra ? 'Ultra pace' : 'Auto mode'} on: ${found.plan}${check ? ` (Check: ${check})` : ''}`, events: [start] }
+      // The Check runs on its own timer, so what starts the run names every check it will run and the command of each
+      const named = ultra ? namedChecks(checksOf(text)) : ''
+      return { say: `${stopped ? `${stopped}. ` : ''}${ultra ? 'Ultra pace' : 'Auto mode'} on: ${found.plan}${named ? ` (${named})` : ''}`, events: [start] }
     }
     default: return null
   }
