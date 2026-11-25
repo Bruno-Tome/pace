@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
-  MAX_MESSAGES, Board as BoardSchema, asks, cancel, claim, delegate, emptyBoard, expire, heartbeat, inbox, invariants, read, readBoard, readBoardFile, report, requestSpawn, say, userSay, userTask,
+  MAX_MESSAGES, Board as BoardSchema, asks, cancel, claim, decideSpawn, delegate, failedSpawn, newAgentId, spawned, emptyBoard, expire, heartbeat, inbox, invariants, read, readBoard, readBoardFile, report, requestSpawn, say, userSay, userTask,
   type AgentInfo, type Board,
 } from '../core/board.ts'
 import { problemsText, validate, type Static } from '../core/schema.ts'
@@ -264,6 +264,97 @@ describe('spawns', () => {
   })
 })
 
+describe('deciding and starting a spawn', () => {
+  const ask = (b: Board, over: Partial<Parameters<typeof requestSpawn>[1]> = {}) => {
+    const r = requestSpawn(b, { at: T0, by: 'a-claude-1', use: 'implementer', task: null, why: 'w', overrides: { model: null, effort: null }, ...over })
+    return { b: ok(r), id: (r as { id: string }).id }
+  }
+  const approved = (over: Partial<Parameters<typeof requestSpawn>[1]> = {}) => {
+    const { b, id } = ask(two(), over)
+    return { b: ok(decideSpawn(b, { at: T0, spawn: id, state: 'approved', by: 'policy' })), id }
+  }
+
+  test('decideSpawn: a pending spawn is approved by policy or by the user, or denied with nobody approving', () => {
+    const { b, id } = ask(two())
+    const rev = b.rev
+    const yes = ok(decideSpawn(b, { at: T0, spawn: id, state: 'approved', by: 'user' }))
+    expect(yes.spawns[id]).toMatchObject({ state: 'approved', approvedBy: 'user', agent: null })
+    expect(yes.rev).toBe(rev + 1)
+    expect(ok(decideSpawn(b, { at: T0, spawn: id, state: 'approved', by: 'policy' })).spawns[id]!.approvedBy).toBe('policy')
+    const no = ok(decideSpawn(b, { at: T0, spawn: id, state: 'denied', by: 'user' }))
+    expect(no.spawns[id]).toMatchObject({ state: 'denied', approvedBy: null })
+    expect(invariants(no)).toEqual([])
+  })
+  test('decideSpawn refuses an unknown spawn and one already decided', () => {
+    const { b, id } = ask(two())
+    expect(decideSpawn(b, { at: T0, spawn: 's99', state: 'approved', by: 'policy' })).toEqual({ ok: false, error: 'no spawn s99' })
+    const yes = ok(decideSpawn(b, { at: T0, spawn: id, state: 'approved', by: 'policy' }))
+    expect(decideSpawn(yes, { at: T0, spawn: id, state: 'denied', by: 'user' })).toEqual({ ok: false, error: id + ' is approved' })
+    const no = ok(decideSpawn(b, { at: T0, spawn: id, state: 'denied', by: 'user' }))
+    expect(decideSpawn(no, { at: T0, spawn: id, state: 'approved', by: 'user' })).toEqual({ ok: false, error: id + ' is denied' })
+  })
+
+  test('spawned: the agent is on the board idle, of the spawn\'s template, child of who asked, and the spawn is started', () => {
+    const { b, id } = approved({ use: 'reviewer' })
+    const n = ok(spawned(b, { at: T0 + 5, spawn: id, agent: 'a-claude-3', info: info('reviewer', { template: 'other', parent: null, pane: '%7' }) }))
+    expect(n.agents['a-claude-3']).toMatchObject({ template: 'reviewer', parent: 'a-claude-1', status: 'idle', task: null, seen: T0 + 5, role: 'reviewer', pane: '%7' })
+    expect(n.spawns[id]).toMatchObject({ state: 'started', agent: 'a-claude-3' })
+    expect(n.rev).toBe(b.rev + 1)
+    expect(invariants(n)).toEqual([])
+  })
+  test('spawned: a spawn a person started has no parent, and its open task is left open', () => {
+    let { b, id } = ask(two(), { by: null, task: null })
+    b = ok(delegate(b, { at: T0, from: null, title: 't', brief: 'b', role: 'reviewer' }))
+    const task = Object.keys(b.tasks)[0]!
+    ;({ b, id } = ask(b, { by: null, task }))
+    b = ok(decideSpawn(b, { at: T0, spawn: id, state: 'approved', by: 'user' }))
+    const n = ok(spawned(b, { at: T0, spawn: id, agent: 'a-claude-3', info: info('reviewer', { parent: 'a-claude-1' }) }))
+    expect(n.agents['a-claude-3']!.parent).toBeNull()
+    expect(n.tasks[task]).toEqual(b.tasks[task])
+    expect(n.tasks[task]!.state).toBe('open')
+  })
+  test('spawned refuses an unknown spawn, one not approved, one already started, a bad id and an id already on the board', () => {
+    const { b: pending, id } = ask(two())
+    const call = { at: T0, spawn: id, agent: 'a-claude-3', info: info('implementer') }
+    expect(spawned(pending, { ...call, spawn: 's99' })).toEqual({ ok: false, error: 'no spawn s99' })
+    expect(spawned(pending, call)).toEqual({ ok: false, error: id + ' is pending' })
+    const { b } = approved()
+    expect(spawned(b, { ...call, agent: 'nope' })).toEqual({ ok: false, error: 'nope is not an agent id' })
+    expect(spawned(b, { ...call, spawn: Object.keys(b.spawns)[0]!, agent: 'a-codex-2' })).toEqual({ ok: false, error: 'a-codex-2 is already on the board' })
+    const sid = Object.keys(b.spawns)[0]!
+    const done = ok(spawned(b, { ...call, spawn: sid }))
+    expect(spawned(done, { ...call, spawn: sid, agent: 'a-claude-9' })).toEqual({ ok: false, error: sid + ' is started' })
+  })
+
+  test('failedSpawn: an approved spawn becomes failed and nothing else changes', () => {
+    const { b, id } = approved()
+    const n = ok(failedSpawn(b, { at: T0, spawn: id }))
+    expect(n.spawns[id]).toMatchObject({ state: 'failed', agent: null })
+    expect(n.agents).toEqual(b.agents)
+    expect(n.rev).toBe(b.rev + 1)
+    expect(invariants(n)).toEqual([])
+  })
+  test('failedSpawn refuses an unknown spawn and one not approved', () => {
+    const { b, id } = ask(two())
+    expect(failedSpawn(b, { at: T0, spawn: 's99' })).toEqual({ ok: false, error: 'no spawn s99' })
+    expect(failedSpawn(b, { at: T0, spawn: id })).toEqual({ ok: false, error: id + ' is pending' })
+    const f = ok(failedSpawn(ok(decideSpawn(b, { at: T0, spawn: id, state: 'approved', by: 'policy' })), { at: T0, spawn: id }))
+    expect(failedSpawn(f, { at: T0, spawn: id })).toEqual({ ok: false, error: id + ' is failed' })
+  })
+
+  test('newAgentId: a-<host>-<next number>, the host cut to letters and digits', () => {
+    expect(newAgentId(emptyBoard(REPO), 'claude')).toBe('a-claude-1')
+    expect(newAgentId(two(), 'Claude')).toBe('a-claude-3')
+    expect(newAgentId(two(), 'Pi Agent!')).toBe('a-piagent-3')
+    expect(newAgentId(two(), '!!')).toBe('a-agent-3')
+  })
+  test('a started spawn without an agent breaks an invariant', () => {
+    const { b, id } = approved()
+    const bad = { ...b, spawns: { ...b.spawns, [id]: { ...b.spawns[id]!, state: 'started' as const } } }
+    expect(invariants(bad)).toEqual(['spawns.' + id + '.agent: started with no agent'])
+  })
+})
+
 // Seeded random calls through the transitions, and what must hold after each
 
 function rng(seed: number) {
@@ -294,7 +385,7 @@ describe('the board holds its invariants on random sequences of calls', () => {
         const tasks = Object.keys(b.tasks)
         const task = r() < 0.9 && tasks.length ? pick(tasks) : 't99'
         const result = { summary: 's', evidence: 'e', commit: null, artifacts: [] }
-        const k = pick(['hb', 'hb', 'say', 'say', 'usay', 'utask', 'delegate', 'delegate', 'claim', 'claim', 'claim', 'report', 'report', 'cancel', 'spawn', 'expire', 'read'] as const)
+        const k = pick(['hb', 'hb', 'say', 'say', 'usay', 'utask', 'delegate', 'delegate', 'claim', 'claim', 'claim', 'report', 'report', 'cancel', 'spawn', 'decide', 'decide', 'started', 'started', 'failedspawn', 'expire', 'read'] as const)
         const before = b
         let out: { ok: boolean; board?: Board; error?: string }
         switch (k) {
@@ -307,6 +398,9 @@ describe('the board holds its invariants on random sequences of calls', () => {
           case 'report': out = report(b, { at, agent, task, state: pick(['running', 'review', 'done', 'failed'] as const), result: r() < 0.8 ? result : undefined }); break
           case 'cancel': out = cancel(b, { at, by: agent, task }); break
           case 'spawn': out = requestSpawn(b, { at, by: agent, use: 'implementer', task: r() < 0.3 ? task : null, why: 'w', overrides: { model: null, effort: null } }); break
+          case 'decide': { const sp = Object.keys(b.spawns); out = decideSpawn(b, { at, spawn: r() < 0.9 && sp.length ? pick(sp) : 's99', state: pick(['approved', 'denied'] as const), by: pick(['policy', 'user'] as const) }); break }
+          case 'started': { const sp = Object.keys(b.spawns); out = spawned(b, { at, spawn: r() < 0.9 && sp.length ? pick(sp) : 's99', agent: r() < 0.9 ? newAgentId(b, 'claude') : pick(AGENTS), info: info('implementer', { pane: r() < 0.3 ? '%2' : null }) }); break }
+          case 'failedspawn': { const sp = Object.keys(b.spawns); out = failedSpawn(b, { at, spawn: r() < 0.9 && sp.length ? pick(sp) : 's99' }); break }
           case 'expire': out = { ok: true, board: expire(b, at) }; break
           case 'read': out = { ok: true, board: read(b, agent ?? AGENTS[0]!) }; break
         }

@@ -129,6 +129,7 @@ export function invariants(b: Board): string[] {
     if (s.by && !b.agents[s.by]) out.push('spawns.' + id + '.by: no agent ' + s.by)
     if (s.task && !b.tasks[s.task]) out.push('spawns.' + id + '.task: no task ' + s.task)
     if (s.agent && !b.agents[s.agent]) out.push('spawns.' + id + '.agent: no agent ' + s.agent)
+    if (s.state === 'started' && !s.agent) out.push('spawns.' + id + '.agent: started with no agent')
   }
   b.claims.forEach((c, i) => {
     const t = b.tasks[c.task]
@@ -409,4 +410,44 @@ export function requestSpawn(b: Board, c: SpawnCall): Next | Refused {
   const id = 's' + (b.rev + 1)
   const spawn: Spawn = { by: c.by, use: c.use, task: c.task, why: c.why, overrides: c.overrides, state: 'pending', approvedBy: null, agent: null, at: c.at }
   return { ok: true, board: bump(b, { spawns: { ...b.spawns, [id]: spawn } }), id }
+}
+
+/** The id a host's name makes: letters and digits only, since an agent's id is a-<host>-<n> */
+const hostName = (host: string) => host.toLowerCase().replace(/[^a-z0-9]/g, '') || 'agent'
+/** A fresh agent id for a host: the same as a session that registers itself gets (core/boardtools.ts keeps its own copy of this rule). */
+export function newAgentId(b: Board, host: string): string {
+  const n = 1 + Math.max(0, ...Object.keys(b.agents).map(k => Number(/-(\d+)$/.exec(k)?.[1] ?? 0)))
+  return 'a-' + hostName(host) + '-' + n
+}
+
+export type DecideSpawnCall = { at: number; spawn: string; state: 'approved' | 'denied'; by: 'policy' | 'user' }
+/** A pending spawn is approved or denied, by policy or by the user. */
+export function decideSpawn(b: Board, c: DecideSpawnCall): Next | Refused {
+  const s = b.spawns[c.spawn]
+  if (!s) return refuse('no spawn ' + c.spawn)
+  if (s.state !== 'pending') return refuse(c.spawn + ' is ' + s.state)
+  const next: Spawn = { ...s, state: c.state, approvedBy: c.state === 'approved' ? c.by : null }
+  return { ok: true, board: bump(b, { spawns: { ...b.spawns, [c.spawn]: next } }) }
+}
+
+export type SpawnedCall = { at: number; spawn: string; agent: string; info: AgentInfo }
+/** An approved spawn has started its agent: the agent is on the board, idle, of the spawn's template and child of whoever asked. */
+export function spawned(b: Board, c: SpawnedCall): Next | Refused {
+  const s = b.spawns[c.spawn]
+  if (!s) return refuse('no spawn ' + c.spawn)
+  if (s.state !== 'approved' || s.agent) return refuse(c.spawn + ' is ' + s.state)
+  if (!agentId(c.agent)) return refuse(c.agent + ' is not an agent id')
+  if (b.agents[c.agent]) return refuse(c.agent + ' is already on the board')
+  const agent: Agent = { ...c.info, template: s.use, parent: s.by, status: 'idle', task: null, seen: c.at }
+  const next: Spawn = { ...s, state: 'started', agent: c.agent }
+  return { ok: true, board: bump(b, { agents: { ...b.agents, [c.agent]: agent }, spawns: { ...b.spawns, [c.spawn]: next } }) }
+}
+
+export type FailedSpawnCall = { at: number; spawn: string }
+/** An approved spawn could not start its agent. */
+export function failedSpawn(b: Board, c: FailedSpawnCall): Next | Refused {
+  const s = b.spawns[c.spawn]
+  if (!s) return refuse('no spawn ' + c.spawn)
+  if (s.state !== 'approved') return refuse(c.spawn + ' is ' + s.state)
+  return { ok: true, board: bump(b, { spawns: { ...b.spawns, [c.spawn]: { ...s, state: 'failed' } } }) }
 }
