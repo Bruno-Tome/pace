@@ -1,0 +1,221 @@
+{
+  "v": 1,
+  "title": "Pace toy: every feature in six steps",
+  "goal": {
+    "text": "A tiny repo whose files prove each pace feature ran: a check as data, sub-steps, a parallel group, a fleet step, a user step, a review and pace's own finish.",
+    "doneWhen": [
+      "toy/a.txt, toy/b.txt and toy/c.txt exist",
+      "toy/summary.txt lists all three",
+      "the goal check passes and pace ends the run"
+    ],
+    "reviewers": []
+  },
+  "checks": [
+    {
+      "id": "files",
+      "command": {
+        "shell": "test -f toy/a.txt && test -f toy/b.txt && test -f toy/c.txt"
+      },
+      "cwd": null,
+      "timeoutMinutes": 1,
+      "env": [],
+      "pass": {
+        "exit": 0,
+        "contains": null
+      },
+      "gate": "step",
+      "when": "each-step",
+      "retries": 1
+    },
+    {
+      "id": "summary",
+      "command": {
+        "argv": [
+          "sh",
+          "-c",
+          "cat toy/summary.txt"
+        ]
+      },
+      "cwd": null,
+      "timeoutMinutes": 1,
+      "env": [],
+      "pass": {
+        "exit": 0,
+        "contains": "a b c"
+      },
+      "gate": "goal",
+      "when": "last-step",
+      "retries": 0
+    }
+  ],
+  "run": {
+    "mode": "ultra",
+    "maxTurns": 20,
+    "finish": "pace",
+    "subagents": {
+      "allowed": true,
+      "max": 2,
+      "model": null
+    },
+    "models": {
+      "floor": "haiku",
+      "main": "sonnet",
+      "ceiling": "opus"
+    },
+    "effort": {
+      "floor": "low",
+      "ceiling": "medium"
+    },
+    "reviewEvery": 3,
+    "checkFailLimit": 2,
+    "burst": false,
+    "ignoreWeeks": [],
+    "git": {
+      "commit": "none",
+      "push": "never"
+    },
+    "hosts": [
+      "claude"
+    ]
+  },
+  "rules": [
+    "Write only inside toy/.",
+    "One line per file."
+  ],
+  "neverAnswer": [],
+  "steps": [
+    {
+      "id": "a",
+      "title": "Write toy/a.txt containing the letter a",
+      "detail": "Plain step, one tick with evidence.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [],
+      "parallel": "letters",
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "parallel"
+      ]
+    },
+    {
+      "id": "b",
+      "title": "Write toy/b.txt containing the letter b",
+      "detail": "Runs in the same parallel group as a.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [],
+      "parallel": "letters",
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "parallel"
+      ]
+    },
+    {
+      "id": "c",
+      "title": "Write toy/c.txt with two sub-steps",
+      "detail": "Tick each sub-step with pace_step_done(step, substep, evidence).",
+      "owner": "model",
+      "kind": "work",
+      "needs": [],
+      "parallel": "letters",
+      "substeps": [
+        {
+          "id": "c-create",
+          "title": "create toy/c.txt"
+        },
+        {
+          "id": "c-letter",
+          "title": "put the letter c in it"
+        }
+      ],
+      "agent": null,
+      "verify": "files",
+      "tags": [
+        "substeps",
+        "verify"
+      ]
+    },
+    {
+      "id": "fleet",
+      "title": "Hand the summary to a second agent",
+      "detail": "Goes to the fleet: pace_spawn (you approve it), the agent writes toy/summary.txt as 'a b c' and reports on the board.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "a",
+        "b",
+        "c"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": {
+        "where": "fleet",
+        "use": "worker",
+        "type": null,
+        "model": "haiku",
+        "effort": "low",
+        "host": "claude"
+      },
+      "verify": null,
+      "tags": [
+        "fleet",
+        "board",
+        "spawn"
+      ]
+    },
+    {
+      "id": "you",
+      "title": "Look at toy/summary.txt and say ok",
+      "detail": "A user step: the run waits for you (pace_block / the human channel). Message an agent from here too.",
+      "owner": "user",
+      "kind": "observe",
+      "needs": [
+        "fleet"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "user",
+        "human-channel"
+      ]
+    },
+    {
+      "id": "review",
+      "title": "Review: does the toy show every feature",
+      "detail": "A review step; try pace_replan with a validated patch (add a step) and see a shell edit of plan.json refused.",
+      "owner": "model",
+      "kind": "review",
+      "needs": [
+        "you"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "review",
+        "replan"
+      ]
+    }
+  ],
+  "later": [],
+  "decisions": [
+    {
+      "at": "2026-11-25",
+      "text": "Toy plan: six steps so one run shows each feature in few turns."
+    }
+  ],
+  "revisions": [
+    {
+      "at": "2026-11-25",
+      "by": "user",
+      "text": "Written as the fast showcase plan."
+    }
+  ]
+}
