@@ -26,6 +26,7 @@ import { feedFile, harnessIdOf, type PaceFeed } from '../../core/host.ts'
 import { eventsOf } from '../../core/log.ts'
 import { snapshotOf } from '../../core/model.ts'
 import { boardtools } from '../../core/api.ts'
+import { hookModeOf } from '../../core/spawn.ts'
 import { guardPlanText, planState, keepRun, drive, idle, markerEvents, plainText, plansFor, route, viewLines, liveOf, autoOfRun, protocol, type Host, type PaceAction, type PaceView, type Run, type RunEvent } from '../../core/api.ts'
 import { paceArgsOf } from '../../core/command.ts'
 import { emailOfJwt } from '../../core/account.ts'
@@ -261,7 +262,7 @@ class Session {
     this.applied = readRunFile(diskFiles, join(home, MCP_DIR), MCP_KEY)?.applied ?? 0
   }
   async dispatch(events: readonly RunEvent[]): Promise<void> {
-    const c = await carry(this.run, events, roomFor(this.feed, Date.now()), this.cwd, { session: this.feed.session, host: 'codex', model: this.feed.model ?? null, agent: null })
+    const c = await carry(this.run, events, roomFor(this.feed, Date.now()), this.cwd, { session: this.feed.session, host: 'codex', model: this.feed.model ?? null, agent: null }, hookModeOf('codex', this.feed.permission))
     this.run = c.run
     this.prompts.push(...c.prompts)
     this.says.push(...c.says)

@@ -10,6 +10,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 
 import { boardtools, patchPlan, planState, tickPlan, verifiedOf, type PlanIO, type Ticker, idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem } from '../../core/api.ts'
 import { isJsonPlan } from '../../core/paths.ts'
+import type { HostMode } from '../../core/spawn.ts'
 import { assignBoard, boardReading, closeBoard, type Session } from '../board-port.ts'
 import { nodeReapPort } from '../reap.ts'
 import { nodeRunCheck } from '../run-host.ts'
@@ -48,7 +49,7 @@ export const fileIO = (cwd: string): PlanIO => {
  * Steps the run on `events` in order and carries out what each asks for; a plan tick goes through the shared ticker (core/planread.ts): a Markdown plan has its line ticked, and a plan file
  * has the step done in its run file, by `who`. A tick of a plan file that is refused is said.
  */
-export async function carry(from: Run, events: readonly RunEvent[], room: Room, cwd: string, who: Ticker['by']): Promise<Carried> {
+export async function carry(from: Run, events: readonly RunEvent[], room: Room, cwd: string, who: Ticker['by'], mode?: HostMode): Promise<Carried> {
   const io = fileIO(cwd)
   let run = from
   const prompts: string[] = []
@@ -83,7 +84,7 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
           // A plan step for the fleet: the board is asked in this hook, and what comes of it is the run's next event (the task it waits on, the spawn that waits for the person, or a refusal that parks the step)
           const planned = (await planState(io, fx.plan).catch(() => null))?.steps.find(x => x.id === fx.id)
           const brief = boardtools.assignBrief(fx.plan, fx.id, fx.title, planned)
-          const answer: boardtools.Assigned = await assignBoard({ plan: fx.plan, id: fx.id, title: fx.title, brief, use: fx.use }, codexWho(), cwd, Date.now(), { reap: nodeReapPort() }).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }))
+          const answer: boardtools.Assigned = await assignBoard({ plan: fx.plan, id: fx.id, title: fx.title, brief, use: fx.use }, codexWho(), cwd, Date.now(), { ...(mode ? { mode } : {}), reap: nodeReapPort() }).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }))
           queue.unshift({ at: Date.now(), kind: 'assigned', id: fx.id, ...answer })
           break
         }

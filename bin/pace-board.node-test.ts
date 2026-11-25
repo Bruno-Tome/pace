@@ -272,6 +272,39 @@ describe('pace-board asks the fleet for a plan step', () => {
     expect(JSON.parse(bad.out).text).toContain('mode')
   })
 
+  describe('a plan step from Claude Code, whose call carries no mode: its session\'s transcript says it', () => {
+    const stepFrom = async (mode: string | null) => {
+      const root = repo()
+      const home = realpathSync(mkdtempSync(join(tmpdir(), 'pace-board-home-')))
+      fleetWith(home, 8)
+      if (mode !== null) {
+        const dir = join(home, '.claude/projects', root.replace(/[^A-Za-z0-9]/g, '-'))
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(join(dir, 'sess-a.jsonl'), JSON.stringify({ type: 'permission-mode', permissionMode: mode, sessionId: 'sess-a' }) + '\n')
+      }
+      const tmux = fakeTmux()
+      const r = await asked(root, home, step, {}, tmux.env)
+      return { r, started: tmux.calls().some(c => c[0] === 'new-window') }
+    }
+
+    test('under auto or bypassPermissions the agent is started and the answer is the task', async () => {
+      for (const mode of ['auto', 'bypassPermissions']) {
+        const { r, started } = await stepFrom(mode)
+        expect(r.answer.ok).toBe(true)
+        expect(Object.keys(r.answer.assigned!)).toEqual(['task'])
+        expect(started).toBe(true)
+      }
+    })
+
+    test('under a mode that asks, or with no transcript, the spawn waits for the person and nothing is started', async () => {
+      for (const mode of ['acceptEdits', 'default', 'plan', null]) {
+        const { r, started } = await stepFrom(mode)
+        expect(Object.keys(r.answer.assigned!)).toEqual(['task', 'spawn'])
+        expect(started).toBe(false)
+      }
+    })
+  })
+
   test('a step that lacks its parts, or a caller who is not named, is refused with exit 1 and nothing changed', async () => {
     const root = repo()
     const home = realpathSync(mkdtempSync(join(tmpdir(), 'pace-board-home-')))

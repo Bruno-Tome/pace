@@ -966,6 +966,38 @@ describe('a plan step that goes to the fleet, in Codex', () => {
   })
 })
 
+describe('a plan step for the fleet follows the policy Codex runs under, in Codex', () => {
+  const stepStopped = (word: string) => {
+    const home = homeWith()
+    fleetWith(home, 8)
+    const tmux = fakeTmux(home)
+    const env = { ...tmux.env, TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%4', PACE_HOOK_BUDGET_MS: '1500' }
+    const dir = repoWork()
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const mine = structuredClone(plan)
+    mine.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
+    const text = planText(mine)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    run(home, at(prompt('/pace auto .pace/plan.json'), dir, { permission_mode: word }), env)
+    mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did it' })
+    run(home, at(hookInput('Stop', null), dir, { last_assistant_message: 'Done with one.', permission_mode: word }), env)
+    const board = readBoardStore(dir)
+    if (board.state !== 'ok') throw new Error('the board is ' + board.state)
+    return { started: tmux.calls().some(c => c[0] === 'new-window'), spawns: Object.values(board.value.spawns).map(s => s.state) }
+  }
+
+  test('under bypassPermissions (Codex on never) the agent is started; under default (on-request) the spawn waits for the person', () => {
+    const auto = stepStopped('bypassPermissions')
+    expect(auto.started).toBe(true)
+    expect(auto.spawns).not.toContain('pending')
+    const ask = stepStopped('default')
+    expect(ask.started).toBe(false)
+    expect(ask.spawns).toEqual(['pending'])
+  })
+})
+
 describe('a step for the fleet that comes back, in Codex', () => {
   /** A repo with the plan file (the second step the fleet's, checked by "tests": the marker is in the worktree the agent works in) and a linked worktree for the agent */
   function checkedWork(): { dir: string; tree: string; home: string; mine: ReturnType<typeof convertMarkdown>['plan'] } {

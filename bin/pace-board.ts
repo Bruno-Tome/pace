@@ -42,6 +42,14 @@ if (user !== undefined) {
   process.exit(0)
 }
 const who = given.who as Record<string, unknown> | undefined
+/** Claude Code's tool call carries no mode (the live trial), so every spawn from it would wait for the person, in auto too: its session's transcript says the mode it is under */
+const claudeModeOf = (mode: HostMode | undefined, caller: Session, cwd: string): HostMode | undefined => {
+  if ((mode === undefined || mode === 'unknown') && caller.host === 'claude' && typeof caller.session === 'string') {
+    const said = hostModeOf('claude', transcriptModeOf({ claudeDir: process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), cwd, session: caller.session }))
+    if (said !== 'unknown') return said
+  }
+  return mode
+}
 const assign = given.assign as Record<string, unknown> | undefined
 if (assign !== undefined) {
   // A plan step for the fleet, from the run of a host that cannot lock the board (adapters/board-port.ts's assignBoard): the answer says what came of it, in assigned
@@ -49,8 +57,9 @@ if (assign !== undefined) {
   if (!assign || typeof assign !== 'object' || !['plan', 'id', 'title', 'brief', 'use'].every(k => isText(assign[k]))) refuse('The plan step lacks its plan, id, title, brief or template.')
   const mode = given.mode
   if (mode !== undefined && mode !== 'auto' && mode !== 'ask' && mode !== 'unknown') refuse('The mode of the harness is auto, ask or unknown.')
+  const harness = claudeModeOf(mode as HostMode | undefined, who as Session, given.cwd as string)
   const step = assign as { plan: string; id: string; title: string; brief: string; use: string }
-  const assigned = await assignBoard(step, who as Session, given.cwd as string, Date.now(), { ...(mode ? { mode: mode as HostMode } : {}), reap: nodeReapPort() })
+  const assigned = await assignBoard(step, who as Session, given.cwd as string, Date.now(), { ...(harness ? { mode: harness } : {}), reap: nodeReapPort() })
   const text = 'refused' in assigned ? 'The plan step could not go to the fleet: ' + assigned.refused + '. Nothing was changed.' : assigned.spawn !== undefined ? 'The plan step is the task ' + assigned.task + ', and waits for the person to approve ' + assigned.spawn + '.' : 'The plan step is the task ' + assigned.task + '.'
   process.stdout.write(JSON.stringify({ ok: !('refused' in assigned), text, assigned }) + '\n')
   process.exit(0)
@@ -73,13 +82,8 @@ if (mode !== undefined && mode !== 'auto' && mode !== 'ask' && mode !== 'unknown
 const read = boardCallOf(given.name as string, given.input ?? {}, typeof given.agentId === 'string' ? given.agentId : undefined)
 if (!('call' in read)) refuse(read.result.text.replace(/ Nothing was changed\.$/, ''))
 else {
-  // Claude Code's tool call carries no mode (the live trial), so every spawn from it would wait for the person, in auto too: its session's transcript says the mode it is under
-  let harness = mode as HostMode | undefined
   const caller = who as Session
-  if ((harness === undefined || harness === 'unknown') && given.name === 'pace_spawn' && caller.host === 'claude' && typeof caller.session === 'string') {
-    const said = hostModeOf('claude', transcriptModeOf({ claudeDir: process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), cwd: given.cwd as string, session: caller.session }))
-    if (said !== 'unknown') harness = said
-  }
+  const harness = given.name === 'pace_spawn' ? claudeModeOf(mode as HostMode | undefined, caller, given.cwd as string) : (mode as HostMode | undefined)
   const out = await callBoard(read.call, caller, given.cwd as string, Date.now(), { ...(harness ? { mode: harness } : {}), reap: nodeReapPort() })
   process.stdout.write(JSON.stringify({ ok: out.ok, text: out.text }) + '\n')
 }
