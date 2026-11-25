@@ -1193,6 +1193,8 @@ async function boardReading($: Engine): Promise<Awaited<ReturnType<NonNullable<R
 
 /** The ids of the unread messages the session was last woken for (core/boardtools.ts wakeOf), and whether the board is being read now */
 let wakeTold = ''
+/** The ids of the questions the person was last told of (core/boardtools.ts askOf) */
+let askTold = ''
 let waking = false
 let wakeTimer: { cancel: () => void } | undefined
 
@@ -1200,10 +1202,16 @@ let wakeTimer: { cancel: () => void } | undefined
 async function wakeCheck($: Engine): Promise<void> {
   // A turn, a command or a prompt of the run on its way is what the wake waits for: the next poll, or the turn's end, asks again
   const busy = () => working || inCommand || currentRun.sent
-  if (waking || busy()) return
+  if (waking) return
   waking = true
   try {
-    const w = boardtools.wakeOf(await boardReading($), wakeTold)
+    const reading = await boardReading($)
+    // What an agent asked the person is told whatever the session is doing: it is the person's to hear, not a turn's to wait for
+    const q = boardtools.askOf(reading, askTold)
+    askTold = q.told
+    if (q.text !== null) $.ui.toast(q.text)
+    if (busy()) return
+    const w = boardtools.wakeOf(reading, wakeTold)
     if (w.text === null) { wakeTold = w.told; return }
     if (busy()) return
     const was = wakeTold
@@ -1238,9 +1246,19 @@ async function boardRead($: Engine, call: BoardToolCall, who: BoardCaller): Prom
 
 /** Any other board tool, written by the Node bin: it answers the whole call (adapters/board-port.ts) as one JSON line, {ok, text} */
 async function boardWrite($: Engine, name: string, input: Record<string, unknown>, who: BoardCaller): Promise<{ ok: boolean; text: string }> {
+  return viaBoardBin($, { name, input, who, cwd })
+}
+
+/** The person's say or task (/pace say, /pace task), written by the same bin as the person's: its answer is what the person is told */
+async function tellViaBin($: Engine, a: { kind: 'tell' | 'assign'; to: string; body: string }): Promise<string> {
+  if (!cwd) return refusedBoard("The session's folder is not known, and the board is the repo's.").text
+  return (await viaBoardBin($, { user: { kind: a.kind, to: a.to, body: a.body }, cwd })).text
+}
+
+async function viaBoardBin($: Engine, payload: Record<string, unknown>): Promise<{ ok: boolean; text: string }> {
   const node = await nodeOf($)
   if (!node) return refusedBoard('The board needs Node on the PATH to write, and none was found.')
-  const ran = await $.process.run([node, `${$.plugin.root}/bin/pace-board.ts`], { cwd, stdin: JSON.stringify({ name, input, who, cwd }), timeoutMs: 15_000 }).catch((err: unknown) => ({ exitCode: null, stdout: '', stderr: err instanceof Error ? err.message : String(err) }))
+  const ran = await $.process.run([node, `${$.plugin.root}/bin/pace-board.ts`], { cwd, stdin: JSON.stringify(payload), timeoutMs: 15_000 }).catch((err: unknown) => ({ exitCode: null, stdout: '', stderr: err instanceof Error ? err.message : String(err) }))
   try {
     const out = JSON.parse(ran.stdout.trim().split('\n').at(-1) ?? '')
     if (typeof out?.ok === 'boolean' && typeof out.text === 'string') return { ok: out.ok, text: out.text }
@@ -1763,8 +1781,8 @@ async function paceCommand($: Engine, args: string, columns: number): Promise<st
     case 'burst': return burstCommand($, a.on)
     case 'ignore': return ignoreCommand($, a.model, a.on)
     case 'status': return statusCommand($)
-    // The person's say and task reach the board through the host's step that follows; until it lands Claude Code says so
-    case 'tell': case 'assign': return '/pace say and /pace task are not in Claude Code yet'
+    // The person's say and task: on the board as the person, written by the Node bin
+    case 'tell': case 'assign': return tellViaBin($, a)
     case 'auto': return autoCommand($, a.plan, a.max, a.turnsGiven === true)
     case 'ultra': return ultraCommand($, a)
     case 'preview': return previewCommand($)
@@ -1901,6 +1919,7 @@ export const register: Register = (on, options) => {
     boardSession = undefined
     noRepoUntil = 0
     wakeTold = ''
+    askTold = ''
     startWake($)
     hostState = newHostState()
     keysTimer = undefined

@@ -75,4 +75,55 @@ describe('pace-board', () => {
     expect(r.answer.ok).toBe(false)
     expect(r.answer.text).toContain('Nothing was changed')
   })
+
+  // The person's own words (/pace say, /pace task): not an agent's call, so the board has them from nobody
+  const tell = async (cwd: string, kind: string, to: string, body: string) => {
+    const r = await run(JSON.stringify({ user: { kind, to, body }, cwd }))
+    return { code: r.code, answer: JSON.parse(r.out.trim()) as { ok: boolean; text: string } }
+  }
+
+  test('the person\'s say to an agent is on the board from nobody, and the answer says so', async () => {
+    const root = repo()
+    await ask(root, 'sess-1', 'pace_say', { to: 'all', body: 'registering' })
+    const r = await tell(root, 'tell', 'a-claude-1', 'use the cache')
+    expect(r.code).toBe(0)
+    expect(r.answer.ok).toBe(true)
+    expect(r.answer.text).toContain('Said to a-claude-1')
+    const inbox = (await ask(root, 'sess-1', 'pace_inbox')).answer.text
+    expect(inbox).toContain('use the cache')
+    expect(inbox).not.toMatch(/from a-claude-1[^\n]*use the cache/)
+  })
+
+  test('a say to an agent that asked is its answer', async () => {
+    const root = repo()
+    await ask(root, 'sess-1', 'pace_say', { to: 'user', body: 'which database?' })
+    const r = await tell(root, 'tell', 'a-claude-1', 'postgres')
+    expect(r.answer.ok).toBe(true)
+    expect(r.answer.text).toContain("Answered a-claude-1's question")
+  })
+
+  test('a task of the person\'s is on the board', async () => {
+    const root = repo()
+    await ask(root, 'sess-1', 'pace_say', { to: 'all', body: 'registering' })
+    const r = await tell(root, 'assign', 'a-claude-1', 'write the docs\nwith examples')
+    expect(r.answer.ok).toBe(true)
+    expect(r.answer.text).toContain('Handed')
+    expect((await ask(root, 'sess-1', 'pace_board')).answer.text).toContain('write the docs')
+  })
+
+  test('a refusal is the board\'s words and nothing is written; a folder in no repo and a call that is not the person\'s are refused too', async () => {
+    const root = repo()
+    await ask(root, 'sess-1', 'pace_say', { to: 'all', body: 'registering' })
+    const r = await tell(root, 'tell', 'a-nobody-9', 'hello')
+    expect(r.answer.ok).toBe(false)
+    expect(r.answer.text.length).toBeGreaterThan(0)
+    expect((await ask(root, 'sess-1', 'pace_board')).answer.text).not.toContain('hello')
+    const none = await tell(realpathSync(mkdtempSync(join(tmpdir(), 'pace-board-none-'))), 'tell', 'all', 'x')
+    expect(none.answer.ok).toBe(false)
+    for (const bad of [{ kind: 'tell', to: 'all' }, { kind: 'dance', to: 'all', body: 'x' }, { kind: 'tell', to: 3, body: 'x' }]) {
+      const b = await run(JSON.stringify({ user: bad, cwd: root }))
+      expect(b.code).toBe(1)
+      expect(JSON.parse(b.out).text).toContain('Nothing was changed')
+    }
+  })
 })

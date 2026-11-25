@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 
 import { boardCallOf, type ToolResult } from '../core/api.ts'
-import { callBoard, type Session } from '../adapters/board-port.ts'
+import { callBoard, tellBoard, type Session } from '../adapters/board-port.ts'
 
 const refuse = (why: string): never => {
   process.stdout.write(JSON.stringify({ ok: false, text: why + ' Nothing was changed.' } satisfies ToolResult) + '\n')
@@ -21,6 +21,14 @@ try {
 } catch {
   refuse('The board call was not JSON.')
   throw new Error('unreachable')
+}
+const user = given.user as Record<string, unknown> | undefined
+if (user !== undefined) {
+  if (!isText(given.cwd) || !user || typeof user !== 'object' || (user.kind !== 'tell' && user.kind !== 'assign') || !isText(user.to) || !isText(user.body)) refuse("The person's words lack their kind, who they are for, their text or the folder.")
+  const text = await tellBoard({ kind: user.kind as 'tell' | 'assign', to: user.to as string, body: user.body as string }, given.cwd as string)
+  // tellBoard answers in words; what it made starts with what it did, and a refusal is the board's own words
+  process.stdout.write(JSON.stringify({ ok: /^(Said to|Answered|Handed) /.test(text), text }) + '\n')
+  process.exit(0)
 }
 const who = given.who as Record<string, unknown> | undefined
 if (!isText(given.name) || !isText(given.cwd) || !who || typeof who !== 'object' || !isText(who.host) || !isText(who.provider) || !isText(who.session, true) || !isText(who.pane, true)) {
