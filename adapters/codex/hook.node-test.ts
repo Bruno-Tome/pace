@@ -1,13 +1,15 @@
 // The Codex hook end to end: Codex's stdin in, the session's feed out, in a scratch home. Run by Node:
 // `node --test adapters/codex/hook.node-test.ts`; not a *.test.ts, which Claude Code would load and cannot.
 
-import { spawnSync } from 'node:child_process'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../../testing/node.ts'
+import { boardCallOf, type BoardToolCall } from '../../core/api.ts'
 import { feedFile, feedOf } from '../../core/host.ts'
+import { callBoard } from '../board-port.ts'
 import { logFile } from '../../core/log.ts'
 import { fakeTmux } from '../../testing/fake-tmux.ts'
 import { shellWords } from '../../testing/shell.ts'
@@ -752,5 +754,72 @@ describe('a plan file changed during a turn, in Codex', () => {
     expect(readFileSync(file, 'utf8')).toBe(text)
     expect(readFileSync(file + '.rejected', 'utf8')).toBe(edited(text))
     expect(saidOf(stopped)).toContain('was edited during the turn')
+  })
+})
+
+/** A scratch git repo with a plan in it, where the session runs and the board is */
+function repoWork(): string {
+  const root = realpathSync(work())
+  for (const a of [['init', '-q', '-b', 'trunk'], ['add', '.'], ['commit', '-q', '-m', 'x']]) execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...a], { cwd: root, stdio: 'ignore' })
+  return root
+}
+const boardCall = (name: string, input: unknown): BoardToolCall => {
+  const r = boardCallOf(name, input)
+  if (!('call' in r)) throw new Error(r.result.text)
+  return r.call
+}
+/** Codex as the MCP server registers it on the board: its host, no session id, no pane outside tmux */
+const CODEX = { host: 'codex', provider: 'codex', session: null, pane: null }
+const FROM_PI = { host: 'pi', provider: 'pi', session: 'p-1', pane: null }
+const WAKE = 'pace: a message for you is on the board, from a-pi-2: read it with pace_inbox.'
+/** Codex on the board (a-codex-1) and a message to it from a second session (a-pi-2) */
+async function messaged(dir: string, body = 'secret words'): Promise<void> {
+  await callBoard(boardCall('pace_say', { to: 'all', body: 'register me' }), CODEX, dir, Date.now())
+  await callBoard(boardCall('pace_say', { to: 'a-codex-1', body, kind: 'question' }), FROM_PI, dir, Date.now())
+}
+
+describe('the board in Codex', () => {
+  test('a Stop tells the session of a message by blocking with the wake text, once, and never with its words; a new message is told again; no run is needed', async () => {
+    const dir = repoWork()
+    const home = homeWith()
+    await messaged(dir)
+    const r = run(home, stopAt(dir, 'Done.'))
+    expect(out(r)).toEqual({ decision: 'block', reason: WAKE })
+    expect(r.stdout).not.toContain('secret')
+    expect(out(run(home, stopAt(dir, 'Done again.')))).toEqual({})
+    await callBoard(boardCall('pace_say', { to: 'a-codex-1', body: 'and again' }), FROM_PI, dir, Date.now())
+    // The first is still unread: the board says there are two, which is news
+    expect(out(run(home, stopAt(dir, 'Done.'))).reason).toContain('2 messages')
+  })
+
+  test('a prompt of the person\'s carries what is unread as context, once, and the Stop after it does not tell it again', async () => {
+    const dir = repoWork()
+    const home = homeWith()
+    await messaged(dir)
+    const r = out(run(home, promptAt(dir, 'carry on')))
+    expect(r.hookSpecificOutput).toEqual({ hookEventName: 'UserPromptSubmit', additionalContext: WAKE })
+    expect(out(run(home, promptAt(dir, 'carry on')))).toEqual({})
+    expect(out(run(home, stopAt(dir, 'Done.')))).toEqual({})
+  })
+
+  test('a wait on a message is cleared by one from a second session, at the Stop, before the wake text', async () => {
+    const dir = repoWork()
+    const home = homeWith()
+    await callBoard(boardCall('pace_say', { to: 'all', body: 'register me' }), CODEX, dir, Date.now())
+    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    expect(mcpCall(home, 'pace_wait', { items: [{ kind: 'message', max: 60 }] }).isError).toBe(false)
+    await callBoard(boardCall('pace_say', { to: 'a-codex-1', body: 'ping' }), FROM_PI, dir, Date.now())
+    const r = out(run(home, stopAt(dir, 'Waiting.'), { PACE_HOOK_BUDGET_MS: '4000' }))
+    expect(r.decision).toBe('block')
+    expect(r.reason).toContain('a message from a-pi-2')
+  })
+
+  test('a folder outside any repo, or a message for another agent, tells the session nothing', async () => {
+    const home = homeWith()
+    expect(out(run(home, stopAt(work(), 'Done.')))).toEqual({})
+    const dir = repoWork()
+    await callBoard(boardCall('pace_say', { to: 'all', body: 'register me' }), CODEX, dir, Date.now())
+    await callBoard(boardCall('pace_say', { to: 'a-pi-2', body: 'not for codex' }), FROM_PI, dir, Date.now())
+    expect(out(run(home, stopAt(dir, 'Done.')))).toEqual({})
   })
 })

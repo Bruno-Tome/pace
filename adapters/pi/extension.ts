@@ -24,7 +24,8 @@ import { isJsonPlan } from '../../core/paths.ts'
 import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line } from '../../core/view.ts'
 import { showInSplit } from '../tmux.ts'
 import { stepsOf, planState, type PlanState, HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
-import { callBoard } from '../board-port.ts'
+import { boardReading, callBoard, type Session } from '../board-port.ts'
+import { startBoardWake } from '../board-wake.ts'
 import { nodeRunHost } from '../run-host.ts'
 import { planGuard, type PlanGuard } from '../plan-guard.ts'
 import { PI_THINKING, thinkingFor } from './commands.ts'
@@ -326,6 +327,12 @@ export default function pace(pi: Pi): void {
   /** A prompt for pi: now when it is idle, after the run under way otherwise */
   const send = (ctx: Ctx, text: string) => pi.sendUserMessage(text, ctx.isIdle && !ctx.isIdle() ? { deliverAs: 'followUp' } : undefined)
 
+  /** Who pi is on the board: its host, its session id and its pane (none outside tmux); the one identity its board tools register under and the board is read as */
+  const boardWho = (): Session => ({ host: 'pi', provider: 'pi', session: last?.sessionManager.getSessionId() ?? null, pane: process.env.TMUX_PANE || null })
+  /** A turn is under way, from the prompt reaching the model to pi settling: the board does not wake the session meanwhile */
+  let busy = false
+  let wake: { check(): Promise<boolean>; stop(): void } | null = null
+
   /** The run: core/run.ts's machine on the Node host, over pi's ways of sending a prompt and saying a thing; rebuilt at each session start from what the feed stores */
   let rn: Runner | null = null
   /** The plan file's guard, made with the runner: pace's own writes of the plan move its baseline, a model's do not */
@@ -343,6 +350,7 @@ export default function pace(pi: Pi): void {
       send: async text => { send(last ?? ctx, text) },
       say: text => { if (!muted) (last ?? ctx).ui.notify(`pace: ${text}`, 'info') },
       wrote: (path, text) => g.wrote(path, text),
+      board: () => boardReading(boardWho(), (last ?? ctx).cwd),
     }, {
       run: () => rn!.state(),
       save: async r => { setAuto(last ?? ctx, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
@@ -415,7 +423,7 @@ export default function pace(pi: Pi): void {
       async execute(_id: string, params: unknown) {
         if (isBoardTool(t.name)) {
           const c = boardCallOf(t.name, params ?? {})
-          const said = 'result' in c ? c.result : await callBoard(c.call, { host: 'pi', provider: 'pi', session: last?.sessionManager.getSessionId() ?? null, pane: process.env.TMUX_PANE || null }, last?.cwd ?? process.cwd())
+          const said = 'result' in c ? c.result : await callBoard(c.call, boardWho(), last?.cwd ?? process.cwd())
           if (!said.ok) throw new Error(said.text)
           return { content: [{ type: 'text', text: said.text }], details: {} }
         }
@@ -464,6 +472,7 @@ export default function pace(pi: Pi): void {
   }
 
   pi.on('before_agent_start', e => {
+    busy = true
     if (!prev) return undefined
     if (prefsIn(join(homedir(), PREFS_FILE)).onPace) {
       const level = pi.getThinkingLevel()
@@ -483,6 +492,14 @@ export default function pace(pi: Pi): void {
     prev = null
     rn = null
     safely(ctx)
+    // A message on the board wakes the session once its turn is over, with a run or none: told by the poll and as each turn settles; pi is asked too, for a prompt that has not yet begun a turn
+    wake?.stop()
+    busy = false
+    wake = startBoardWake({
+      who: boardWho(), cwd: ctx.cwd,
+      idle: () => !busy && (last?.isIdle ? last.isIdle() : true),
+      wake: text => pi.sendUserMessage(text),
+    })
     if (timer) clearInterval(timer)
     timer = setInterval(() => {
       if (!last) return
@@ -525,13 +542,18 @@ export default function pace(pi: Pi): void {
   pi.on('agent_settled', (_e, ctx) => {
     if (ownLevel != null) pi.setThinkingLevel(ownLevel)
     ownLevel = null
+    busy = false
     safely(ctx)
+    void wake?.check()
     try {
       if (prev?.snapshot.auto) void turnEnded(ctx, answer, aborted).catch(() => {})
       else upkeepAfter(ctx)
     } catch {}
   })
   pi.on('session_shutdown', (_e, ctx) => {
+    wake?.stop()
+    wake = null
+    busy = false
     if (timer) clearInterval(timer)
     if (holdTimer) clearTimeout(holdTimer)
     holdTimer = null

@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { mock } from 'node:test'
 
 import { describe, expect, test } from '../../testing/node.ts'
 import { feedFile, feedOf } from '../../core/host.ts'
@@ -15,6 +16,8 @@ import { sha256Hex } from '../../core/account.ts'
 import { convertMarkdown, planText, seedRun } from '../../core/planconvert.ts'
 import { readRunFile } from '../../core/runfile.ts'
 import { sealed } from '../../core/seal.ts'
+import { boardCallOf, type BoardToolCall } from '../../core/api.ts'
+import { callBoard } from '../board-port.ts'
 import { readBoardStore } from '../board-store.ts'
 import { readFeeds } from '../log.ts'
 import extension from './extension.ts'
@@ -937,6 +940,69 @@ describe('a plan file guarded in pi', () => {
     expect(readFileSync(join(cwd, PLAN), 'utf8')).toBe(mine)
     expect(existsSync(join(cwd, PLAN + '.rejected'))).toBe(false)
     expect(drawn.notes.some(n => n.includes('pace put it back'))).toBe(false)
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+})
+
+/** A scratch git repo with a plan in it, where pi runs and the board is */
+function repoWork(): string {
+  const root = realpathSync(work())
+  for (const a of [['init', '-q', '-b', 'trunk'], ['add', '.'], ['commit', '-q', '-m', 'x']]) execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...a], { cwd: root, stdio: 'ignore' })
+  return root
+}
+const boardCall = (name: string, input: unknown): BoardToolCall => {
+  const r = boardCallOf(name, input)
+  if (!('call' in r)) throw new Error(r.result.text)
+  return r.call
+}
+/** A second session on the board: Codex, writing to pi's agent (the first on the board: a-pi-1) */
+const FROM_CODEX = { host: 'codex', provider: 'codex', session: 'c-1', pane: null }
+const WAKE = 'pace: a message for you is on the board, from a-codex-2: read it with pace_inbox.'
+
+describe('the board wakes pi', () => {
+  test('a message wakes the idle session once, with the wake text and never the words, not while a turn is under way, and not again for the same message', async () => {
+    home()
+    const root = repoWork()
+    mock.timers.enable({ apis: ['setInterval'] })
+    try {
+      const { pi, fire, drawn, tools } = fakePi({ cwd: root })
+      extension(pi)
+      await fire('session_start', { reason: 'startup' })
+      await tools.get('pace_say')!.execute('1', { to: 'all', body: 'register me' })
+      await fire('before_agent_start', { systemPrompt: 'p' })
+      await callBoard(boardCall('pace_say', { to: 'a-pi-1', body: 'secret words', kind: 'question' }), FROM_CODEX, root, Date.now())
+      mock.timers.tick(15_000)
+      await new Promise(r => setTimeout(r, 50))
+      expect(drawn.sent).toEqual([])
+      await fire('agent_settled')
+      await new Promise(r => setTimeout(r, 50))
+      expect(drawn.sent).toEqual([WAKE])
+      expect(drawn.sent.join()).not.toContain('secret')
+      mock.timers.tick(15_000)
+      await fire('before_agent_start', { systemPrompt: 'p' })
+      await fire('agent_settled')
+      await new Promise(r => setTimeout(r, 50))
+      expect(drawn.sent).toEqual([WAKE])
+      await fire('session_shutdown', { reason: 'quit' })
+    } finally {
+      mock.timers.reset()
+    }
+  })
+
+  test('a wait on a message is cleared by one from a second session', async () => {
+    home()
+    const root = repoWork()
+    const { pi, fire, drawn, pace, tools } = fakePi({ cwd: root })
+    extension(pi)
+    await pace('auto PLAN.md')
+    await fire('input', { source: 'extension' })
+    await tools.get('pace_say')!.execute('1', { to: 'all', body: 'register me' })
+    await tools.get('pace_wait')!.execute('2', { items: [{ kind: 'message', max: 600 }] })
+    await callBoard(boardCall('pace_say', { to: 'a-pi-1', body: 'ping' }), FROM_CODEX, root, Date.now())
+    const before = drawn.sent.length
+    await settle(fire, reply({ text: 'Waiting.' }))
+    await until(() => drawn.sent.length > before)
+    expect(drawn.sent.slice(before).join('\n')).toContain('a message from a-codex-2')
     await fire('session_shutdown', { reason: 'quit' })
   })
 })

@@ -25,6 +25,7 @@ import { commandOf } from '../../core/command.ts'
 import { feedFile, harnessIdOf, type PaceFeed } from '../../core/host.ts'
 import { eventsOf } from '../../core/log.ts'
 import { snapshotOf } from '../../core/model.ts'
+import { boardtools } from '../../core/api.ts'
 import { guardPlanText, planState, keepRun, drive, idle, markerEvents, plainText, plansFor, route, viewLines, liveOf, autoOfRun, protocol, type Host, type PaceAction, type PaceView, type Run, type RunEvent } from '../../core/api.ts'
 import { paceArgsOf } from '../../core/command.ts'
 import { emailOfJwt } from '../../core/account.ts'
@@ -35,7 +36,8 @@ import { inboxFrom, readRunFile, runPath, type RunFile } from '../mcp/state.ts'
 import { commandLine, paneOfEnv } from '../../core/tmux.ts'
 import { hostKeyOf } from '../../core/viewspec.ts'
 import { showInSplit } from '../tmux.ts'
-import { carry, dueEvents, fileIO, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
+import { boardReading } from '../board-port.ts'
+import { carry, codexWho, dueEvents, fileIO, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
 import { codexMetered, hookInputOf, nextFeed, rolloutOf, type HookInput, type RolloutLast } from './rollout.ts'
 
 /** Where the hook keeps how far into a session's rollout it has read, relative to the home directory */
@@ -45,6 +47,9 @@ const cursorFile = (session: string) => `.local/state/pace/codex/${session.repla
 const planBaseFile = (session: string) => cursorFile(session).replace(/\.json$/, '.plan-base.json')
 /** Where the hook keeps the refusals already said in a session (a run file refused, a tick refused), so each is said once */
 const toldFile = (session: string) => cursorFile(session).replace(/\.json$/, '.told.json')
+
+/** Where the hook keeps what the board has already told the session (the told of core/boardtools.ts wakeOf): the unread messages it was woken for, so each is told once */
+const boardToldFile = (session: string) => cursorFile(session).replace(/\.json$/, '.board-told.json')
 
 /** Where the hook keeps the warnings already said, shared by Codex's sessions, relative to the home directory */
 const ALERTED_FILE = '.local/state/pace/codex/alerted.json'
@@ -417,6 +422,22 @@ async function atStop(home: string, input: HookInput, feed: PaceFeed): Promise<O
   return said ? { systemMessage: said } : {}
 }
 
+/**
+ * What the board has for the session that it has not been told: the wake text (it says who wrote and never what), and what was told is kept in the session's own file so a message is told once.
+ * Nothing can wake an idle Codex session: there is no process to speak to it, so the text goes where Codex asks a hook, at a Stop (the turn goes on) and a prompt (as context).
+ */
+function boardWake(home: string, input: HookInput): string | null {
+  try {
+    const path = join(home, boardToldFile(input.session))
+    const told = readJson(path)
+    const r = boardtools.wakeOf(boardReading(codexWho(), input.cwd), typeof told === 'string' ? told : '')
+    if (r.told !== told) writeAtomically(path, JSON.stringify(r.told))
+    return r.text
+  } catch {
+    return null
+  }
+}
+
 /** The warnings not yet said in this window, said once across Codex's sessions */
 function warnings(home: string, feed: PaceFeed): string | null {
   const path = join(home, ALERTED_FILE)
@@ -452,6 +473,14 @@ async function main(): Promise<void> {
       const s = new Session(home, input.cwd, feed)
       if (live(s.run)) { await s.turn(); await s.dispatch([{ at: Date.now(), kind: 'turn.end', why: 'interrupt', running: false }]); await s.save(); out = s.said(out) }
     }
+  }
+  // A message on the board goes on where nothing else decides: a Stop that would end the turn goes on with it; a prompt of the person's carries it as context
+  if (input.event === 'Stop' && !out.decision) {
+    const text = boardWake(home, input)
+    if (text) out = { ...out, decision: 'block', reason: text }
+  } else if (input.event === 'UserPromptSubmit' && args == null) {
+    const text = boardWake(home, input)
+    if (text) out = { ...out, hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: [out.hookSpecificOutput?.additionalContext, text].filter(Boolean).join('\n\n') } }
   }
   const warning = warnings(home, feed)
   if (warning) out = { ...out, systemMessage: out.systemMessage ? `${out.systemMessage}\n${warning}` : warning }

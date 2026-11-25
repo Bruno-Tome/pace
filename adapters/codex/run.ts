@@ -10,9 +10,16 @@ import { isAbsolute, join, resolve } from 'node:path'
 
 import { patchPlan, tickPlan, type PlanIO, type Ticker, idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem } from '../../core/api.ts'
 import { isJsonPlan } from '../../core/paths.ts'
+import { boardReading, type Session } from '../board-port.ts'
 import type { PaceFeed } from '../../core/host.ts'
 import { snapshotOf } from '../../core/model.ts'
 import { roomOf, type Room } from '../../core/throttle.ts'
+
+/**
+ * Who Codex is on the board: the one identity the MCP server registers its board tools under (adapters/mcp/session.ts: host and provider from its key, no session id, the tmux pane),
+ * and so the one the board is read as here; any other would read as an agent that is not on the board
+ */
+export const codexWho = (): Session => ({ host: 'codex', provider: 'codex', session: null, pane: process.env.TMUX_PANE || null })
 
 /** The run a feed stores, or none */
 export const runOfFeed = (feed: PaceFeed): Run => (feed.snapshot.auto ? runOfAuto(feed.snapshot.auto) : idle())
@@ -88,8 +95,8 @@ export function lookAtWait(run: Run, cwd: string, now: number): RunEvent[] {
     try {
       const reading = probe.kind === 'file'
         ? { exists: existsSync(isAbsolute(probe.path) ? probe.path : join(cwd, probe.path)) }
-        // Codex does not read the board for a wait yet: the item clears saying so, as a probe that cannot be read does
-        : probe.kind === 'board' ? { board: null }
+        // A board that cannot be read (outside a repo, a store that is refused) reads as null: the item clears saying so
+        : probe.kind === 'board' ? { board: boardReading(codexWho(), cwd) }
         : (() => { try { return { code: 0, stdout: execFileSync(probe.command, probe.args, { cwd, encoding: 'utf8', timeout: 20_000 }) } } catch (e) { const c = (e as { status?: unknown }).status; return { code: typeof c === 'number' ? c : 127, stdout: String((e as { stdout?: unknown }).stdout ?? '') } } })()
       r = readProbe(item, reading)
     } catch { r = { state: 'unreadable' as const, text: 'could not read the wait' } }
