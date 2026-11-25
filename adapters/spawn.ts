@@ -86,6 +86,28 @@ export async function startSpawn(o: SpawnJob): Promise<SpawnResult> {
   return { ok: true, agent, pane: opened.pane, folder }
 }
 
+export type AnswerJob = Omit<SpawnJob, 'mode'> & {
+  /** The person's answer: start it, or do not */
+  approve: boolean
+}
+
+/**
+ * The person answers a spawn that waits for them (canSpawn said `ask`): the board records them as the one who decided, and an approval is carried out at once, in the
+ * mode `ask` (the harness asked, so the agent it starts never runs looser than that). A spawn already decided is not answered twice.
+ */
+export async function answerSpawn(o: AnswerJob): Promise<(SpawnResult & { approved?: true }) | { ok: true; approved: false }> {
+  const read = await o.board.read()
+  if (read.state !== 'ok' && read.state !== 'prev') return { ok: false, why: 'the board cannot be read' }
+  const spawn = read.value.spawns[o.spawn]
+  if (!spawn) return { ok: false, why: `no spawn ${o.spawn}` }
+  if (spawn.state !== 'pending') return { ok: false, why: `${o.spawn} is ${spawn.state}, not waiting for the person` }
+  const decided = await o.board.update(b => boards.decideSpawn(b, { at: o.now, spawn: o.spawn, state: o.approve ? 'approved' : 'denied', by: 'user' }))
+  if (!decided.ok) return { ok: false, why: decided.error }
+  if (!o.approve) return { ok: true, approved: false }
+  const r = await startSpawn({ ...o, mode: 'ask' })
+  return r.ok ? { ...r, approved: true } : r
+}
+
 /** The machine's: git and tmux, run as argv with a time limit each */
 export function nodeSpawnPort(run: (argv: readonly string[]) => string = argv => execFileSync(argv[0]!, argv.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15_000 })): SpawnPort {
   const said = (e: unknown): string => {

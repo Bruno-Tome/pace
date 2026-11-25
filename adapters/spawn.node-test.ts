@@ -10,7 +10,7 @@ import { fakeTmux } from '../testing/fake-tmux.ts'
 import { board as boards } from '../core/api.ts'
 import { defaultFleet, type Fleet } from '../core/fleetfile.ts'
 import { nodeBoardPort } from './board-port.ts'
-import { nodeSpawnPort, startSpawn, type SpawnPort } from './spawn.ts'
+import { answerSpawn, nodeSpawnPort, startSpawn, type SpawnPort } from './spawn.ts'
 
 const NOW = 1_800_000_000_000
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
@@ -202,5 +202,53 @@ describe('the machine\'s port', () => {
   test('a tmux that fails is said, not thrown', async () => {
     const port = nodeSpawnPort(() => { throw Object.assign(new Error('x'), { stderr: 'no server running on /tmp/tmux\nmore' }) })
     expect(await port.openWindow({ name: 'n', cwd: '/', argv: ['a'], session: null, keepOnExit: false })).toEqual({ ok: false, why: 'no server running on /tmp/tmux' })
+  })
+})
+
+describe('the person answers a spawn that waits for them', () => {
+  test('approving records the person, starts the agent in the mode the harness asked in, and the spawn is started', async () => {
+    const w = await world('review', { state: 'pending' })
+    const { port, calls } = fakePort()
+    const { mode: _m, ...job } = w.job(port)
+    const r = await answerSpawn({ ...job, approve: true })
+    expect(r).toMatchObject({ ok: true, approved: true, folder: w.root })
+    expect(calls).toEqual(['window'])
+    const s = w.read().spawns[w.spawn]!
+    expect(s).toMatchObject({ state: 'started', approvedBy: 'user' })
+    expect(w.read().agents[(r as { agent: string }).agent]).toMatchObject({ template: 'review', pane: '%31' })
+  })
+
+  test('denying starts nothing and leaves the spawn denied', async () => {
+    const w = await world('review', { state: 'pending' })
+    const { port, calls } = fakePort()
+    const { mode: _m, ...job } = w.job(port)
+    const r = await answerSpawn({ ...job, approve: false })
+    expect(r).toEqual({ ok: true, approved: false })
+    expect(calls).toEqual([])
+    expect(w.read().spawns[w.spawn]).toMatchObject({ state: 'denied', approvedBy: null, agent: null })
+  })
+
+  test('a spawn already decided cannot be answered again, and nothing starts', async () => {
+    const w = await world('review', { state: 'approved' })
+    const { port, calls } = fakePort()
+    const { mode: _m, ...job } = w.job(port)
+    expect(await answerSpawn({ ...job, approve: true })).toEqual({ ok: false, why: `${w.spawn} is approved, not waiting for the person` })
+    expect(calls).toEqual([])
+  })
+
+  test('a spawn that is not on the board is said so', async () => {
+    const w = await world('review', { state: 'pending' })
+    const { mode: _m, ...job } = w.job(fakePort().port)
+    expect(await answerSpawn({ ...job, spawn: 's99', approve: true })).toEqual({ ok: false, why: 'no spawn s99' })
+  })
+
+  test('an approved spawn that cannot be carried out is failed on the board and the person is told why', async () => {
+    const w = await world('review', { state: 'pending' })
+    const { port } = fakePort({ openWindow: () => ({ ok: false, why: 'no tmux' }) })
+    const { mode: _m, ...job } = w.job(port)
+    const r = await answerSpawn({ ...job, approve: true })
+    expect(r).toMatchObject({ ok: false })
+    expect((r as { why: string }).why).toContain('no tmux')
+    expect(w.read().spawns[w.spawn]).toMatchObject({ state: 'failed', approvedBy: 'user' })
   })
 })
