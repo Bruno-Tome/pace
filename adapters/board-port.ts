@@ -10,6 +10,7 @@ import { board, boardtools, type BoardReading, type BoardToolCall, type PaceActi
 import type { HostMode, SpawnRoom } from '../core/spawn.ts'
 import { readBoardStore, updateBoard } from './board-store.ts'
 import { readFleetFiles } from './fleet-store.ts'
+import { reapBoard, type ReapPort } from './reap.ts'
 import { answerSpawn, nodeSpawnPort, startSpawn, type SpawnPort } from './spawn.ts'
 
 /** The board of the repo `cwd` is in, on disk, as the tools reach it */
@@ -64,7 +65,18 @@ export async function answerBoardSpawn(action: Extract<PaceAction, { kind: 'appr
 }
 
 /** What a host says of itself for `pace_spawn`: the mode of its harness (`unknown` where it cannot say, which asks the person), what it can read of a provider's quotas (none where it cannot), and, for a test, the home the machine's fleet is read from and the port that starts the agent */
-export type SpawnHost = { mode?: HostMode; room?: (provider: string) => SpawnRoom | Promise<SpawnRoom>; home?: string; port?: SpawnPort }
+export type SpawnHost = {
+  mode?: HostMode
+  room?: (provider: string) => SpawnRoom | Promise<SpawnRoom>
+  home?: string
+  port?: SpawnPort
+  /** Where agents that have ended are looked for before a call (adapters/reap.ts): the host's tmux and git; none, and the call looks at nothing */
+  reap?: ReapPort
+}
+
+/** When a repo's board was last looked at the machine for: a call does it at most once in this long */
+const REAP_EVERY_MS = 15_000
+const lastReap = new Map<string, number>()
 
 /** The repo's main checkout, where a spawned worktree is added from: the folder above the common git directory; the worktree itself where git cannot say */
 function repoRootOf(worktree: string): string {
@@ -94,5 +106,18 @@ export async function callBoard(call: BoardToolCall, who: Session, cwd: string, 
   const at = whereIs(cwd)
   const caller = { ...who, worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }
   const port = nodeBoardPort(cwd)
-  return boardtools.boardTool(call, caller, { ...port, spawning: nodeSpawning(caller, port, host) })
+  const spawning = nodeSpawning(caller, port, host)
+  if (host.reap) await reapOnce(caller, port, spawning, host.reap)
+  return boardtools.boardTool(call, caller, { ...port, spawning })
+}
+
+/** Looks at the machine for the repo's board, at most every 15 seconds, and never at the cost of the call: what fails here is not the caller's */
+async function reapOnce(caller: { worktree: string; now: number }, port: boardtools.BoardPort, spawning: boardtools.SpawnSide, reap: ReapPort): Promise<void> {
+  const key = repoRootOf(caller.worktree)
+  const was = lastReap.get(key)
+  if (was !== undefined && caller.now - was < REAP_EVERY_MS && caller.now >= was) return
+  lastReap.set(key, caller.now)
+  try {
+    await reapBoard({ board: port, port: reap, fleet: await spawning.fleet(), repoRoot: key, now: caller.now })
+  } catch {}
 }

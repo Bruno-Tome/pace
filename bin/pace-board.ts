@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { boardCallOf, type ToolResult } from '../core/api.ts'
 import type { HostMode } from '../core/spawn.ts'
 import { answerBoardSpawn, callBoard, tellBoard, type Session } from '../adapters/board-port.ts'
+import { nodeReapPort } from '../adapters/reap.ts'
 
 const refuse = (why: string): never => {
   process.stdout.write(JSON.stringify({ ok: false, text: why + ' Nothing was changed.' } satisfies ToolResult) + '\n')
@@ -46,6 +47,6 @@ if (mode !== undefined && mode !== 'auto' && mode !== 'ask' && mode !== 'unknown
 const read = boardCallOf(given.name as string, given.input ?? {}, typeof given.agentId === 'string' ? given.agentId : undefined)
 if (!('call' in read)) refuse(read.result.text.replace(/ Nothing was changed\.$/, ''))
 else {
-  const out = await callBoard(read.call, who as Session, given.cwd as string, Date.now(), mode ? { mode: mode as HostMode } : {})
+  const out = await callBoard(read.call, who as Session, given.cwd as string, Date.now(), { ...(mode ? { mode: mode as HostMode } : {}), reap: nodeReapPort() })
   process.stdout.write(JSON.stringify({ ok: out.ok, text: out.text }) + '\n')
 }

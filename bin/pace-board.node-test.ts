@@ -1,11 +1,12 @@
 // The board's tool for Claude Code, as the engine starts it (bin/pace-board.ts): one JSON call on stdin, one JSON answer on stdout, in a scratch repo. Run by Node: `node --test bin/pace-board.node-test.ts`.
 
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, realpathSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
+import { fakeTmux } from '../testing/fake-tmux.ts'
 
 const BIN = join(import.meta.dirname, 'pace-board.ts')
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
@@ -18,9 +19,9 @@ function repo(): string {
 const who = (session: string | null) => ({ host: 'claude', provider: 'claude', session, pane: null })
 
 /** Runs the bin as the engine does, `stdin` on its input, and answers its exit code and what it printed */
-function run(stdin: string): Promise<{ code: number | null; out: string }> {
+function run(stdin: string, env: Record<string, string> = {}): Promise<{ code: number | null; out: string }> {
   return new Promise(resolve => {
-    const child = spawn(process.execPath, [BIN], { stdio: ['pipe', 'pipe', 'ignore'] })
+    const child = spawn(process.execPath, [BIN], { stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, ...env } })
     setTimeout(() => child.kill(), 15_000).unref()
     let out = ''
     child.stdout.on('data', d => { out += d })
@@ -28,10 +29,47 @@ function run(stdin: string): Promise<{ code: number | null; out: string }> {
     child.stdin.end(stdin)
   })
 }
-const ask = async (cwd: string, session: string, name: string, input: object = {}, more: object = {}) => {
-  const r = await run(JSON.stringify({ name, input, who: who(session), cwd, ...more }))
+const ask = async (cwd: string, session: string, name: string, input: object = {}, more: object = {}, env: Record<string, string> = {}) => {
+  const r = await run(JSON.stringify({ name, input, who: who(session), cwd, ...more }), env)
   return { code: r.code, answer: JSON.parse(r.out.trim()) as { ok: boolean; text: string } }
 }
+
+describe('pace-board looks at the machine as the engine does', () => {
+  test('inside tmux, an agent whose pane has gone is gone by the next call: the bin asks tmux, and reads the answer', async () => {
+    const root = repo()
+    const tmux = fakeTmux()
+    tmux.seed('%1')
+    const env = { ...tmux.env, TMUX: 'fake,1,0' }
+    await ask(root, 'sess-a', 'pace_say', { to: 'all', body: 'register me' }, { who: { host: 'claude', provider: 'claude', session: 'sess-a', pane: '%9' } }, env)
+    const r = await ask(root, 'sess-b', 'pace_say', { to: 'all', body: 'hello' }, { who: { host: 'claude', provider: 'claude', session: 'sess-b', pane: '%1' } }, env)
+    expect(r.answer.ok).toBe(true)
+    expect(tmux.calls().some(c => c[0] === 'list-panes')).toBe(true)
+  })
+
+  test('outside tmux there is no server to ask: tmux is not run, and no agent is concluded gone from a pane', async () => {
+    const root = repo()
+    const tmux = fakeTmux()
+    const env = { ...tmux.env, TMUX: '' }
+    await ask(root, 'sess-a', 'pace_say', { to: 'all', body: 'register me' }, { who: { host: 'claude', provider: 'claude', session: 'sess-a', pane: '%9' } }, env)
+    await ask(root, 'sess-b', 'pace_say', { to: 'all', body: 'hello' }, { who: { host: 'claude', provider: 'claude', session: 'sess-b', pane: '%1' } }, env)
+    expect(tmux.calls()).toEqual([])
+    const files = execFileSync('git', ['-C', root, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim()
+    expect(JSON.parse(readFileSync(join(root, files, 'pace', 'board.json'), 'utf8')).agents['a-claude-1'].status).toBe('idle')
+  })
+
+  test('the board it leaves says the agent is gone', async () => {
+    const root = repo()
+    const tmux = fakeTmux()
+    tmux.seed('%1')
+    const env = { ...tmux.env, TMUX: 'fake,1,0' }
+    await ask(root, 'sess-a', 'pace_say', { to: 'all', body: 'register me' }, { who: { host: 'claude', provider: 'claude', session: 'sess-a', pane: '%9' } }, env)
+    await ask(root, 'sess-b', 'pace_say', { to: 'all', body: 'hello' }, { who: { host: 'claude', provider: 'claude', session: 'sess-b', pane: '%1' } }, env)
+    const files = execFileSync('git', ['-C', root, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim()
+    const text = readFileSync(join(root, files, 'pace', 'board.json'), 'utf8')
+    expect(JSON.parse(text).agents['a-claude-1'].status).toBe('gone')
+    expect(JSON.parse(text).agents['a-claude-2'].status).toBe('idle')
+  })
+})
 
 describe('pace-board', () => {
   test('pace_spawn is answered with the fleet\'s words, not as a host that cannot start agents', async () => {

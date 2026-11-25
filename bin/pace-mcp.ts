@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 import { callBoard } from '../adapters/board-port.ts'
+import { nodeReapPort } from '../adapters/reap.ts'
 import { serve } from '../adapters/mcp/server.ts'
 import { atOf } from '../adapters/mcp/session.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
@@ -18,5 +19,5 @@ const at = atOf(process.env, process.cwd())
 
 createInterface({ input: process.stdin }).on('line', line => {
   if (!line.trim()) return
-  void serve(files, dir, key, line, Date.now(), at, (call, who, cwd, now, mode) => callBoard(call, who, cwd, now, mode ? { mode } : {})).then(out => { if (out) process.stdout.write(JSON.stringify(out) + '\n') })
+  void serve(files, dir, key, line, Date.now(), at, (call, who, cwd, now, mode) => callBoard(call, who, cwd, now, { ...(mode ? { mode } : {}), reap: nodeReapPort() })).then(out => { if (out) process.stdout.write(JSON.stringify(out) + '\n') })
 })

@@ -25,6 +25,7 @@ import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAn
 import { showInSplit } from '../tmux.ts'
 import { stepsOf, planState, type PlanState, HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
 import { answerBoardSpawn, boardReading, callBoard, tellBoard, type Session } from '../board-port.ts'
+import { nodeReapPort } from '../reap.ts'
 import { startBoardWake } from '../board-wake.ts'
 import { nodeRunHost } from '../run-host.ts'
 import { planGuard, type PlanGuard } from '../plan-guard.ts'
@@ -426,7 +427,7 @@ export default function pace(pi: Pi): void {
       async execute(_id: string, params: unknown) {
         if (isBoardTool(t.name)) {
           const c = boardCallOf(t.name, params ?? {})
-          const said = 'result' in c ? c.result : await callBoard(c.call, boardWho(), last?.cwd ?? process.cwd())
+          const said = 'result' in c ? c.result : await callBoard(c.call, boardWho(), last?.cwd ?? process.cwd(), Date.now(), { reap: nodeReapPort() })
           if (!said.ok) throw new Error(said.text)
           return { content: [{ type: 'text', text: said.text }], details: {} }
         }

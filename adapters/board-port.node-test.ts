@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { boardCallOf, type BoardToolCall } from '../core/api.ts'
 import { answerBoardSpawn, boardReading, callBoard, tellBoard, whereIs } from './board-port.ts'
+import type { ReapPort } from './reap.ts'
 import type { SpawnPort } from './spawn.ts'
 import { defaultFleet } from '../core/fleetfile.ts'
 import { MACHINE_FLEET_FILE } from '../core/paths.ts'
@@ -229,5 +230,49 @@ describe('pace_spawn on a Node host', () => {
     expect(r.ok).toBe(false)
     expect(r.text).toContain('no template nope')
     expect(calls).toEqual([])
+  })
+})
+
+describe('a board call looks at the machine first, when the host asks for it', () => {
+  const OTHER = { host: 'claude', provider: 'claude', session: 's-9', pane: '%9' }
+  /** tmux's listing of panes, a line each, in the format core/tmux.ts asks for */
+  const listing = (...ids: string[]) => ids.map(id => [id, '/tmp', 'claude', '', '', '@1', 'main', '0'].join('\t')).join('\n') + '\n'
+  function tmuxPort(panes: () => string | null) {
+    let asked = 0
+    const port: ReapPort = { panes: () => { asked++; return panes() }, closePane: () => {}, dirty: () => false, removeWorktree: () => ({ ok: true }) }
+    return { port, asked: () => asked }
+  }
+  const status = (root: string, id: string) => boardReading(WHO, root)?.agents[id]
+
+  test('an agent whose pane has gone is gone by the next call, and the call goes on', async () => {
+    const root = repo()
+    await callBoard(call('pace_say', { to: 'all', body: 'register me' }), OTHER, root, 1000)
+    const { port } = tmuxPort(() => listing('%4'))
+    const r = await callBoard(call('pace_say', { to: 'all', body: 'hello' }), WHO, root, 2000, { reap: port })
+    expect(r.ok).toBe(true)
+    expect(status(root, 'a-claude-1')).toBe('gone')
+  })
+
+  test('only every fifteen seconds for a repo, and never without the host\'s port', async () => {
+    const root = repo()
+    const { port, asked } = tmuxPort(() => listing('%4'))
+    // a repo with no board has nothing to look at: the first call (without the port) only makes it
+    await callBoard(call('pace_say', { to: 'all', body: 'first' }), WHO, root, 500)
+    expect(asked()).toBe(0)
+    await callBoard(call('pace_say', { to: 'all', body: 'a' }), WHO, root, 1000, { reap: port })
+    await callBoard(call('pace_say', { to: 'all', body: 'b' }), WHO, root, 2000, { reap: port })
+    expect(asked()).toBe(1)
+    await callBoard(call('pace_say', { to: 'all', body: 'c' }), WHO, root, 17_000, { reap: port })
+    expect(asked()).toBe(2)
+    await callBoard(call('pace_say', { to: 'all', body: 'd' }), WHO, root, 40_000)
+    expect(asked()).toBe(2)
+  })
+
+  test('a port that fails does not fail the call', async () => {
+    const root = repo()
+    const port: ReapPort = { panes: () => { throw new Error('tmux is not there') }, closePane: () => {}, dirty: () => false, removeWorktree: () => ({ ok: true }) }
+    await callBoard(call('pace_say', { to: 'all', body: 'first' }), WHO, root, 500)
+    const r = await callBoard(call('pace_say', { to: 'all', body: 'hello' }), WHO, root, 1000, { reap: port })
+    expect(r.ok).toBe(true)
   })
 })
