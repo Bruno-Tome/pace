@@ -84,6 +84,12 @@ const retryToast = (c: Check, last: CheckRun): Effect => toast('The check ' + c.
 
 /** The plan's checks other than the goal's, which run by id as their moment comes (core/checks.ts says when) */
 const extrasOf = (s: Run): Check[] => { const goal = goalCheck(s)?.id; return (s.planChecks ?? []).filter(c => c.id !== goal) }
+/**
+ * Whether every plan check other than the goal's that gates the goal has passed on the plan as it stands: the run ends only then, as its run file says (one that has not run, is running, failed or
+ * ran on a plan that has changed since has not passed)
+ */
+const otherGoalsPass = (s: Run, revision: number, ticks: number, allDone: boolean, at: number): boolean =>
+  checkOf(extrasOf(s).filter(c => c.gate === 'goal'), checksAt(s, revision, [], ticks, allDone), at).verdicts.every(v => v.kind === 'pass')
 /** The ids of the checks other than the goal's that are running now */
 const extrasRunning = (s: Run): string[] => { const goal = goalCheck(s)?.id; return Object.entries(s.checks ?? {}).filter(([id, st]) => st.running && id !== goal).map(([id]) => id) }
 /** Whether any Check is out: the goal's, with its marker, or another's, in its state */
@@ -503,12 +509,15 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       const check = goalCheck(s)
       if (check) {
         // Asking runs it, unless it already passed on this very plan
+        // and runs every other check that gates the goal and has not passed on it, none already out
+        const others = (n: Run): Run => extrasOf(n).filter(c => c.gate === 'goal' && !n.checks?.[c.id]?.running && checkOf([c], checksAt(n, revision, [c.id], ticks), at).start.length > 0).reduce((m, c) => startExtra(m, fx, c, revision, ticks, at), n)
         if (!checkOf([check], checksAt(s, revision, [check.id], ticks), at).start.length) {
-          // A pass already on this plan ends the run unless the plan is a plan file with steps left
+          // A pass already on this plan ends the run unless the plan is a plan file with steps left, or another goal check has not passed
+          if (!otherGoalsPass(s, revision, ticks, true, at)) return counted(withProgress(others(s), progressOf(steps)))
           if (isJsonPlan(s.plan) && steps.some(x => x.state !== 'done')) return counted(withProgress(s, progressOf(steps)))
           return finish(s, fx, 'Goal reached: ' + u.goal)
         }
-        return counted(withProgress(startCheck(s, fx, check, revision, ticks, at), progressOf(steps)))
+        return counted(withProgress(others(startCheck(s, fx, check, revision, ticks, at)), progressOf(steps)))
       }
       if (u.phase === 'verify') return finish(s, fx, 'Goal verified: ' + u.goal)
       return counted({ ...s, verify: true })
@@ -582,6 +591,14 @@ function extraFinished(s: Run, e: Extract<RunEvent, { kind: 'check.finished' }>,
   const detail = checkWake(id, { result: e.result, exit: e.exit ?? null, seconds: (at - prev.running.startedAt) / 1000, current: e.revision === e.current, output: e.output ?? '' })
   const status = { pass: 'passed', fail: 'failed', timeout: 'timed out', unstarted: 'could not start' }[e.result]
   const wakeWith = (n: Run, wake?: string): Run => (s.phase === 'paused' ? { ...n, ...(wake ? { wake: [...(n.wake ?? []), wake] } : {}) } : endWait(n, id, status, detail, room, at, fx) ?? proceed(wake ? { ...n, wake: [...(n.wake ?? []), wake] } : n, room, at, fx))
+  // A goal-gated check ending last, with the goal's own already passed on the plan as it stands, is the goal reached: the run ends on every one of them
+  const u = ran.ultra
+  const goal = finishCheck(ran)
+  if (e.result === 'pass' && e.revision === e.current && check.gate === 'goal' && u && goal) {
+    const ticks = e.ticks ?? ran.seen!.ticks
+    const allDone = !isJsonPlan(ran.plan) || e.allTicked
+    if (checkOf([goal], checksAt(ran, e.current, [], ticks, allDone), at).done && otherGoalsPass(ran, e.current, ticks, allDone, at)) return finish(ran, fx, 'Goal reached: ' + u.goal)
+  }
   if (probe || e.revision !== e.current) return wakeWith(ran, detail)
   if (e.result === 'pass') return endWait(ran, id, status, detail, room, at, fx) ?? ran
   const owed = checkOf([check], checksAt(ran, e.current, [], e.ticks ?? ran.seen!.ticks), at)
@@ -844,12 +861,12 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       const wakeWith = (n: Run, wake?: string): Run => (s.phase === 'paused' ? { ...n, ...(wake ? { wake: [...(n.wake ?? []), wake] } : {}) } : endWait(n, check.id, status, detail, room, at, fx) ?? proceed(wake ? { ...n, wake: [...(n.wake ?? []), wake] } : n, room, at, fx))
       if (probe) {
         // With every step ticked, a pass on the plan as it stands is the goal reached all the same
-        if (e.result === 'pass' && e.revision === e.current && e.allTicked) return finish(ran, fx, 'Goal reached: ' + u.goal)
+        if (e.result === 'pass' && e.revision === e.current && e.allTicked && otherGoalsPass(ran, e.current, e.ticks ?? ran.done, true, at)) return finish(ran, fx, 'Goal reached: ' + u.goal)
         return wakeWith(ran, detail)
       }
       const owed = checkOf([check], checksAt(ran, e.current, [], e.ticks ?? ran.done, !isJsonPlan(ran.plan) || e.allTicked), at)
       // The plan's own Check is what says the goal holds, on the plan as it stands
-      if (owed.done) return finish(ran, fx, 'Goal reached: ' + u.goal)
+      if (owed.done && otherGoalsPass(ran, e.current, e.ticks ?? ran.done, !isJsonPlan(ran.plan) || e.allTicked, at)) return finish(ran, fx, 'Goal reached: ' + u.goal)
       // A step changed while the Check ran: its pass, or its failure, says nothing of the plan as it stands, so it runs again; so does a failed attempt with retries to go
       if (owed.start.length) {
         if (retries(owed)) fx.push(retryToast(check, recorded.last!))

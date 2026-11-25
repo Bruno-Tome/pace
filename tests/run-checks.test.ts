@@ -6,7 +6,9 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { lineCheck, type Check } from '../core/checks.ts'
 import type { Step } from '../core/plan.ts'
+import type { Plan } from '../core/planfile.ts'
 import { checkOfRun, idle, rearm, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
+import { runProblems, toRunFile } from '../core/runfile.ts'
 import type { Room } from '../core/throttle.ts'
 
 const T = Date.UTC(2026, 10, 23, 12)
@@ -270,5 +272,104 @@ describe('a run restarted or stopped with checks running', () => {
     const running = play([AUTO, PACE_TURN, TICK(1, ST('next', 'next', 'next'), 4), END]).state
     expect(checks(rearm(running, T).effects)).toEqual([{ revision: 3, id: 'lint' }])
     expect(play([{ kind: 'stop' }], running).effects.some(e => e.kind === 'killCheck')).toBe(true)
+  })
+})
+describe('the goal is reached when every check gated on the goal has passed on the plan as it stands (the run file says so)', () => {
+  const G1 = { ...GOAL, id: 'g1' }
+  const G2 = mk('g2', { gate: 'goal', when: 'last-step' })
+  const MANUAL = mk('audit-goal', { gate: 'goal', when: 'manual' })
+  const NEARLY: Step[] = [...ST('done', 'done'), { text: 'Step 3', state: 'now', section: 'A' }]
+  const setup = (planChecks: Check[] = [G1, G2]) => play([{ ...ULTRA_START, checks: planChecks }, PACE_TURN, TICK(3, NEARLY, 2)])
+  /** The goal's own check ends (no id), or another by its id, with every step ticked at revision 3 */
+  const end = (state: Run, id: string | undefined, result = 'pass') => play([{ ...finished(id as string, { allTicked: true, ticks: 3, result }), ...(id === undefined ? { check: undefined } : {}) }], state)
+  const goalReached = (fx: Effect[]) => JSON.stringify(fx).includes('Goal reached')
+  /** The run file this state writes, and what the plan says of it */
+  const fileProblems = (s: Run, planChecks: Check[]) => {
+    const file = toRunFile(s, { plan: { sha256: 'a'.repeat(64), revision: 3 }, steps: [{ id: 's1', state: 'done', substeps: {}, attempts: 0, done: { at: 1, evidence: 'x', commit: null, by: { session: 's', host: 'claude', model: 'opus', agent: null } }, assignee: null }], log: [] })
+    const plan = { checks: planChecks, steps: [{ id: 's1', substeps: [] }], revisions: [{}, {}, {}] } as unknown as Plan
+    return { file, problems: runProblems(file, plan).map(p => p.message) }
+  }
+
+  test('ticking the last step starts every goal check: the goal\'s own by its marker, the other by its id', () => {
+    expect(checks(setup().all)).toEqual([{ revision: 3 }, { revision: 3, id: 'g2' }])
+  })
+
+  test('the goal check passing first does not end the run while the other has not passed; the other passing then does, and the run file of each state is the plan\'s', () => {
+    const first = end(setup().state, undefined)
+    expect(first.state.phase).not.toBe('done')
+    expect(goalReached(first.effects)).toBe(false)
+    expect(fileProblems(first.state, [G1, G2]).file.phase).not.toBe('done')
+    const last = end(first.state, 'g2')
+    expect(last.state.phase).toBe('done')
+    expect(goalReached(last.effects)).toBe(true)
+    expect(fileProblems({ ...last.state, mode: 'ultra' }, [G1, G2]).problems).toEqual([])
+  })
+
+  test('the other passing first, then the goal check, ends it the same', () => {
+    const first = end(setup().state, 'g2')
+    expect(first.state.phase).not.toBe('done')
+    expect(goalReached(first.effects)).toBe(false)
+    const last = end(first.state, undefined)
+    expect(last.state.phase).toBe('done')
+    expect(goalReached(last.effects)).toBe(true)
+    expect(fileProblems({ ...last.state, mode: 'ultra' }, [G1, G2]).problems).toEqual([])
+  })
+
+  test('a goal check that failed keeps the run from ending, in either order', () => {
+    const failedFirst = end(end(setup().state, 'g2', 'fail').state, undefined)
+    expect(failedFirst.state.phase).not.toBe('done')
+    expect(goalReached(failedFirst.effects)).toBe(false)
+    const failedLast = end(end(setup().state, undefined).state, 'g2', 'fail')
+    expect(failedLast.state.phase).not.toBe('done')
+    expect(goalReached(failedLast.effects)).toBe(false)
+  })
+
+  test('a goal check that runs only when asked is owed a pass too', () => {
+    const out = end(setup([G1, MANUAL]).state, undefined)
+    expect(out.state.phase).not.toBe('done')
+    expect(goalReached(out.effects)).toBe(false)
+  })
+
+  test('the last of three to pass ends it, whichever it is, and not before', () => {
+    const G3 = mk('g3', { gate: 'goal', when: 'last-step' })
+    const s0 = setup([G1, G2, G3]).state
+    const a = end(end(s0, 'g2').state, 'g3')
+    expect(a.state.phase).not.toBe('done')
+    const b = end(end(s0, undefined).state, 'g3')
+    expect(b.state.phase).not.toBe('done')
+    expect(goalReached(b.effects)).toBe(false)
+    expect(end(b.state, 'g2').state.phase).toBe('done')
+    expect(end(a.state, undefined).state.phase).toBe('done')
+  })
+
+  test('a goal check the model asked for (pace_check), passing with every step ticked, does not end it while the other has not passed', () => {
+    const probed = (planChecks: Check[]) => play([{ ...ULTRA_START, checks: planChecks }, PACE_TURN, { kind: 'tool', call: { tool: 'pace_check' }, steps: NEARLY, revision: 3, ticks: 2 }]).state
+    expect(probed([G1, G2]).check).toEqual({ revision: 3, probe: true })
+    const out = end(probed([G1, G2]), undefined)
+    expect(out.state.phase).not.toBe('done')
+    expect(goalReached(out.effects)).toBe(false)
+    expect(end(probed([G1]), undefined).state.phase).toBe('done')
+  })
+
+  test('pace_goal runs every goal check now: with the goal\'s own already passed it starts the other, and the run ends when that passes', () => {
+    const ALL: Step[] = ST('done', 'done', 'done')
+    const probed = play([{ ...ULTRA_START, checks: [G1, G2] }, PACE_TURN, { kind: 'tool', call: { tool: 'pace_check' }, steps: ALL, revision: 3, ticks: 3 }]).state
+    const passed = end(probed, undefined).state
+    const asked = play([{ kind: 'tool', call: { tool: 'pace_goal' }, steps: ALL, revision: 3, ticks: 3 }], passed)
+    expect(goalReached(asked.effects)).toBe(false)
+    expect(asked.state.phase).not.toBe('done')
+    expect(checks(asked.effects)).toEqual([{ revision: 3, id: 'g2' }])
+    expect(end(asked.state, 'g2').state.phase).toBe('done')
+  })
+
+  test('pace_goal with nothing passed yet starts the goal check and every other goal check', () => {
+    const out = play([{ ...ULTRA_START, checks: [G1, G2] }, PACE_TURN, { kind: 'tool', call: { tool: 'pace_goal' }, steps: ST('done', 'done', 'done'), revision: 3, ticks: 3 }])
+    expect(checks(out.all)).toEqual([{ revision: 3 }, { revision: 3, id: 'g2' }])
+  })
+
+  test('with one goal check the pass ends the run, as it did', () => {
+    const out = end(setup([G1]).state, undefined)
+    expect(out.state.phase).toBe('done')
+    expect(goalReached(out.effects)).toBe(true)
   })
 })
