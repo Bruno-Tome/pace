@@ -306,3 +306,40 @@ describe('processes writing at once', () => {
     rmSync(files.boardDir, { recursive: true, force: true })
   })
 })
+
+describe('processes claiming at once', () => {
+  test('exactly one of two agents gets the open task, and the board reads ok', async () => {
+    const { main } = repo()
+    const files = boardFilesOf(main)!
+    const info = (role: string) => ({ host: 'claude', template: null, role, provider: 'anthropic', pane: null, session: null, worktree: main, branch: null, capabilities: [], parent: null })
+    ok(updateBoard(main, b => board.heartbeat(b, { at: 1, agent: 'a-claude-1', info: info('implementer') })))
+    ok(updateBoard(main, b => board.heartbeat(b, { at: 1, agent: 'a-claude-2', info: info('implementer') })))
+    const made = ok(updateBoard(main, b => board.delegate(b, { at: 2, from: null, title: 't', brief: 'b', role: 'implementer', files: ['x.ts'] })))
+    const task = (made as unknown as { id: string }).id
+    const script = (agent: string) => `
+      import { updateBoard } from ${JSON.stringify(join(import.meta.dirname, 'board-store.ts'))}
+      import { claim } from ${JSON.stringify(join(import.meta.dirname, '..', 'core', 'board.ts'))}
+      let won = 0
+      for (let i = 0; i < 20; i++) {
+        const r = updateBoard(${JSON.stringify(main)}, b => claim(b, { at: 3 + i, agent: '${agent}', task: '${task}' }))
+        if (r.ok) won++
+      }
+      console.log(won)`
+    const runs = ['a-claude-1', 'a-claude-2'].map(who => new Promise<{ code: number; won: number }>(resolve => {
+      const child = spawn(process.execPath, ['--input-type=module', '-e', script(who)], { stdio: ['ignore', 'pipe', 'inherit'] })
+      let out = ''
+      child.stdout.on('data', d => { out += d })
+      child.on('exit', code => resolve({ code: code ?? -1, won: Number(out.trim()) }))
+    }))
+    const done = await Promise.all(runs)
+    expect(done.map(d => d.code)).toEqual([0, 0])
+    expect(done.map(d => d.won).sort()).toEqual([0, 1])
+    const seen = readBoardStore(main)
+    expect(seen.state).toBe('ok')
+    if (seen.state !== 'ok') return
+    expect(seen.value.tasks[task]!.state).toBe('claimed')
+    expect(seen.value.claims.length).toBe(1)
+    expect(board.invariants(seen.value)).toEqual([])
+    rmSync(files.boardDir, { recursive: true, force: true })
+  })
+})

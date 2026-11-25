@@ -435,3 +435,77 @@ describe('the person on the board', () => {
     expect(forRole.title.endsWith('…')).toBe(true)
   })
 })
+
+
+describe('review, gone addressees and blank text', () => {
+  const result = { summary: 's', evidence: 'e', commit: 'abc', artifacts: [] }
+  /** a task of a-claude-1 for a-codex-2, holding x.ts, handed to review */
+  function inReview(): { b: Board; t: string } {
+    let b = ok(delegate(two(), { at: T0, from: 'a-claude-1', title: 'a', brief: 'b', to: 'a-codex-2', files: ['x.ts'] }))
+    const t = Object.keys(b.tasks)[0]!
+    b = ok(claim(b, { at: T0, agent: 'a-codex-2', task: t }))
+    b = ok(report(b, { at: T0 + 1, agent: 'a-codex-2', task: t, state: 'review', result }))
+    return { b, t }
+  }
+
+  test('the delegator closes a task in review, and a stranger cannot', () => {
+    const { b, t } = inReview()
+    const done = ok(report(b, { at: T0 + 2, agent: 'a-claude-1', task: t, state: 'done', result }))
+    expect(done.tasks[t]!.state).toBe('done')
+    expect(done.claims).toEqual([])
+    expect(invariants(done)).toEqual([])
+    expect(ok(report(b, { at: T0 + 2, agent: 'a-claude-1', task: t, state: 'failed', result })).tasks[t]!.state).toBe('failed')
+    let c = ok(heartbeat(b, { at: T0, agent: 'a-claude-3', info: info('planner') }))
+    expect(report(c, { at: T0 + 2, agent: 'a-claude-3', task: t, state: 'done', result })).toEqual({ ok: false, error: 'a-claude-3 does not hold ' + t })
+  })
+
+  test('a task in review goes back to running by its holder, its delegator or the person, and the holder holds it again', () => {
+    for (const who of ['a-codex-2', 'a-claude-1', null]) {
+      const { b, t } = inReview()
+      const back = ok(report(b, { at: T0 + 2, agent: who, task: t, state: 'running' }))
+      expect(back.tasks[t]!.state).toBe('running')
+      expect(back.agents['a-codex-2']).toMatchObject({ status: 'working', task: t })
+      expect(invariants(back)).toEqual([])
+    }
+  })
+
+  test('a holder that is gone frees the claims of its task in review, and the task keeps its state', () => {
+    const { b, t } = inReview()
+    expect(b.claims.length).toBe(1)
+    const gone = ok(heartbeat(b, { at: T0 + 2, agent: 'a-codex-2', status: 'gone' }))
+    expect(gone.tasks[t]!.state).toBe('review')
+    expect(gone.claims).toEqual([])
+    expect(invariants(gone)).toEqual([])
+    expect(report(gone, { at: T0 + 3, agent: 'a-claude-1', task: t, state: 'running' })).toEqual({ ok: false, error: 'a-codex-2 is gone' })
+    expect(ok(report(gone, { at: T0 + 3, agent: 'a-claude-1', task: t, state: 'done', result })).tasks[t]!.state).toBe('done')
+  })
+
+  test('nothing is said to an agent that is gone', () => {
+    const b = ok(heartbeat(two(), { at: T0 + 1, agent: 'a-codex-2', status: 'gone' }))
+    expect(say(b, { at: T0 + 2, from: 'a-claude-1', to: 'a-codex-2', kind: 'note', body: 'hi' })).toEqual({ ok: false, error: 'a-codex-2 is gone' })
+    expect(userSay(b, { at: T0 + 2, to: 'a-codex-2', body: 'hi' })).toEqual({ ok: false, error: 'a-codex-2 is gone' })
+  })
+
+  test('a brief that starts with a blank line is titled by its first line with text, and all and user are not roles', () => {
+    const t = Object.values(ok(userTask(two(), { at: T0, to: 'a-codex-2', body: '\n  \nfix it\nnow' })).tasks)[0]!
+    expect(t.title).toBe('fix it')
+    expect(userTask(two(), { at: T0, to: 'a-codex-2', body: ' \n ' })).toEqual({ ok: false, error: 'title: empty' })
+    expect(userTask(two(), { at: T0, to: 'all', body: 'x' })).toEqual({ ok: false, error: 'role: not a role name' })
+    expect(userTask(two(), { at: T0, to: 'user', body: 'x' })).toEqual({ ok: false, error: 'role: not a role name' })
+    expect(delegate(two(), { at: T0, from: null, title: 't', brief: 'b', role: 'all' })).toEqual({ ok: false, error: 'role: not a role name' })
+  })
+
+  test('text of only whitespace is refused', () => {
+    expect(say(two(), { at: T0, from: null, to: 'a-codex-2', kind: 'note', body: ' \n\t ' })).toEqual({ ok: false, error: 'body: empty' })
+    expect(delegate(two(), { at: T0, from: null, title: '   ', brief: 'b', to: 'a-codex-2' })).toEqual({ ok: false, error: 'title: empty' })
+    const { b, t } = inReview()
+    for (const state of ['review', 'done', 'failed'] as const) {
+      const r = report(b, { at: T0 + 2, agent: null, task: t, state: state === 'review' ? 'done' : state, result: { ...result, summary: '  ' } })
+      expect(r).toEqual({ ok: false, error: 'summary: empty' })
+    }
+    let w = ok(delegate(two(), { at: T0, from: null, title: 'a', brief: 'b', to: 'a-codex-2' }))
+    const id = Object.keys(w.tasks)[0]!
+    w = ok(claim(w, { at: T0, agent: 'a-codex-2', task: id }))
+    expect(report(w, { at: T0 + 2, agent: 'a-codex-2', task: id, state: 'review', result: { ...result, summary: ' ' } })).toEqual({ ok: false, error: 'summary: empty' })
+  })
+})

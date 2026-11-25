@@ -228,6 +228,9 @@ function release(b: Board, id: string): Board {
     tasks[a.task] = { ...t, state: 'open', to: null, role: t.role ?? a.role, worktree: null, at: { ...t.at, claimed: null } }
     claims = claims.filter(c => c.task !== a.task)
   }
+  // a task in review keeps its state but nobody is there to hold its paths
+  const held = Object.entries(tasks).filter(([, t]) => t.state === 'review' && t.to === id).map(([k]) => k)
+  if (held.length) claims = claims.filter(c => !held.includes(c.task))
   return { ...b, tasks, claims, agents: { ...b.agents, [id]: { ...a, status: 'gone', task: null } } }
 }
 
@@ -248,7 +251,8 @@ export function say(b: Board, c: SayCall): Next | Refused {
   if (c.from === null && c.to === 'user') return refuse('the user does not say to the user')
   if (!recipient(c.to)) return refuse('to: not an agent, all or role:<role>')
   if (AGENT_ID.test(c.to) && !b.agents[c.to]) return refuse(c.to + ' is not on the board')
-  if (!c.body) return refuse('body: empty')
+  if (AGENT_ID.test(c.to) && b.agents[c.to]!.status === 'gone') return refuse(c.to + ' is gone')
+  if (!c.body.trim()) return refuse('body: empty')
   if (c.body.length > BODY_MAX) return refuse('body: longer than ' + BODY_MAX)
   if (c.replyTo && !b.messages.some(m => m.id === c.replyTo)) return refuse('replyTo: no message ' + c.replyTo)
   if (c.task && !b.tasks[c.task]) return refuse('task: no task ' + c.task)
@@ -274,7 +278,7 @@ export function userSay(b: Board, c: UserSayCall): Next | Refused {
 export type UserTaskCall = { at: number; to: string; body: string }
 /** The person hands work to an agent (by id) or to any agent of a role: a task from nobody, titled by the first line of its brief */
 export function userTask(b: Board, c: UserTaskCall): Next | Refused {
-  const first = c.body.split('\n')[0]!.trim()
+  const first = c.body.split('\n').map(l => l.trim()).find(l => l) ?? ''
   const title = first.length > 80 ? first.slice(0, 79) + '…' : first
   return delegate(b, { at: c.at, from: null, title, brief: c.body, ...(AGENT_ID.test(c.to) ? { to: c.to } : { role: c.to }) })
 }
@@ -304,8 +308,8 @@ export function delegate(b: Board, c: DelegateCall): Next | Refused {
   if (c.to !== undefined && c.role !== undefined) return refuse('a task goes to an agent or a role, not both')
   if (c.to !== undefined && !b.agents[c.to]) return refuse(c.to + ' is not on the board')
   if (c.to !== undefined && b.agents[c.to]!.status === 'gone') return refuse(c.to + ' is gone')
-  if (c.role !== undefined && !/^[a-z0-9-]+$/.test(c.role)) return refuse('role: not a role name')
-  if (!c.title) return refuse('title: empty')
+  if (c.role !== undefined && (!/^[a-z0-9-]+$/.test(c.role) || c.role === 'all' || c.role === 'user')) return refuse('role: not a role name')
+  if (!c.title.trim()) return refuse('title: empty')
   if (c.brief.length > BRIEF_MAX) return refuse('brief: longer than ' + BRIEF_MAX)
   for (const n of c.needs ?? []) if (!b.tasks[n]) return refuse('needs: no task ' + n)
   const id = 't' + (b.rev + 1)
@@ -366,9 +370,18 @@ export function report(b: Board, c: ReportCall): Next | Refused {
   if (!t) return refuse('no task ' + c.task)
   if (t.state === 'open') return refuse(c.task + ' is not claimed')
   if (t.state === 'done' || t.state === 'failed' || t.state === 'cancelled') return refuse(c.task + ' is ' + t.state)
-  if (c.agent !== null && t.to !== c.agent) return refuse(c.agent + ' does not hold ' + c.task)
+  const closer = t.state === 'review' && c.agent !== null && c.agent === t.from && c.state !== 'review'
+  if (c.agent !== null && t.to !== c.agent && !closer) return refuse(c.agent + ' does not hold ' + c.task)
   if (c.state !== 'running' && !c.result) return refuse(c.state + ' needs a result')
-  if (t.state === 'review' && c.state !== 'done' && c.state !== 'failed') return refuse(c.task + ' is in review')
+  if (c.result && !c.result.summary.trim()) return refuse('summary: empty')
+  if (t.state === 'review' && c.state === 'review') return refuse(c.task + ' is in review')
+  if (t.state === 'review' && c.state === 'running') {
+    const h = b.agents[t.to!]!
+    if (h.status === 'gone') return refuse(t.to + ' is gone')
+    if (h.task) return refuse(t.to + ' already holds ' + h.task)
+    const task: Task = { ...t, state: 'running' }
+    return { ok: true, board: bump(b, { tasks: { ...b.tasks, [c.task]: task }, agents: { ...b.agents, [t.to!]: { ...h, status: 'working', task: c.task } } }) }
+  }
   const ending = c.state === 'done' || c.state === 'failed'
   const task: Task = { ...t, state: c.state, result: c.result ?? t.result, at: { ...t.at, finished: ending ? c.at : t.at.finished } }
   return { ok: true, board: bump(b, c.state === 'running' ? { tasks: { ...b.tasks, [c.task]: task } } : settle(b, c.task, task, ending)) }
