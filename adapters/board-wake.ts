@@ -12,6 +12,8 @@ export type BoardWake = {
   idle(): boolean
   /** Speaks to the session: a prompt, once the turn is over */
   wake(text: string): unknown
+  /** Tells the person that an agent asked them something, at once whatever the session is doing (a toast): once for the questions open, and again for a new one */
+  ask?(text: string): unknown
   /** How often the board is read, in ms (15 s) */
   every?: number
 }
@@ -19,13 +21,20 @@ export type BoardWake = {
 /** Starts the poll; `check` reads the board now (a host calls it as a turn ends) and says whether it woke the session; `stop` ends the poll for good */
 export function startBoardWake(o: BoardWake): { check(): Promise<boolean>; stop(): void } {
   let told = ''
+  let toldAsk = ''
   let stopped = false
   let reading = false
   const check = async (): Promise<boolean> => {
     if (stopped || reading) return false
     reading = true
     try {
-      const r = boardtools.wakeOf(boardReading(o.who, o.cwd), told)
+      const board = boardReading(o.who, o.cwd)
+      if (o.ask) {
+        const a = boardtools.askOf(board, toldAsk)
+        toldAsk = a.told
+        if (a.text !== null) await o.ask(a.text)
+      }
+      const r = boardtools.wakeOf(board, told)
       if (r.text === null) { told = r.told; return false }
       // Not told while the session is busy: it is told when it is idle, and what it was not told is still unread
       if (!o.idle()) return false

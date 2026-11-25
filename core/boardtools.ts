@@ -167,7 +167,7 @@ export function wakeOf(r: BoardReading | null, told: string): { text: string | n
 }
 
 /** What a board that cannot be updated says: why, in the words of what went wrong */
-function failure(r: { why: string; error: string }): ToolResult {
+export function failure(r: { why: string; error: string }): ToolResult {
   const lead = ({ busy: 'The board is busy: ', unreadable: 'The board file cannot be used: ', git: 'There is no board here: ' } as Record<string, string>)[r.why]
   return refused((lead ?? '') + r.error)
 }

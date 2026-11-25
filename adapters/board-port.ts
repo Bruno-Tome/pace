@@ -4,7 +4,7 @@
 import { execFileSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 
-import { board, boardtools, type BoardReading, type BoardToolCall, type ToolResult } from '../core/api.ts'
+import { board, boardtools, type BoardReading, type BoardToolCall, type PaceAction, type ToolResult } from '../core/api.ts'
 import { readBoardStore, updateBoard } from './board-store.ts'
 
 /** The board of the repo `cwd` is in, on disk, as the tools reach it */
@@ -32,6 +32,18 @@ export function boardReading(who: Session, cwd: string): BoardReading | null {
   if (loaded.state === 'refused') return null
   const b = loaded.state === 'none' ? board.emptyBoard({ root: at.worktree, commonDir: '' }) : loaded.value
   return boardtools.readingOf(b, { ...who, worktree: at.worktree })
+}
+
+/** The person's say or task (what /pace say and /pace task route to), carried out on the board of the repo a folder is in as the person, from nobody: what it made, or why it could not be made, in words for the person */
+export async function tellBoard(action: Extract<PaceAction, { kind: 'tell' | 'assign' }>, cwd: string, now: number = Date.now()): Promise<string> {
+  const said = action.kind === 'tell'
+  const r = updateBoard(cwd, b => (said ? board.userSay(b, { at: now, to: action.to, body: action.body }) : board.userTask(b, { at: now, to: action.to, body: action.body })))
+  if (!r.ok) return boardtools.failure(r).text
+  if (said) {
+    const m = r.board.messages.find(x => x.id === r.id)
+    return m?.kind === 'answer' ? `Answered ${action.to}'s question (${r.id}): it is in its inbox.` : `Said to ${action.to} (${r.id}).`
+  }
+  return `Handed ${r.id} to ${/^a-[a-z0-9]+-\d+$/.test(action.to) ? action.to : 'the role ' + action.to}: a handoff is in ${/^a-[a-z0-9]+-\d+$/.test(action.to) ? 'its inbox' : "its role's inboxes"}.`
 }
 
 /** What a host knows of the session that calls: its host and provider, its session id (none for a host that names none) and its tmux pane (none outside tmux) */

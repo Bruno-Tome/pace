@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { boardCallOf, type BoardToolCall } from '../core/api.ts'
-import { boardReading, callBoard, whereIs } from './board-port.ts'
+import { boardReading, callBoard, tellBoard, whereIs } from './board-port.ts'
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
 function repo(): string {
@@ -90,5 +90,35 @@ describe('what a waiting session reads of the board', () => {
     await callBoard(call('pace_say', { to: 'all', body: 'x' }), WHO, root, 1000)
     writeFileSync(join(root, '.git', 'pace', 'board.json'), '{')
     expect(boardReading(WHO, root)).toBe(null)
+  })
+})
+
+describe('the person\'s say and task, carried out on the board of the repo a folder is in', () => {
+  test('a say is on the board from nobody, an answer to the agent that asked, and says what it made', async () => {
+    const root = repo()
+    await callBoard(call('pace_say', { to: 'all', body: 'register me' }), WHO, root, 1000)
+    const note = await tellBoard({ kind: 'tell', to: 'a-codex-1', body: 'carry on' }, root, 2000)
+    expect(note).toBe('Said to a-codex-1 (m3).')
+    await callBoard(call('pace_say', { to: 'user', body: 'which node?', kind: 'question' }), WHO, root, 3000)
+    const answered = await tellBoard({ kind: 'tell', to: 'a-codex-1', body: 'node 22' }, root, 4000)
+    expect(answered).toMatch(/^Answered a-codex-1's question \(m\d+\): it is in its inbox\.$/)
+    const inbox = await callBoard(call('pace_inbox', {}), WHO, root, 5000)
+    expect(inbox.text).toContain('the user → you (note): carry on')
+    expect(inbox.text).toContain('the user → you (answer): node 22')
+  })
+
+  test('a task is on the board from nobody, for an agent or a role, with its id', async () => {
+    const root = repo()
+    await callBoard(call('pace_say', { to: 'all', body: 'register me' }), WHO, root, 1000)
+    expect(await tellBoard({ kind: 'assign', to: 'a-codex-1', body: 'Write the store' }, root, 2000)).toBe('Handed t3 to a-codex-1: a handoff is in its inbox.')
+    expect(await tellBoard({ kind: 'assign', to: 'implementer', body: 'Wire the host' }, root, 3000)).toBe('Handed t4 to the role implementer: a handoff is in its role\'s inboxes.')
+  })
+
+  test('is refused in the board\'s words with nothing changed, and outside a repo says there is no board', async () => {
+    const root = repo()
+    expect(await tellBoard({ kind: 'tell', to: 'a-codex-9', body: 'x' }, root, 1000)).toBe('a-codex-9 is not on the board. Nothing was changed.')
+    expect(await tellBoard({ kind: 'assign', to: 'Not A Role', body: 'x' }, root, 1000)).toBe('role: not a role name. Nothing was changed.')
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pace-port-')))
+    expect(await tellBoard({ kind: 'tell', to: 'all', body: 'x' }, dir, 1000)).toBe('There is no board here: not in a git repository: the board is kept in its common directory. Nothing was changed.')
   })
 })

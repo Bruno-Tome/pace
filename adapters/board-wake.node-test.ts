@@ -84,3 +84,36 @@ describe('waking a session for the board', () => {
     expect(woke).toEqual([])
   })
 })
+
+describe('telling the person what an agent asked', () => {
+  test('is a toast, once for the questions open, whether or not the session is idle, and again for a new one', async () => {
+    const root = repo()
+    await callBoard(call('pace_say', { to: 'all', body: 'register me' }), ME, root, 1)
+    const asked: string[] = []
+    const w = startBoardWake({ who: ME, cwd: root, idle: () => false, wake: () => {}, ask: t => { asked.push(t) }, every: 60_000 })
+    try {
+      expect(await w.check()).toBe(false)
+      await callBoard(call('pace_say', { to: 'user', body: 'which node version?', kind: 'question' }), OTHER, root, 2)
+      await w.check()
+      expect(asked).toEqual(['pace: a-codex-2 asks you: which node version? (answer with /pace say a-codex-2 <text>)'])
+      await w.check()
+      expect(asked.length).toBe(1)
+      await callBoard(call('pace_say', { to: 'user', body: 'and the port?', kind: 'question' }), OTHER, root, 3)
+      await w.check()
+      expect(asked[1]).toBe('pace: 2 questions for you on the board, from a-codex-2: see /pace fleet')
+    } finally {
+      w.stop()
+    }
+  })
+
+  test('a poll with no toast to give asks nothing of anyone', async () => {
+    const root = repo()
+    await callBoard(call('pace_say', { to: 'user', body: 'q?', kind: 'question' }), OTHER, root, 1)
+    const w = startBoardWake({ who: ME, cwd: root, idle: () => true, wake: () => {}, every: 60_000 })
+    try {
+      expect(await w.check()).toBe(false)
+    } finally {
+      w.stop()
+    }
+  })
+})
