@@ -541,6 +541,8 @@ A refusal says which limit it hit and writes nothing.
 | Codex | `untrusted`, `on-request` or `on-failure` | ask | Waits for you |
 | Any setting not listed, and pi, ACP and Hermes (no setting is read) |  | unknown | Waits for you |
 
+Where the setting is read from differs. Codex's is the `PACE_PERMISSION` of its MCP entry. Claude Code's tool call carries no mode, so pace reads it from the session's transcript (`~/.claude/projects/<folder>/<session>.jsonl`, or under `CLAUDE_CONFIG_DIR`): Claude Code writes the mode on its entries, and the last one is the mode the session is under, so switching mode in a session counts from its next turn. The transcript is not a stable interface, as Codex's rollout is not: a session whose transcript cannot be read, or has no mode in its last megabyte, is a harness that cannot say, and asks you.
+
 `approval: always` asks you for every spawn that passed the checks above, on every harness, one on auto too. A repo may choose `always` or `never` over the machine's `harness`, never the reverse.
 
 **The child is never looser than its parent.** An agent started under a harness that asks is started in an asking mode: pace adds `--permission-mode default` (Claude Code) or `--ask-for-approval on-request` (Codex) when the host's `argv` does not already say how it asks, and **refuses to start** one whose `argv` carries a flag that skips the prompts (such as `--dangerously-skip-permissions`, or an approval policy of `never`). A host with no way to ask (anything but Claude Code and Codex) cannot be started under a harness that asks. The depth limit is 1 by default: an agent that was itself started by an agent cannot start another.

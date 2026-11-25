@@ -696,6 +696,10 @@
             },
             {
               "type": "paragraph",
+              "text": "Where the setting is read from differs. Codex's is the `PACE_PERMISSION` of its MCP entry. Claude Code's tool call carries no mode, so pace reads it from the session's transcript (`~/.claude/projects/<folder>/<session>.jsonl`, or under `CLAUDE_CONFIG_DIR`): Claude Code writes the mode on its entries, and the last one is the mode the session is under, so switching mode in a session counts from its next turn. The transcript is not a stable interface, as Codex's rollout is not: a session whose transcript cannot be read, or has no mode in its last megabyte, is a harness that cannot say, and asks you."
+            },
+            {
+              "type": "paragraph",
               "text": "`approval: always` asks you for every spawn that passed the checks above, on every harness, one on auto too. A repo may choose `always` or `never` over the machine's `harness`, never the reverse."
             },
             {
