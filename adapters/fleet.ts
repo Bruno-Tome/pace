@@ -4,14 +4,15 @@
 
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
-import { board as boards, liveAgentsOf, QL_FEEDS_DIR, qlFeedOf, type LiveAgent, type QlSession } from '../core/api.ts'
+import { board as boards, feedRunOf, liveAgentsOf, QL_FEEDS_DIR, qlFeedOf, type LiveAgent, type QlSession, type Step } from '../core/api.ts'
 import { FEEDS_DIR, type PaceFeed } from '../core/host.ts'
 import { LOG_DIR, logDay } from '../core/log.ts'
 import { listPanesCommand, parsePanes } from '../core/tmux.ts'
 import { boardFilesOf } from './board-store.ts'
 import { loadSealed } from './filestore.ts'
+import { readSteps } from './plan-steps.ts'
 import { readFeeds } from './log.ts'
 
 type Board = boards.Board
@@ -65,6 +66,12 @@ export class FleetReader {
   private branches = new Map<string, { at: number; branch: string | null }>()
   /** A folder's repo board file, asked of git once (a folder outside git is asked again each minute) */
   private boardFiles = new Map<string, { at: number; path: string | null }>()
+  /** The steps of each plan a feed's run is on, with its file's and its run file's size and time when read: a plan is read again only when they changed */
+  private plans = new Map<string, { sig: string; steps: Step[] }>()
+  /** Plan readings under way, and how many have landed: the feeds are shown again with the runs once one has */
+  private loading = new Set<Promise<void>>()
+  private landed = 0
+  private shown: { from: PaceFeed[]; landed: number; feeds: PaceFeed[] } = { from: [], landed: -1, feeds: [] }
   /** The boards as last read, by file, with the file's size and time then: a board is read again only when its file changed */
   private boards = new Map<string, { sig: string; board: Board | null }>()
 
@@ -99,6 +106,37 @@ export class FleetReader {
         return []
       }
     })
+  }
+
+  /** Resolves once the plan readings under way have landed (the next read shows them) */
+  async ready(): Promise<void> {
+    while (this.loading.size) await Promise.all(this.loading)
+  }
+
+  /** The feeds with a run where their snapshot has one and the feed says none: from its plan's steps, asked of the disk off this read and kept until the plan's files change */
+  private withRuns(feeds: PaceFeed[]): PaceFeed[] {
+    for (const f of feeds) {
+      const plan = f.snapshot.auto?.plan
+      if (!f.snapshot.auto?.run || f.run || !plan) continue
+      const path = resolve(f.cwd, plan)
+      const sig = [path, join(dirname(path), 'run.json')].map(p => { try { const s = statSync(p); return `${s.size}:${s.mtimeMs}` } catch { return '' } }).join('|')
+      if (this.plans.get(path)?.sig === sig) continue
+      this.plans.set(path, { sig, steps: this.plans.get(path)?.steps ?? [] })
+      const load: Promise<void> = readSteps(path).then(got => {
+        this.plans.set(path, { sig, steps: got.steps })
+        this.landed++
+      }).finally(() => this.loading.delete(load))
+      this.loading.add(load)
+    }
+    if (this.shown.from === feeds && this.shown.landed === this.landed) return this.shown.feeds
+    const out = feeds.map(f => {
+      const auto = f.snapshot.auto
+      if (!auto?.run || f.run || !auto.plan) return f
+      const run = feedRunOf(auto.run, this.plans.get(resolve(f.cwd, auto.plan))?.steps ?? [])
+      return run ? { ...f, run } : f
+    })
+    this.shown = { from: feeds, landed: this.landed, feeds: out }
+    return out
   }
 
   /** The board of each repo an agent is in, read only when its file changed; none for a folder outside git or a board that is refused */
@@ -145,8 +183,10 @@ export class FleetReader {
       this.ql = this.readQl()
     }
     const agents = liveAgentsOf(parsePanes(this.deps.tmux() ?? ''), { pace: this.pace, ql: this.ql, branchOf: cwd => this.branchOf(cwd, now), now })
-    const boards = this.readBoards([...agents.map(a => a.cwd ?? ''), ...this.pace.map(f => f.cwd)].filter(Boolean), now)
-    const key = [sig, ...agents.map(a => [a.terminal, a.status, a.app, a.title, a.cwd, a.branch].join(':')), ...boards.map(b => b.repo.commonDir + ':' + b.rev)].join('\n')
-    return { pace: this.pace, ql: this.ql, agents, boards, key }
+    const pace = this.withRuns(this.pace)
+    const boards = this.readBoards([...agents.map(a => a.cwd ?? ''), ...pace.map(f => f.cwd)].filter(Boolean), now)
+    const runs = pace.map(f => (f.run ? [f.session, f.run.phase, f.run.done, f.run.total, f.run.step ?? '', (f.run.waiting ?? []).join(',')].join(':') : ''))
+    const key = [sig, ...agents.map(a => [a.terminal, a.status, a.app, a.title, a.cwd, a.branch].join(':')), ...boards.map(b => b.repo.commonDir + ':' + b.rev), ...runs].join('\n')
+    return { pace, ql: this.ql, agents, boards, key }
   }
 }

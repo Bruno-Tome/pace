@@ -6,8 +6,10 @@
 // tmux (no pane) is an agent too. ql's feed is read here by its shape, not imported: pace and ql share no code.
 
 import { repoOf } from './dims.ts'
+import type { PaceRun } from '../types'
 import type { Board } from './board.ts'
 import { FEED_STALE, fleetOf, type FeedRun, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from './host.ts'
+import type { Step } from './plan.ts'
 import { FIVE_HOURS, formatDuration } from './quota.ts'
 import { agentOptionOf, agentStatusOf, type Pane } from './tmux.ts'
 import { chipLines, fittedLayout, paneLines, providerLines, STATUS_LOOK, type AgentStatus, type Hit, type Line, type Seg } from './view.ts'
@@ -161,6 +163,20 @@ function memberOf(key: string, terminal: string | null, host: string, a: LiveAge
   }
 }
 
+/**
+ * What a session's feed says of its run: the plan, the phase, the steps done of all and the step it is on, and the agents its wait still waits for. None where there
+ * is no run (none, or idle). The host reads the steps where it keeps its plan.
+ */
+export function feedRunOf(run: PaceRun | null | undefined, steps: readonly Step[]): FeedRun | undefined {
+  if (!run || run.phase === 'idle') return undefined
+  const now = steps.find(s => s.state === 'now') ?? steps.find(s => s.state === 'next')
+  const waiting = (run.wait?.items ?? []).flatMap((item, i) => (item.kind === 'agent' && run.wait!.cleared[i] === undefined ? [item.agent] : []))
+  return {
+    plan: run.plan, phase: run.phase, done: steps.filter(s => s.state === 'done').length, total: steps.length,
+    ...(now ? { step: now.text } : {}), ...(waiting.length ? { waiting } : {}),
+  }
+}
+
 /** The boards' say of each member (found by its pane, else its session, on whichever repo's board), and the agents each one's run waits for that still work */
 function withBoard(members: FleetMember[], boards: readonly Board[]): FleetMember[] {
   if (!boards.length) return members
@@ -305,7 +321,7 @@ export function memberLine(a: FleetMember, now: number): Line {
   if (a.branch) out.push(DOT, { t: a.branch, dim: true })
   if (a.context != null) out.push(DOT, { t: `ctx ${a.context}%`, ...(a.context >= CONTEXT_FULL ? { color: 'warning' } : { dim: true }) })
   if (a.edited || a.read) out.push(DOT, { t: `${a.edited} edited, ${a.read} read`, dim: true })
-  if (a.run) out.push(DOT, { t: `${a.run.done}/${a.run.total}${a.run.step ? ' ' + a.run.step : ''}`, dim: true })
+  if (a.run && a.run.total > 0) out.push(DOT, { t: `${a.run.done}/${a.run.total}${a.run.step ? ' ' + a.run.step : ''}`, dim: true })
   if (a.board?.task) out.push(DOT, { t: `${a.board.task.id} ${a.board.task.title}`, dim: true })
   if (a.waitsOn.length) out.push(DOT, { t: `waits on ${a.waitsOn.join(', ')}`, color: 'warning' })
   if (a.stale) out.push(DOT, { t: 'stale', dim: true })

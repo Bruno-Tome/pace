@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'claude-code/testing'
 
+import type { PaceRun } from '../types'
+import { idle } from '../core/run.ts'
 import { emptyBoard, type Agent, type Board, type Task } from '../core/board.ts'
-import { byProvider, byRepo, byUrgency, fleetModel, groupLines, memberLine, qlFeedOf, recommendLine, type FleetMember, type LiveAgent, type QlSession } from '../core/fleet.ts'
+import { byProvider, byRepo, byUrgency, feedRunOf, fleetModel, groupLines, memberLine, qlFeedOf, recommendLine, type FleetMember, type LiveAgent, type QlSession } from '../core/fleet.ts'
 import type { PaceFeed } from '../core/host.ts'
 import type { Snapshot } from '../core/model.ts'
 import type { Line } from '../core/view.ts'
@@ -248,6 +250,8 @@ describe('the fleet and the board', () => {
     expect(text(memberLine(first!, NOW))).toContain('t1 Wire the hosts')
     expect(text(memberLine(second!, NOW))).toContain('waits on a-claude-1')
     expect(text(memberLine(on(null).agents[0]!, NOW))).not.toContain('waits')
+    // a run whose plan has not been read yet has no steps to count
+    expect(text(memberLine({ ...first!, run: { plan: 'PLAN.md', phase: 'running', done: 0, total: 0 } }, NOW))).not.toContain('0/0')
   })
 
   test('by repo, an agent is on its worktree: two trees of one repo on one branch are two groups, two agents on one worktree a clash', () => {
@@ -259,6 +263,30 @@ describe('the fleet and the board', () => {
       ['pace · main', ['a', 'b'], true],
       ['pace · main (/other/pace)', ['c'], false],
     ])
+  })
+})
+
+describe('the run a feed carries', () => {
+  const steps = [
+    { text: 'Schemas', state: 'done', section: null }, { text: 'Tools', state: 'done', section: null },
+    { text: 'Wire the hosts', state: 'now', section: null }, { text: 'Docs', state: 'next', section: null },
+  ] as const
+  const running = (over: Partial<PaceRun> = {}): PaceRun => ({ ...idle(), plan: 'PLAN.md', phase: 'running', turns: 1, max: 9, ...over })
+
+  test('its plan, phase, steps done of all and the step now; none where there is no run', () => {
+    expect(feedRunOf(running(), steps)).toEqual({ plan: 'PLAN.md', phase: 'running', done: 2, total: 4, step: 'Wire the hosts' })
+    expect(feedRunOf(running(), steps.map(s => ({ ...s, state: 'done' as const })))).toEqual({ plan: 'PLAN.md', phase: 'running', done: 4, total: 4 })
+    expect(feedRunOf(undefined, steps)).toBeUndefined()
+    expect(feedRunOf(running({ phase: 'idle' }), steps)).toBeUndefined()
+  })
+
+  test('the agents it waits for: the agent items of its wait that are not cleared', () => {
+    const wait: NonNullable<PaceRun['wait']> = {
+      id: 'w1', any: false, at: NOW, cleared: { 2: 'idle' },
+      items: [{ kind: 'agent', agent: 'a-codex-2', max: 9 }, { kind: 'time', max: 9 }, { kind: 'agent', agent: 'a-pi-3', max: 9 }, { kind: 'agent', agent: 'a-pi-4', max: 9 }],
+    }
+    expect(feedRunOf(running({ phase: 'waiting', wait }), steps)!.waiting).toEqual(['a-codex-2', 'a-pi-4'])
+    expect(feedRunOf(running({ wait: { ...wait, items: [{ kind: 'time', max: 9 }] } }), steps)).not.toHaveProperty('waiting')
   })
 })
 

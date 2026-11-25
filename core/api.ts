@@ -258,7 +258,7 @@ export * as board from './board.ts'
 // What a host carries a board tool out with (ADR 0031): the rules of a call on the board through a port that host gives, and the lint on what is said
 export * as boardtools from './boardtools.ts'
 // The fleet, as its views and the readers of ql's feeds ask for it
-export { fleetModel, fleetScreen, harnessLines, liveAgentsOf, qlFeedOf, QL_FEEDS_DIR, type FleetScreen, type FleetTab, type LiveAgent, type QlSession } from './fleet.ts'
+export { feedRunOf, fleetModel, fleetScreen, harnessLines, liveAgentsOf, qlFeedOf, QL_FEEDS_DIR, type FleetScreen, type FleetTab, type LiveAgent, type QlSession } from './fleet.ts'
 
 /**
  * What a host does for a run: one method for each kind of effect a step gives, the state stored by `store` before any other. A method may be
