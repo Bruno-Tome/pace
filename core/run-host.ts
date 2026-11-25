@@ -90,6 +90,8 @@ export type RunPorts = {
   answer(result: ToolResult): void
   /** Who ticks and keeps the run: the session, the host and the model, for run.json to say who finished a step; absent: pace itself */
   who?(): Ticker['by']
+  /** The plan file as the turn began or as pace last wrote it, for a host that guards it: a patch is refused when the file on disk is anything else (changed outside pace_replan) */
+  baseline?(plan: string): string | undefined
   /** Runs a Check as data, the goal's as captured at the start (core/checkrun.ts says what it runs, where and with what environment; `plan` says which kind of plan it came from): how it ended, and the end of its output */
   runCheck(check: Check, plan: string, cwd?: string): Promise<{ tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit?: number | null }>
   /** The prompt for a subagent out on a fan-out, for its step */
@@ -176,7 +178,9 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       if (isJsonPlan(plan) && now.phase === 'done') await keep(now, plan, false)
     },
     async replan(why, patch) {
-      const r = await patchPlan(io, p.run().plan, patch, { why, at: await eng.now() }).catch(e => ({ ok: false as const, why: String(e) }))
+      const planPath = p.run().plan
+      const baseline = p.baseline?.(planPath)
+      const r = await patchPlan(io, planPath, patch, { why, at: await eng.now(), ...(baseline !== undefined ? { baseline } : {}) }).catch(e => ({ ok: false as const, why: String(e) }))
       if (!r.ok) eng.toast(`pace: the plan was not patched: ${r.why}`)
       // Not awaited: the event comes back through the run's queue, which is waiting on this effect
       void emit((at): RunEvent => (r.ok ? { at, kind: 'plan.patched', ok: true, revision: r.revision, summary: r.summary } : { at, kind: 'plan.patched', ok: false, why: r.why }))

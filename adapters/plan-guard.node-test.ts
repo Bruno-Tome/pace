@@ -30,6 +30,17 @@ describe('a plan file changed in a turn', () => {
     expect(text(dir, PLAN + '.rejected')).toBe('{"v":2}\n')
   })
 
+  test('has its baseline told to a patch: the text as the turn began, moved when pace writes, none for another file or before a turn', async () => {
+    const dir = scratch()
+    const g = planGuard(dir)
+    expect(g.baseline(PLAN)).toBeUndefined()
+    g.begin(PLAN)
+    expect(g.baseline(PLAN)).toBe('{"v":1}\n')
+    expect(g.baseline('.pace/other.json')).toBeUndefined()
+    g.wrote(join(dir, PLAN), '{"v":4}\n')
+    expect(g.baseline(PLAN)).toBe('{"v":4}\n')
+  })
+
   test('is left alone when it is as the turn began: nothing written, nothing said', async () => {
     const dir = scratch()
     const g = planGuard(dir)

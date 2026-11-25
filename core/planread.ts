@@ -168,9 +168,11 @@ export async function guardPlanText(io: Pick<PlanIO, 'read' | 'write'>, plan: st
 }
 
 /** What a patch to the plan file came to: the revision it made and what it did, or why nothing was changed */
-export async function patchPlan(io: PlanIO, plan: string, patch: PlanPatch, o: { why: string; at: number }): Promise<{ ok: true; revision: number; summary: string } | { ok: false; why: string }> {
+export async function patchPlan(io: PlanIO, plan: string, patch: PlanPatch, o: { why: string; at: number; baseline?: string }): Promise<{ ok: true; revision: number; summary: string } | { ok: false; why: string }> {
   if (!isJsonPlan(plan)) return { ok: false, why: `${plan} is a Markdown plan: a patch applies to a plan file (.pace/plan.json), so change the steps in the review and log it under Revisions` }
   const text = await io.read(plan)
+  // The turn's baseline (what a person left, or pace last wrote): a plan that is anything else was changed outside pace_replan, and a patch must not adopt it as its own start
+  if (o.baseline !== undefined && text !== o.baseline) return { ok: false, why: `${plan} was changed outside pace_replan during this turn: it is put back as the turn began when the turn ends, so patch the plan as it was, or leave the change to a person` }
   const read = readPlan(text, NO_LADDER)
   if (!read.ok) return { ok: false, why: `${plan} is not a valid plan file: ${said(read.problems)}` }
   const path = runFileOf(plan)

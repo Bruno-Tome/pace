@@ -95,6 +95,17 @@ describe('a patch to the plan file, through a port', () => {
     expect(state.steps.map(s => s.text)).toEqual(['One.', 'Two.', 'Four.', 'Five'])
   })
 
+  test('given the turn\'s baseline, refuses a plan the shell changed since, writing nothing; a plan as the baseline left it is patched as before', async () => {
+    const m = memory({ [PLAN_PATH]: TEXT, [RUN_PATH]: withRun() })
+    const same = await patchPlan(m.io, PLAN_PATH, PATCH, { why: WHY, at: AT, baseline: TEXT })
+    expect(same.ok).toBe(true)
+    const n = memory({ [PLAN_PATH]: TEXT.replace('One.', 'Uno.'), [RUN_PATH]: withRun() })
+    const r = await patchPlan(n.io, PLAN_PATH, PATCH, { why: WHY, at: AT, baseline: TEXT })
+    expect(r).toMatchObject({ ok: false })
+    expect(r.ok ? '' : r.why).toContain('outside pace_replan')
+    expect(n.writes).toEqual([])
+  })
+
   test('with no run file yet writes the plan alone: the first tick starts the run file from the plan as it is', async () => {
     const m = memory({ [PLAN_PATH]: TEXT })
     expect((await patchPlan(m.io, PLAN_PATH, PATCH, { why: WHY, at: AT })).ok).toBe(true)

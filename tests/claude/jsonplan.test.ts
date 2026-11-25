@@ -214,6 +214,25 @@ test('a plan file a shell command rewrote during a turn is put back as the turn 
   expect(w.submitted.at(-1)).toContain('Review the plan')
 })
 
+test('a pace_replan after a shell rewrote the plan in the same turn is refused, and the rewrite is put back at the turn\'s end instead of being kept as the patch\'s own', async ($, on) => {
+  const w = jsonWorld(on)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  await turnStarts($)
+  const rewritten = PLAN_TEXT.replace('Add the test.', 'Add all the tests.')
+  w.files[PLAN_FILE] = rewritten
+  const r: any = await call($, 'pace_replan', { why: 'a step is missing', patch: [{ kind: 'add', title: 'Ship it' }] })
+  expect(w.files[PLAN_FILE]).toBe(rewritten)
+  expect(r.deny).toBeUndefined()
+  await turnEnds($, 'Done.')
+  await w.clock.advance(1)
+  expect(w.submitted.at(-1)).not.toContain('Your patch was applied')
+  expect(w.submitted.at(-1)).toContain('pace put it back as the turn began')
+  expect(w.files[PLAN_FILE]).toBe(PLAN_TEXT)
+  expect(w.files[PLAN_FILE + '.rejected']).toBe(rewritten)
+})
+
 test('a person\'s edit between turns is accepted, and what pace_replan writes in a turn is no direct edit', async ($, on) => {
   const w = jsonWorld(on)
   await start($)

@@ -359,6 +359,7 @@ export default function pace(pi: Pi): void {
       close: o => closeBoard(o.task, boardWho(), (last ?? ctx).cwd),
     }, {
       run: () => rn!.state(),
+      baseline: plan => g.baseline(plan),
       save: async r => { setAuto(last ?? ctx, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
       dispatch: e => { void rn!.dispatch(e).catch(() => {}) },
       answer: () => {},

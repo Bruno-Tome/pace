@@ -167,6 +167,7 @@ function runOf(id: string, from?: Run): NonNullable<Session['run']> {
     wrote: (p, t) => entry.guard.wrote(p, t),
   }, {
     run: () => entry.runner.state(),
+    baseline: plan => entry.guard.baseline(plan),
     save: async r => { setAuto(id, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
     dispatch: e => { void entry.runner.dispatch(e).catch(() => {}) },
     answer: () => {},

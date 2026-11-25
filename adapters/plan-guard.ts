@@ -14,6 +14,8 @@ export type PlanGuard = {
   begin(plan: string): void
   /** pace wrote a file: the text of the plan it wrote is pace's own, no one's edit */
   wrote(path: string, text: string): void
+  /** The plan file as the turn began, or as pace last wrote it: what a patch must find on disk; undefined for another file or outside a turn */
+  baseline(plan: string): string | undefined
   /** The turn ends: a plan file changed by anything but pace is put back as the turn began, the edit kept in `<plan>.rejected`; what is said, or undefined; the turn's baseline is spent */
   end(plan: string): Promise<string | undefined>
   /** What a call is answered with when its target is the plan file (the plan changes only through pace_replan), or undefined */
@@ -34,6 +36,9 @@ export function planGuard(cwd: string): PlanGuard {
     },
     wrote(path, text) {
       if (base && at(path) === base.path) base = { ...base, text }
+    },
+    baseline(plan) {
+      return base && base.path === at(plan) ? base.text : undefined
     },
     async end(plan) {
       const b = base

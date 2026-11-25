@@ -719,6 +719,18 @@ describe('a plan file changed during a turn, in Codex', () => {
     expect(JSON.stringify(stopped)).not.toContain('was edited during the turn')
   })
 
+  test('a replan queued after a shell rewrote the plan is refused: the Stop puts the rewrite back, and the patch is not kept as pace\'s own', () => {
+    const { dir, text, file } = workJson()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    writeFileSync(file, edited(text))
+    mcpCall(home, 'pace_replan', { why: 'a step is missing', patch: [{ kind: 'add', title: 'Ship it' }] })
+    out(run(home, stopAt(dir, 'Noted.')))
+    expect(readFileSync(file, 'utf8')).toBe(text)
+    expect(readFileSync(file + '.rejected', 'utf8')).toBe(edited(text))
+    expect(JSON.parse(readFileSync(file, 'utf8')).steps.map((s: { id: string }) => s.id)).toEqual(['read-the-feed', 'draw-the-band'])
+  })
+
   test('a person\'s edit between two turns is accepted: the next prompt takes it as the baseline', () => {
     const { dir, text, file } = workJson()
     const home = homeWith()

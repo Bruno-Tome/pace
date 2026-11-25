@@ -357,6 +357,18 @@ describe('Claude Code\'s run host: a patch to a JSON plan', () => {
     expect(s.log.some(l => l.startsWith('toast pace: the plan was not patched: ') && l.includes('a step that is done'))).toBe(true)
   })
 
+  test('is refused when the host\'s baseline for the turn is not the plan on disk: the shell\'s rewrite is not adopted, no file changes, and the event says it was changed outside pace_replan', async () => {
+    const files = jsonFiles()
+    const before = { ...files }
+    const s = setup({ baseline: () => 'the plan as the turn began' }, files)
+    s.setRun(jsonRun())
+    await s.host.replan('a step is missing', [{ kind: 'add', title: 'Five' }])
+    expect(s.files).toEqual(before)
+    await s.advance(0)
+    expect(s.events[0]).toMatchObject({ kind: 'plan.patched', ok: false })
+    expect(JSON.stringify(s.events[0])).toContain('outside pace_replan')
+  })
+
   test('on a Markdown plan is refused with a word that says so, and the plan is left as it was', async () => {
     const s = setup({}, { 'PLAN.md': PLAN })
     s.setRun({ ...idle(), plan: 'PLAN.md', phase: 'running' as const })

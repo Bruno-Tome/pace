@@ -1087,6 +1087,7 @@ function hostFor($: Engine): RunHost {
     })().catch(() => {}),
     answer: () => {},
     who: () => ({ session: spendId, host: 'claude', model: seenModel || null, agent: null }),
+    baseline: plan => (planBaseline && resolveFrom(cwd, plan) === resolveFrom(cwd, planBaseline.path) ? planBaseline.text : undefined),
     runCheck: (check, plan, at) => { $.ui.toast(`pace: running ${isGoalOf(check) ? "the goal's check" : `the check ${check.id}`}: ${shownOf(check)}`); return runCheck($, check, plan, at) },
     fanoutPrompt,
   }, hostState)

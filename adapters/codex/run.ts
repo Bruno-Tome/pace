@@ -49,13 +49,15 @@ export const fileIO = (cwd: string): PlanIO => {
  * Steps the run on `events` in order and carries out what each asks for; a plan tick goes through the shared ticker (core/planread.ts): a Markdown plan has its line ticked, and a plan file
  * has the step done in its run file, by `who`. A tick of a plan file that is refused is said.
  */
-export async function carry(from: Run, events: readonly RunEvent[], room: Room, cwd: string, who: Ticker['by'], mode?: HostMode): Promise<Carried> {
+export async function carry(from: Run, events: readonly RunEvent[], room: Room, cwd: string, who: Ticker['by'], mode?: HostMode, baseline?: string): Promise<Carried> {
   const io = fileIO(cwd)
   let run = from
   const prompts: string[] = []
   const says: string[] = []
   const refused: string[] = []
   let planText: string | undefined
+  // The turn's baseline: a patch is refused when the plan on disk is anything else, and a patch pace wrote is the baseline of the next
+  let baseText = baseline
   // A patch's outcome is the next event, stepped before the ones that follow it
   const queue: RunEvent[] = [...events]
   for (let e = queue.shift(); e; e = queue.shift()) {
@@ -67,9 +69,9 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
         case 'recall': prompts.pop(); break
         case 'toast': says.push(fx.text); break
         case 'replan': {
-          const r = await patchPlan(io, run.plan, fx.patch, { why: fx.why, at: Date.now() }).catch(err => ({ ok: false as const, why: String(err) }))
+          const r = await patchPlan(io, run.plan, fx.patch, { why: fx.why, at: Date.now(), ...(baseText !== undefined ? { baseline: baseText } : {}) }).catch(err => ({ ok: false as const, why: String(err) }))
           if (!r.ok) says.push(`pace: the plan was not patched: ${r.why}`)
-          else planText = await io.read(run.plan).catch(() => undefined)
+          else { planText = await io.read(run.plan).catch(() => undefined); if (baseText !== undefined && planText !== undefined) baseText = planText }
           queue.unshift(r.ok ? { at: Date.now(), kind: 'plan.patched', ok: true, revision: r.revision, summary: r.summary } : { at: Date.now(), kind: 'plan.patched', ok: false, why: r.why })
           break
         }

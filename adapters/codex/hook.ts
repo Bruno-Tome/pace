@@ -262,7 +262,7 @@ class Session {
     this.applied = readRunFile(diskFiles, join(home, MCP_DIR), MCP_KEY)?.applied ?? 0
   }
   async dispatch(events: readonly RunEvent[]): Promise<void> {
-    const c = await carry(this.run, events, roomFor(this.feed, Date.now()), this.cwd, { session: this.feed.session, host: 'codex', model: this.feed.model ?? null, agent: null }, hookModeOf('codex', this.feed.permission))
+    const c = await carry(this.run, events, roomFor(this.feed, Date.now()), this.cwd, { session: this.feed.session, host: 'codex', model: this.feed.model ?? null, agent: null }, hookModeOf('codex', this.feed.permission), this.baseOf(this.run.plan))
     this.run = c.run
     this.prompts.push(...c.prompts)
     this.says.push(...c.says)
@@ -281,6 +281,11 @@ class Session {
     const b = readJson(join(this.home, planBaseFile(this.feed.session)))
     const o = b && typeof b === 'object' ? (b as Record<string, unknown>) : {}
     return typeof o.path === 'string' && typeof o.text === 'string' ? { path: o.path, text: o.text } : null
+  }
+  /** What a patch must find on disk: the turn's baseline for this plan, or none */
+  private baseOf(plan: string): string | undefined {
+    const b = this.base()
+    return b && b.path === plan ? b.text : undefined
   }
   /** pace wrote the plan file (a patch it carried out): its text is pace's own, no one's edit */
   private moveBase(text: string): void {
