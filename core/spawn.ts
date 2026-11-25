@@ -145,12 +145,13 @@ function flagValue(argv: readonly string[], names: readonly string[]): { text: s
   return null
 }
 
-/** Codex's approval policy set as a config value: `-c approval_policy="never"` */
+/** Codex's approval policy set as a config value: `-c approval_policy="never"`, a TOML literal `'never'`, `--config=approval_policy=never` or `-capproval_policy=never` */
 function codexPolicy(argv: readonly string[]): { text: string; value: string } | null {
   for (const [i, a] of argv.entries()) {
-    const v = a === '-c' || a === '--config' ? argv[i + 1] : undefined
-    const m = v === undefined ? null : /^approval_policy\s*=\s*"?([^"]*)"?$/.exec(v)
-    if (m) return { text: a + ' ' + v, value: m[1]! }
+    const text = a === '-c' || a === '--config' ? (argv[i + 1] === undefined ? undefined : a + ' ' + argv[i + 1]) : a
+    const v = a === '-c' || a === '--config' ? argv[i + 1] : a.startsWith('--config=') ? a.slice(9) : a.startsWith('-c') ? a.slice(2) : undefined
+    const m = v === undefined ? null : /^approval_policy\s*=\s*(.*?)\s*$/.exec(v)
+    if (m && text !== undefined) return { text, value: m[1]!.replace(/^(["'])(.*)\1$/, '$2') }
   }
   return null
 }

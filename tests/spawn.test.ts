@@ -208,6 +208,15 @@ describe('carrying a spawn out', () => {
     }
   })
 
+  test('a Codex policy set as a config value is read in every quoting Codex accepts', () => {
+    for (const loose of [['-c', "approval_policy='never'"], ['--config=approval_policy=never'], ['--config=approval_policy="never"'], ['--config', "approval_policy='never'"]]) {
+      expect(errorOf(askMode('codex', ...loose))).toBe('the argv carries ' + loose.join(' ') + ', which runs without asking: not under a harness that asks')
+    }
+    for (const ask of [['-c', "approval_policy='on-request'"], ['--config=approval_policy=on-request'], ['-c', 'approval_policy="on-request"']]) {
+      expect(askMode('codex', ...ask)).toEqual(['codex', ...ask, 'go'])
+    }
+  })
+
   test('under auto, what the argv holds is the file\'s own: nothing is refused for being loose', () => {
     expect(startArgv(withArgv('claude', '--dangerously-skip-permissions'), st(null, null, 'auto'), 'go')).toEqual(['claude', '--dangerously-skip-permissions', 'go'])
     expect(startArgv(withArgv('codex', '--yolo'), st(null, null, 'auto'), 'go')).toEqual(['codex', '--yolo', 'go'])
