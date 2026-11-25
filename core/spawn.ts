@@ -1,8 +1,8 @@
 // Whether an agent may be started, and how: pure (ADR 0031). `canSpawn` reads the fleet file's templates and limits, the board and the room of the
 // provider the template draws on, and answers: start one, reuse an idle one, ask the person first, or refuse and say why.
 
-import type { Board } from './board.ts'
-import type { Fleet } from './fleetfile.ts'
+import type { Board, Spawn, Task } from './board.ts'
+import type { Fleet, Host, Template } from './fleetfile.ts'
 import type { Hold } from './throttle.ts'
 
 /** How the harness the requester runs in answers a request for an agent: `auto` approves, `ask` asks the person, `unknown` (a host that cannot say) asks */
@@ -91,4 +91,57 @@ export function canSpawn(fleet: Fleet, board: Board, r: SpawnRequest, room: Spaw
   // Never looser than whoever starts it: the harness's mode, and `ask` where it cannot say
   const started: Started = { use: r.use, host: t.host, provider: host.provider, model, effort, mode: hostMode === 'auto' ? 'auto' : 'ask' }
   return fleet.spawn.approval === 'always' || hostMode === 'auto' ? { kind: 'spawn', ...started } : { kind: 'ask', ...started }
+}
+
+// ---- carrying a spawn out: pure builders (the shell side runs them) ----
+
+/** A branch or folder name that git and a shell cannot misread */
+export const safeName = (name: string): boolean =>
+  /^[A-Za-z0-9._/-]{1,100}$/.test(name) &&
+  !/^[-./]/.test(name) &&
+  !name.includes('..') && !name.includes('//') && !name.includes('@{') &&
+  !/[/.]$/.test(name) && !name.endsWith('.lock')
+
+/** The branch and the folder a spawn works in: a sibling of the repo, named for the branch; null when the template has none */
+export const worktreeOf = (repoRoot: string, template: Template, spawnId: string): { path: string; branch: string; from: string } | { error: string } | null => {
+  const w = template.worktree
+  if (w === null) return null
+  const root = repoRoot.replace(/\/+$/, '')
+  const cut = root.lastIndexOf('/')
+  if (!repoRoot.startsWith('/') || root.slice(cut + 1) === '') return { error: 'repoRoot is not an absolute path to a folder: ' + JSON.stringify(repoRoot) }
+  if (!safeName(w.branch)) return { error: 'worktree.branch is not a safe name: ' + JSON.stringify(w.branch) }
+  if (!safeName(w.from)) return { error: 'worktree.from is not a safe name: ' + JSON.stringify(w.from) }
+  const branch = w.branch + '-' + spawnId
+  if (!safeName(branch)) return { error: 'worktree.branch with the spawn id is not a safe name: ' + JSON.stringify(branch) }
+  return { path: root.slice(0, cut) + '/' + root.slice(cut + 1) + '.' + branch.replaceAll('/', '-'), branch, from: w.from }
+}
+
+/** The argv that starts the host with its gear and the first prompt as the last element: one element whatever it holds, never a shell string */
+export const startArgv = (host: Host, started: Started, prompt: string): string[] | { error: string } => {
+  if (host.kind === 'acp' || host.kind === 'hermes') return { error: 'a ' + host.kind + ' agent cannot be given a first prompt' }
+  if (prompt.trim() === '') return { error: 'the first prompt is empty' }
+  const { model, effort } = started
+  if (model !== null && !host.models.includes(model)) return { error: 'model ' + JSON.stringify(model) + ' is not on the host\'s models' }
+  if (effort !== null && !host.efforts.includes(effort)) return { error: 'effort ' + JSON.stringify(effort) + ' is not on the host\'s efforts' }
+  const gear: string[] = []
+  if (host.kind === 'codex') {
+    if (model !== null) gear.push('-m', model)
+    if (effort !== null) gear.push('-c', 'model_reasoning_effort="' + effort + '"')
+  } else {
+    if (model !== null) gear.push('--model', model)
+    if (effort !== null && host.kind === 'claude') gear.push('--effort', effort)
+  }
+  return [...host.argv, ...gear, prompt]
+}
+
+const FIRST_MAX = 3900
+
+/** What a started agent is told first: its task (or why it was started) and the tools to answer with, in plain text */
+export const firstPrompt = (taskId: string | null, task: Task | null, spawn: Spawn): string => {
+  const cut = (s: string, room: number) => (s.length <= room ? s : s.slice(0, Math.max(0, room - 1)) + '…')
+  if (task === null) return 'pace: you were started: ' + cut(spawn.why, FIRST_MAX - 80) + '\nCall pace_board to see the board.'
+  const head = 'pace: you were started for task ' + (taskId ?? '') + ': ' + cut(task.title, 300)
+  const tail = '\nClaim it with pace_claim and report with pace_report.'
+  const room = FIRST_MAX - head.length - tail.length - 1
+  return head + (task.brief === '' ? '' : '\n' + cut(task.brief, room)) + tail
 }

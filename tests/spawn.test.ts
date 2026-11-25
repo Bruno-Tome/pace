@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { emptyBoard, type Agent, type Board, type Spawn } from '../core/board.ts'
-import { defaultFleet, type Fleet } from '../core/fleetfile.ts'
-import { canSpawn, type HostMode, type SpawnDecision, type SpawnRequest, type SpawnRoom } from '../core/spawn.ts'
+import { emptyBoard, type Agent, type Board, type Spawn, type Task } from '../core/board.ts'
+import { defaultFleet, type Fleet, type Host, type Template } from '../core/fleetfile.ts'
+import { canSpawn, firstPrompt, safeName, startArgv, worktreeOf, type Started, type HostMode, type SpawnDecision, type SpawnRequest, type SpawnRoom } from '../core/spawn.ts'
 
 const NOW = Date.UTC(2026, 10, 25, 12)
 const HOUR = 3600_000
@@ -147,5 +147,80 @@ describe('a lighter gear', () => {
 
   test('a template with no model of its own takes any on the ladder', () => {
     expect(decide(fleet(), board(), ask('review', { overrides: { model: 'opus', effort: 'max' } }))).toMatchObject({ kind: 'spawn', model: 'opus', effort: 'max' })
+  })
+})
+
+describe('carrying a spawn out', () => {
+  const ok = ['feat', 'feat-s1', 'a/b', 'v1.2', 'x_y', 'A'.repeat(100)]
+  const bad = ['', 'A'.repeat(101), '-x', '--evil', '.x', '/x', 'a..b', 'a//b', 'a/', 'x.lock', 'a.', 'a b', '$(x)', 'a\nb', 'a;b', 'a`b', "a'b", 'a@{b', 'a~b', 'a:b', 'a*b', 'é']
+  test('safeName takes a plain branch or folder name', () => {
+    for (const n of ok) expect([n, safeName(n)]).toEqual([n, true])
+  })
+  test('safeName refuses what git or a shell could misread', () => {
+    for (const n of bad) expect([n, safeName(n)]).toEqual([n, false])
+  })
+
+  const tpl = (wt: { branch: string; from: string } | null): Template => ({ host: 'claude', role: 'r', model: null, effort: null, instructions: '', cwd: 'worktree', worktree: wt, capabilities: [], maxTurns: 5 })
+  test('worktreeOf is null when the template has no worktree', () => {
+    expect(worktreeOf('/w/repo', tpl(null), 's1')).toBeNull()
+  })
+  test('worktreeOf puts the folder beside the repo, named for the branch', () => {
+    expect(worktreeOf('/w/repo', tpl({ branch: 'impl', from: 'main' }), 's1')).toEqual({ path: '/w/repo.impl-s1', branch: 'impl-s1', from: 'main' })
+    expect(worktreeOf('/w/repo/', tpl({ branch: 'agent/impl', from: 'origin/main' }), 's2')).toEqual({ path: '/w/repo.agent-impl-s2', branch: 'agent/impl-s2', from: 'origin/main' })
+    expect(worktreeOf('/repo', tpl({ branch: 'impl', from: 'main' }), 's1')).toEqual({ path: '/repo.impl-s1', branch: 'impl-s1', from: 'main' })
+  })
+  test('worktreeOf refuses an unsafe branch, an unsafe from and a root that is not absolute, naming the field', () => {
+    const e = (r: ReturnType<typeof worktreeOf>) => (r !== null && 'error' in r ? r.error : '')
+    expect(e(worktreeOf('/w/repo', tpl({ branch: '--evil', from: 'main' }), 's1'))).toContain('branch')
+    expect(e(worktreeOf('/w/repo', tpl({ branch: 'a b', from: 'main' }), 's1'))).toContain('branch')
+    expect(e(worktreeOf('/w/repo', tpl({ branch: 'impl', from: '$(x)' }), 's1'))).toContain('from')
+    expect(e(worktreeOf('/w/repo', tpl({ branch: 'impl', from: '-x' }), 's1'))).toContain('from')
+    expect(e(worktreeOf('w/repo', tpl({ branch: 'impl', from: 'main' }), 's1'))).toContain('repoRoot')
+    expect(e(worktreeOf('/', tpl({ branch: 'impl', from: 'main' }), 's1'))).toContain('repoRoot')
+  })
+
+  const host = (kind: Host['kind']): Host => ({ kind, argv: [kind, '--x'], provider: kind, models: ['m1', 'm2'], efforts: ['low', 'high'] })
+  const st = (model: string | null, effort: string | null): Started => ({ use: 'u', host: 'h', provider: 'p', model, effort, mode: 'ask' })
+  test('startArgv gives the host argv, the gear flags, then the prompt last', () => {
+    expect(startArgv(host('claude'), st('m1', 'high'), 'go')).toEqual(['claude', '--x', '--model', 'm1', '--effort', 'high', 'go'])
+    expect(startArgv(host('codex'), st('m2', 'low'), 'go')).toEqual(['codex', '--x', '-m', 'm2', '-c', 'model_reasoning_effort="low"', 'go'])
+    expect(startArgv(host('pi'), st('m1', 'high'), 'go')).toEqual(['pi', '--x', '--model', 'm1', 'go'])
+  })
+  test('startArgv puts no flag for a gear that is null', () => {
+    expect(startArgv(host('claude'), st(null, null), 'go')).toEqual(['claude', '--x', 'go'])
+    expect(startArgv(host('claude'), st('m1', null), 'go')).toEqual(['claude', '--x', '--model', 'm1', 'go'])
+    expect(startArgv(host('codex'), st(null, 'low'), 'go')).toEqual(['codex', '--x', '-c', 'model_reasoning_effort="low"', 'go'])
+    expect(startArgv(host('pi'), st(null, 'low'), 'go')).toEqual(['pi', '--x', 'go'])
+  })
+  test('startArgv refuses acp and hermes, a gear off the ladder and an empty prompt', () => {
+    const isError = (r: ReturnType<typeof startArgv>) => !Array.isArray(r) && typeof r.error === 'string' && r.error.length > 0
+    expect(startArgv(host('acp'), st(null, null), 'go')).toEqual({ error: 'a acp agent cannot be given a first prompt' })
+    expect(startArgv(host('hermes'), st(null, null), 'go')).toEqual({ error: 'a hermes agent cannot be given a first prompt' })
+    expect(isError(startArgv(host('claude'), st('--evil', null), 'go'))).toBe(true)
+    expect(isError(startArgv(host('claude'), st(null, 'max'), 'go'))).toBe(true)
+    expect(isError(startArgv(host('claude'), st('m1', 'high'), ''))).toBe(true)
+    expect(isError(startArgv(host('claude'), st('m1', 'high'), '  \n '))).toBe(true)
+  })
+  test('startArgv keeps a prompt that looks like an injection as one element', () => {
+    for (const p of ['--evil', '$(rm -rf x)', 'say "hi"\nand \'bye\'; ls', ' spaced  out ']) {
+      expect(startArgv(host('claude'), st('m1', null), p)).toEqual(['claude', '--x', '--model', 'm1', p])
+    }
+  })
+
+  const task = (brief: string): Task => ({ title: 'Fix it', brief } as Task)
+  const sp = { why: 'needs a reviewer' } as Spawn
+  test('firstPrompt tells the agent its task and how to claim and report', () => {
+    expect(firstPrompt('t1', task('do the thing'), sp)).toBe('pace: you were started for task t1: Fix it\ndo the thing\nClaim it with pace_claim and report with pace_report.')
+    expect(firstPrompt('t1', task(''), sp)).toBe('pace: you were started for task t1: Fix it\nClaim it with pace_claim and report with pace_report.')
+  })
+  test('firstPrompt without a task says why and points at the board', () => {
+    expect(firstPrompt(null, null, sp)).toBe('pace: you were started: needs a reviewer\nCall pace_board to see the board.')
+    expect(firstPrompt('t1', null, sp)).toBe('pace: you were started: needs a reviewer\nCall pace_board to see the board.')
+  })
+  test('firstPrompt cuts a long brief with an ellipsis and stays under 4000 chars', () => {
+    const p = firstPrompt('t1', task('x'.repeat(9000)), sp)
+    expect(p.length < 4000).toBe(true)
+    expect(p).toContain('…\nClaim it with pace_claim')
+    expect(firstPrompt(null, null, { why: 'y'.repeat(9000) } as Spawn).length < 4000).toBe(true)
   })
 })

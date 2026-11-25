@@ -260,7 +260,7 @@ export * as board from './board.ts'
 // What a host carries a board tool out with (ADR 0031): the rules of a call on the board through a port that host gives, and the lint on what is said
 export * as boardtools from './boardtools.ts'
 // Whether an agent may be started (ADR 0031), and how
-export { canSpawn, type ChildMode, type HostMode, type SpawnDecision, type SpawnRequest, type SpawnRoom, type Started } from './spawn.ts'
+export { canSpawn, firstPrompt, safeName, startArgv, worktreeOf, type ChildMode, type HostMode, type SpawnDecision, type SpawnRequest, type SpawnRoom, type Started } from './spawn.ts'
 // The fleet, as its views and the readers of ql's feeds ask for it
 export { feedRunOf, fleetModel, fleetScreen, harnessLines, liveAgentsOf, qlFeedOf, QL_FEEDS_DIR, type FleetScreen, type FleetTab, type LiveAgent, type QlSession } from './fleet.ts'
 
