@@ -26,7 +26,7 @@ import { answerPrompt, fromAgent, fromClient, PROXY_START, sendPrompt, setOption
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
 import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
-import { boardReading } from '../adapters/board-port.ts'
+import { boardReading, tellBoard } from '../adapters/board-port.ts'
 import { startBoardWake } from '../adapters/board-wake.ts'
 import { keepSteps, readSteps } from '../adapters/plan-steps.ts'
 import { planGuard, type PlanGuard } from '../adapters/plan-guard.ts'
@@ -64,6 +64,9 @@ let readings: PaceSample[] = []
 let account: string | undefined
 
 const toClient = (m: Rpc) => process.stdout.write(`${JSON.stringify(m)}\n`)
+
+/** What an agent asked the person, said to the client as a message of the session, unasked: ACP has no toast, and a message the client shows is what it has */
+const toast = (session: string, text: string) => toClient({ jsonrpc: '2.0', method: 'session/update', params: { sessionId: session, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `\n${text}\n` } } } })
 const toAgent = (m: Rpc) => agent.stdin.write(`${JSON.stringify(m)}\n`)
 
 /** Every live feed but this session's */
@@ -240,6 +243,7 @@ async function paceCommand(session: string, args: string): Promise<string> {
     case 'open': return show(feed, a)
     case 'close': return 'ACP has no pane of pace\'s own to close'
     case 'preview': return 'Ultra pace\'s preview is not over ACP yet'
+    case 'tell': case 'assign': return tellBoard(a, sessions.get(session)?.cwd ?? process.cwd())
     default: {
       const cwd = sessions.get(session)?.cwd ?? process.cwd()
       const d = await drive(a, {
@@ -312,7 +316,7 @@ createInterface({ input: agent.stdout }).on('line', line => {
       latest = e.session
       const s = e.session
       wakes.get(s)?.stop()
-      wakes.set(s, startBoardWake({ who, cwd: e.cwd, idle: () => wakeTarget() === s && idleSession(s), wake: text => prompt(s, text), ...(Number(process.env.PACE_BOARD_WAKE_MS) ? { every: Number(process.env.PACE_BOARD_WAKE_MS) } : {}) }))
+      wakes.set(s, startBoardWake({ who, cwd: e.cwd, idle: () => wakeTarget() === s && idleSession(s), wake: text => prompt(s, text), ask: text => toast(s, text), ...(Number(process.env.PACE_BOARD_WAKE_MS) ? { every: Number(process.env.PACE_BOARD_WAKE_MS) } : {}) }))
       void record(e.session, {})
     }
     if (e.kind === 'usage') void record(e.session, { spent: e.spent, context: e.context })

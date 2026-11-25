@@ -443,4 +443,60 @@ describe('a message on the board wakes the Hermes session', () => {
     const out = await bridge(dir, [opened(root), async () => { await sleep(400) }], env)
     expect(injects(out)).toEqual([])
   })
+
+  // The person's own words on the board, over the bridge: /pace say and /pace task, and what an agent asked them
+  const cmd = (id: number, args: string) => ({ id, method: '_pace/command', params: { session: 'h1', args } })
+  const typed = (out: any[], id: number) => out.find(m => m.id === id).result.text as string
+  const inbox = async (root: string) => (await callBoard(call('pace_inbox', {}), ME, root, 50)).text
+  const notices = (out: any[]) => out.filter(m => m.method === '_pace/notice')
+
+  test('/pace say to an agent is on the board from nobody, and the answer says so', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const root = await repo()
+    const out = await bridge(dir, [opened(root), usage, cmd(1, 'say a-hermes-1 look at the tests')])
+    expect(typed(out, 1)).toContain('Said to a-hermes-1')
+    expect(await inbox(root)).toContain('look at the tests')
+  })
+
+  test('/pace say to an agent that asked is its answer', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const root = await repo()
+    await callBoard(call('pace_say', { to: 'user', body: 'which branch?' }), OTHER, root, 3)
+    const out = await bridge(dir, [opened(root), usage, cmd(1, 'say a-pi-2 main')])
+    expect(typed(out, 1)).toContain("Answered a-pi-2's question")
+  })
+
+  test('/pace task is on the board', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const root = await repo()
+    const out = await bridge(dir, [opened(root), usage, cmd(1, 'task a-hermes-1 fix the flaky test')])
+    expect(typed(out, 1)).toContain('Handed')
+    expect(await inbox(root)).toContain('fix the flaky test')
+  })
+
+  test('a say the board refuses says its words, and writes nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const root = await repo()
+    const out = await bridge(dir, [opened(root), usage, cmd(1, 'say a-nobody-9 hello')])
+    expect(typed(out, 1)).not.toContain('Said to')
+    expect(typed(out, 1)).toContain('a-nobody-9')
+    expect(await inbox(root)).not.toContain('hello')
+  })
+
+  test('a question an agent asked is told to the person once, and again for a new one, whatever the session is doing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const root = await repo()
+    const until = (n: number) => (o: any[]) => notices(o).length >= n
+    const out = await bridge(dir, [
+      opened(root),
+      { method: 'session/prompt', params: { session: 'h1' } },
+      async ctx => { await callBoard(call('pace_say', { to: 'user', body: 'which branch?' }), OTHER, root, 3); await ctx.until(until(1)); await sleep(300) },
+      { method: 'turn_end', params: { session: 'h1', answer: '' } },
+      async ctx => { await sleep(300); await callBoard(call('pace_say', { to: 'user', body: 'and which remote?' }), OTHER, root, 4); await ctx.until(until(2)); await sleep(200) },
+    ], env, until(2))
+    expect(notices(out).length).toBe(2)
+    expect(notices(out)[0].params).toMatchObject({ session: 'h1' })
+    expect(notices(out)[0].params.text).toContain('a-pi-2 asks you')
+    expect(notices(out)[1].params.text).toContain('2 questions for you')
+  })
 })

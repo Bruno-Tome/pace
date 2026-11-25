@@ -26,7 +26,7 @@ import { appendLog, pruneLog, readFeeds, writeFeed } from '../adapters/log.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
 import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
-import { boardReading } from '../adapters/board-port.ts'
+import { boardReading, tellBoard } from '../adapters/board-port.ts'
 import { startBoardWake } from '../adapters/board-wake.ts'
 import { keepSteps, readSteps } from '../adapters/plan-steps.ts'
 import { planGuard, type PlanGuard } from '../adapters/plan-guard.ts'
@@ -117,6 +117,9 @@ function setAuto(id: string, auto: PaceFeed['snapshot']['auto'] | null): void {
 /** A prompt for the plugin to send into the session, or the bot's chat */
 const inject = (id: string, text: string) => { sessionOf(id).busy = true; say({ method: '_pace/inject', params: { session: id, ...(sessionOf(id).key ? { key: sessionOf(id).key } : {}), text } }) }
 
+/** What an agent asked the person, for the plugin to show them: not a prompt, the model never gets it (Hermes has no toast for a plugin; the plugin writes it to the terminal Hermes runs in) */
+const notice = (id: string, text: string) => say({ method: '_pace/notice', params: { session: id, ...(sessionOf(id).key ? { key: sessionOf(id).key } : {}), text } })
+
 /** Who the board knows this bridge's agent as: the same host, provider and pane as the tools' server (key hermes) registers under (adapters/mcp/session.ts atOf: no session here) */
 const who = { host: 'hermes', provider: 'hermes', session: null, pane: process.env.TMUX_PANE || null }
 /** The session a board message wakes: the run's, or else the one last begun or prompted (the board knows one agent for all the sessions here) */
@@ -126,7 +129,7 @@ const wakes = new Map<string, ReturnType<typeof startBoardWake>>()
 /** A session's wake: idle once its turn (the person's, or one pace injected) has ended */
 function watch(id: string): void {
   wakes.get(id)?.stop()
-  wakes.set(id, startBoardWake({ who, cwd: sessionOf(id).cwd || process.cwd(), idle: () => (runSession ?? latest) === id && !sessionOf(id).busy, wake: text => inject(id, text), ...(Number(process.env.PACE_BOARD_WAKE_MS) ? { every: Number(process.env.PACE_BOARD_WAKE_MS) } : {}) }))
+  wakes.set(id, startBoardWake({ who, cwd: sessionOf(id).cwd || process.cwd(), idle: () => (runSession ?? latest) === id && !sessionOf(id).busy, wake: text => inject(id, text), ask: text => notice(id, text), ...(Number(process.env.PACE_BOARD_WAKE_MS) ? { every: Number(process.env.PACE_BOARD_WAKE_MS) } : {}) }))
 }
 
 /** pace's tools' server (bin/pace-mcp.ts) shares the run through this folder and key, which Hermes's config names: one run at a time is served */
@@ -200,6 +203,7 @@ async function command(id: string, args: string): Promise<string> {
     case 'ultra': return 'Ultra pace is not in Hermes yet'
     case 'close': return 'Hermes has no pane of pace\'s own to close'
     case 'preview': return 'Ultra pace\'s preview is not in Hermes yet'
+    case 'tell': case 'assign': return tellBoard(a, s.cwd || process.cwd())
     default: {
       const stored = feed.snapshot.auto ?? null
       const d = await drive(a, {

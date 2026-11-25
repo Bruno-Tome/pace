@@ -465,7 +465,7 @@ describe('a message on the board wakes the ACP session', () => {
     send({ id: 2, method: 'session/new', params: { cwd: root, mcpServers: [] } })
     await got(2)
     const prompts = () => { try { return readFileSync(join(dir, 'agent.log'), 'utf8').split('\n').filter(l => l.startsWith('session/prompt')) } catch { return [] } }
-    return { dir, root, send, got, prompts, stop: () => { child.stdin.end(); child.kill() } }
+    return { dir, root, send, got, prompts, said: () => out, stop: () => { child.stdin.end(); child.kill() } }
   }
   const tell = (root: string, body: string, at: number) => callBoard(call('pace_say', { to: 'a-codex-1', body }), OTHER, root, at)
 
@@ -505,6 +505,69 @@ describe('a message on the board wakes the ACP session', () => {
     try {
       await sleep(400)
       expect(s.prompts()).toEqual([])
+    } finally { s.stop() }
+  })
+
+  // The person's own words on the board, over the proxy: a /pace typed as a prompt, answered in the turn
+  const typed = async (s: Awaited<ReturnType<typeof live>>, id: number, text: string) => {
+    s.send({ id, method: 'session/prompt', params: { sessionId: 's1', prompt: [{ type: 'text', text }] } })
+    await s.got(id)
+    return s.said()
+  }
+  const inbox = async (root: string, who = ME) => (await callBoard(call('pace_inbox', {}), who, root, 50)).text
+
+  test('/pace say to an agent is on the board from nobody, and the answer says so', async () => {
+    const s = await live()
+    try {
+      expect(await typed(s, 3, '/pace say a-codex-1 look at the tests')).toContain('Said to a-codex-1')
+      expect(await inbox(s.root)).toContain('look at the tests')
+      expect(s.prompts().some(p => p.includes('/pace say'))).toBe(false)
+    } finally { s.stop() }
+  })
+
+  test('/pace say to an agent that asked is its answer', async () => {
+    const s = await live()
+    try {
+      await callBoard(call('pace_say', { to: 'user', body: 'which branch?' }), OTHER, s.root, 3)
+      expect(await typed(s, 3, '/pace say a-pi-2 main')).toContain("Answered a-pi-2's question")
+    } finally { s.stop() }
+  })
+
+  test('/pace task is on the board', async () => {
+    const s = await live()
+    try {
+      expect(await typed(s, 3, '/pace task a-codex-1 fix the flaky test')).toContain('Handed')
+      expect(await inbox(s.root)).toContain('fix the flaky test')
+    } finally { s.stop() }
+  })
+
+  test('a say the board refuses says its words, and writes nothing', async () => {
+    const s = await live()
+    try {
+      const said = await typed(s, 3, '/pace say a-nobody-9 hello')
+      expect(said).not.toContain('Said to')
+      expect(said).toContain('a-nobody-9')
+      expect(await inbox(s.root)).not.toContain('hello')
+    } finally { s.stop() }
+  })
+
+  test('a question an agent asked is toasted once, and again for a new one, whatever the session is doing', async () => {
+    const hold = join(tmpdir(), 'pace-acp-hold-' + Math.random().toString(36).slice(2))
+    const s = await live({ FAKE_HOLD: hold })
+    const toasts = () => s.said().split('a-pi-2 asks you').length - 1
+    try {
+      s.send({ id: 3, method: 'session/prompt', params: { sessionId: 's1', prompt: [{ type: 'text', text: 'work' }] } })
+      for (let t = 0; t < 60 && !s.prompts().length; t++) await sleep(50)
+      await callBoard(call('pace_say', { to: 'user', body: 'which branch?' }), OTHER, s.root, 3)
+      for (let t = 0; t < 60 && !toasts(); t++) await sleep(50)
+      await sleep(300)
+      expect(toasts()).toBe(1)
+      writeFileSync(hold, '')
+      await sleep(300)
+      expect(toasts()).toBe(1)
+      await callBoard(call('pace_say', { to: 'user', body: 'and which remote?' }), OTHER, s.root, 4)
+      for (let t = 0; t < 60 && s.said().split('questions for you').length < 2; t++) await sleep(50)
+      expect(s.said()).toContain('2 questions for you')
     } finally { s.stop() }
   })
 })
