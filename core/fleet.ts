@@ -7,7 +7,7 @@
 
 import { repoOf } from './dims.ts'
 import type { PaceRun } from '../types'
-import type { Board } from './board.ts'
+import { asks, type Board } from './board.ts'
 import { FEED_STALE, fleetOf, type FeedRun, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from './host.ts'
 import type { Step } from './plan.ts'
 import { FIVE_HOURS, formatDuration } from './quota.ts'
@@ -104,12 +104,28 @@ export type FleetProvider = {
   row: FleetRow
 }
 
+/** Something that waits for the person: an open question an agent asked, or a spawn to approve or deny, and the words that answer it */
+export type ForYou = { kind: 'question' | 'spawn'; id: string; from: string | null; text: string; answer: string }
+
 export type FleetModel = {
   agents: FleetMember[]
   /** The one with the most room first; stale ones last */
   providers: FleetProvider[]
   /** Where the next piece of work goes, and why in one line; null with no provider live */
   recommended: { provider: PaceProvider; why: string } | null
+  /** What waits for the person across the boards, the oldest first; empty with none */
+  forYou: ForYou[]
+}
+
+/** The open questions and the pending spawns of the boards, the oldest first */
+function forYouOf(boards: readonly Board[]): ForYou[] {
+  const items = boards.flatMap(b => [
+    ...asks(b).map(m => ({ at: m.at, item: { kind: 'question', id: m.id, from: m.from, text: m.body, answer: `/pace say ${m.from ?? '<agent>'} <text>` } as ForYou })),
+    ...Object.entries(b.spawns).filter(([, s]) => s.state === 'pending').map(([id, s]) => ({
+      at: s.at, item: { kind: 'spawn', id, from: s.by, text: `start an agent as ${s.use}: ${s.why}`, answer: `/pace approve ${id} | /pace deny ${id}` } as ForYou,
+    })),
+  ])
+  return items.sort((a, b) => a.at - b.at).map(x => x.item)
 }
 
 export { PROVIDER_NAME }
@@ -257,6 +273,7 @@ export function fleetModel(input: { pace: readonly PaceFeed[]; ql: readonly QlSe
     agents: members.map(m => (m.provider && stale.has(m.provider) ? { ...m, stale: true } : m)),
     providers,
     recommended: best ? { provider: best.provider, why: whyOf(best) } : null,
+    forYou: forYouOf(input.boards ?? []),
   }
 }
 
@@ -358,6 +375,21 @@ const TABS: { tab: FleetTab; label: string; groups: (m: FleetModel) => FleetGrou
 type Entry = { line: Line; pane?: string }
 
 /** What the fleet draws for a terminal: its lines, its hits, its chips, the place of the chip in focus across them, and how far the body is scrolled */
+/** The For you section: its title and a line for each item, the answer dim after a dot when it fits, else on a line of its own; nothing with none */
+export function forYouLines(items: readonly ForYou[], cols: number): Line[] {
+  if (!items.length) return []
+  const cut = (s: string) => (s.length > cols ? s.slice(0, Math.max(0, cols - 1)) + '…' : s)
+  return [
+    [{ t: 'For you', bold: true }],
+    ...items.flatMap((i): Line[] => {
+      const said = `  ${i.from ?? 'the driver'} ${i.kind === 'spawn' ? 'asks to' : 'asks:'} ${i.text}`
+      return said.length + 3 + i.answer.length <= cols
+        ? [[{ t: said }, { t: ' · ' + i.answer, dim: true }]]
+        : [[{ t: cut(said) }], [{ t: cut('  ' + i.answer), dim: true }]]
+    }),
+  ]
+}
+
 export type FleetScreen = { lines: Line[]; hits: Hit[]; chips: ChipRow[]; focus: number; scroll: number }
 
 /**
@@ -391,7 +423,7 @@ export function fleetScreen(m: FleetModel, o: { tab: FleetTab; cols: number; row
       }),
     ]
   })
-  const head: Line[] = [...top.lines, [], recommendLine(m)]
+  const head: Line[] = [...top.lines, [], recommendLine(m), ...forYouLines(m.forYou, o.cols)]
   const room = Math.max(3, o.rows - head.length)
   const n = body.length
   const f = shown ? body.findIndex(e => e.pane != null && keys[focus] === `agent:${e.pane}`) : -1

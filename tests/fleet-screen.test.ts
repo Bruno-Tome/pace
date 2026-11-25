@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { byRepo, fleetModel, fleetScreen, type LiveAgent, type QlSession } from '../core/fleet.ts'
+import { byRepo, fleetModel, fleetScreen, type FleetModel, type LiveAgent, type QlSession } from '../core/fleet.ts'
 import type { PaceFeed } from '../core/host.ts'
 import type { Line } from '../core/view.ts'
 
@@ -247,5 +247,57 @@ describe('the fleet\'s screen: scrolling to the agent in focus', () => {
   test('with the tabs in focus the scroll stays where it was', () => {
     const down = crowded({ focus: 'agent:%15' })
     expect(crowded({ focus: 'tab:repo', scroll: down.scroll }).scroll).toBe(down.scroll)
+  })
+})
+
+describe('what waits for the person, on the fleet screen', () => {
+  const waiting: FleetModel = {
+    ...model,
+    forYou: [
+      { kind: 'question', id: 'm1', from: 'a-claude-1', text: 'Which branch?', answer: '/pace say a-claude-1 <text>' },
+      { kind: 'spawn', id: 's1', from: 'a-codex-2', text: 'start an agent as reviewer: a second look', answer: '/pace approve s1 | /pace deny s1' },
+      { kind: 'question', id: 'm2', from: null, text: 'Ship it?', answer: '/pace say <agent> <text>' },
+    ],
+  }
+  const screen = (m: FleetModel, o: Partial<Parameters<typeof fleetScreen>[1]> = {}) => fleetScreen(m, { tab: 'provider', cols: 100, rows: 40, now: NOW, ...o })
+
+  test('a For you title in bold right after the recommendation, then a line for each, the answer dim after a dot', () => {
+    const s = screen(waiting)
+    const lines = textOf(s.lines)
+    const rec = at(lines, 'Send work to')
+    expect(lines[rec + 1]).toBe('For you')
+    expect(s.lines[rec + 1]![0]!.bold).toBe(true)
+    expect(lines[rec + 2]).toBe('  a-claude-1 asks: Which branch? · /pace say a-claude-1 <text>')
+    expect(s.lines[rec + 2]!.at(-1)!.dim).toBe(true)
+    expect(lines[rec + 3]).toBe('  a-codex-2 asks to start an agent as reviewer: a second look · /pace approve s1 | /pace deny s1')
+    expect(lines[rec + 4]).toBe('  the driver asks: Ship it? · /pace say <agent> <text>')
+  })
+
+  test('the rows, the hits and the tabs still line up under the section', () => {
+    const s = screen(waiting)
+    const lines = textOf(s.lines)
+    expect(s.hits.filter(h => h.key.startsWith('tab:')).map(h => h.y)).toEqual([1, 1, 1])
+    const hit = agentHit(s, '%1')!
+    expect(lines[hit.y - 1]).toContain('claude')
+    expect(lines[hit.y - 1]).toContain('working')
+    expect(textOf(screen(waiting, { rows: 12 }).lines).length).toBeLessThan(textOf(screen({ ...waiting, forYou: [] }, { rows: 12 }).lines).length + 6)
+  })
+
+  test('nothing, not even the title, when nothing waits', () => {
+    expect(textOf(frame().lines).some(l => l.includes('For you'))).toBe(false)
+    expect(textOf(screen({ ...waiting, forYou: [] }).lines)).toEqual(textOf(frame().lines))
+  })
+
+  test('a narrow width cuts the text, and the answer that does not fit goes on a dim line of its own', () => {
+    const s = screen(waiting, { cols: 40 })
+    const lines = textOf(s.lines)
+    const rec = at(lines, 'Send work to')
+    expect(lines[rec + 1]).toBe('For you')
+    expect(lines[rec + 2]).toBe('  a-claude-1 asks: Which branch?')
+    expect(lines[rec + 3]).toBe('  /pace say a-claude-1 <text>')
+    expect(s.lines[rec + 3]![0]!.dim).toBe(true)
+    expect(lines[rec + 4]!.length).toBeLessThanOrEqual(40)
+    expect(lines[rec + 4]!.endsWith('…')).toBe(true)
+    for (const l of lines.slice(rec + 1, rec + 8)) expect(l.length).toBeLessThanOrEqual(40)
   })
 })

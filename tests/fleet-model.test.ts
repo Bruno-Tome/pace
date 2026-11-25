@@ -303,9 +303,40 @@ describe('drawing the fleet', () => {
   })
 
   test('the recommendation, or why there is none', () => {
-    expect(text(recommendLine({ agents: [], providers: [], recommended: { provider: 'codex', why: 'Codex: 62% of the week left, 0 agents working' } })))
+    expect(text(recommendLine({ agents: [], providers: [], recommended: { provider: 'codex', why: 'Codex: 62% of the week left, 0 agents working' }, forYou: [] })))
       .toBe('Send work to Codex: 62% of the week left, 0 agents working')
-    expect(text(recommendLine({ agents: [], providers: [], recommended: null }))).toBe('No provider has a live reading yet')
+    expect(text(recommendLine({ agents: [], providers: [], recommended: null, forYou: [] }))).toBe('No provider has a live reading yet')
+  })
+
+  describe('what waits for the person', () => {
+    const repo = (root: string) => ({ root, commonDir: root + '/.git' })
+    const msg = (over: Record<string, unknown>) => ({ id: 'm1', at: NOW, from: 'a-claude-1', to: 'user', kind: 'question', body: 'Which branch?', replyTo: null, task: null, readBy: [], ...over })
+    const spawn = (over: Record<string, unknown>) => ({ by: 'a-claude-1', use: 'reviewer', task: null, why: 'a second look', overrides: { model: null, effort: null }, state: 'pending', approvedBy: null, agent: null, at: NOW, ...over })
+    const boardOf = (root: string, messages: unknown[], spawns: Record<string, unknown> = {}): Board => ({ ...emptyBoard(repo(root)), messages, spawns } as unknown as Board)
+    const forYou = (boards?: Board[]) => fleetModel({ pace: [], ql: [], agents: [], now: NOW, ...(boards ? { boards } : {}) }).forYou
+
+    test('an open question and a pending spawn are listed, with the words that answer each', () => {
+      const list = forYou([boardOf('/work/a', [msg({})], { s1: spawn({ at: NOW + 1 }) })])
+      expect(list).toEqual([
+        { kind: 'question', id: 'm1', from: 'a-claude-1', text: 'Which branch?', answer: '/pace say a-claude-1 <text>' },
+        { kind: 'spawn', id: 's1', from: 'a-claude-1', text: 'start an agent as reviewer: a second look', answer: '/pace approve s1 | /pace deny s1' },
+      ])
+    })
+
+    test('two boards: the oldest first, questions and spawns together', () => {
+      const a = boardOf('/work/a', [msg({ id: 'm1', at: NOW + 30, body: 'late' })], { s1: spawn({ at: NOW + 10 }) })
+      const b = boardOf('/work/b', [msg({ id: 'm2', at: NOW + 20, from: 'a-codex-2', body: 'middle' })])
+      expect(forYou([a, b]).map(x => [x.kind, x.id, x.from])).toEqual([['spawn', 's1', 'a-claude-1'], ['question', 'm2', 'a-codex-2'], ['question', 'm1', 'a-claude-1']])
+    })
+
+    test('empty with no boards or with nothing waiting; an answered question, a decided spawn and a note are not listed', () => {
+      expect(forYou()).toEqual([])
+      expect(forYou([])).toEqual([])
+      const answered = boardOf('/work/a', [
+        msg({ id: 'm1' }), msg({ id: 'm2', from: null, to: 'a-claude-1', kind: 'answer', replyTo: 'm1' }), msg({ id: 'm3', kind: 'note', to: 'a-claude-1' }),
+      ], { s1: spawn({ state: 'approved' }), s2: spawn({ state: 'denied' }) })
+      expect(forYou([answered])).toEqual([])
+    })
   })
 
   test("a provider's group: its quotas as pace draws them, then its agents; a repo shared by two flagged", () => {
