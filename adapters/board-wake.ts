@@ -3,7 +3,7 @@
 // Pure of any host: the host says whether its session is idle and how it is spoken to.
 
 import { boardtools } from '../core/api.ts'
-import { boardReading, type Session } from './board-port.ts'
+import { boardWatch, type Session } from './board-port.ts'
 
 export type BoardWake = {
   who: Session
@@ -24,11 +24,12 @@ export function startBoardWake(o: BoardWake): { check(): Promise<boolean>; stop(
   let toldAsk = ''
   let stopped = false
   let reading = false
+  const read = boardWatch(o.who, o.cwd)
   const check = async (): Promise<boolean> => {
     if (stopped || reading) return false
     reading = true
     try {
-      const board = boardReading(o.who, o.cwd)
+      const board = read()
       if (o.ask) {
         const a = boardtools.askOf(board, toldAsk)
         // A toast that fails is given again at the next check, and does not hold the wake back

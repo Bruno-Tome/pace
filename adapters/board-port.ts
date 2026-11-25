@@ -2,13 +2,13 @@
 // and Codex use, pi) and the bin that Claude Code's engine runs for the writes it cannot make itself all answer a board call through this, so that one rule serves them all (ADR 0031).
 
 import { execFileSync } from 'node:child_process'
-import { realpathSync } from 'node:fs'
+import { realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
 
 import { board, boardtools, type BoardReading, type BoardToolCall, type PaceAction, type ToolResult } from '../core/api.ts'
 import type { HostMode, SpawnRoom } from '../core/spawn.ts'
-import { readBoardStore, updateBoard } from './board-store.ts'
+import { boardFilesOf, readBoardAt, readBoardStore, updateBoard } from './board-store.ts'
 import { readFleetFiles } from './fleet-store.ts'
 import { reapBoard, type ReapPort } from './reap.ts'
 import { answerSpawn, nodeSpawnPort, startSpawn, type SpawnPort } from './spawn.ts'
@@ -38,6 +38,38 @@ export function boardReading(who: Session, cwd: string): BoardReading | null {
   if (loaded.state === 'refused') return null
   const b = loaded.state === 'none' ? board.emptyBoard({ root: at.worktree, commonDir: '' }) : loaded.value
   return boardtools.readingOf(b, { ...who, worktree: at.worktree })
+}
+
+/**
+ * `boardReading` for a reader that asks every few seconds while its session is idle (adapters/board-wake.ts), at the cost an idle session allows: where the board is
+ * is worked out once (two git processes it would spawn at every poll; a folder in no repo is looked for again a minute on), and the board file is read and checked
+ * only when it changed (its size, time and file), the reading of the last read answering until then.
+ */
+export function boardWatch(who: Session, cwd: string, now: () => number = Date.now): () => BoardReading | null {
+  let where: { board: string; worktree: string } | null = null
+  let missedAt = -Infinity
+  let seen = ''
+  let reading: BoardReading | null = null
+  return () => {
+    if (!where) {
+      if (now() - missedAt < 60_000) return null
+      const files = boardFilesOf(cwd)
+      const at = files && whereIs(cwd)
+      if (!files || !at) { missedAt = now(); return null }
+      where = { board: files.board, worktree: at.worktree }
+    }
+    let stamp = 'none'
+    try {
+      const s = statSync(where.board)
+      stamp = `${s.ino}:${s.size}:${s.mtimeMs}`
+    } catch {}
+    if (stamp === seen) return reading
+    const loaded = readBoardAt(where)
+    seen = stamp
+    if (loaded.state === 'refused') return (reading = null)
+    const b = loaded.state === 'none' ? board.emptyBoard({ root: where.worktree, commonDir: '' }) : loaded.value
+    return (reading = boardtools.readingOf(b, { ...who, worktree: where.worktree }))
+  }
 }
 
 /** The person's say or task (what /pace say and /pace task route to), carried out on the board of the repo a folder is in as the person, from nobody: what it made, or why it could not be made, in words for the person */

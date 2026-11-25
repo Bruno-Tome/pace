@@ -44,7 +44,12 @@ export function boardFilesOf(cwd: string, home: string = homedir()): (PaceFiles 
 /** The board as it stands, by the rules of a sealed file: none, the file, the .prev that stands in for a refused file (and why it was refused), or a refused file with nothing to stand in for it */
 export function readBoardStore(cwd: string): Loaded<Board> {
   const files = boardFilesOf(cwd)
-  return files ? loadSealed(files.board, boards.readBoardFile) : { state: 'none' }
+  return files ? readBoardAt(files) : { state: 'none' }
+}
+
+/** The board of files already found (a reader that polls finds them once): the same rules as readBoardStore, with no git call */
+export function readBoardAt(files: Pick<PaceFiles, 'board'>): Loaded<Board> {
+  return loadSealed(files.board, boards.readBoardFile)
 }
 
 export type Updated =

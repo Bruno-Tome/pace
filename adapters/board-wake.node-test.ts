@@ -2,7 +2,7 @@
 // the session is busy (it tells it when the session is idle), and stops when stopped. Run by Node: `node --test adapters/board-wake.node-test.ts`.
 
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, realpathSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -154,6 +154,35 @@ describe('a wake or a toast that fails', () => {
       await w.check()
       expect(asked.length).toBe(1)
     } finally {
+      w.stop()
+    }
+  })
+  test('an idle poll over a board that did not change spawns no process, and still sees what is written', async () => {
+    const root = repo()
+    await callBoard(call('pace_say', { to: 'all', body: 'register me' }), ME, root, 1)
+    const bin = realpathSync(mkdtempSync(join(tmpdir(), 'pace-shim-')))
+    const log = join(bin, 'calls.log')
+    const real = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\necho x >> '${log}'\nexec '${real}' "$@"\n`, { mode: 0o755 })
+    const spawned = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).length : 0)
+    const woke: string[] = []
+    const w = startBoardWake({ who: ME, cwd: root, idle: () => true, wake: t => { woke.push(t) }, every: 60_000 })
+    const path = process.env.PATH
+    process.env.PATH = `${bin}:${path}`
+    try {
+      await w.check()
+      const first = spawned()
+      for (let i = 0; i < 20; i++) await w.check()
+      // The place of the board is worked out once: twenty idle polls spawn no process
+      expect(spawned()).toBe(first)
+      // A board that changed is read again
+      await callBoard(call('pace_say', { to: 'a-pi-1', body: 'now?' }), OTHER, root, 3)
+      const before = spawned()
+      expect(await w.check()).toBe(true)
+      expect(woke.length).toBe(1)
+      expect(spawned()).toBe(before)
+    } finally {
+      process.env.PATH = path
       w.stop()
     }
   })
