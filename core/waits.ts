@@ -24,6 +24,8 @@ export type BoardReading = {
   asks: { id: string; from: string; body: string }[]
   /** Each spawn by its state, and the agent it started: for a wait on a spawn. A reading from before has none */
   spawns?: Record<string, { state: string; agent: string | null }>
+  /** What agents ask the person to approve: the spawns waiting for their answer, oldest first, for their toast and their view of the fleet. A reading from before has none */
+  requests?: { id: string; by: string | null; use: string; why: string }[]
 }
 
 /** How a host looks: run `command` with `args` (no shell) and read its exit code and output, look for `path`, or read the board; again after `every` ms */

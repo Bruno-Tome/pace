@@ -155,6 +155,7 @@ export function readingOf(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane
     agents: Object.fromEntries(Object.entries(b.agents).map(([id, a]) => [id, a.status])),
     asks: asks(b).flatMap(m => (m.from === null ? [] : [{ id: m.id, from: m.from, body: clip(m.body, 300) }])),
     spawns: Object.fromEntries(Object.entries(b.spawns).map(([id, s]) => [id, { state: s.state, agent: s.agent }])),
+    requests: Object.entries(b.spawns).filter(([, s]) => s.state === 'pending').sort(([, x], [, y]) => x.at - y.at).map(([id, s]) => ({ id, by: s.by, use: s.use, why: clip(s.why, 300) })),
   }
 }
 
@@ -164,9 +165,17 @@ export function readingOf(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane
  */
 export function askOf(r: BoardReading | null, told: string): { text: string | null; told: string } {
   if (r === null) return { text: null, told }
-  const signature = r.asks.map(a => a.id).join(',')
+  const requests = r.requests ?? []
+  const signature = [...r.asks.map(a => a.id), ...requests.map(q => q.id)].join(',')
   if (signature === '') return { text: null, told: '' }
   if (signature === told) return { text: null, told }
+  if (requests.length) {
+    const q = requests[0]!
+    if (r.asks.length + requests.length === 1) return { text: 'pace: ' + (q.by ?? 'the driver') + ' asks to start an agent (' + q.use + '): ' + clip(q.why, 120) + ' (approve with /pace approve ' + q.id + ', or /pace deny ' + q.id + ')', told: signature }
+    const askers = [...new Set([...r.asks.map(a => a.from), ...requests.map(x => x.by ?? 'the driver')])]
+    const who = askers.length > 1 ? askers.slice(0, -1).join(', ') + ' and ' + askers.at(-1) : askers[0]
+    return { text: 'pace: ' + (r.asks.length + requests.length) + ' requests for you on the board, from ' + who + ': see /pace fleet', told: signature }
+  }
   const from = [...new Set(r.asks.map(a => a.from))]
   if (r.asks.length === 1) return { text: 'pace: ' + from[0] + ' asks you: ' + clip(r.asks[0]!.body, 120) + ' (answer with /pace say ' + from[0] + ' <text>)', told: signature }
   const names = from.length > 1 ? from.slice(0, -1).join(', ') + ' and ' + from.at(-1) : from[0]

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { askOf, BOARD_PROTOCOL, boardTool, readingOf, secretIn, wakeOf, type BoardPort, type Caller, type SpawnSide } from '../core/boardtools.ts'
 import type { BoardReading } from '../core/waits.ts'
-import { emptyBoard, heartbeat, requestSpawn, say, userSay, type AgentInfo, type Board } from '../core/board.ts'
+import { decideSpawn, emptyBoard, heartbeat, requestSpawn, say, userSay, type AgentInfo, type Board } from '../core/board.ts'
 import { defaultFleet, type Fleet } from '../core/fleetfile.ts'
 import type { HostMode, SpawnRoom } from '../core/spawn.ts'
 import { BOARD_TOOLS, TOOLS, boardCallOf, isBoardTool, type BoardToolCall } from '../core/tools.ts'
@@ -379,9 +379,9 @@ describe('what the board says to a waiting session', () => {
     m.port.update(b => say(b, { at: T0, from: 'a-codex-2', to: 'a-claude-1', kind: 'note', body: 'hi' }))
     m.port.update(b => say(b, { at: T0, from: null, to: 'all', kind: 'note', body: 'to all' }))
     const r = readingOf(m.board(), who('s1'))
-    expect(r).toEqual({ me: 'a-claude-1', unread: [{ id: 'm5', from: 'a-codex-2' }, { id: 'm6', from: null }], delegated: { [id]: 'open' }, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [], spawns: {} })
+    expect(r).toEqual({ me: 'a-claude-1', unread: [{ id: 'm5', from: 'a-codex-2' }, { id: 'm6', from: null }], delegated: { [id]: 'open' }, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [], spawns: {}, requests: [] })
     const other = readingOf(m.board(), who('s-new'))
-    expect(other).toEqual({ me: null, unread: [], delegated: {}, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [], spawns: {} })
+    expect(other).toEqual({ me: null, unread: [], delegated: {}, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [], spawns: {}, requests: [] })
   })
 
   test('is only of the tasks the waiter handed out: another\'s are not its to wait on', async () => {
@@ -448,6 +448,35 @@ describe('an agent asks the person', () => {
     expect(more).toEqual({ text: 'pace: 2 questions for you on the board, from a-codex-2 and a-pi-3: see /pace fleet', told: 'm3,m4' })
     expect(askOf(ask(), more.told)).toEqual({ text: null, told: '' })
     expect(askOf(null, 'm3')).toEqual({ text: null, told: 'm3' })
+  })
+
+  test('a spawn waiting for the person is read with who asked, the template and why, oldest first, and is gone once it is decided', () => {
+    const m = two()
+    m.port.update(b => requestSpawn(b, { at: T0, by: 'a-claude-1', use: 'impl', task: null, why: 'need hands', overrides: { model: null, effort: null } }))
+    m.port.update(b => requestSpawn(b, { at: T0 + 1, by: 'a-codex-2', use: 'review', task: null, why: 'w'.repeat(400), overrides: { model: null, effort: null } }))
+    const r = readingOf(m.board(), who('s1')).requests!
+    expect(r.map(q => [q.id, q.by, q.use])).toEqual([['s3', 'a-claude-1', 'impl'], ['s4', 'a-codex-2', 'review']])
+    expect(r[0]!.why).toBe('need hands')
+    expect(r[1]!.why.length).toBe(300)
+    expect(r[1]!.why.endsWith('…')).toBe(true)
+    m.port.update(b => decideSpawn(b, { at: T0 + 2, spawn: 's3', state: 'denied', by: 'user' }))
+    expect(readingOf(m.board(), who('s1')).requests!.map(q => q.id)).toEqual(['s4'])
+    m.port.update(b => decideSpawn(b, { at: T0 + 3, spawn: 's4', state: 'approved', by: 'user' }))
+    expect(readingOf(m.board(), who('s1')).requests).toEqual([])
+  })
+
+  test('is told to the person with the questions, once, and again only for a new request, in the words that say how to answer', () => {
+    const base = { me: 'a-claude-1', unread: [], delegated: {}, agents: {} }
+    const spawn = (...ids: string[]): BoardReading => ({ ...base, asks: [], requests: ids.map(id => ({ id, by: 'a-claude-1', use: 'impl', why: 'need hands' })) })
+    const one = askOf(spawn('s7'), '')
+    expect(one).toEqual({ text: 'pace: a-claude-1 asks to start an agent (impl): need hands (approve with /pace approve s7, or /pace deny s7)', told: 's7' })
+    expect(askOf(spawn('s7'), one.told)).toEqual({ text: null, told: 's7' })
+    expect(askOf({ ...base, asks: [], requests: [{ id: 's9', by: null, use: 'impl', why: 'x' }] }, '').text).toBe('pace: the driver asks to start an agent (impl): x (approve with /pace approve s9, or /pace deny s9)')
+    const two2 = askOf(spawn('s7', 's8'), one.told)
+    expect(two2).toEqual({ text: 'pace: 2 requests for you on the board, from a-claude-1: see /pace fleet', told: 's7,s8' })
+    const both = askOf({ ...spawn('s7'), asks: [{ id: 'm3', from: 'a-codex-2', body: 'which node version?' }] }, '')
+    expect(both).toEqual({ text: 'pace: 2 requests for you on the board, from a-codex-2 and a-claude-1: see /pace fleet', told: 'm3,s7' })
+    expect(askOf(spawn(), two2.told)).toEqual({ text: null, told: '' })
   })
 })
 
