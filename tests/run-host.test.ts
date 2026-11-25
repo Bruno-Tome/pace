@@ -671,15 +671,15 @@ describe('Claude Code\'s run host: a plan step that goes to the fleet', () => {
     expect(s.events).toEqual([{ at: 1_000_000, kind: 'assigned', id: STEP.id, task: 't4' }])
   })
 
-  test('a spawn that waits for the person, and a refusal, come back as they are', async () => {
+  test('a task with the spawn that waits for the person, and a refusal, come back as they are', async () => {
     const s = setup({}, jsonFiles())
-    s.eng.assign = async () => ({ spawn: 's2' })
+    s.eng.assign = async () => ({ task: 't4', spawn: 's2' })
     await ask(s)
     s.eng.assign = async () => ({ refused: 'the fleet is at its most: 4 agents' })
     await ask(s)
     await s.advance(0)
     expect(s.events).toEqual([
-      { at: 1_000_000, kind: 'assigned', id: STEP.id, spawn: 's2' },
+      { at: 1_000_000, kind: 'assigned', id: STEP.id, task: 't4', spawn: 's2' },
       { at: 1_000_000, kind: 'assigned', id: STEP.id, refused: 'the fleet is at its most: 4 agents' },
     ])
   })

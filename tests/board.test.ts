@@ -368,6 +368,58 @@ function rng(seed: number) {
   }
 }
 
+describe('a spawn that will not start leaves no open task for a plan step', () => {
+  /** A task delegated for a plan step (or an ordinary one) and a spawn asked for it, pending */
+  const asked = (forStep = true) => {
+    let b = two()
+    b = ok(delegate(b, { at: T0, from: 'a-claude-1', title: 'Build it', brief: 'b', role: 'implementer', ...(forStep ? { step: { plan: '.pace/plan.json', id: 'build' } } : {}) }))
+    const task = Object.keys(b.tasks)[0]!
+    const r = requestSpawn(b, { at: T0, by: 'a-claude-1', use: 'implementer', task, why: 'for the step', overrides: { model: null, effort: null } })
+    return { b: ok(r), id: (r as { id: string }).id, task }
+  }
+
+  test('denied: the step\'s task is cancelled, at the time of the answer, with the spawn as it was', () => {
+    const { b, id, task } = asked()
+    const n = ok(decideSpawn(b, { at: T0 + 9, spawn: id, state: 'denied', by: 'user' }))
+    expect(n.spawns[id]).toMatchObject({ state: 'denied', approvedBy: null })
+    expect(n.tasks[task]).toMatchObject({ state: 'cancelled', to: null, at: { finished: T0 + 9 } })
+    expect(n.rev).toBe(b.rev + 1)
+    expect(invariants(n)).toEqual([])
+  })
+
+  test('approved: the task stays open for the agent that is to start', () => {
+    const { b, id, task } = asked()
+    expect(ok(decideSpawn(b, { at: T0, spawn: id, state: 'approved', by: 'user' })).tasks[task]!.state).toBe('open')
+  })
+
+  test('failed to start: the step\'s task is cancelled too', () => {
+    const { b, id, task } = asked()
+    const n = ok(failedSpawn(ok(decideSpawn(b, { at: T0, spawn: id, state: 'approved', by: 'policy' })), { at: T0 + 20, spawn: id }))
+    expect(n.spawns[id]!.state).toBe('failed')
+    expect(n.tasks[task]).toMatchObject({ state: 'cancelled', at: { finished: T0 + 20 } })
+    expect(invariants(n)).toEqual([])
+  })
+
+  test('a task that is not a plan step\'s, one that is claimed already, and a spawn with no task, are left as they were', () => {
+    const plain = asked(false)
+    expect(ok(decideSpawn(plain.b, { at: T0, spawn: plain.id, state: 'denied', by: 'user' })).tasks[plain.task]!.state).toBe('open')
+    const { b, id, task } = asked()
+    const taken = ok(claim(b, { at: T0, agent: 'a-codex-2', task }))
+    expect(ok(decideSpawn(taken, { at: T0, spawn: id, state: 'denied', by: 'user' })).tasks[task]).toEqual(taken.tasks[task])
+    // one cancelled already is not cancelled again at the time of the answer
+    const gone = ok(cancel(b, { at: T0 + 1, by: 'a-claude-1', task }))
+    expect(ok(decideSpawn(gone, { at: T0 + 50, spawn: id, state: 'denied', by: 'user' })).tasks[task]!.at.finished).toBe(T0 + 1)
+    // one addressed to an agent is that agent's to take, whatever becomes of the spawn
+    let named = two()
+    named = ok(delegate(named, { at: T0, from: 'a-claude-1', title: 'Build it', brief: 'b', to: 'a-codex-2', step: { plan: '.pace/plan.json', id: 'build' } }))
+    const nt = Object.keys(named.tasks)[0]!
+    const nr = requestSpawn(named, { at: T0, by: 'a-claude-1', use: 'implementer', task: nt, why: 'w', overrides: { model: null, effort: null } })
+    expect(ok(decideSpawn(ok(nr), { at: T0, spawn: (nr as { id: string }).id, state: 'denied', by: 'user' })).tasks[nt]!.state).toBe('open')
+    const none = ok(requestSpawn(two(), { at: T0, by: 'a-claude-1', use: 'implementer', task: null, why: 'w', overrides: { model: null, effort: null } }))
+    expect(ok(decideSpawn(none, { at: T0, spawn: Object.keys(none.spawns)[0]!, state: 'denied', by: 'user' })).tasks).toEqual({})
+  })
+})
+
 describe('the board holds its invariants on random sequences of calls', () => {
   /** Seeds `from` to `to`, each a sequence of 80 calls, checked after every call: the 150 are split over three tests so that none outruns the engine's limit of 5 s, the strict read being slower than the hand-written one was */
   const sequences = (from: number, to: number) => {

@@ -262,3 +262,13 @@ test('a PaceAuto with every optional field set keeps every one of them through t
 test('the kinds a stored wait item may have are the kinds a wait has', () => {
   expect([...STORED_WAIT_KINDS]).toEqual([...WAIT_KINDS])
 })
+
+test('the check and the task of a step for the fleet, and where its check stands, read back; what does not parse is dropped', () => {
+  const run = step(idle(), { at: 0, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null }, ROOM).state
+  const fleet = { step: 'Build it', id: 'build', use: 'impl', verify: 'tests', asked: true as const, answered: true as const, task: 't7', verifying: true as const }
+  expect(autoOf({ ...RUN, run: { ...run, fleet } })?.run?.fleet).toEqual(fleet)
+  const failed = { ...fleet, verified: 'fail' as const }
+  delete (failed as { verifying?: true }).verifying
+  expect(autoOf({ ...RUN, run: { ...run, fleet: failed } })?.run?.fleet).toEqual(failed)
+  expect(autoOf({ ...RUN, run: { ...run, fleet: { ...fleet, verify: 3, task: '', verifying: 1, verified: 'maybe' } } })?.run?.fleet).toEqual({ step: 'Build it', id: 'build', use: 'impl', asked: true, answered: true })
+})

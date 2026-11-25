@@ -42,7 +42,8 @@ export function stepsOfPlan(plan: Plan, run: RunFile | null): Step[] {
   return plan.steps.map(s => ({
     text: s.title, state: finished(run, s.id) ? 'done' : 'next', section: s.tags[0] ?? null, ...(s.parallel ? { parallel: true as const } : {}),
     // A step for the fleet says which it is and the template it is started as; no other step has the keys, as a Markdown plan's never do
-    ...(s.agent?.where === 'fleet' && s.agent.use !== null ? { id: s.id, agent: { where: 'fleet' as const, use: s.agent.use } } : {}),
+    // and the check of the plan that says it is done, when the plan names one
+    ...(s.agent?.where === 'fleet' && s.agent.use !== null ? { id: s.id, agent: { where: 'fleet' as const, use: s.agent.use }, ...(s.verify ? { verify: s.verify } : {}) } : {}),
     // A step with sub-steps has them as the run file has them; one with none has no key, as a Markdown plan's steps never do
     ...(s.substeps.length ? { substeps: s.substeps.map(x => ({ id: x.id, title: x.title, state: finished(run, s.id) || run?.steps[s.id]?.substeps[x.id] === 'done' ? ('done' as const) : ('next' as const) })) } : {}),
   }))

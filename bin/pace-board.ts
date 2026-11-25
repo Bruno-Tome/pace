@@ -48,7 +48,7 @@ if (assign !== undefined) {
   if (mode !== undefined && mode !== 'auto' && mode !== 'ask' && mode !== 'unknown') refuse('The mode of the harness is auto, ask or unknown.')
   const step = assign as { plan: string; id: string; title: string; brief: string; use: string }
   const assigned = await assignBoard(step, who as Session, given.cwd as string, Date.now(), { ...(mode ? { mode: mode as HostMode } : {}), reap: nodeReapPort() })
-  const text = 'refused' in assigned ? 'The plan step could not go to the fleet: ' + assigned.refused + '. Nothing was changed.' : 'task' in assigned ? 'The plan step is the task ' + assigned.task + '.' : 'The plan step waits for the person to approve ' + assigned.spawn + '.'
+  const text = 'refused' in assigned ? 'The plan step could not go to the fleet: ' + assigned.refused + '. Nothing was changed.' : assigned.spawn !== undefined ? 'The plan step is the task ' + assigned.task + ', and waits for the person to approve ' + assigned.spawn + '.' : 'The plan step is the task ' + assigned.task + '.'
   process.stdout.write(JSON.stringify({ ok: !('refused' in assigned), text, assigned }) + '\n')
   process.exit(0)
 }

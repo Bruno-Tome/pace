@@ -205,7 +205,7 @@ describe('pace-board asks the fleet for a plan step', () => {
     const r = await asked(root, home, step)
     expect(r.code).toBe(0)
     expect(r.answer.ok).toBe(true)
-    expect(Object.keys(r.answer.assigned!)).toEqual(['spawn'])
+    expect(Object.keys(r.answer.assigned!)).toEqual(['task', 'spawn'])
     expect((await ask(root, 'sess-a', 'pace_board', {}, {}, { HOME: home })).answer.text).toContain('Draw the band')
   })
 

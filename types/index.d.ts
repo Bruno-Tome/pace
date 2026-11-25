@@ -236,8 +236,8 @@ export type PaceRun = {
   /** Whether the last turn pace started ticked a step, and the parallel steps still ahead then */
   ticked: boolean
   parallel?: string[]
-  /** The step the run is at when it goes to the fleet: its title, its id in the plan file, the template it is started as, and whether the fleet has been asked for it */
-  fleet?: { step: string; id: string; use: string; asked?: true; answered?: true }
+  /** The step the run is at when it goes to the fleet: its title, its id in the plan file, the template it is started as, the check of the plan that says it is done (`verify`), and where it stands: asked of the fleet, answered with the task it went as (`task`), that task back and its check running (`verifying`), or the check that did not pass (`verified`) */
+  fleet?: { step: string; id: string; use: string; verify?: string; asked?: true; answered?: true; task?: string; verifying?: true; verified?: 'fail' | 'timeout' | 'unstarted' }
   /** The session's model and effort as last seen, which the gear ranges within */
   model?: string
   effort?: PaceGear['effort']

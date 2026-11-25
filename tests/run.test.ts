@@ -1536,7 +1536,8 @@ describe('a plan step that goes to the fleet', () => {
 
   test('once the host has answered, the same step is not asked for again, and the state says so', () => {
     const waiting = play([{ kind: 'assigned', id: 'build', task: 't7' }], room(), reach().state).state
-    expect(waiting.fleet).toEqual({ step: 'Build it', id: 'build', use: 'impl', asked: true, answered: true })
+    // it keeps the task the step went as, which is what its check is run on when it is back
+    expect(waiting.fleet).toEqual({ step: 'Build it', id: 'build', use: 'impl', asked: true, answered: true, task: 't7' })
     const later = play([PACE_TURN, { ...END, progressed: true, steps: FLEET }], room(), { ...waiting, wait: null, phase: 'running' })
     expect(assigns(later.effects)).toEqual([])
     // answered, the session is prompted as usual; it is not left in the silence that waits for an answer
@@ -1605,5 +1606,160 @@ describe('a plan step that goes to the fleet', () => {
     const out = play([PACE_TURN, { ...END, progressed: true, steps: done }], room(), { ...asked, phase: 'running', wait: null })
     expect(out.state.fleet).toBeUndefined()
     expect(assigns(out.effects)).toEqual([])
+  })
+})
+
+describe('a step for the fleet that comes back', () => {
+  const FLEET: Step[] = [
+    { text: 'Read the feed', state: 'done', section: null },
+    { text: 'Build it', state: 'now', section: null, id: 'build', agent: { where: 'fleet', use: 'impl' }, verify: 'tests' },
+    { text: 'Ship it', state: 'next', section: null },
+  ]
+  const LASTONE: Step[] = [{ text: 'Read the feed', state: 'done', section: null }, { text: 'Build it', state: 'now', section: null, id: 'build', agent: { where: 'fleet', use: 'impl' }, verify: 'tests' }]
+  const verifies = (fx: Effect[]) => fx.filter(e => e.kind === 'verify')
+  const tickOf = (fx: Effect[]) => fx.filter(e => e.kind === 'tick')
+  /** The run asked for the step and the host answered with the task: the run waits on it */
+  const waiting = (steps: Step[] = FLEET, begin: In = START, answer: In = { kind: 'assigned', id: 'build', task: 't7' }) => {
+    const asked = play([begin, PACE_TURN, { ...END, progressed: true, steps, revision: 1 }]).state
+    return play([answer], room(), asked).state
+  }
+  const cleared = (from: Run, text = 'task t7 is in review: its result waits for you') => play([{ kind: 'wait.item', id: from.wait!.id, index: 0, text }], room(), from)
+  const verifying = (steps: Step[] = FLEET, begin: In = START) => cleared(waiting(steps, begin)).state
+  const BACK = (over: Record<string, unknown> = {}): In => ({ kind: 'verified', id: 'build', result: 'pass', by: { agent: 'a-codex-2', host: 'codex' }, summary: 'wired the store', revision: 1, ticks: 1, steps: FLEET, ...over })
+
+  test('a task answered with the spawn that waits for the person is the one waited on, and the state keeps it', () => {
+    const out = play([{ kind: 'assigned', id: 'build', task: 't7', spawn: 's9' }], room(), play([START, PACE_TURN, { ...END, progressed: true, steps: FLEET }]).state)
+    expect(out.state.wait).toMatchObject({ items: [{ kind: 'delegated', task: 't7' }] })
+    expect(out.effects.find(e => e.kind === 'poll')).toMatchObject({ items: [{ kind: 'delegated', task: 't7' }] })
+    expect(out.state.fleet).toEqual({ step: 'Build it', id: 'build', use: 'impl', verify: 'tests', asked: true, answered: true, task: 't7' })
+  })
+
+  test('the task back, the host is asked to run the step\'s check in the task\'s worktree, and the session is prompted nothing meanwhile', () => {
+    const out = cleared(waiting())
+    expect(verifies(out.effects)).toEqual([{ kind: 'verify', plan: 'PLAN.md', id: 'build', check: 'tests', task: 't7' }])
+    expect(sent(out.effects)).toEqual([])
+    expect(out.state.phase).toBe('waiting')
+    expect(out.state.fleet).toMatchObject({ verifying: true })
+  })
+
+  test('a wait that is not on the step\'s task clearing does not verify the step', () => {
+    const other = { ...waiting(), wait: { id: 'w9', items: [{ kind: 'file', path: 'x.txt', max: 60 }], any: false, cleared: {}, at: T } } as Run
+    const out = play([{ kind: 'wait.item', id: 'w9', index: 0, text: 'x.txt is there' }], room(), other)
+    expect(verifies(out.effects)).toEqual([])
+    expect(sent(out.effects).length).toBe(1)
+  })
+
+  test('a step whose plan names no check is the session\'s to judge, as before: nothing is verified', () => {
+    const bare = FLEET.map(x => { const { verify, ...rest } = x; return rest as Step })
+    const out = cleared(waiting(bare))
+    expect(verifies(out.effects)).toEqual([])
+    expect(sent(out.effects)[0]!.prompt).toContain('handed to the fleet')
+    expect(out.state.fleet!.verifying).toBeUndefined()
+  })
+
+  test('the check is asked for once: a turn end while it runs asks nothing and prompts nothing, and the stall timer is armed for a host that never answers', () => {
+    const run = verifying()
+    const out = play([PACE_TURN, { ...END, progressed: true, steps: FLEET, revision: 1 }], room(), run)
+    expect(verifies(out.effects)).toEqual([])
+    expect(sent(out.effects)).toEqual([])
+    expect(out.state.fleet).toMatchObject({ verifying: true })
+    expect(out.effects.find(e => e.kind === 'arm' && e.timer === 'stall')).toMatchObject({ at: T + 15 * MIN })
+  })
+
+  test('the stall timer is set past the check\'s own limit: a check allowed 40 minutes is not given up on at 15', () => {
+    const slow = { ...verifying(), planChecks: [{ id: 'tests', timeoutMinutes: 40 }] } as Run
+    const out = play([PACE_TURN, { ...END, progressed: true, steps: FLEET, revision: 1 }], room(), slow)
+    expect(out.effects.find(e => e.kind === 'arm' && e.timer === 'stall')).toMatchObject({ at: T + 41 * MIN })
+  })
+
+  test('a host that never says how the check ended (a reload took it) is given up on at the stall timer: the session is told it could not be run, and nothing is ticked', () => {
+    const run = verifying()
+    const out = play([{ kind: 'timer', name: 'stall', min: 16 }], room(), run)
+    expect(tickOf(out.effects)).toEqual([])
+    expect(sent(out.effects)[0]!.prompt).toContain('could not be run: the host did not say how it ended')
+    expect(out.state.fleet).toMatchObject({ verified: 'unstarted' })
+    expect(out.state.fleet!.verifying).toBeUndefined()
+  })
+
+  test('a pass ticks the step as the agent that did it, with the check and what the agent said as the evidence, and the run goes on to the next step', () => {
+    const out = play([BACK()], room(), verifying())
+    expect(tickOf(out.effects)).toEqual([{ kind: 'tick', index: 1, evidence: 'the check tests passed in the worktree of task t7; a-codex-2 reported: wired the store', by: { agent: 'a-codex-2', host: 'codex' } }])
+    expect(out.state.fleet).toBeUndefined()
+    const prompt = sent(out.effects)[0]!.prompt
+    expect(prompt).toContain('Build it')
+    expect(prompt).toContain('a-codex-2')
+    expect(prompt).toContain('tests passed')
+    expect(prompt).toContain('Continue with the next unfinished step')
+    expect(prompt).not.toContain('handed to the fleet')
+  })
+
+  test('a pass on the next step being the fleet\'s too asks for it at once, with no prompt in between', () => {
+    const two: Step[] = [...FLEET.slice(0, 2), { text: 'Ship it', state: 'next', section: null, id: 'ship', agent: { where: 'fleet', use: 'impl' } }]
+    const out = play([BACK({ steps: two })], room(), verifying(two))
+    expect(out.effects.filter(e => e.kind === 'assign')).toEqual([{ kind: 'assign', plan: 'PLAN.md', id: 'ship', title: 'Ship it', use: 'impl' }])
+    expect(sent(out.effects)).toEqual([])
+    expect(out.state.fleet).toMatchObject({ id: 'ship', asked: true })
+  })
+
+  test('a pass on the last step ends an auto run, and starts the goal\'s Check on an ultra run that ends on its own pass', () => {
+    const auto = play([BACK({ steps: LASTONE })], room(), verifying(LASTONE))
+    expect(tickOf(auto.effects).length).toBe(1)
+    expect(auto.state.phase).toBe('done')
+    expect(sent(auto.effects)).toEqual([])
+    const U: In = { ...START, ultra: { ...ULTRA, finish: 'pace' } }
+    const ultra = play([BACK({ steps: LASTONE })], room(), verifying(LASTONE, U))
+    expect(tickOf(ultra.effects).length).toBe(1)
+    expect(ultra.effects.filter(e => e.kind === 'check')).toEqual([{ kind: 'check', revision: 1 }])
+  })
+
+  test('a check that did not pass, did not finish or did not start ticks nothing: the session is told which agent and task, what the check said and what it may do, and the step is not asked for again', () => {
+    for (const result of ['fail', 'timeout', 'unstarted'] as const) {
+      const out = play([BACK({ result, output: 'expected 3, got 2', exit: 1, why: 'could not start' })], room(), verifying())
+      expect(tickOf(out.effects)).toEqual([])
+      expect(out.effects.filter(e => e.kind === 'assign')).toEqual([])
+      const prompt = sent(out.effects)[0]!.prompt
+      expect(prompt).toContain('a-codex-2')
+      expect(prompt).toContain('t7')
+      expect(prompt).toContain('tests')
+      expect(prompt).toContain(result === 'fail' ? 'failed' : result === 'timeout' ? 'timed out' : 'could not start')
+      if (result !== 'unstarted') expect(prompt).toContain('expected 3, got 2')
+      expect(prompt).not.toContain('handed to the fleet')
+      expect(out.state.fleet).toMatchObject({ id: 'build', asked: true, answered: true, verified: result })
+      expect(out.state.fleet!.verifying).toBeUndefined()
+    }
+  })
+
+  test('a task that is not back to be checked (failed, cancelled) comes with the host\'s reason, and ticks nothing', () => {
+    const out = play([{ kind: 'verified', id: 'build', result: 'unstarted', why: 'task t7 is failed, not back for review', revision: 1, ticks: 1, steps: FLEET }], room(), verifying())
+    expect(tickOf(out.effects)).toEqual([])
+    expect(sent(out.effects)[0]!.prompt).toContain('task t7 is failed, not back for review')
+  })
+
+  test('an answer for a step the run is not verifying, or when none is asked, is nothing', () => {
+    const run = verifying()
+    expect(play([BACK({ id: 'other' })], room(), run).state).toEqual(run)
+    const idleRun = play([START]).state
+    expect(play([BACK()], room(), idleRun).effects).toEqual([])
+    // and a second answer for the step is nothing
+    const once = play([BACK()], room(), run).state
+    expect(tickOf(play([BACK()], room(), once).effects)).toEqual([])
+    // nor is one for a step whose task has not come back: the check was not asked for
+    const asked = waiting()
+    expect(play([BACK()], room(), asked).state).toEqual(asked)
+  })
+
+  test('a wait the session sets on the same task while the check runs, clearing, does not ask for the check again', () => {
+    const run = { ...verifying(), wait: { id: 'w9', items: [{ kind: 'delegated', task: 't7', max: 60 }], any: false, cleared: {}, at: T } } as Run
+    const out = play([{ kind: 'wait.item', id: 'w9', index: 0, text: 'task t7 is done' }], room(), run)
+    expect(verifies(out.effects)).toEqual([])
+    expect(sent(out.effects)).toEqual([])
+  })
+
+  test('a step ticked by someone else while the check ran is not ticked again, and the run goes on', () => {
+    const doneMeanwhile = FLEET.map(x => (x.id === 'build' ? { ...x, state: 'done' as const } : x))
+    const out = play([BACK({ steps: doneMeanwhile })], room(), verifying())
+    expect(tickOf(out.effects)).toEqual([])
+    expect(out.state.fleet).toBeUndefined()
+    expect(sent(out.effects).length).toBe(1)
   })
 })

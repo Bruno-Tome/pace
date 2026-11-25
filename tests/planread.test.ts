@@ -64,6 +64,14 @@ describe('the steps of a plan file that go to the fleet', () => {
     expect('agent' in steps[2]!).toBe(false)
     expect(steps[0]).toEqual({ text: 'Write the ADR.', state: 'next', section: 'A. First group' })
   })
+
+  test('carry the check that verifies them when the plan names one, and no key when it names none', () => {
+    const agent = { where: 'fleet', use: 'impl', type: null, model: null, effort: null, host: null }
+    const checked = { ...plan, steps: plan.steps.map((s, i) => (i === 1 ? { ...s, agent, verify: 'tests' } : i === 2 ? { ...s, agent } : s)) } as typeof plan
+    const steps = stepsOfPlan(checked, null)
+    expect(steps[1]).toEqual({ text: 'Add the test.', state: 'next', section: 'A. First group', id: 'add-the-test', agent: { where: 'fleet', use: 'impl' }, verify: 'tests' })
+    expect('verify' in steps[2]!).toBe(false)
+  })
 })
 
 describe('the steps of a plan file', () => {

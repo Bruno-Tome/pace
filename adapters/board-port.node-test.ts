@@ -76,7 +76,7 @@ describe('a board tool called from a folder', () => {
 describe('what a waiting session reads of the board', () => {
   test('is its place, what it has not read and from whom, and the agents, off the repo\'s board; the board of a repo that has none says it is not there', async () => {
     const root = repo()
-    expect(boardReading(WHO, root)).toEqual({ me: null, unread: [], delegated: {}, agents: {}, asks: [], spawns: {}, requests: [] })
+    expect(boardReading(WHO, root)).toEqual({ me: null, unread: [], delegated: {}, tasks: {}, agents: {}, asks: [], spawns: {}, requests: [] })
     await callBoard(call('pace_say', { to: 'all', body: 'hello' }), { ...WHO, session: 's-2' }, root, 1000)
     await callBoard(call('pace_say', { to: 'all', body: 'second' }), WHO, root, 2000)
     const r = boardReading(WHO, root)!

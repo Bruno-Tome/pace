@@ -16,6 +16,8 @@ export type Step = {
   /** A step of a plan file that goes to the fleet (its id, and the template it is started as); left out of any other, so the steps of a Markdown plan are as they were */
   id?: string
   agent?: { where: 'subagent' | 'fleet'; use: string | null }
+  /** The check of the plan, by id, that says a step for the fleet is done: run in the worktree of the task it went as (a step that is not the fleet's has none) */
+  verify?: string
 }
 
 /** A sub-step of a step of a plan file, with where the run file has it: a step is done only when all of its sub-steps are; left out of a step that has none (a Markdown plan's steps never do) */

@@ -466,6 +466,13 @@ export function newAgentId(b: Board, host: string): string {
   return 'a-' + hostName(host) + '-' + n
 }
 
+/** A plan step's task that no agent holds yet is cancelled when the spawn made for it will not start one: nothing is left open for an agent that will not come, and the run that waits on it is told */
+function withdrawn(b: Board, s: Spawn, at: number): Partial<Board> {
+  const t = s.task ? b.tasks[s.task] : undefined
+  if (!t || t.step === null || t.state !== 'open' || t.to !== null) return {}
+  return settle(b, s.task!, { ...t, state: 'cancelled', at: { ...t.at, finished: at } }, true)
+}
+
 export type DecideSpawnCall = { at: number; spawn: string; state: 'approved' | 'denied'; by: 'policy' | 'user' }
 /** A pending spawn is approved or denied, by policy or by the user. */
 export function decideSpawn(b: Board, c: DecideSpawnCall): Next | Refused {
@@ -473,7 +480,7 @@ export function decideSpawn(b: Board, c: DecideSpawnCall): Next | Refused {
   if (!s) return refuse('no spawn ' + c.spawn)
   if (s.state !== 'pending') return refuse(c.spawn + ' is ' + s.state)
   const next: Spawn = { ...s, state: c.state, approvedBy: c.state === 'approved' ? c.by : null }
-  return { ok: true, board: bump(b, { spawns: { ...b.spawns, [c.spawn]: next } }) }
+  return { ok: true, board: bump(b, { spawns: { ...b.spawns, [c.spawn]: next }, ...(c.state === 'denied' ? withdrawn(b, s, c.at) : {}) }) }
 }
 
 export type SpawnedCall = { at: number; spawn: string; agent: string; info: AgentInfo }
@@ -495,5 +502,5 @@ export function failedSpawn(b: Board, c: FailedSpawnCall): Next | Refused {
   const s = b.spawns[c.spawn]
   if (!s) return refuse('no spawn ' + c.spawn)
   if (s.state !== 'approved') return refuse(c.spawn + ' is ' + s.state)
-  return { ok: true, board: bump(b, { spawns: { ...b.spawns, [c.spawn]: { ...s, state: 'failed' } } }) }
+  return { ok: true, board: bump(b, { spawns: { ...b.spawns, [c.spawn]: { ...s, state: 'failed' } }, ...withdrawn(b, s, c.at) }) }
 }

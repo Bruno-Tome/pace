@@ -278,7 +278,7 @@ export type RunHost = {
   send(prompt: string, clear?: boolean): void | Promise<void>
   recall(): void | Promise<void>
   /** Tick the step at `index`; `evidence` is how the model knows it is done */
-  tick(index: number, evidence?: string, substep?: string): void | Promise<void>
+  tick(index: number, evidence?: string, substep?: string, by?: { agent: string; host: string }): void | Promise<void>
   /** Apply the model's patch to the plan file; what came of it comes back as a `plan.patched` event */
   replan(why: string, patch: PlanPatch): void | Promise<void>
   answer(result: { ok: boolean; text: string }): void | Promise<void>
@@ -292,6 +292,8 @@ export type RunHost = {
   fanout(steps: string[]): void | Promise<void>
   /** Asks the fleet for a step of the plan (its `id`, title and the template it is started as); what comes of it is an `assigned` event. A host that cannot has none: the run waits and asks again after a while */
   assign?(plan: string, id: string, title: string, use: string): void | Promise<void>
+  /** Runs the plan's check `check` for step `id` in the worktree of the task it went as (`task`, which the host reads off the board); how it ended comes back as a `verified` event. A host that cannot has none: the run gives up on it at its stall timer and the session decides */
+  verify?(plan: string, id: string, check: string, task: string): void | Promise<void>
   toast(text: string): void | Promise<void>
 }
 
@@ -323,7 +325,7 @@ export async function runEffects(state: Run, effects: readonly Effect[], host: R
       case 'store': await host.store(state); break
       case 'send': await host.send(e.prompt, e.clear); break
       case 'recall': await host.recall(); break
-      case 'tick': await (e.substep === undefined ? host.tick(e.index, e.evidence) : host.tick(e.index, e.evidence, e.substep)); break
+      case 'tick': await (e.by !== undefined ? host.tick(e.index, e.evidence, e.substep, e.by) : e.substep === undefined ? host.tick(e.index, e.evidence) : host.tick(e.index, e.evidence, e.substep)); break
       case 'replan': await host.replan(e.why, e.patch); break
       case 'answer': await host.answer(e.result); break
       case 'arm': await host.arm(e.timer, e.at); break
@@ -334,6 +336,7 @@ export async function runEffects(state: Run, effects: readonly Effect[], host: R
       case 'killCheck': await host.killCheck(); break
       case 'fanout': await host.fanout(e.steps); break
       case 'assign': await host.assign?.(e.plan, e.id, e.title, e.use); break
+      case 'verify': await host.verify?.(e.plan, e.id, e.check, e.task); break
       case 'toast': await host.toast(e.text); break
     }
   }

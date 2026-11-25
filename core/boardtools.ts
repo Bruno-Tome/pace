@@ -148,10 +148,12 @@ function viewOf(b: Board, me: string | null, now: number): string {
 /** What a wait on the board looks at, from the board and the session that waits: its place on it, what it has not read and from whom, the tasks it handed out by their state, every agent's status */
 export function readingOf(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane' | 'worktree'>): BoardReading {
   const me = findAgent(b, who)
+  const mine = Object.entries(b.tasks).filter(([, t]) => me !== null && t.from === me)
   return {
     me,
     unread: me ? inbox(b, me).map(m => ({ id: m.id, from: m.from })) : [],
-    delegated: Object.fromEntries(Object.entries(b.tasks).filter(([, t]) => me !== null && t.from === me).map(([id, t]) => [id, t.state])),
+    delegated: Object.fromEntries(mine.map(([id, t]) => [id, t.state])),
+    tasks: Object.fromEntries(mine.map(([id, t]) => [id, { state: t.state, to: t.to, host: t.to === null ? null : b.agents[t.to]?.host ?? null, worktree: t.worktree?.path ?? null, summary: t.result ? clip(t.result.summary, 600) : null }])),
     agents: Object.fromEntries(Object.entries(b.agents).map(([id, a]) => [id, a.status])),
     asks: asks(b).flatMap(m => (m.from === null ? [] : [{ id: m.id, from: m.from, body: clip(m.body, 300) }])),
     spawns: Object.fromEntries(Object.entries(b.spawns).map(([id, s]) => [id, { state: s.state, agent: s.agent }])),
@@ -332,8 +334,8 @@ export function assignBrief(plan: string, id: string, title: string, step: { tex
   return (step?.text ?? title) + subs + '\n\nThis is step ' + id + ' of the plan ' + plan + '. Claim the task, do the work in your own worktree, and say what you did with pace_report (state review when it is ready for the run to check, failed when you cannot).'
 }
 
-/** What asking the fleet for a step of a plan came to: the task it was delegated as, the spawn that waits for the person (the task is on the board and the agent takes it once started), or why it could not go */
-export type Assigned = { task: string } | { spawn: string } | { refused: string }
+/** What asking the fleet for a step of a plan came to: the task it was delegated as (with the spawn that waits for the person, when the agent it needs is not started yet: it takes the task once it is), or why it could not go */
+export type Assigned = { task: string; spawn?: string } | { refused: string }
 
 /**
  * A plan step goes to the fleet: it is delegated to the role of the template it is started as (a task for the step, so that what comes back is the task's), and an agent is asked for it as pace_spawn
@@ -360,9 +362,21 @@ export async function assignTool(a: { plan: string; id: string; title: string; b
   const s = await spawnCore({ tool: 'pace_spawn', use: a.use, why: 'for the plan step ' + a.title, task }, who, port)
   switch (s.kind) {
     case 'said': return undo(s.result.text.replace(NOTHING, '').replace(/[.\s]+$/, ''))
-    case 'ask': return { spawn: s.spawn }
+    case 'ask': return { task, spawn: s.spawn }
     default: return { task }
   }
+}
+
+/** What a task that came back says for the check of its step: who did it, where, and what they said; or why it is not back to be checked */
+export type TaskBack = { ok: true; by: { agent: string; host: string }; worktree: string; summary: string } | { ok: false; why: string }
+export function taskBack(r: BoardReading | null, task: string): TaskBack {
+  if (r === null) return { ok: false, why: 'the board could not be read' }
+  if (!r.tasks) return { ok: false, why: 'the board says nothing of the tasks' }
+  const t = r.tasks[task]
+  if (!t) return { ok: false, why: 'task ' + task + ' is not a task you delegated' }
+  if (t.state !== 'review' && t.state !== 'done') return { ok: false, why: 'task ' + task + ' is ' + t.state + ', not back for review' }
+  if (t.to === null || t.worktree === null) return { ok: false, why: 'task ' + task + ' has no worktree on the board' }
+  return { ok: true, by: { agent: t.to, host: t.host ?? 'unknown' }, worktree: t.worktree, summary: t.summary ?? '' }
 }
 
 /** What an inbox call answers: the protocol first, so that it is read before the words it is about, then each message, and how many are left */

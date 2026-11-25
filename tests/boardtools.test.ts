@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { askOf, assignBrief, assignTool, BOARD_PROTOCOL, boardTool, readingOf, secretIn, wakeOf, type BoardPort, type Caller, type SpawnSide } from '../core/boardtools.ts'
+import { askOf, assignBrief, assignTool, BOARD_PROTOCOL, boardTool, readingOf, secretIn, taskBack, wakeOf, type BoardPort, type Caller, type SpawnSide } from '../core/boardtools.ts'
 import type { BoardReading } from '../core/waits.ts'
 import { decideSpawn, emptyBoard, heartbeat, requestSpawn, say, userSay, type AgentInfo, type Board } from '../core/board.ts'
 import { defaultFleet, type Fleet } from '../core/fleetfile.ts'
@@ -379,9 +379,9 @@ describe('what the board says to a waiting session', () => {
     m.port.update(b => say(b, { at: T0, from: 'a-codex-2', to: 'a-claude-1', kind: 'note', body: 'hi' }))
     m.port.update(b => say(b, { at: T0, from: null, to: 'all', kind: 'note', body: 'to all' }))
     const r = readingOf(m.board(), who('s1'))
-    expect(r).toEqual({ me: 'a-claude-1', unread: [{ id: 'm5', from: 'a-codex-2' }, { id: 'm6', from: null }], delegated: { [id]: 'open' }, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [], spawns: {}, requests: [] })
+    expect(r).toEqual({ me: 'a-claude-1', unread: [{ id: 'm5', from: 'a-codex-2' }, { id: 'm6', from: null }], delegated: { [id]: 'open' }, tasks: { [id]: { state: 'open', to: 'a-codex-2', host: 'codex', worktree: null, summary: null } }, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [], spawns: {}, requests: [] })
     const other = readingOf(m.board(), who('s-new'))
-    expect(other).toEqual({ me: null, unread: [], delegated: {}, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [], spawns: {}, requests: [] })
+    expect(other).toEqual({ me: null, unread: [], delegated: {}, tasks: {}, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [], spawns: {}, requests: [] })
   })
 
   test('is only of the tasks the waiter handed out: another\'s are not its to wait on', async () => {
@@ -753,13 +753,13 @@ describe('assignTool', () => {
     expect(carried.length).toBe(1)
   })
 
-  test('under a harness that asks: the task is on the board, the spawn waits for the person, and the answer is the spawn', async () => {
+  test('under a harness that asks: the task is on the board, the spawn waits for the person, and the answer is the task with the spawn', async () => {
     const m = memory()
     const { s, carried } = side({ mode: 'ask' })
     const r = await on(m, s)
     const t1 = Object.keys(m.board().tasks)[0]!
     const s1 = Object.keys(m.board().spawns)[0]!
-    expect(r).toEqual({ spawn: s1 })
+    expect(r).toEqual({ task: t1, spawn: s1 })
     expect(m.board().tasks[t1]!.state).toBe('open')
     expect(m.board().spawns[s1]).toMatchObject({ state: 'pending', task: t1 })
     expect(carried).toEqual([])
@@ -815,5 +815,50 @@ describe('assignBrief', () => {
     const brief = assignBrief('.pace/plan.json', 'draw', 'Draw the band', undefined)
     expect(brief.startsWith('Draw the band\n')).toBe(true)
     expect(brief).not.toContain('Sub-steps')
+  })
+})
+
+describe('what a task that came back says of where and by whom it was done', () => {
+  /** A task delegated by the waiter (s1) to the codex agent, claimed by it and reported in `state` */
+  async function reported(state: 'review' | 'done' | 'failed') {
+    const m = two()
+    const made = await run(m, 'pace_delegate', { title: 'x', brief: 'y', to: 'a-codex-2' }, who('s1'))
+    const id = /Delegated (t\d+)/.exec(made.text)![1]!
+    const codex = who('s-codex', { host: 'codex', provider: 'codex', worktree: '/w/codex' })
+    await run(m, 'pace_claim', { task: id }, codex)
+    await run(m, 'pace_report', { task: id, state, summary: 'wired the store', evidence: 'ran it' }, codex)
+    return { m, id }
+  }
+
+  test('is in the waiter\'s reading: for each task it delegated, its state, who holds it and their host, the worktree it is in and what its result says', async () => {
+    const { m, id } = await reported('review')
+    expect(readingOf(m.board(), who('s1')).tasks).toEqual({ [id]: { state: 'review', to: 'a-codex-2', host: 'codex', worktree: '/w/codex', summary: 'wired the store' } })
+    const open = two()
+    const made = await run(open, 'pace_delegate', { title: 'x', brief: 'y', role: 'implementer' }, who('s1'))
+    expect(readingOf(open.board(), who('s1')).tasks).toEqual({ [/Delegated (t\d+)/.exec(made.text)![1]!]: { state: 'open', to: null, host: null, worktree: null, summary: null } })
+  })
+
+  test('is taken for a task in review or done: the agent, its host, the worktree and the summary', async () => {
+    for (const state of ['review', 'done'] as const) {
+      const { m, id } = await reported(state)
+      expect(taskBack(readingOf(m.board(), who('s1')), id)).toEqual({ ok: true, by: { agent: 'a-codex-2', host: 'codex' }, worktree: '/w/codex', summary: 'wired the store' })
+    }
+  })
+
+  test('is not taken for a task that failed, was cancelled, is still open or running, is not the waiter\'s, or whose board could not be read: the reason is the answer', async () => {
+    const failed = await reported('failed')
+    expect(taskBack(readingOf(failed.m.board(), who('s1')), failed.id)).toEqual({ ok: false, why: 'task ' + failed.id + ' is failed, not back for review' })
+    const open = two()
+    const made = await run(open, 'pace_delegate', { title: 'x', brief: 'y', role: 'implementer' }, who('s1'))
+    const oid = /Delegated (t\d+)/.exec(made.text)![1]!
+    expect(taskBack(readingOf(open.board(), who('s1')), oid)).toEqual({ ok: false, why: 'task ' + oid + ' is open, not back for review' })
+    expect(taskBack(readingOf(open.board(), who('s1')), 't99')).toEqual({ ok: false, why: 'task t99 is not a task you delegated' })
+    expect(taskBack(null, oid)).toEqual({ ok: false, why: 'the board could not be read' })
+    expect(taskBack({ me: 'a-claude-1', unread: [], delegated: {}, agents: {}, asks: [] }, oid)).toEqual({ ok: false, why: 'the board says nothing of the tasks' })
+  })
+
+  test('is not taken for a task done where no worktree is on the board', () => {
+    const r: BoardReading = { me: 'a-claude-1', unread: [], delegated: { t1: 'done' }, agents: {}, asks: [], tasks: { t1: { state: 'done', to: 'a-codex-2', host: 'codex', worktree: null, summary: 'x' } } }
+    expect(taskBack(r, 't1')).toEqual({ ok: false, why: 'task t1 has no worktree on the board' })
   })
 })

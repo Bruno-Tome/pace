@@ -139,6 +139,20 @@ describe('the run file, and the run that maps onto it', () => {
     expect('fleet' in toRunFile(RUN, ctxOf(ALL_TODO))).toBe(false)
   })
 
+  test('the step for the fleet keeps its check, the task it went as and where its check stands, in the file and back', () => {
+    for (const fleet of [
+      { step: 'Step code', id: 'code', use: 'impl', verify: 'tests', asked: true as const, answered: true as const, task: 't7', verifying: true as const },
+      { step: 'Step code', id: 'code', use: 'impl', verify: 'tests', asked: true as const, answered: true as const, task: 't7', verified: 'timeout' as const },
+    ]) {
+      const run: Run = { ...RUN, fleet }
+      const file = toRunFile(run, ctxOf(ALL_TODO))
+      expect(validate(RunFile, JSON.parse(JSON.stringify(file))).ok).toBe(true)
+      expect(fromRunFile(JSON.parse(JSON.stringify(file)), ORDER)).toEqual({ ...run, turn: null, sent: false })
+    }
+    const bad = { ...toRunFile({ ...RUN, fleet: { step: 'Step code', id: 'code', use: 'impl' } }, ctxOf(ALL_TODO)), fleet: { step: 'Step code', id: 'code', use: 'impl', verified: 'maybe' } }
+    expect(validate(RunFile, JSON.parse(JSON.stringify(bad))).ok).toBe(false)
+  })
+
   test('the plan\'s policy goes into the file and comes back, and a run with none leaves no trace of it', () => {
     const policy = { reviewEvery: 3, checkFailLimit: 2, subagents: { allowed: true, max: 4, model: null }, effort: { floor: 'low', ceiling: 'high' }, git: { commit: 'per-step' as const, push: 'never' as const }, overrides: ['max turns: the plan says 300, the command 50'] }
     const run: Run = { ...RUN, policy }

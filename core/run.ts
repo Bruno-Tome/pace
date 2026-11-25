@@ -141,8 +141,13 @@ export type RunEvent = { at: number } & (
   /** `started`: the steps whose subagents started (one that came back with no id, a remote one, is still out; the check-in covers it); absent: those with an id */
   | { kind: 'agents'; ids: string[]; started?: string[] }
   | { kind: 'report'; agentId: string }
-  /** What came of asking the fleet for step `id` (an `assign` effect): the task it was delegated as, or the spawn waiting for the person, or why it could not go */
+  /** What came of asking the fleet for step `id` (an `assign` effect): the task it was delegated as (with the spawn waiting for the person, when the agent is not started yet), or why it could not go */
   | { kind: 'assigned'; id: string; task?: string; spawn?: string; refused?: string }
+  /**
+   * What came of the check of step `id` run in the worktree of the task it went as (a `verify` effect): `by` and `summary` say who reported the task and what they said; `why`, for `unstarted`, that the task was
+   * not back to be checked or the check could not be had; `steps`, `revision` and `ticks` are the plan as it stands, which the tick that follows a pass is made on
+   */
+  | { kind: 'verified'; id: string; result: 'pass' | 'fail' | 'timeout' | 'unstarted'; by?: { agent: string; host: string }; summary?: string; output?: string; exit?: number | null; why?: string; revision: number; ticks: number; steps: readonly Step[] }
   /** An item of the wait `id` cleared, or reached its maximum */
   /** `quiet`: cleared by a turn the engine starts for it, which says so itself: no prompt of pace's says it again */
   | { kind: 'wait.item'; id: string; index: number; text: string; timedOut?: boolean; quiet?: true }
@@ -172,10 +177,12 @@ export type Effect =
   | { kind: 'fanout'; steps: string[] }
   /** Ask the fleet for the step: its plan's step `id`, its title and the template it is started as; the host answers with an `assigned` event */
   | { kind: 'assign'; plan: string; id: string; title: string; use: string }
+  /** Run the plan's check `check` for step `id` in the worktree of the task it went as (read off the board by the host), and say how it ended with a `verified` event */
+  | { kind: 'verify'; plan: string; id: string; check: string; task: string }
   /** Take back a prompt that is queued and has not started its turn */
   | { kind: 'recall' }
-  /** Tick the step at `index`; `evidence`: how the model knows it is done, for a host that keeps it */
-  | { kind: 'tick'; index: number; evidence?: string; substep?: string }
+  /** Tick the step at `index`; `evidence`: how the model knows it is done, for a host that keeps it; `by`: the agent that did the step, when it was not the session */
+  | { kind: 'tick'; index: number; evidence?: string; substep?: string; by?: { agent: string; host: string } }
   /** Apply the model's patch to the plan file (core/planread.ts `patchPlan`); what came of it returns as a `plan.patched` event */
   | { kind: 'replan'; why: string; patch: PlanPatch }
   /** What a tool call answers the model */
@@ -225,7 +232,43 @@ function fleetOf(steps: readonly Step[], was: Run['fleet']): Run['fleet'] {
   const next = steps.find(x => x.state !== 'done')
   if (!next || next.agent?.where !== 'fleet' || next.agent.use === null || next.id === undefined) return undefined
   const same = was?.id === next.id
-  return { step: next.text, id: next.id, use: next.agent.use, ...(same && was.asked ? { asked: true as const } : {}), ...(same && was.answered ? { answered: true as const } : {}) }
+  return {
+    step: next.text, id: next.id, use: next.agent.use, ...(next.verify ? { verify: next.verify } : {}),
+    ...(same && was.asked ? { asked: true as const } : {}), ...(same && was.answered ? { answered: true as const } : {}),
+    ...(same && was.task !== undefined ? { task: was.task } : {}), ...(same && was.verifying ? { verifying: true as const } : {}), ...(same && was.verified ? { verified: was.verified } : {}),
+  }
+}
+
+/**
+ * A step for the fleet whose task came back and whose check has ended: on a pass it is ticked, as the agent that did it, and the run goes on (to the next step, which may be the fleet's too, or to the goal's Check
+ * when it was the last); otherwise nothing is ticked, and the session is told who the step went to, what the check said and what it may do, in the next prompt
+ */
+function checkedStep(s: Run, e: Extract<RunEvent, { kind: 'verified' }>, room: Room, at: number, fx: Effect[]): Run {
+  const f = s.fleet
+  if (!live(s) || !f?.verifying || f.id !== e.id || f.task === undefined) return s
+  const { verifying: _, ...rest } = f
+  const from = e.by ? e.by.agent + ' (task ' + f.task + ')' : 'task ' + f.task
+  if (e.result !== 'pass') {
+    const what = e.result === 'unstarted'
+      ? 'its check ' + f.verify + ' could not be run: ' + (e.why ?? 'it could not start')
+      : 'its check ' + f.verify + (e.result === 'fail' ? ' failed' + (typeof e.exit === 'number' ? ' (exit ' + e.exit + ')' : '') : ' timed out') + (e.output ? ':\n' + e.output : '.')
+    const note = 'Step "' + f.step + '" was handed to ' + from + ', but ' + what + (e.output ? '\n' : ' ') + 'Tell the agent what is wrong with pace_say and wait for its report again, or take the step yourself'
+    return proceed({ ...s, fleet: { ...rest, verified: e.result }, wake: [...(s.wake ?? []), note], phase: 'running' }, room, at, fx)
+  }
+  const index = e.steps.findIndex(x => x.id === f.id)
+  const here = index >= 0 ? e.steps[index] : undefined
+  const ticking = here !== undefined && here.state !== 'done'
+  const said = 'Step "' + f.step + '" came back from ' + from + ' and its check ' + f.verify + ' passed' + (ticking ? ', so it is ticked' : here ? ' (it was ticked meanwhile)' : ' (it is no longer in the plan)')
+  const stepsNow = ticking ? e.steps.map((x, i) => (i === index ? { ...x, state: 'done' as const } : x)) : e.steps
+  let n: Run = { ...drop(s, 'fleet'), wake: [...(s.wake ?? []), said], phase: 'running' }
+  const next = fleetOf(stepsNow, undefined)
+  if (next) n = { ...n, fleet: next }
+  if (ticking) {
+    fx.push({ kind: 'tick', index, evidence: 'the check ' + f.verify + ' passed in the worktree of task ' + f.task + (e.by ? '; ' + e.by.agent + ' reported' + (e.summary ? ': ' + e.summary : '') : ''), ...(e.by ? { by: e.by } : {}) })
+    n = afterTick(n, { steps: e.steps, index, revision: e.revision, ticksNow: e.ticks + 1, at }, fx)
+    if (n.phase === 'done') return n
+  }
+  return proceed(n, room, at, fx)
 }
 
 const drop = (s: Run, ...keys: (keyof Run)[]): Run => { const n = { ...s }; for (const k of keys) delete n[k]; return n }
@@ -282,13 +325,15 @@ function proceed(s: Run, room: Room, at: number, fx: Effect[], t?: { running: bo
     return { ...s, phase: 'waiting', until, why, ...(s.ultra && !s.reviews ? { reviews: 1, due: { reason: 'the last turn made no progress' } } : {}) }
   }
   const go = drop(s, 'hold', 'why', 'until')
-  // Asked, and the host has not answered: nothing is prompted about the step meanwhile, and a host that never answers is looked for again after a while
-  if (go.fleet?.asked && !go.fleet.answered) {
-    const until = at + WAIT_CHECK
+  // Asked, and the host has not answered; or the task back and its check running: nothing is prompted about the step meanwhile, and a host that never answers is looked for again after a while
+  if (go.fleet && ((go.fleet.asked && !go.fleet.answered) || go.fleet.verifying)) {
+    // The check may run as long as it is allowed to: the host is looked for after that
+    const until = at + (go.fleet.verifying ? Math.max(WAIT_CHECK, ((checkOfRun(go, go.fleet.verify)?.timeoutMinutes ?? 0) + 1) * 60_000) : WAIT_CHECK)
     fx.push({ kind: 'arm', timer: 'stall', at: until })
-    return { ...go, phase: 'waiting', until, why: 'Waiting on the fleet for ' + go.fleet.step }
+    return { ...go, phase: 'waiting', until, why: (go.fleet.verifying ? 'Checking ' : 'Waiting on the fleet for ') + go.fleet.step }
   }
-  const handed = go.fleet ? ' Step "' + go.fleet.step + '" was handed to the fleet: read what came back with pace_board before you tick it, or take it back.' : ''
+  // A step whose check did not pass has said so in the wake: it is not said again as handed over
+  const handed = go.fleet && !go.fleet.verified ? ' Step "' + go.fleet.step + '" was handed to the fleet: read what came back with pace_board before you tick it, or take it back.' : ''
   if (go.wake) return send({ ...go, wake: null }, fx, go.wake.join('; ') + '. Continue with the next unfinished step of ' + go.plan + '.' + handed + room.notes)
   if (go.ultra) return ultraSend(go, room, at, fx)
   if (go.reviews > 0) return startExtras(send(drop({ ...go, reviews: go.reviews - 1 }, 'due'), fx, REVIEW(go.plan, go.due)), fx, at, { ...seenOf(go), allDone: false, reviewing: true })
@@ -349,6 +394,24 @@ function ultraSend(s: Run, room: Room, at: number, fx: Effect[]): Run {
   return review ? startExtras(out, fx, at, { ...seenOf(s), allDone: false, reviewing: true }) : out
 }
 
+/**
+ * What follows the tick of the step at `index` of `steps` (the plan before it): the run is done when it was the last of an auto run; or the last tick is pace's cue to start the goal's Check, whose pass ends the run,
+ * and the plan's other checks that run on a tick start with it. `mark` is what the tick does to the turn it was made in (nothing, where no turn made it)
+ */
+function afterTick(s: Run, o: { steps: readonly Step[]; index: number; revision: number; ticksNow: number; at: number }, fx: Effect[], mark: { done(n: Run): Run; ticked(n: Run): Run } = { done: n => n, ticked: n => n }): Run {
+  const { steps, index, revision, ticksNow, at } = o
+  const next = steps.find((x, i) => i !== index && x.state !== 'done')
+  const after = progressOf(steps.map((x, i) => (i === index ? { ...x, state: 'done' as const } : x)))
+  if (!next && s.mode === 'auto') {
+    fx.push({ kind: 'disarm', timer: 'all' }, toast('Plan done: ' + s.plan))
+    if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
+    return withProgress({ ...mark.done(s), phase: 'done', wait: null }, after)
+  }
+  const ticked = withProgress({ ...mark.ticked(s), stalls: 0, seen: { revision, ticks: ticksNow } }, after)
+  const goal = !next && startsAtLastTick(s, revision, ticksNow, at) ? startCheck(ticked, fx, finishCheck(s)!, revision, ticksNow, at) : ticked
+  return startExtras(goal, fx, at, { revision, ticks: ticksNow, allDone: !next })
+}
+
 function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: number, fx: Effect[], revision = 0, ticks = doneOf(steps), refused?: string): Run {
   if (!live(s)) { fx.push({ kind: 'answer', result: NO_RUN }); return s }
   const refuse = (text: string) => { fx.push({ kind: 'answer', result: { ok: false, text: text + ' Nothing was changed.' } }); return s }
@@ -387,19 +450,7 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       if (was) { fx.push({ kind: 'answer', result }); return counted(s) }
       // The step is ticked in the plan before the model is told it is
       fx.push({ kind: 'tick', index: r.index, evidence: call.evidence, ...(sub !== undefined ? { substep: subs[sub]!.id } : {}) }, { kind: 'answer', result })
-      const tickedTurn = tickedOf
-      const next = steps.find((x, i) => i !== r.index && x.state !== 'done')
-      const after = progressOf(steps.map((x, i) => (i === r.index ? { ...x, state: 'done' as const } : x)))
-      if (!next && s.mode === 'auto') {
-        fx.push({ kind: 'disarm', timer: 'all' }, toast('Plan done: ' + s.plan))
-        if (s.wait) fx.push({ kind: 'unpoll', id: s.wait.id })
-        return withProgress({ ...counted(s), phase: 'done', wait: null }, after)
-      }
-      // The last tick is pace's cue: it starts the goal's Check on its own timer, and the pass ends the run
-      const ticked = withProgress({ ...tickedTurn(counted(s)), stalls: 0, seen: { revision, ticks: ticksNow } }, after)
-      const goal = starts ? startCheck(ticked, fx, finishCheck(s)!, revision, ticksNow, at) : ticked
-      // The plan's other checks that run on a tick start with it, at once with the goal's
-      return startExtras(goal, fx, at, { revision, ticks: ticksNow, allDone: !next })
+      return afterTick(s, { steps, index: r.index, revision, ticksNow, at }, fx, { done: counted, ticked: n => tickedOf(counted(n)) })
     }
     case 'pace_replan':
       // The patch is applied before the model is told it is; what came of it returns as an event and goes into the review this call owes
@@ -749,6 +800,12 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       // What woke the run before (a verdict that came while this wait was set) is said with what cleared it
       const woke: Run = { ...s, wait: null, wake: [...(s.wake ?? []), ...Object.keys(cleared).map(Number).sort((a, b) => a - b).map(i => cleared[i]!).filter(Boolean)], phase: 'running' }
       if (!woke.wake!.length) woke.wake = null
+      // The task a step for the fleet went as is back: the plan's check for the step is run on its work before anyone is prompted, and the step is ticked on its pass
+      const f = s.fleet
+      if (f?.answered && f.task !== undefined && f.verify !== undefined && !f.verifying && !f.verified && w.items.some(i => i.kind === 'delegated' && i.task === f.task)) {
+        fx.push({ kind: 'verify', plan: s.plan, id: f.id, check: f.verify, task: f.task })
+        return { ...woke, fleet: { ...f, verifying: true }, phase: 'waiting', why: 'Checking ' + f.step }
+      }
       return proceed(woke, room, at, fx)
     }
     case 'check.finished': {
@@ -806,12 +863,14 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
         fx.push(toast('Step "' + f.step + '" could not go to the fleet: ' + e.refused))
         return { ...s, fleet: { ...f, answered: true }, block: { task: f.step, why: e.refused }, phase: 'parked' }
       }
+      // The task is what the step waits on, whether its agent is started or still waits for the person: a spawn that is denied or fails cancels it. An answer with a spawn alone waits on the spawn
       const item: WaitItem | null = e.task !== undefined ? { kind: 'delegated', task: e.task, max: WAIT_MAX_S } : e.spawn !== undefined ? { kind: 'spawn', spawn: e.spawn, max: WAIT_MAX_S } : null
       if (!item) return s
       const id = 'w' + (s.waitSeq + 1)
       fx.push({ kind: 'poll', id, items: [item] })
-      return { ...s, fleet: { ...f, answered: true }, waitSeq: s.waitSeq + 1, wait: { id, items: [item], any: false, cleared: {}, at }, phase: 'waiting' }
+      return { ...s, fleet: { ...f, answered: true, ...(e.task !== undefined ? { task: e.task } : {}) }, waitSeq: s.waitSeq + 1, wait: { id, items: [item], any: false, cleared: {}, at }, phase: 'waiting' }
     }
+    case 'verified': return checkedStep(s, e, room, at, fx)
     case 'report': {
       const f = s.ultra?.fanout
       if (!s.ultra || !f || !f.agentIds.includes(e.agentId) || f.reported?.includes(e.agentId)) return s
@@ -857,6 +916,8 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       }
       // A timer that fires after its cause is gone (a pause, a stop, a resume) is dropped
       if (s.phase !== (e.name === 'hold' ? 'held' : 'waiting')) return s
+      // The check of a step for the fleet that the host never said it ended (a reload took it): the session is told it could not be had
+      if (e.name === 'stall' && s.fleet?.verifying) return checkedStep(s, { at, kind: 'verified', id: s.fleet.id, result: 'unstarted', why: 'the host did not say how it ended', revision: s.seen?.revision ?? 0, ticks: s.done, steps: [] }, room, at, fx)
       return proceed(s.phase === 'held' ? drop({ ...s, phase: 'running' }, 'hold') : { ...s, phase: 'running' }, room, at, fx)
     }
   }

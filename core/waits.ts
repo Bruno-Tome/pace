@@ -19,6 +19,8 @@ export type BoardReading = {
   me: string | null
   unread: { id: string; from: string | null }[]
   delegated: Record<string, string>
+  /** The tasks it delegated as a task came back is read: who holds it and their host, where its worktree is, and what its result says. A reading from before has none */
+  tasks?: Record<string, { state: string; to: string | null; host: string | null; worktree: string | null; summary: string | null }>
   agents: Record<string, string>
   /** What agents have asked the person and the person has not answered: who asked and what (cut), for the person's toast and their view of the fleet */
   asks: { id: string; from: string; body: string }[]

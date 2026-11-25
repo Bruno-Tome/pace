@@ -112,7 +112,7 @@ export const RunFile = strict(Type.Object({
   })),
   reviews: Type.Object({ count: Count, due: nullable(Type.Object({ reason: Text, tail: Type.Optional(Text) })) }),
   parallel: Type.Optional(Type.Array(Text)),
-  fleet: Type.Optional(Type.Object({ step: Text, id: Name, use: Name, asked: Type.Optional(Type.Literal(true)), answered: Type.Optional(Type.Literal(true)) })),
+  fleet: Type.Optional(Type.Object({ step: Text, id: Name, use: Name, verify: Type.Optional(Name), asked: Type.Optional(Type.Literal(true)), answered: Type.Optional(Type.Literal(true)), task: Type.Optional(Name), verifying: Type.Optional(Type.Literal(true)), verified: Type.Optional(oneOf('fail', 'timeout', 'unstarted')) })),
   model: Type.Optional(Name),
   effort: Type.Optional(Name),
   closing: Type.Optional(Type.Literal(true)),

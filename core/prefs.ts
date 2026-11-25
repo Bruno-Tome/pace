@@ -184,10 +184,15 @@ function waitOf(v: unknown): PaceRun['wait'] {
  * The run's own state as stored under `PaceAuto.run`, or null where it does not parse (the run is then driven by the markers, as an older pace's was);
  * a wait that does not parse is left out, the rest kept
  */
-/** The step a run holds for the fleet as stored: its title, id and template, and whether it was asked for and answered; none where it does not parse */
+/** The step a run holds for the fleet as stored: its title, id and template, its check, the task it went as, and where it stands (asked, answered, its check running or not passed); none where it does not parse */
 function fleetOf(v: unknown): PaceRun['fleet'] {
   if (!isObject(v) || !isId(v.step) || !isId(v.id) || !isId(v.use)) return undefined
-  return { step: v.step, id: v.id, use: v.use, ...(v.asked === true ? { asked: true as const } : {}), ...(v.answered === true ? { answered: true as const } : {}) }
+  return {
+    step: v.step, id: v.id, use: v.use,
+    ...(isId(v.verify) ? { verify: v.verify } : {}), ...(v.asked === true ? { asked: true as const } : {}), ...(v.answered === true ? { answered: true as const } : {}),
+    ...(isId(v.task) ? { task: v.task } : {}), ...(v.verifying === true ? { verifying: true as const } : {}),
+    ...(v.verified === 'fail' || v.verified === 'timeout' || v.verified === 'unstarted' ? { verified: v.verified } : {}),
+  }
 }
 
 export function runOf(v: unknown): PaceRun | null {
