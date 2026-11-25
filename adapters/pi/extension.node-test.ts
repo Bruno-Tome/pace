@@ -522,6 +522,9 @@ describe('auto mode in pi', () => {
     expect(board).toContain('pi')
     expect(JSON.stringify(readBoardStore(root))).toContain('"session":"p1"')
     expect(await failure(tools.get('pace_say')!.execute('3', { to: 'all' }))).toContain('body')
+    // pace_spawn is answered from the fleet (pi gives the board's spawn side): a host with none would say it cannot start agents
+    const spawn = await failure(tools.get('pace_spawn')!.execute('4', { use: 'no-such-template-xyz', why: 'x' }))
+    expect(spawn).toContain('no template no-such-template-xyz')
     await fire('session_shutdown', { reason: 'quit' })
   })
 

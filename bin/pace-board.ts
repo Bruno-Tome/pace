@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs'
 
 import { boardCallOf, type ToolResult } from '../core/api.ts'
+import type { HostMode } from '../core/spawn.ts'
 import { callBoard, tellBoard, type Session } from '../adapters/board-port.ts'
 
 const refuse = (why: string): never => {
@@ -34,9 +35,11 @@ const who = given.who as Record<string, unknown> | undefined
 if (!isText(given.name) || !isText(given.cwd) || !who || typeof who !== 'object' || !isText(who.host) || !isText(who.provider) || !isText(who.session, true) || !isText(who.pane, true)) {
   refuse('The board call lacks its name, its folder or who calls.')
 }
+const mode = given.mode
+if (mode !== undefined && mode !== 'auto' && mode !== 'ask' && mode !== 'unknown') refuse('The mode of the harness is auto, ask or unknown.')
 const read = boardCallOf(given.name as string, given.input ?? {}, typeof given.agentId === 'string' ? given.agentId : undefined)
 if (!('call' in read)) refuse(read.result.text.replace(/ Nothing was changed\.$/, ''))
 else {
-  const out = await callBoard(read.call, who as Session, given.cwd as string)
+  const out = await callBoard(read.call, who as Session, given.cwd as string, Date.now(), mode ? { mode: mode as HostMode } : {})
   process.stdout.write(JSON.stringify({ ok: out.ok, text: out.text }) + '\n')
 }

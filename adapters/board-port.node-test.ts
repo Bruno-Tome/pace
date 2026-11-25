@@ -4,11 +4,14 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { boardCallOf, type BoardToolCall } from '../core/api.ts'
 import { boardReading, callBoard, tellBoard, whereIs } from './board-port.ts'
+import type { SpawnPort } from './spawn.ts'
+import { defaultFleet } from '../core/fleetfile.ts'
+import { MACHINE_FLEET_FILE } from '../core/paths.ts'
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
 function repo(): string {
@@ -120,5 +123,78 @@ describe('the person\'s say and task, carried out on the board of the repo a fol
     expect(await tellBoard({ kind: 'assign', to: 'Not A Role', body: 'x' }, root, 1000)).toBe('role: not a role name. Nothing was changed.')
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'pace-port-')))
     expect(await tellBoard({ kind: 'tell', to: 'all', body: 'x' }, dir, 1000)).toBe('There is no board here: not in a git repository: the board is kept in its common directory. Nothing was changed.')
+  })
+})
+
+describe('pace_spawn on a Node host', () => {
+  const CLAUDE = { host: 'claude', provider: 'claude', session: 's-9', pane: '%2' }
+  /** A home whose machine fleet has one template that wants no worktree of its own */
+  function home(): string {
+    const h = realpathSync(mkdtempSync(join(tmpdir(), 'pace-home-')))
+    const f = defaultFleet()
+    f.templates.review = { host: 'claude', role: 'reviewer', model: null, effort: null, instructions: '', cwd: 'repo', worktree: null, capabilities: [], maxTurns: 20 }
+    mkdirSync(dirname(join(h, MACHINE_FLEET_FILE)), { recursive: true })
+    writeFileSync(join(h, MACHINE_FLEET_FILE), JSON.stringify(f))
+    return h
+  }
+  const fakePort = () => {
+    const calls: string[] = []
+    const port: SpawnPort = {
+      addWorktree: () => { calls.push('worktree'); return { ok: true } },
+      openWindow: o => { calls.push('window ' + o.cwd); return { ok: true, pane: '%31' } },
+      closePane: p => { calls.push('close ' + p) },
+    }
+    return { port, calls }
+  }
+  const spawn = { use: 'review', why: 'a second pair of eyes' }
+
+  test('a host that cannot say its mode asks: the spawn is left pending and nothing is started', async () => {
+    const root = repo(), h = home(), { port, calls } = fakePort()
+    const r = await callBoard(call('pace_spawn', spawn), CLAUDE, root, 1000, { home: h, port })
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('waits for the user')
+    expect(calls).toEqual([])
+  })
+
+  test('under an auto harness it is approved by policy and carried out through the port, in the repo, with the agent on the board', async () => {
+    const root = repo(), h = home(), { port, calls } = fakePort()
+    const r = await callBoard(call('pace_spawn', spawn), CLAUDE, root, 1000, { home: h, port, mode: 'auto' })
+    expect(r.text).toContain('Started a-claude-2 (reviewer) in pane %31')
+    expect(calls).toEqual(['window ' + root])
+    const view = await callBoard(call('pace_board', {}), CLAUDE, root, 2000, { home: h, port })
+    expect(view.text).toContain('a-claude-2')
+  })
+
+  test("asks the host for the room of the template's provider", async () => {
+    const root = repo(), h = home(), { port } = fakePort(), asked: string[] = []
+    await callBoard(call('pace_spawn', spawn), CLAUDE, root, 1000, { home: h, port, mode: 'auto', room: p => { asked.push(p); return null } })
+    expect(asked).toEqual(['claude'])
+  })
+
+  test('a worktree is added from the repo\'s main checkout, whichever worktree the caller is in', async () => {
+    const root = repo(), h = realpathSync(mkdtempSync(join(tmpdir(), 'pace-home-')))
+    const f = defaultFleet()
+    f.templates.impl = { host: 'claude', role: 'implementer', model: null, effort: null, instructions: '', cwd: 'worktree', worktree: { branch: 'impl', from: 'main' }, capabilities: [], maxTurns: 20 }
+    mkdirSync(dirname(join(h, MACHINE_FLEET_FILE)), { recursive: true })
+    writeFileSync(join(h, MACHINE_FLEET_FILE), JSON.stringify(f))
+    const linked = join(dirname(root), 'linked-' + Math.random().toString(36).slice(2, 8))
+    execFileSync('git', ['-C', root, 'worktree', 'add', '-q', '-b', 'side', linked])
+    const seen: string[] = []
+    const port: SpawnPort = {
+      addWorktree: o => { seen.push(o.repo); return { ok: true } },
+      openWindow: () => ({ ok: true, pane: '%31' }),
+      closePane: () => {},
+    }
+    const r = await callBoard(call('pace_spawn', { use: 'impl', why: 'x' }), CLAUDE, linked, 1000, { home: h, port, mode: 'auto' })
+    expect(r.ok).toBe(true)
+    expect(seen).toEqual([root])
+  })
+
+  test("a template the fleet lacks is refused in the fleet's words and nothing is started", async () => {
+    const root = repo(), h = home(), { port, calls } = fakePort()
+    const r = await callBoard(call('pace_spawn', { use: 'nope', why: 'x' }), CLAUDE, root, 1000, { home: h, port, mode: 'auto' })
+    expect(r.ok).toBe(false)
+    expect(r.text).toContain('no template nope')
+    expect(calls).toEqual([])
   })
 })

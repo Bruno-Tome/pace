@@ -3,9 +3,14 @@
 
 import { execFileSync } from 'node:child_process'
 import { realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname } from 'node:path'
 
 import { board, boardtools, type BoardReading, type BoardToolCall, type PaceAction, type ToolResult } from '../core/api.ts'
+import type { HostMode, SpawnRoom } from '../core/spawn.ts'
 import { readBoardStore, updateBoard } from './board-store.ts'
+import { readFleetFiles } from './fleet-store.ts'
+import { nodeSpawnPort, startSpawn, type SpawnPort } from './spawn.ts'
 
 /** The board of the repo `cwd` is in, on disk, as the tools reach it */
 export const nodeBoardPort = (cwd: string): boardtools.BoardPort => ({ update: change => updateBoard(cwd, change), read: () => readBoardStore(cwd) })
@@ -46,11 +51,36 @@ export async function tellBoard(action: Extract<PaceAction, { kind: 'tell' | 'as
   return `Handed ${r.id} to ${/^a-[a-z0-9]+-\d+$/.test(action.to) ? action.to : 'the role ' + action.to}: a handoff is in ${/^a-[a-z0-9]+-\d+$/.test(action.to) ? 'its inbox' : "its role's inboxes"}.`
 }
 
+/** What a host says of itself for `pace_spawn`: the mode of its harness (`unknown` where it cannot say, which asks the person), what it can read of a provider's quotas (none where it cannot), and, for a test, the home the machine's fleet is read from and the port that starts the agent */
+export type SpawnHost = { mode?: HostMode; room?: (provider: string) => SpawnRoom | Promise<SpawnRoom>; home?: string; port?: SpawnPort }
+
+/** The repo's main checkout, where a spawned worktree is added from: the folder above the common git directory; the worktree itself where git cannot say */
+function repoRootOf(worktree: string): string {
+  const common = gitOut(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+  return common && common.endsWith('/.git') ? dirname(common) : worktree
+}
+
+/** The spawn side of the port for a caller in a worktree: the fleet as merged for this machine and worktree, the room, the harness's mode, and carrying a spawn out through `startSpawn` */
+export function nodeSpawning(who: { worktree: string; now: number }, port: boardtools.BoardPort, host: SpawnHost = {}): boardtools.SpawnSide {
+  const fleet = () => readFleetFiles({ worktree: who.worktree, home: host.home ?? homedir() }).fleet
+  return {
+    fleet,
+    room: provider => host.room?.(provider) ?? null,
+    hostMode: () => host.mode ?? 'unknown',
+    carryOut: async (spawn, mode) => {
+      const r = await startSpawn({ port: host.port ?? nodeSpawnPort(), board: port, fleet: fleet(), repoRoot: repoRootOf(who.worktree), spawn, mode, now: who.now })
+      return r.ok ? { ok: true, agent: r.agent, pane: r.pane } : r
+    },
+  }
+}
+
 /** What a host knows of the session that calls: its host and provider, its session id (none for a host that names none) and its tmux pane (none outside tmux) */
 export type Session = { host: string; provider: string; session: string | null; pane: string | null }
 
 /** Answers a board call for the session in `cwd`: on the board of that folder's repo, as the caller its session and folder make; `now` is the time of the call */
-export async function callBoard(call: BoardToolCall, who: Session, cwd: string, now: number = Date.now()): Promise<ToolResult> {
+export async function callBoard(call: BoardToolCall, who: Session, cwd: string, now: number = Date.now(), host: SpawnHost = {}): Promise<ToolResult> {
   const at = whereIs(cwd)
-  return boardtools.boardTool(call, { ...who, worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }, nodeBoardPort(cwd))
+  const caller = { ...who, worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }
+  const port = nodeBoardPort(cwd)
+  return boardtools.boardTool(call, caller, { ...port, spawning: nodeSpawning(caller, port, host) })
 }

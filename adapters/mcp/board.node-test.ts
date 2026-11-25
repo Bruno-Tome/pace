@@ -44,6 +44,14 @@ describe('the MCP server and the board', () => {
     expect((await call(at, 'pace_board', {})).text).toContain('codex')
   })
 
+  test('pace_spawn is answered from the fleet, as on every Node host: a host with no spawn side would say it cannot start agents', async () => {
+    const at = atOf({ PACE_HOST: 'codex', PACE_SESSION: 's-a' }, repo())
+    const r = await call(at, 'pace_spawn', { use: 'no-such-template-xyz', why: 'x' })
+    expect(r.isError).toBe(true)
+    expect(r.text).toContain('no template no-such-template-xyz')
+    expect(r.text).not.toContain('cannot start agents')
+  })
+
   test('a call that fails its schema is refused with the field', async () => {
     const r = await call(atOf({}, repo()), 'pace_say', { to: 'all' })
     expect(r.isError).toBe(true)

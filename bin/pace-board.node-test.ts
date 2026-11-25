@@ -34,6 +34,19 @@ const ask = async (cwd: string, session: string, name: string, input: object = {
 }
 
 describe('pace-board', () => {
+  test('pace_spawn is answered with the fleet\'s words, not as a host that cannot start agents', async () => {
+    const root = repo()
+    const r = await ask(root, 'sess-1', 'pace_spawn', { use: 'nope', why: 'x' })
+    expect(r.answer.ok).toBe(false)
+    expect(r.answer.text).toContain('no template nope')
+  })
+
+  test('a mode the engine gives that is not one pace knows is refused', async () => {
+    const r = await ask(repo(), 'sess-1', 'pace_say', { to: 'all', body: 'x' }, { mode: 'yolo' })
+    expect(r.code).toBe(1)
+    expect(r.answer.text).toContain('mode')
+  })
+
   test('a say is on the board, and a second session\'s inbox and board see it', async () => {
     const root = repo()
     const said = await ask(root, 'sess-1', 'pace_say', { to: 'all', body: 'hello from claude' })
