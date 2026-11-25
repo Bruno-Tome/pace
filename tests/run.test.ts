@@ -1850,3 +1850,14 @@ describe('a step for the fleet that comes back', () => {
     expect(sent(out.effects).length).toBe(1)
   })
 })
+
+describe('the review owed to a plan file speaks pace_replan, not a log', () => {
+  test('a plan file is asked for changes with pace_replan; a Markdown plan keeps its words', () => {
+    const owe = (start: In) => play([{ kind: 'tool', call: { tool: 'pace_replan', why: 'a step is missing' }, steps: STEPS }], room(), play([start, PACE_TURN, DONE_STEP]).state).state
+    const json = sent(play([END], room(), owe({ ...START, plan: '.pace/plan.json' })).effects)[0]!.prompt
+    expect(json).toContain('Review the plan in .pace/plan.json against its goal')
+    expect(json).toContain('pace_replan')
+    expect(json).not.toContain('log each change')
+    expect(sent(play([END], room(), owe(START)).effects)[0]!.prompt).toContain('add, split, drop or reorder steps, and log each change.')
+  })
+})

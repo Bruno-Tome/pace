@@ -7,6 +7,7 @@
 
 import type { PaceGear } from '../types'
 import { HANDOFF_FILE } from './auto.ts'
+import { isJsonPlan } from './paths.ts'
 
 /** Work turns between reviews of the plan against the goal */
 export const REVIEW_EVERY = 5
@@ -14,18 +15,22 @@ export const REVIEW_EVERY = 5
 export const FANOUT_DIR = '.pace/fanout'
 
 export const planPrompt = (plan: string) =>
-  `Read the goal in ${plan} and write the steps that reach it under ## Steps, following pace's ultra pace instructions. Log the plan under ## Revisions. No production code this turn.`
+  isJsonPlan(plan)
+    ? `Read the goal in ${plan} and check that its steps reach it, following pace's ultra pace instructions. Change the steps only with pace_replan (add, split, drop or reorder them). No production code this turn.`
+    : `Read the goal in ${plan} and write the steps that reach it under ## Steps, following pace's ultra pace instructions. Log the plan under ## Revisions. No production code this turn.`
 
 export const workPrompt = (plan: string, reviewers?: readonly string[]) =>
   `Work toward the goal in ${plan}: take its next unfinished step, red first, and tick it once it holds.` +
   (reviewers?.length ? ` Quality gates: run ${reviewers.join(' and ')} as subagents where a step wants a review; they run on the model they ask for and are not counted against Pace's subagent limit.` : '')
 
 export const reviewPrompt = (plan: string, reason: string, tail?: string) =>
-  `Review the plan in ${plan} against its goal: ${reason}. Add, split, drop or reorder steps, and log each change under ## Revisions.` +
+  `Review the plan in ${plan} against its goal: ${reason}. ` +
+  (isJsonPlan(plan) ? 'Change the steps with pace_replan (add, split, drop or reorder them) and say why in its why.' : 'Add, split, drop or reorder steps, and log each change under ## Revisions.') +
   (tail ? `\n\nThe end of the check's output:\n\`\`\`\n${tail}\n\`\`\`` : '')
 
 export const integratePrompt = (plan: string, steps: readonly string[]) =>
-  `Integrate the subagents' work on ${steps.map(s => `"${s}"`).join(', ')} from ${plan}: read each report in ${FANOUT_DIR}/, run the suite, tick the steps that hold and reopen what does not.`
+  `Integrate the subagents' work on ${steps.map(s => `"${s}"`).join(', ')} from ${plan}: read each report in ${FANOUT_DIR}/, run the suite, ` +
+  (isJsonPlan(plan) ? 'tick the steps that hold with pace_step_done; a step that does not hold stays open, and what is missing goes in as a step with pace_replan.' : 'tick the steps that hold and reopen what does not.')
 
 /** The last prompt of a run whose goal is reached: the closing report, its headings spelled out, as ultra pace's instructions have left the system prompt */
 export const closingPrompt = (plan: string, goal: string, checks: readonly string[] = []) =>

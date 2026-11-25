@@ -143,3 +143,41 @@ describe('the protocol is the tools', () => {
     for (const t of TOOLS) expect(t.description.length).toBeGreaterThan(80)
   })
 })
+describe('on a plan file the prompts speak its tools, not Markdown', () => {
+  const FILE = '.pace/plan.json'
+  const WRONG = ['## Steps', '## Revisions', 'under ##', 'Edit']
+
+  test('the plan prompt checks the steps against the goal and changes them only with pace_replan', () => {
+    const p = planPrompt(FILE)
+    expect(p).toContain(FILE)
+    expect(p).toContain('pace_replan')
+    for (const w of WRONG) expect(p).not.toContain(w)
+    expect(p).toContain('No production code this turn.')
+    expect(planPrompt(PLAN)).toContain('under ## Steps')
+    expect(planPrompt(PLAN)).toContain('under ## Revisions')
+    expect(planPrompt(PLAN)).not.toContain('pace_replan')
+  })
+
+  test('the review prompt keeps its reason and tail, and changes steps with pace_replan, saying why in its why', () => {
+    const p = reviewPrompt(FILE, 'five steps since the last review', '2 failed')
+    expect(p).toContain('against its goal: five steps since the last review.')
+    expect(p).toContain('pace_replan')
+    expect(p).toContain('why')
+    expect(p).toContain('```\n2 failed\n```')
+    for (const w of WRONG) expect(p).not.toContain(w)
+    expect(reviewPrompt(PLAN, 'x')).toContain('log each change under ## Revisions.')
+    expect(reviewPrompt(PLAN, 'x')).not.toContain('pace_replan')
+  })
+
+  test('the integrate prompt ticks with pace_step_done and adds what is missing with pace_replan, and never tells the model to reopen a step: a done step of a plan file cannot be reopened by it', () => {
+    const p = integratePrompt(FILE, ['write tests'])
+    expect(p).toContain('"write tests"')
+    expect(p).toContain(`${FANOUT_DIR}/`)
+    expect(p).toContain('pace_step_done')
+    expect(p).toContain('pace_replan')
+    expect(p).toContain('stays open')
+    expect(p).not.toContain('reopen')
+    for (const w of WRONG) expect(p).not.toContain(w)
+    expect(integratePrompt(PLAN, ['a'])).toContain('tick the steps that hold and reopen what does not.')
+  })
+})

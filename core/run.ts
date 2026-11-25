@@ -281,7 +281,7 @@ function checkedStep(s: Run, e: Extract<RunEvent, { kind: 'verified' }>, room: R
 const drop = (s: Run, ...keys: (keyof Run)[]): Run => { const n = { ...s }; for (const k of keys) delete n[k]; return n }
 
 const NUDGE = (plan: string) => 'Say what you did with a pace tool: pace_step_done for a step you finished, pace_wait to wait on something, pace_block if you need the user, pace_replan if the plan is wrong. Then continue with the next unfinished step of ' + plan + '.'
-const REVIEW = (plan: string, due?: { reason: string; tail?: string }) => 'Review the plan in ' + plan + ' against its goal: add, split, drop or reorder steps, and log each change.' + (due ? ' ' + due.reason + '.' + (due.tail ? '\n' + due.tail : '') : '') + ' Then continue with the next unfinished step.'
+const REVIEW = (plan: string, due?: { reason: string; tail?: string }) => 'Review the plan in ' + plan + ' against its goal: ' + (isJsonPlan(plan) ? 'change the steps with pace_replan (add, split, drop or reorder them) and say why in its why.' : 'add, split, drop or reorder steps, and log each change.') + (due ? ' ' + due.reason + '.' + (due.tail ? '\n' + due.tail : '') : '') + ' Then continue with the next unfinished step.'
 
 function send(s: Run, fx: Effect[], prompt: string, clear = false): Run {
   // The plan file's git policy rides on every prompt of the run that has one
