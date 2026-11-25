@@ -250,6 +250,8 @@ describe('pace_report', () => {
     const done = await run(m, 'pace_report', { task: id, state: 'done', summary: 'wired', evidence: 'ran the suite', commit: 'abc1234', artifacts: ['notes.md'] }, codex)
     expect(done.ok).toBe(true)
     expect(done.text).toContain('Reported ' + id + ': done')
+    expect(done.text).toContain('ticks no step of a plan')
+    expect(BOARD_TOOLS.find(t => t.name === 'pace_report')!.description).toContain('ticks no step of a plan')
     expect(m.board().tasks[id]!.at.finished).toBe(T0)
     expect(m.board().tasks[id]).toMatchObject({ state: 'done', result: { summary: 'wired', evidence: 'ran the suite', commit: 'abc1234', artifacts: ['notes.md'] } })
     expect(m.board().agents['a-codex-2']).toMatchObject({ status: 'idle', task: null })
