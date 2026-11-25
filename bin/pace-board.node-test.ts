@@ -1,7 +1,7 @@
 // The board's tool for Claude Code, as the engine starts it (bin/pace-board.ts): one JSON call on stdin, one JSON answer on stdout, in a scratch repo. Run by Node: `node --test bin/pace-board.node-test.ts`.
 
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, realpathSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -80,6 +80,43 @@ describe('pace-board', () => {
     const r = await ask(root, 'sess-1', 'pace_spawn', { use: 'nope', why: 'x' })
     expect(r.answer.ok).toBe(false)
     expect(r.answer.text).toContain('no template nope')
+  })
+
+  describe('a pace_spawn whose call carries no mode of its harness (Claude Code\'s tool call carries none)', () => {
+    // The session's transcript says it: Claude Code keeps it under ~/.claude/projects/<the folder>/<session>.jsonl, with the mode on the entries
+    const spawnFrom = async (mode: string | null, over: { session?: string } = {}) => {
+      const root = repo()
+      const home = realpathSync(mkdtempSync(join(tmpdir(), 'pace-board-home-')))
+      fleetWith(home, 8)
+      if (mode !== null) {
+        const dir = join(home, '.claude/projects', root.replace(/[^A-Za-z0-9]/g, '-'))
+        mkdirSync(dir, { recursive: true })
+        writeFileSync(join(dir, 'sess-a.jsonl'), JSON.stringify({ type: 'permission-mode', permissionMode: mode, sessionId: 'sess-a' }) + '\n' + JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: [] } }) + '\n')
+      }
+      const tmux = fakeTmux()
+      const r = await ask(root, over.session ?? 'sess-a', 'pace_spawn', { use: 'review', why: 'a second pair of eyes' }, {}, { HOME: home, ...tmux.env, TMUX: 'fake,1,0' })
+      return { r, started: tmux.calls().some(c => c[0] === 'new-window') }
+    }
+
+    test('under auto the agent is started, as it is for a harness that says so; under bypassPermissions too', async () => {
+      for (const mode of ['auto', 'bypassPermissions']) {
+        const { r, started } = await spawnFrom(mode)
+        expect(r.answer.ok).toBe(true)
+        expect(r.answer.text).toContain('Started')
+        expect(started).toBe(true)
+      }
+    })
+
+    test('under a mode that asks (acceptEdits, default, plan), with no transcript, or for a session that has none, it waits for the person and nothing is started', async () => {
+      for (const mode of ['acceptEdits', 'default', 'plan', null]) {
+        const { r, started } = await spawnFrom(mode)
+        expect(r.answer.text).toContain('waits for the user')
+        expect(started).toBe(false)
+      }
+      const other = await spawnFrom('auto', { session: 'sess-b' })
+      expect(other.r.answer.text).toContain('waits for the user')
+      expect(other.started).toBe(false)
+    })
   })
 
   test('a mode the engine gives that is not one pace knows is refused', async () => {

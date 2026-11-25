@@ -4,9 +4,12 @@
 // be read is refused with exit 1; every answer says nothing was changed when it did not change the board.
 
 import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 
 import { boardCallOf, type ToolResult } from '../core/api.ts'
-import type { HostMode } from '../core/spawn.ts'
+import { hostModeOf, type HostMode } from '../core/spawn.ts'
+import { transcriptModeOf } from '../adapters/claude-mode.ts'
 import { answerBoardSpawn, assignBoard, callBoard, closeBoard, tellBoard, type Session } from '../adapters/board-port.ts'
 import { nodeReapPort } from '../adapters/reap.ts'
 
@@ -70,6 +73,13 @@ if (mode !== undefined && mode !== 'auto' && mode !== 'ask' && mode !== 'unknown
 const read = boardCallOf(given.name as string, given.input ?? {}, typeof given.agentId === 'string' ? given.agentId : undefined)
 if (!('call' in read)) refuse(read.result.text.replace(/ Nothing was changed\.$/, ''))
 else {
-  const out = await callBoard(read.call, who as Session, given.cwd as string, Date.now(), { ...(mode ? { mode: mode as HostMode } : {}), reap: nodeReapPort() })
+  // Claude Code's tool call carries no mode (the live trial), so every spawn from it would wait for the person, in auto too: its session's transcript says the mode it is under
+  let harness = mode as HostMode | undefined
+  const caller = who as Session
+  if ((harness === undefined || harness === 'unknown') && given.name === 'pace_spawn' && caller.host === 'claude' && typeof caller.session === 'string') {
+    const said = hostModeOf('claude', transcriptModeOf({ claudeDir: process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), cwd: given.cwd as string, session: caller.session }))
+    if (said !== 'unknown') harness = said
+  }
+  const out = await callBoard(read.call, caller, given.cwd as string, Date.now(), { ...(harness ? { mode: harness } : {}), reap: nodeReapPort() })
   process.stdout.write(JSON.stringify({ ok: out.ok, text: out.text }) + '\n')
 }
