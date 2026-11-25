@@ -286,7 +286,7 @@ describe('the run a feed carries', () => {
       items: [{ kind: 'agent', agent: 'a-codex-2', max: 9 }, { kind: 'time', max: 9 }, { kind: 'agent', agent: 'a-pi-3', max: 9 }, { kind: 'agent', agent: 'a-pi-4', max: 9 }],
     }
     expect(feedRunOf(running({ phase: 'waiting', wait }), steps)!.waiting).toEqual(['a-codex-2', 'a-pi-4'])
-    expect(feedRunOf(running({ wait: { ...wait, items: [{ kind: 'time', max: 9 }] } }), steps)).not.toHaveProperty('waiting')
+    expect('waiting' in feedRunOf(running({ wait: { ...wait, items: [{ kind: 'time', max: 9 }] } }), steps)!).toBe(false)
   })
 })
 
