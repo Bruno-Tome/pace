@@ -24,6 +24,8 @@ import type { PaceView } from './viewspec.ts'
  * 4: the board (ADR 0031): its six tools (`BOARD_TOOLS`), the wait item kinds `message`, `delegated` and `agent`, the actions `tell` and `assign`, and the
  *    exports `board`, `boardtools` and `fleetfile` (additive over 3); the shapes of the six and of the three items are pinned by tests/tools.test.ts.
  * 5: the board's seventh tool, `pace_spawn`, and the wait item kind `spawn` (additive over 4), and `canSpawn` with its builders; `pace_spawn` and the item are pinned by tests/tools.test.ts.
+ *    It is the version of what the same goal added for a plan step that goes to the fleet, all additive: the run's effects `assign` and `verify` and its events `assigned` and `verified`, the optional `RunHost.assign` and
+ *    `RunHost.verify` that carry them out (a host with none leaves the run waiting, and the run gives up on a check at its stall timer), the optional `by` of `RunHost.tick`, `BoardReading.tasks`, and `verifiedOf`.
  */
 export const PACE_API: number = 5
 

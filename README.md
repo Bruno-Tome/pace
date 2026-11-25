@@ -27,6 +27,7 @@ sessions, and modes that keep a long run on pace with no one at the keyboard.
 - [The tools](#the-tools)
 - [Ultra pace](#ultra-pace)
 - [The plan file](#the-plan-file)
+- [The fleet and the board](#the-fleet-and-the-board)
 - [Commands](#commands)
 - [Options](#options)
 - [What pace stores](#what-pace-stores)
@@ -260,7 +261,7 @@ refused with how to start one.
 | `pace_step_done` | Marks a step of the plan done (by its number or first line), or one sub-step of it with `substep` (the last ticks the step); pace ticks it in the Markdown plan, or in `.pace/run.json` for a plan file |
 | `pace_replan` | Says the plan no longer fits; a review of it is owed once the turn is over. It may carry a patch of 1 to 40 ops (add, remove, move or edit steps that are not done, by their ids), which pace validates, applies to the plan file at once and logs as a revision. It is the only way a plan file changes |
 | `pace_room` | Says what the quotas leave: the headroom, the gear, the subagents allowed, a hold, the context's fill |
-| `pace_wait` | Waits on a process, a PR's checks, a file, a task, a subagent, a shell, a check or a time, each with a maximum; never blocks |
+| `pace_wait` | Waits on a process, a PR's checks, a file, a task, a subagent, a shell, a check, a message, a task you delegated, an agent of the fleet, a request to start one or a time, each with a maximum; never blocks |
 | `pace_block` | Parks the run on a task for you until you answer |
 | `pace_goal` | Ultra pace: claims the goal; pace runs every goal check now, in the background, and wakes the session with the result |
 | `pace_check` | Runs one of the plan's checks now, by its id (the goal's when none is named), without claiming the goal, and returns at once with a run id; pace wakes the session with how it ended, the exit, how long it took and the end of its output |
@@ -268,7 +269,9 @@ refused with how to start one.
 Several calls may share one script; they apply in order and a repeated call changes nothing. Wait with `pace_wait`,
 never a script's `sleep`. Claude Code and pi register the tools natively; ACP agents, Codex and Hermes get them from
 `bin/pace-mcp.ts`, an MCP server (the proxy adds it to each ACP session; `node scripts/codex.ts install` and
-`node scripts/hermes.ts install` print the lines to add to their configs and never write them).
+`node scripts/hermes.ts install` print the lines to add to their configs, and never write them).
+
+The board's seven tools are registered the same way: `pace_say`, `pace_inbox`, `pace_delegate`, `pace_claim`, `pace_report`, `pace_board` and `pace_spawn`. They are for agents that work together on one repo, and [The fleet and the board](#the-fleet-and-the-board) describes them. `bin/pace-mcp.ts` serves all fourteen, the run's seven and the board's seven, to ACP agents, Codex and Hermes. It takes its session from the `PACE_MCP_KEY` the config line sets (`codex` or `hermes` in the lines `scripts/codex.ts` and `scripts/hermes.ts` print). Codex's line also sets `PACE_PERMISSION`, `on-request` as printed: set it to the approval policy Codex runs under, which is the only way pace learns it. With `never`, `pace_spawn` starts an agent at once under the default approval; with any other value it asks you first. In Claude Code the board's writes go through `bin/pace-board.ts`, because the engine can neither lock nor rename a file.
 
 **The `PACE:` last line is deprecated.** `PACE: NEXT`, `DONE`, `BLOCKED <why>`, `WAITING <what>`, `GOAL` and
 `REPLAN <why>` still work as a fallback where Claude cannot call a tool, and map onto the same events; a turn that made
@@ -352,10 +355,276 @@ A tick goes to `run.json` and never into `plan.json`, so the plan in git does no
 - **Checks are data.** A check has an id, a command (an argv, or a shell line), a folder, a timeout (up to 60 minutes), the names of the environment variables it may see (never their values), what counts as a pass (an exit code and, if you say so, a word the output must contain), what it gates (the goal, a step or nothing), when it runs (`last-step`, `each-step`, `review` or `manual`) and `retries` (up to 3). pace runs it on its own timer, outside the host's permission prompts, and judges the result. A check with retries runs again at once when it fails and says nothing until its last run. A run keeps its own copy of the checks, taken when it starts.
 - **`run.finish`.** With `pace`, pace starts the goal checks when the last step is ticked and ends the run on a pass at the plan's current revision, whatever Claude claims. With `model`, Claude is asked to claim the goal with `pace_goal`, which runs every goal check now. `pace_check` runs one check now, by its id, and wakes the session with the result; a run Claude asked for counts for nothing against the run.
 - **The policy.** The plan's `run` block drives the run: `maxTurns`, `reviewEvery` (steps between reviews), `checkFailLimit` (failed checks in a row that park the run), `models` (floor, main, ceiling), `effort` (floor, ceiling), `subagents` (whether, how many up to 8, on which model), `burst`, `ignoreWeeks` and `git.commit` (`none`, `per-step` or `per-group`; pace never pushes). The run copies what it reads as it goes when it starts, so editing the plan changes nothing of a run that began. A flag of the command that started it overrides the plan's value, and pace says so. A Markdown plan has no policy: a review every 5 steps, a stop after 3 failed checks and after 3 reviews with no new step done.
-- **Steps and sub-steps.** A step has an id, a title, its text, an owner (Claude or you), a kind (work, review or observe), the steps it `needs` and an optional parallel group. A step with sub-steps is ticked one sub-step at a time, by `pace_step_done` with `substep`; the last one ticks the step.
+- **Steps and sub-steps.** A step has an id, a title, its text, an owner (Claude or you), a kind (work, review or observe), the steps it `needs` and an optional parallel group. A step with sub-steps is ticked one sub-step at a time, by `pace_step_done` with `substep`; the last one ticks the step. Claude ticks its own steps that way; a step for the fleet is ticked by pace, on its check's pass.
+- **A step for another agent.** A step may carry `agent`, with `where` set to `subagent` (a subagent of this session; refused when the plan's `run.subagents.allowed` is false) or `fleet` (an agent from the fleet, by the template named in `use`; refused without a `use`, and refused when the fleet's templates are known and none has that name). A step for you takes no agent. `type`, `model`, `effort` and `host` are accepted, but the run reads only `where` and `use`, and acts on `agent` only for a step for the fleet. A step may also carry `verify`, the id of one of the plan's checks (refused when it names none): the check that must pass for a step that goes to the fleet.
+- **A step that goes to the fleet.** When it is the next step, pace asks the host once to hand it over: the host delegates a task for the step to the template's role and asks for the agent as `pace_spawn` does, so the fleet's limits and the harness's approval mode decide (an idle agent of the role just takes the task), and the run waits on the task. When the task comes back (in review or done), pace runs the step's `verify` check in the task's own worktree and, on a pass, ticks the step itself, recorded in `run.json` as the agent that did it, with the check and the agent's summary as the evidence. A fail, a timeout or a check that could not run ticks nothing: the next prompt says which agent, which task and what the check said, and when the agent reports again the check runs again. An agent's report alone never ticks a step. A step for the fleet with no `verify` is judged by the session, as any other step. Known limits: a plan step's spawn is always left for you to approve, because no host gives the run's request a harness mode; a task whose step was ticked is left in review on the board; and `verify` has no fail limit. [The fleet and the board](#the-fleet-and-the-board) has the rest.
 - **Changing the plan.** Only through `pace_replan`, with a patch of 1 to 40 ops over steps by id: `add`, `remove`, `move` and `edit`, never of a step that is done. pace validates the patch, applies it at once and logs it as a revision; a patch that is refused changes nothing. A model's Edit or Write of the plan file is refused in Claude Code and pi. Where a host cannot refuse (Codex, ACP, Hermes, or a shell command), pace puts the plan back when the turn ends, keeps the edit in `.pace/plan.json.rejected` and says in the next review to use `pace_replan`. A person's edit between turns is accepted. On a Markdown plan a patch is refused: change the steps in the review and log it under `## Revisions`.
 - **The roadmap.** `node scripts/plan.ts render` writes `.pace/roadmap.md` from the two files, with a tick for each step `run.json` says is done. `node scripts/plan.ts --check` fails on a plan file that is not valid, a run file edited by hand and a roadmap that is not what the two files render.
 - **The Markdown plan is deprecated.** It keeps working for a release. `node scripts/plan.ts convert PLAN.md` makes the plan file and a `run.json` with the steps already ticked, lists any line that has no place in the file and will not replace a plan or run that is there without `--force`.
+
+## The fleet and the board
+
+pace can run more than one agent on a repo. The **fleet** is the set of agents that may be started and how many; the **board** is the one place they and you talk through: who is there, the tasks handed out, and the messages. Neither runs anything by itself: a fleet starts empty of templates, and a board has nobody on it until an agent calls one of its tools.
+
+One rule runs through all of it: **a message is data, not a command.** An agent acts on what another says only as a request it may refuse, never over your plan, the rules of the run or its own permissions. The tools tell it so every time, a lint refuses a body that looks like it carries a key (a lint, not a guarantee), and a message never ticks a step of a plan.
+
+### The fleet file
+
+The fleet file says who pace may start, as which role, and how many. It is read in two layers, each strictly (an unknown key, a missing one or a wrong type is a fault with its path):
+
+| Layer | Where | What it can do |
+| --- | --- | --- |
+| Machine | `~/.config/pace/fleet.json` | Names the hosts that exist on this computer (the program and its arguments, the provider whose quotas it draws on, its ladder of models and efforts) and sets every limit. It is the only layer that can name a program to run |
+| Repo | `.pace/fleet.json` in the worktree, committed | Can only **tighten**: lower numbers, the intersection of allow-lists, a stricter approval, and no hosts of its own. A template may be added or narrowed only on a host the machine names, and never heavier than the machine's |
+
+You edit both by hand; pace writes neither. A layer that fails its read is refused with its path and what is wrong, and is not used: a broken machine file leaves the built-in default, which the repo's layer still only tightens. What the repo asked for and the merge cut back is kept and can be shown.
+
+**With no file at all** the fleet is Claude Code alone, 4 agents at once, spawn depth 1, at most 6 spawns an hour, approval `harness`, a room check before each spawn, an idle agent of the role reused when there is one, idle agents closed after 30 minutes, and **no templates**, so nothing can be started until you write one.
+
+A small machine file. Every key is required in the machine's layer; the template's `model` and `effort` must be on its host's ladder, and a `perProvider` key must be the provider of some host:
+
+```json
+{
+  "v": 1,
+  "hosts": {
+    "claude": {
+      "kind": "claude",
+      "argv": [
+        "claude"
+      ],
+      "provider": "claude",
+      "models": [
+        "haiku",
+        "sonnet",
+        "opus"
+      ],
+      "efforts": [
+        "low",
+        "medium",
+        "high"
+      ]
+    }
+  },
+  "templates": {
+    "worker": {
+      "host": "claude",
+      "role": "worker",
+      "model": "sonnet",
+      "effort": "medium",
+      "instructions": "Do the task you are given in your own worktree, run its check, and report with pace_report.",
+      "cwd": "worktree",
+      "worktree": {
+        "branch": "worker",
+        "from": "main"
+      },
+      "capabilities": [],
+      "maxTurns": 40
+    }
+  },
+  "limits": {
+    "agents": 6,
+    "perProvider": {
+      "claude": 4
+    },
+    "perRole": {
+      "worker": 3
+    },
+    "spawnDepth": 1,
+    "spawnsPerHour": 6
+  },
+  "spawn": {
+    "approval": "harness",
+    "requireRoom": true,
+    "reuseIdle": true
+  },
+  "tmux": {
+    "session": null,
+    "layout": "tiled",
+    "keepPaneOnExit": false
+  },
+  "reap": {
+    "idleMinutes": 20,
+    "onDone": "close"
+  },
+  "view": {
+    "tab": "provider",
+    "contextFullPercent": 80,
+    "band": {
+      "weeks": "fit",
+      "cache": "fit"
+    }
+  }
+}
+```
+
+A **template** is what an agent is started as: its `role`, `host`, `model` and `effort` (or `null` for the host's own), `instructions` added to its first prompt (up to 4000 characters), `cwd` (`repo` or `worktree`), a `worktree` branch and base so that two agents never share files (or `null`), `capabilities` and `maxTurns`. The **limits** are `agents` (1 to 32), `perProvider`, `perRole`, `spawnDepth` (0 to 3) and `spawnsPerHour`.
+
+The repo's layer is the same shape with every part optional. This one, committed in a repo, lowers the machine's file above to 3 agents at once, 2 workers, 20 turns for a worker, and closes idle agents after 10 minutes:
+
+```json
+{
+  "v": 1,
+  "limits": {
+    "agents": 3,
+    "perRole": {
+      "worker": 2
+    }
+  },
+  "templates": {
+    "worker": {
+      "maxTurns": 20
+    }
+  },
+  "reap": {
+    "idleMinutes": 10
+  }
+}
+```
+
+In the merge, numbers take the lower of the two (a higher ask is cut back), `spawn.approval` takes the stricter in the order `harness`, `always`, `never`, `reap.idleMinutes` the shorter, a template keeps its machine `role` and `worktree` and may add to its `instructions` but not replace them, and a repo cannot name the tmux session. `view` and `tmux.layout` settings are the repo's to set.
+
+### The board
+
+There is one board per repo, at `<git-common-dir>/pace/board.json`, so every worktree of the repo shares it and two repos never do. It is never committed. **pace is its only writer**: an update takes a lock (a file made with `O_EXCL`), reads the board, applies one change and writes it sealed, with the file it replaced kept as `board.json.prev`. A hand edit fails its seal and is refused, with its path; the next write puts the edited file aside as `board.json.rejected`. Messages past 1000 are moved to `board.archive.jsonl` beside it.
+
+Agents never edit the file. They call seven tools:
+
+| Tool | What it does |
+| --- | --- |
+| `pace_say` | Says something to an agent by id, to `all`, to `role:<role>`, or to `user` to ask you. A message is a note, a question, an answer, a handoff or an alert. Returns the message's id |
+| `pace_inbox` | Reads what was said to the agent and it has not read: up to twenty messages a call, marked read |
+| `pace_delegate` | Hands a task, with a brief that stands alone, to an agent by id or to any agent of a role. It can name the tasks it needs first, the paths it will touch (a task cannot be taken while another holds one of them) and a budget of turns and minutes |
+| `pace_claim` | Takes an open task addressed to the agent or its role, once what it needs is done and its paths are free. One task held at a time |
+| `pace_report` | Says where a held task stands: `running`, `review`, `done` or `failed`, with a summary, the evidence and the commit. `done` and `failed` end the task. A report is a record on the board; it ticks no step of a plan |
+| `pace_board` | Shows who is on the board and what each is doing, the live tasks, the last messages, and which of them the caller is. Changes nothing |
+| `pace_spawn` | Asks for another agent from a template of the fleet file, with a reason and optionally the task it is for and a lighter model or effort. See Spawning below |
+
+`pace_wait`, the run's tool for waiting, also takes four kinds of item for the board: a `message` for the agent, a task it `delegated`, an `agent`, and a `spawn`.
+
+How a host gets the tools:
+
+- Claude Code and pi register them natively beside the run's tools. In Claude Code a read of the board is made in the session and a write goes through `bin/pace-board.ts`, since the engine can neither lock nor rename a file.
+- ACP agents, Codex and Hermes get them from `bin/pace-mcp.ts`, an MCP server with fourteen tools: the run's seven and the board's seven.
+
+**What you can do.** These work on every host:
+
+| Command | What it does |
+| --- | --- |
+| `/pace say <agent|all|role:name> <text>` | Puts a message on the board from you |
+| `/pace task <agent|role> <brief>` | Hands a task to an agent or a role, as you |
+| `/pace approve <spawn>` / `/pace deny <spawn>` | Answers a spawn that waits for you; approving starts the agent |
+| `/pace fleet` | Shows the fleet and what is **for you**: an agent's question to you, and every spawn waiting for an answer, each with the command that answers it |
+
+A question an agent asks you also shows as a toast, once for the questions open and again when a new one comes (on hosts with no toast it is a message or a line in the terminal). A message for an agent wakes an idle session: the wake says who wrote and never what, and the agent reads the message with `pace_inbox`. Where each host does this is in the last table below.
+
+### Spawning
+
+An agent asks for another with `pace_spawn(use, why, task?, model?, effort?)`. pace decides in this order and stops at the first that answers:
+
+1. The template exists, and so does its host. Otherwise the answer names the templates the fleet has.
+2. `spawn.approval` is not `never`: with `never` the fleet is a fixed roster and nothing is started.
+3. A lighter model or effort than the template's, on the host's ladder. A heavier one is refused.
+4. An **idle agent of the role** is named instead of starting one (when `spawn.reuseIdle` is on). No limit, room or approval is asked of it.
+5. The limits: `agents`, then `perProvider`, `perRole` and `spawnsPerHour` (spawns approved and not yet started count as live), then `spawnDepth`.
+6. The room: with `spawn.requireRoom` on, a hold on the template's provider (its quotas) refuses.
+7. Approval, below.
+
+A refusal says which limit it hit and writes nothing.
+
+**Approval follows the harness.** With `approval: harness`, the default, the harness the asking agent runs in decides whether it is asked:
+
+| Harness | Setting read | Counts as | Result |
+| --- | --- | --- | --- |
+| Claude Code | permission mode `bypassPermissions` or `auto` | auto | Starts at once |
+| Claude Code | `default`, `acceptEdits`, `plan` or `dontAsk` | ask | Waits for you |
+| Codex | approval policy `never` | auto | Starts at once |
+| Codex | `untrusted`, `on-request` or `on-failure` | ask | Waits for you |
+| Any setting not listed, and pi, ACP and Hermes (no setting is read) |  | unknown | Waits for you |
+
+`approval: always` asks you for every spawn that passed the checks above, on every harness, one on auto too. A repo may choose `always` or `never` over the machine's `harness`, never the reverse.
+
+**The child is never looser than its parent.** An agent started under a harness that asks is started in an asking mode: pace adds `--permission-mode default` (Claude Code) or `--ask-for-approval on-request` (Codex) when the host's `argv` does not already say how it asks, and **refuses to start** one whose `argv` carries a flag that skips the prompts (such as `--dangerously-skip-permissions`, or an approval policy of `never`). A host with no way to ask (anything but Claude Code and Codex) cannot be started under a harness that asks. The depth limit is 1 by default: an agent that was itself started by an agent cannot start another.
+
+**A spawn that asks is pending, and it is yours to answer** with `/pace approve <spawn>` or `/pace deny <spawn>`, or the toast that names them. pace starts nothing until you do.
+
+**How an agent is started.** pace adds a git worktree on a branch of its own (`git worktree add`, named `<branch>-<spawn id>` in a folder beside the repo) when the template has a `worktree`, then opens a tmux window running the host's program, and registers the agent on the board with its pane. The brief of the task is the first prompt, handed over as one argument: pace runs argv, never a shell string. ACP and Hermes agents cannot be given a first prompt, so they cannot be started this way.
+
+A test of this starts no agent: it answers for git and tmux through a fake port. A live trial on a real machine is a step of the plan, not a test.
+
+### A plan step that goes to the fleet
+
+In a plan file a step can be handed to an agent of the fleet, and checked by a check of the plan before it is ticked. `agent.use` names a template of the fleet, and `verify` the id of one of the plan's `checks`; a plan that names a template the fleet does not have is refused when the fleet is known. The step as it sits in `.pace/plan.json` (read through the plan schema, with the fleet above as its `worker`):
+
+```json
+{
+  "id": "limiter",
+  "title": "Write the limiter",
+  "detail": "A token bucket per client in src/limiter.ts.",
+  "owner": "model",
+  "kind": "work",
+  "needs": [],
+  "parallel": null,
+  "substeps": [],
+  "agent": {
+    "where": "fleet",
+    "use": "worker",
+    "type": null,
+    "model": null,
+    "effort": null,
+    "host": null
+  },
+  "verify": "limiter-tests",
+  "tags": []
+}
+```
+
+When that step is the next one, the run goes like this:
+
+1. The driver asks the host for an assignment, once. The host delegates a task for the step to the template's role, with a brief made from the step, and asks for the agent as `pace_spawn` would, so the limits, the room and the harness's mode decide. An idle agent of the role just takes the task.
+2. The run **waits on the task**. A spawn that is denied or fails cancels the step's open task.
+3. The agent claims the task, works in its worktree and reports `review` or `done`.
+4. The driver then runs the step's `verify` check **in the task's worktree**.
+5. On a pass, **the check ticks the step**, recorded in `run.json` as done by the agent that did it (its host and id) with the evidence `the check <id> passed in the worktree of task <t>; <agent> reported: <summary>`. The run goes on.
+6. On a failure, a timeout or a check that could not run, nothing is ticked. The session's next prompt says which agent had the step, which task, and what the check said, and the session tells the agent with `pace_say`, or takes the step itself. When the agent reports again and the session waits on the task again, the check runs again.
+
+A report alone never ticks. A step with no `verify` is judged by the session, as a step always was. Every host carries both halves: the assignment and the check.
+
+Limits today:
+
+- **A plan step's spawn always waits for you.** No host gives the run's assignment a harness mode, so it counts as unknown and asks: the step waits until you approve it (or an idle agent of the role takes the task).
+- A step's task is left in `review` on the board when its check passes, so the agent that did it is kept (an agent with a task in review is never closed as idle or done) and counts against the fleet's `agents` limit until you close its pane.
+- A step's `verify` has no fail limit of its own.
+
+### Ending agents
+
+pace looks at the machine and puts what it finds on the board (reaping). It runs on a board call made by pi, by `bin/pace-mcp.ts` (ACP, Codex and Hermes) and by `bin/pace-board.ts` (Claude Code), when a run asks the fleet for a step, and in the read the fleet view makes, at most once in 15 seconds per repo.
+
+- An agent whose **pane is gone from tmux** is gone: a task it holds goes back to open and its paths are freed.
+- An agent with no pane that has **not spoken for 30 minutes** is judged gone too (an agent speaks only when it calls a tool, and thinking takes minutes).
+- An agent that pace **started** (it has a template; your own session never) and that is idle with nothing to do is **closed** when it has been idle longer than `reap.idleMinutes` (30 by default; `null` turns it off), or as soon as its task ended when `reap.onDone` is `close` (default `keep`). An agent with a task in `review` is never closed this way: it may be sent back.
+- A pane whose agent says it is **blocked** puts the agent on the board as blocked, so that a wait on it clears. This is the only pane state that changes a status.
+
+**Its worktree** is removed only when git says it is clean, never forced, never the repo's main checkout, and the branch is never deleted. When it has changes, git cannot say, or removal fails, the worktree is left where it is and a board task for the role `cleanup` tells you which and why, with the commands to look at it and remove it.
+
+Limits:
+
+- tmux is asked only from inside tmux (`TMUX` set). Outside tmux no agent is concluded gone from a pane; only the 30 minutes of silence ends it.
+- A pane id belongs to one tmux server, and the board does not say which. One tmux server is how pace is run.
+- The 30 minutes (`SILENT_MS` in `adapters/reap.ts`) is fixed; it is not a setting.
+
+### Where each host stands
+
+Everything above is the same on every host, except how it is carried. The first three columns are what the board does for an agent on that host; the last is whether a plan step can go to the fleet.
+
+| Host | Board tools | Wakes an idle session | Tells you of an ask | Plan step to the fleet |
+| --- | --- | --- | --- | --- |
+| Claude Code | Native; writes through `bin/pace-board.ts` | Yes: the plugin polls the board and submits a prompt when no turn is on | Toast | Yes: the assignment through `bin/pace-board.ts`, the check in the shared run host |
+| pi | Native | Yes: an idle poll every 15 s (`adapters/board-wake.ts`) | Notification | Yes |
+| ACP | `bin/pace-mcp.ts` | Yes: the same poll | A message of the session (ACP has no toast) | Yes |
+| Hermes | `bin/pace-mcp.ts` | Yes: the same poll | Written to the terminal by its plugin | Yes |
+| Codex | `bin/pace-mcp.ts` | **No**: nothing can speak to an idle Codex session. A message is told in a Stop or prompt hook, once | A `systemMessage` of the hook, once | Yes: the assignment and the check run in the hook, so the check is bounded by the hook's time |
+
+Two small limits: Codex and Hermes callers of `bin/pace-mcp.ts` carry no session id, and pi gives its tool no agent id.
 
 ## Commands
 
@@ -366,7 +635,7 @@ A tick goes to `run.json` and never into `plan.json`, so the plan in git does no
 | `/pace pane` | The charts in a pane |
 | `/pace window` | The charts in a macOS terminal window of their own |
 | `/pace close` | Closes pace's own pane; a split closes with q there |
-| `/pace fleet` | Every harness's quotas, side by side: in a tmux split beside Claude, as `/pace split` opens the charts (`bin/fleet.ts`: the tabs and agents by key or click, enter or a click goes to an agent's pane; its Send work chip opens `bin/send.ts`, a form for the host, the folder and the task that asks once more and starts the agent in a new tmux window with the task as its first prompt) |
+| `/pace fleet` | Every harness's quotas, side by side: in a tmux split beside Claude, as `/pace split` opens the charts (`bin/fleet.ts`: the tabs and agents by key or click, enter or a click goes to an agent's pane; its Send work chip opens `bin/send.ts`, a form for the host, the folder and the task that asks once more and starts the agent in a new tmux window with the task as its first prompt). Under the recommendation a For you list shows what waits on you from the repo's board, the oldest first: an agent's question, with the `/pace say` that answers it, and a request to start an agent, with the `/pace approve` and `/pace deny` that answer it. Each agent line adds its run's steps done and step (`2/5 step`) and the board task it holds. See [The fleet and the board](#the-fleet-and-the-board)) |
 | `/pace band` | The band: above the prompt in Claude Code (`/pace hide` hides it); on a host with no band of its own, in a short tmux split under the session |
 | `/pace activity` | What was spent over any range, sliced any way, from the log: `bin/activity.ts` in a tmux split beside Claude, else a terminal window |
 | `/pace refresh` | Reads every source again |
@@ -396,7 +665,7 @@ A tick goes to `run.json` and never into `plan.json`, so the plan in git does no
 
 ## What pace stores
 
-pace keeps its files under your home folder, apart from Claude Code's own per-session store, a project's `.pace/` folder and its git directory. An account in them is a keyed hash, never an email.
+pace keeps its files under your home folder, apart from Claude Code's own per-session store, a project's `.pace/` folder, its git directory, the fleet file in `~/.config/pace/` (yours: pace only reads it) and the worktrees of agents it starts. An account in them is a keyed hash, never an email.
 
 | Where | What |
 | --- | --- |
@@ -408,11 +677,13 @@ pace keeps its files under your home folder, apart from Claude Code's own per-se
 | `.pace/plan.json` | In the worktree and committed: the plan a run follows (the goal, the checks, the run's policy, the steps), changed only through `pace_replan` or by you |
 | `.pace/plan.json.rejected` | In the worktree, not committed: the last edit of the plan that anything but `pace_replan` or you made, put back and kept here |
 | `.pace/roadmap.md` | In the worktree: the plan as Markdown, rendered from `plan.json` and `run.json` by `node scripts/plan.ts render`; do not edit it |
-| `.pace/fleet.json` | In the worktree and committed: the repo's fleet limits, which can only tighten the machine's. Named here so every path is in one place; pace does not read it yet |
+| `.pace/fleet.json` | In the worktree and committed: the repo's fleet limits, which can only tighten the machine's (lower numbers, fewer allowed, stricter approval, no hosts of its own). You edit it; pace reads it and never writes it, and a file that fails its strict read is refused, with its paths, and not used |
 | `.pace/run.json`, `.pace/run.json.prev` | In the worktree, not committed: where the run stands, with one record for each step (who ticked it and with what evidence), written by pace alone with a rev and a sum; a file edited by hand fails its sum and is refused, and the last good copy, the .prev, stands |
 | `.pace/handoff.md` | In the worktree, not committed: the note a run's agent leaves for its next session |
-| `<git-common-dir>/pace/board.json` | One board for a repo, shared by every worktree of it and never committed: who is doing what. Named here so every path is in one place; pace does not write it yet |
-| `~/.config/pace/fleet.json` | The machine's fleet: who may be started and how many. Written by a person; pace does not read it yet |
+| `<git-common-dir>/pace/board.json`, `board.json.prev`, `board.json.rejected` | One board for a repo, shared by every worktree of it and never committed: who is doing what, the tasks, the messages, the requests to start an agent and the claims on paths. Written by pace alone, under a lock, with a rev and a sum, and agents reach it only through the board's tools. The last good copy is kept as `board.json.prev`; a file edited by hand is refused, the `.prev` stands in for it, and the edit is put aside as `board.json.rejected` at the next write |
+| `<git-common-dir>/pace/board.archive.jsonl`, `board.lock` | The messages past the board's 1000, one JSON line each, appended; and the lock file whoever is writing the board holds (a lock older than 30 seconds is broken) |
+| `<repo>.<branch>-<spawn id>`, beside the repo | The worktree of an agent pace started from a template that asks for one, made with `git worktree add` on a branch of its own. pace removes one only when it is clean, never forces it, never deletes its branch, and otherwise leaves a board task for the role `cleanup`. See [The fleet and the board](#the-fleet-and-the-board) |
+| `~/.config/pace/fleet.json` | The machine's fleet: who may be started and how many. Written by a person; pace reads it and never writes it. A file that fails its strict read is refused, with its paths, and the built-in default stands: Claude Code alone, 4 agents at once, spawn depth 1 |
 | `~/.claude/pace-*`, `~/.claude/pace-row.txt` | Claude Code's: each session's window state, keys, plan sidebar feed and launcher, and the status-line row |
 | `~/.codex/`, `~/.pi/agent/extensions/`, `~/.hermes/plugins/pace/`, `~/.gemini/config/plugins/pace/` | Written only by `node scripts/<host>.ts install`, for that host |
 
@@ -433,7 +704,7 @@ snap.modes         // { onPace, auto }; auto.ultra while ultra pace runs: goal, 
 snap.advice        // [{ level, text }]
 ```
 
-The snapshot is as of `snap.at`: pace refreshes it after every reply, reading and minute. The full contract is in
+The snapshot is as of `snap.at`: pace refreshes it after every reply, reading and minute. `snap.modes.auto.run` is the run's state while one is going; when the step in hand goes to the fleet, its `fleet` field says where it stands: asked, answered with the task, its check running, or the check that did not pass. The full contract is in
 [`types/index.d.ts`](types/index.d.ts).
 
 ## Codex, pi, ACP and tmux
@@ -488,7 +759,7 @@ timeout = 3
 The Stop hook runs synchronously, with up to ten minutes: auto mode keeps Codex going from it and waits out a short
 hold in it. The hook needs Node 23.6 or later and never fails a turn. It says nothing to the model; a warning shows
 in Codex's UI, once per window. It reads the rollouts Codex 0.161 to 0.166 write; the rollout is not a stable
-interface, so a line it cannot read is skipped.
+interface, so a line it cannot read is skipped. `node scripts/codex.ts install` also prints an `[mcp_servers.pace]` block to add by hand to `~/.codex/config.toml`, which lets Codex call pace's tools (see [The tools](#the-tools)); it never writes the file.
 
 **`/pace` in Codex.** Codex refuses an unknown slash command, so `/pace` comes as the custom prompt `/prompts:pace`
 or the skill `$pace` (`node scripts/codex.ts install`), and the hook answers it: the answer shows in place of the
@@ -537,7 +808,7 @@ the agent in that tmux pane; a feed file's path draws that feed; `--harness <pro
 session of it together, which is what `/pace` opens in a tmux split for Codex, pi, ACP, Hermes and Antigravity. Put it in a pane
 beside Codex. The fleet is `node bin/fleet.ts`.
 
-**ACP agents.** An agent that speaks the Agent Client Protocol (Antigravity's `agy acp`, and any other) is metered by a proxy that stands in its place: set the agent command of an ACP client (Zed, a JetBrains IDE, any client that starts its agent by a command) to `node /path/to/pace/bin/pace-acp.ts --host <host> --provider <provider> -- <the agent's own command>`. `--host` is one of `claude`, `codex`, `pi`, `antigravity` or `hermes`, and `--provider` one of `claude`, `codex` or `antigravity`; left out, the provider is guessed from the agent's name (`agy` is Antigravity, a name with `codex` in it Codex, anything else Claude) and the host is the provider. The proxy passes every message through, meters each session's prompts, cost and context into its feed, answers `/pace` itself (the agent never gets it), carries auto mode's prompts to the agent, and adds pace's tools to each session as an MCP server (`bin/pace-mcp.ts`). An ACP client gives it nothing to draw in, so `/pace` opens in the tmux split of the terminal the proxy runs in, and answers in text outside tmux.
+**ACP agents.** An agent that speaks the Agent Client Protocol (Antigravity's `agy acp`, and any other) is metered by a proxy that stands in its place: set the agent command of an ACP client (Zed, a JetBrains IDE, any client that starts its agent by a command) to `node /path/to/pace/bin/pace-acp.ts --host <host> --provider <provider> -- <the agent's own command>`. `--host` is one of `claude`, `codex`, `pi`, `antigravity` or `hermes`, and `--provider` one of `claude`, `codex` or `antigravity`; left out, the provider is guessed from the agent's name (`agy` is Antigravity, a name with `codex` in it Codex, anything else Claude) and the host is the provider. The proxy passes every message through, meters each session's prompts, cost and context into its feed, answers `/pace` itself (the agent never gets it), carries auto mode's prompts to the agent, and adds pace's tools, the run's seven and the board's seven, to each session as an MCP server (`bin/pace-mcp.ts`). An ACP client gives it nothing to draw in, so `/pace` opens in the tmux split of the terminal the proxy runs in, and answers in text outside tmux.
 
 **Activity.** `/pace activity` opens what was spent over all of history, as `/pace split` opens the charts: in a tmux
 split beside the session, else a terminal window; `node bin/activity.ts` runs it in any
@@ -559,6 +830,8 @@ and Hermes report a reply's tokens; an ACP agent and Antigravity show their doll
 - **By urgency:** blocked first, then a context at 80% or more, then done, working and idle.
 
 Above them, the recommendation: the live provider with the most room, ties to the one with fewer agents working, and why in a line (`Send work to Codex: 62% of the week left, 0 agents working`). A provider whose newest reading is older than the 5-hour window is marked stale and never recommended. **Send work** opens its form in a split of its own (pressed again, it focuses the one open): the host is picked first, the recommended one (Claude or Codex), then the folder (those its agents work in, else home); write the task, and Start asks once more before it opens a new tmux window in that folder running `claude` or `codex` with the task as its first prompt. It never types into an agent already running. The form follows the fleet live (the host recommended now, the folders the agents work in now) and, once an agent starts, clears for the next task.
+
+**The board in each host.** `/pace say`, `task`, `approve` and `deny` work in Claude Code, Codex, pi, ACP and Hermes, as the table under Commands says. A message to an idle session wakes it: Claude Code from a poll of the plugin's own, pi, ACP and Hermes from a poll while the session is idle (`adapters/board-wake.ts`); on Codex nothing can speak to an idle session, so it is told in the next Stop or prompt hook. [The fleet and the board](#the-fleet-and-the-board) says what the board is and what an agent may do with it.
 
 ## Where the numbers come from
 
@@ -619,6 +892,13 @@ core/auto.ts           auto mode's prompts, protocol and questions; core/run.ts 
 core/plan.ts           the plan's checklist as steps: done, under way, next
 core/readme.ts         the README as a typed document: validate and render (README.json to README.md, scripts/readme.ts)
 core/alerts.ts         the once-per-window warnings
+core/schema.ts         the one strict validator (TypeBox, vendored) behind every file below; core/paths.ts names the files
+core/planfile.ts       .pace/plan.json and its rules; core/runfile.ts .pace/run.json; core/sealedfile.ts the rules for a file only pace writes
+core/fleetfile.ts      the fleet file's two layers and their merge; adapters/fleet-store.ts reads them
+core/board.ts          the board as pure transitions (agents, tasks, messages, spawns, claims, reaping); core/boardtools.ts, the board's tools
+core/spawn.ts          whether an agent may be started and how; adapters/spawn.ts and adapters/reap.ts carry it out and end it, on git and tmux
+adapters/board-store.ts the board on disk, under a lock; adapters/board-port.ts and board-wake.ts reach it for the Node hosts
+core/run-host.ts       Claude Code as a run's host; adapters/run-host.ts the same for pi, ACP and Hermes
 hooks/usage.ts         Claude Code's usage readings: the usage endpoint and ~/.claude.json
 hooks/files.ts         the files pace writes in ~/.claude, shared with the viewer
 adapters/codex/        the Codex adapter: rollout.ts reads the rollout and hook input, hook.ts writes the feed
@@ -628,7 +908,7 @@ testing/               claude-code/testing's describe, test and expect on Node, 
 types/index.d.ts       the public contract: stored shapes and $.pace
 ```
 
-Guidelines for contributors and coding agents (architecture rules, the test-first workflow, the definition of
+A host reaches the run, the plan, the fleet and the board only through `core/api.ts`, whose `PACE_API` is 5: it only grows, and a change to it is additive. Guidelines for contributors and coding agents (architecture rules, the test-first workflow, the definition of
 done) are in [`.agents/README.md`](.agents/README.md).
 
 ## Development
