@@ -1,5 +1,5 @@
 // A run kept in its run file (ADR 0030): the durable part of a run on a plan file is saved beside the plan after each change, and read back whole from the file alone. The steps in the file are the file's,
-// which a tick (core/planread.ts) writes; a save keeps them, the count of ticks and the lease as they are. A save of a run that has not changed writes nothing (no rev goes up), and a file that is refused
+// which a tick (core/planread.ts) writes; a save keeps them, the count of ticks as it is. A save of a run that has not changed writes nothing (no rev goes up), and a file that is refused
 // (edited by hand, cut short, or one the plan contradicts) is never written over: the save says so and the run goes on in memory. Pure over the port it is given.
 
 import type { PaceRun } from '../types'
@@ -52,7 +52,6 @@ export async function keepRun(io: PlanIO, plan: string, run: PaceRun, at: number
       rev, plan: { sha256: sha, revision: read.value.revisions.length },
       steps: read.value.steps.map(s => ({ id: s.id, ...base.steps[s.id]! })),
       ...(base.ticks !== undefined ? { ticks: base.ticks } : {}),
-      lease: base.lease, sessions: base.sessions,
       log: base.phase !== run.phase
         ? [
           ...base.log, { at, event: 'phase', step: null, detail: `${base.phase} to ${run.phase}` },

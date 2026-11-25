@@ -101,3 +101,4 @@ A run is done when every step is, and an ultra run also when each goal check pas
 - `.gitignore` stops ignoring `.pace/` as a whole: the plan and the fleet are shared, `run.json` and `handoff.md` are not. The README's *what pace stores* section names the paths, and its test ties it to them.
 - A Markdown plan keeps working for a release, with its tick in the Markdown: the one place a tick still edits a plan, and a path the README and the changelog mark as on its way out.
 - This decision has no code of its own. The steps that follow add their lines to the changelog.
+- `lease` and `sessions` of the run file are retired: no code set them, so they said a driver was held and sessions were kept when neither was. The schema keeps them optional for a file written before, which is read and ignored, and a write leaves them out (its seal still holds). A lease, when a use for one comes, is a new field with a test.

@@ -34,7 +34,7 @@ const RUN: Run = { ...idle(), mode: 'ultra', plan: '.pace/plan.json', phase: 'ru
   goal: 'g', check: 'sh scripts/goal-check.sh', phase: 'work', sinceReview: 1, quietReviews: 0, checkFails: 0, models: { floor: 'sonnet', ceiling: 'opus' }, gear: GEAR, headroomStreak: 0,
 } }
 const ctxOf = (states: Record<string, RunFileT['steps'][string]>, over: Partial<RunContext> = {}): RunContext => ({
-  plan: { sha256: SHA, revision: 2 }, steps: Object.entries(states).map(([id, st]) => ({ id, ...st })), lease: null, sessions: [], log: [], ...over,
+  plan: { sha256: SHA, revision: 2 }, steps: Object.entries(states).map(([id, st]) => ({ id, ...st })), log: [], ...over,
 })
 const ALL_TODO = { adr: stepOf('adr', { substeps: { write: 'todo', index: 'todo' } }), code: stepOf('code'), live: stepOf('live') }
 const ORDER = PLAN.steps.map(s => ({ id: s.id, title: s.title }))
@@ -54,11 +54,18 @@ describe('the run file, its shape', () => {
     expect(problems(JSON.parse(JSON.stringify(file)))).toEqual([])
   })
 
-  test('says where the plan it follows is, its hash and its revision, and who holds the run', () => {
-    const f = toRunFile(RUN, ctxOf(ALL_TODO, { lease: { session: 's1', host: 'claude', pid: 4242, at: 5 } }))
-    expect(f.plan).toEqual({ path: '.pace/plan.json', sha256: SHA, revision: 2 })
-    expect(f.lease).toEqual({ session: 's1', host: 'claude', pid: 4242, at: 5 })
-    expect(GOOD().lease).toBeNull()
+  test('says where the plan it follows is, its hash and its revision', () => {
+    expect(GOOD().plan).toEqual({ path: '.pace/plan.json', sha256: SHA, revision: 2 })
+  })
+
+  test('carries no lease and no sessions: nothing sets them, and a run file from before that carries them still reads', () => {
+    const file = GOOD()
+    expect('lease' in file).toBe(false)
+    expect('sessions' in file).toBe(false)
+    const old = { ...file, lease: null, sessions: [] as unknown[] }
+    const { sum: _sum, ...body } = old
+    const text = JSON.stringify({ ...body, sum: sumOf(body) })
+    expect(readRunFile(text, PLAN).ok).toBe(true)
   })
 
   test('an unknown key, a missing key and a wrong value are each named by their path', () => {

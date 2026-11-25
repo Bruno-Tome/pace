@@ -73,8 +73,8 @@ export const RunFile = strict(Type.Object({
   /** the write it is: 1 at the first, one more at each after it, so it only grows */
   rev: Type.Integer({ minimum: 1 }),
   plan: Type.Object({ path: Name, sha256: Type.String({ pattern: '^[0-9a-f]{64}$' }), revision: Count }),
-  /** the one driver at a time */
-  lease: nullable(Type.Object({ session: Name, host: Name, pid: Type.Integer(), at: Type.Number() })),
+  /** retired, never set by anyone (ADR 0030): a file from before still carries it and is read, ignored; a write leaves it out */
+  lease: Type.Optional(nullable(Type.Object({ session: Name, host: Name, pid: Type.Integer(), at: Type.Number() }))),
   mode: oneOf('auto', 'ultra'),
   phase: oneOf('idle', 'running', 'waiting', 'held', 'parked', 'paused', 'done'),
   /** how many times a step of the plan was ticked, reopened or dropped: a pass of a check is stale once it moves (none: the steps done stand in) */
@@ -120,7 +120,8 @@ export const RunFile = strict(Type.Object({
   burst: Type.Optional(Type.Literal(true)),
   ignore: Type.Optional(Type.Array(Name)),
   neverAnswer: Type.Optional(Type.Array(Name)),
-  sessions: Type.Array(Type.Object({ id: Name, host: Name, worktree: Name, branch: nullable(Name), startedAt: Type.Number() })),
+  /** retired as `lease` is */
+  sessions: Type.Optional(Type.Array(Type.Object({ id: Name, host: Name, worktree: Name, branch: nullable(Name), startedAt: Type.Number() }))),
   /** bounded: the newest last */
   log: Type.Array(Type.Object({ at: Type.Number(), event: Name, step: nullable(Id), detail: Text }), { maxItems: 500 }),
   /** the sha256 of the rest of the file, as canonical JSON: pace writes it, so a file edited by hand, even into a valid one, does not match (core/seal.ts, ADR 0030) */
@@ -129,7 +130,7 @@ export const RunFile = strict(Type.Object({
 /** The records of a file are keyed by ids: TypeBox types a record with a pattern for its keys as unknown, so they are said here */
 export type RunFile = Omit<Static<typeof RunFile>, 'steps' | 'checks'> & { steps: Record<string, Static<typeof StepRun>>; checks?: Record<string, Static<typeof CheckState>> }
 
-/** What a file has that a run does not: the plan as it is (its hash and revision), each step as it stands, who holds the run, and the sessions and log */
+/** What a file has that a run does not: the plan as it is (its hash and revision), each step as it stands, and the log */
 export type RunContext = {
   /** the write this file is: 1, the first, when none is given */
   rev?: number
@@ -137,8 +138,6 @@ export type RunContext = {
   steps: readonly ({ id: string } & RunFile['steps'][string])[]
   /** the plan's ticks, when the file counts them */
   ticks?: number
-  lease?: RunFile['lease']
-  sessions?: RunFile['sessions']
   log?: RunFile['log']
 }
 
@@ -148,7 +147,6 @@ export function toRunFile(run: PaceRun, ctx: RunContext): RunFile {
     v: 1,
     rev: ctx.rev ?? 1,
     plan: { path: run.plan, sha256: ctx.plan.sha256, revision: ctx.plan.revision },
-    lease: ctx.lease ?? null,
     mode: run.mode,
     phase: run.phase,
     ...(ctx.ticks !== undefined ? { ticks: ctx.ticks } : {}),
@@ -180,7 +178,6 @@ export function toRunFile(run: PaceRun, ctx: RunContext): RunFile {
     ...(run.burst ? { burst: true as const } : {}),
     ...(run.ignore ? { ignore: run.ignore } : {}),
     ...(run.neverAnswer ? { neverAnswer: run.neverAnswer } : {}),
-    sessions: ctx.sessions ?? [],
     log: ctx.log ?? [],
   })
 }
