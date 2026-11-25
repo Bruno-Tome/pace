@@ -38,8 +38,8 @@ export function splitCommand(o: { direction: 'right' | 'down'; run: string; size
 }
 
 /** A new window, named, in a folder, running a program with its arguments as arguments of its own: what is handed to the program is never a shell's to read */
-export function windowCommand(o: { name: string; cwd: string; argv: readonly string[]; detached?: boolean; print?: boolean }): string[] {
-  return ['tmux', 'new-window', ...(o.detached ? ['-d'] : []), '-n', o.name, '-c', o.cwd, ...(o.print ? ['-P', '-F', '#{pane_id}'] : []), ...o.argv]
+export function windowCommand(o: { name: string; cwd: string; argv: readonly string[]; detached?: boolean; print?: boolean; session?: string }): string[] {
+  return ['tmux', 'new-window', ...(o.detached ? ['-d'] : []), ...(o.session ? ['-t', o.session + ':'] : []), '-n', o.name, '-c', o.cwd, ...(o.print ? ['-P', '-F', '#{pane_id}'] : []), ...o.argv]
 }
 
 export const setOptionCommand = (pane: string, name: string, value: string): string[] => ['tmux', 'set-option', '-p', '-t', pane, name, value]

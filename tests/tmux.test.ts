@@ -61,6 +61,11 @@ describe('the commands pace runs in tmux', () => {
     expect(windowCommand({ name: 'w', cwd: '/r', argv: ['codex'] })).toEqual(['tmux', 'new-window', '-n', 'w', '-c', '/r', 'codex'])
   })
 
+  test('a window in a session of tmux the fleet names: the session\'s name and a colon, so that a name with a dot or a digit is not read as a window', () => {
+    expect(windowCommand({ name: 'w', cwd: '/r', argv: ['codex'], session: 'agents' })).toEqual(['tmux', 'new-window', '-t', 'agents:', '-n', 'w', '-c', '/r', 'codex'])
+    expect(windowCommand({ name: 'w', cwd: '/r', argv: ['codex'], session: '0' })).toEqual(['tmux', 'new-window', '-t', '0:', '-n', 'w', '-c', '/r', 'codex'])
+  })
+
   test('a pane option is set on one pane', () => {
     expect(setOptionCommand('%3', '@pace_view', 'pane:claude')).toEqual(['tmux', 'set-option', '-p', '-t', '%3', '@pace_view', 'pane:claude'])
   })
