@@ -66,7 +66,7 @@ Every host carries both effects: Claude Code through `bin/pace-board.ts` for the
 
 ## Consequences
 
-- A cloned repo cannot run a program of its choosing, raise a cap or loosen the approval; `PACE_API` grows additively with the tools (it is 5: the board's seven tools, the wait item `spawn`, the effects `assign` and `verify`, the events `assigned` and `verified`, the optional `RunHost.assign` and `RunHost.verify`, and `verifiedOf`).
+- A cloned repo cannot run a program of its choosing, raise a cap or loosen the approval; `PACE_API` grows additively with the tools (it is 3: the board's seven tools, the wait item `spawn`, the effects `assign` and `verify`, the events `assigned` and `verified`, the optional `RunHost.assign` and `RunHost.verify`, and `verifiedOf`).
 - The board is pace's: a model that edits it is refused and the last good board stands, and a message that asks a model to break a rule is a request it may refuse.
 - Two stores, the fleet's and the board's, are the only places these files are read and written (`adapters/fleet-store.ts`, `adapters/board-store.ts`); the pure rules (`mergeFleet`, the board's transitions, `canSpawn`) are tested without them.
 - A plan step that goes to the fleet is tied to its task, and the tick is the check's, in the task's worktree, as the agent that did the work. Not decided, or not done: a ladder of its own for a host that has one (later); which tmux server a pane belongs to; and the live trial of a spawn on a real machine. Known limits: a plan step's spawn is always left for the person to approve, because no host gives the run's `assign` a harness mode; a step's `verify` has no fail limit; Codex and Hermes callers of the MCP server have no session id, and pi gives its tool no agent id.

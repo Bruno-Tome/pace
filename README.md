@@ -907,7 +907,7 @@ testing/               claude-code/testing's describe, test and expect on Node, 
 types/index.d.ts       the public contract: stored shapes and $.pace
 ```
 
-A host reaches the run, the plan, the fleet and the board only through `core/api.ts`, whose `PACE_API` is 5: it only grows, and a change to it is additive. Guidelines for contributors and coding agents (architecture rules, the test-first workflow, the definition of
+A host reaches the run, the plan, the fleet and the board only through `core/api.ts`, whose `PACE_API` is 3: it only grows, and a change to it is additive. Guidelines for contributors and coding agents (architecture rules, the test-first workflow, the definition of
 done) are in [`.agents/README.md`](.agents/README.md).
 
 ## Development

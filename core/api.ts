@@ -20,14 +20,13 @@ import type { PaceView } from './viewspec.ts'
  * The version of this surface; it only grows, and a change to it is additive.
  * 1: the commands, the surfaces and what a host can do (the routes below).
  * 2: the six tools a run is driven by (core/tools.ts), their schemas pinned by tests/tools.test.ts.
- * 3: the seventh tool, `pace_check`, and the wait item kind `check` (additive over 2).
- * 4: the board (ADR 0031): its six tools (`BOARD_TOOLS`), the wait item kinds `message`, `delegated` and `agent`, the actions `tell` and `assign`, and the
- *    exports `board`, `boardtools` and `fleetfile` (additive over 3); the shapes of the six and of the three items are pinned by tests/tools.test.ts.
- * 5: the board's seventh tool, `pace_spawn`, and the wait item kind `spawn` (additive over 4), and `canSpawn` with its builders; `pace_spawn` and the item are pinned by tests/tools.test.ts.
- *    It is the version of what the same goal added for a plan step that goes to the fleet, all additive: the run's effects `assign` and `verify` and its events `assigned` and `verified`, the optional `RunHost.assign` and
- *    `RunHost.verify` that carry them out (a host with none leaves the run waiting, and the run gives up on a check at its stall timer), the optional `by` of `RunHost.tick`, `BoardReading.tasks`, and `verifiedOf`.
+ * 3: what the data-as-JSON goal adds, one version for all of it (additive over 2): the seventh tool, `pace_check`, and the wait item kind `check`; the board (ADR 0031): its
+ *    seven tools (`BOARD_TOOLS`, `pace_spawn` among them), the wait item kinds `message`, `delegated`, `agent` and `spawn`, the actions `tell` and `assign`, `canSpawn` with its builders, and the
+ *    exports `board`, `boardtools` and `fleetfile`; and for a plan step that goes to the fleet, the run's effects `assign` and `verify` and its events `assigned` and `verified`, the optional
+ *    `RunHost.assign` and `RunHost.verify` that carry them out (a host with none leaves the run waiting, and the run gives up on a check at its stall timer), the optional `by` of `RunHost.tick`,
+ *    `BoardReading.tasks`, and `verifiedOf`, and the optional `steps` of the run's `start` event (a first step that is the fleet's is asked for at the start). tests/tools.test.ts pins the shapes.
  */
-export const PACE_API: number = 5
+export const PACE_API: number = 3
 
 /**
  * Where pace can show something for a host:

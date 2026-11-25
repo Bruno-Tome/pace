@@ -69,6 +69,10 @@ function breaks(before: Schema, after: Schema, at = 'input'): string[] {
 }
 
 describe('the contract is versioned with PACE_API', () => {
+  test("PACE_API is one version for this goal: 3, not one per group", () => {
+    expect(PACE_API).toBe(3)
+  })
+
   // The tools as PACE_API 2 shipped them. A change that is not additive fails the second test, and an additive one
   // changes the shape: so PACE_API grows, this stays as it was, and the new shape is checked against it.
   const V2: Record<string, unknown> = {
@@ -512,8 +516,8 @@ describe('pace_wait on the board', () => {
   })
 })
 
-describe('the contract at PACE_API 4', () => {
-  // What PACE_API 4 added: the board's six tools and three kinds of wait item (ADR 0031). PACE_API 2's and 3's shapes stay pinned above and must hold in what is now.
+describe('the contract at PACE_API 3: the board\'s six tools and three kinds of wait item', () => {
+  // What PACE_API 3 also carries (ADR 0031), as the board's first six tools shipped. PACE_API 2's shapes, and the seventh tool's and the item of pace_check above, stay pinned and must hold in what is now.
   const BOARD = {
     pace_say: {"type":"object","required":["to","body"],"properties":{"to":{"type":"string","pattern":"^(all|user|a-[a-z0-9]+-\\d+|role:[a-z0-9-]+)$"},"body":{"type":"string","minLength":1,"maxLength":8000},"kind":{"type":"string","enum":["note","question","answer","handoff","alert"]},"replyTo":{"type":"string","minLength":1,"maxLength":200},"task":{"type":"string","pattern":"^t\\d+$"}},"additionalProperties":false},
     pace_inbox: {"type":"object","properties":{},"additionalProperties":false},
@@ -529,48 +533,48 @@ describe('the contract at PACE_API 4', () => {
   }
 
   test('the surface is at 4 or later', () => {
-    expect(PACE_API >= 4).toBe(true)
+    expect(PACE_API >= 3).toBe(true)
   })
 
-  test('the board has its six tools, each as PACE_API 4 shipped it, while it is 4', () => {
+  test('the board has its six tools, each as PACE_API 3 shipped it, while it is 3', () => {
     expect(BOARD_TOOLS.map(t => t.name).slice(0, 6)).toEqual(Object.keys(BOARD))
     for (const t of BOARD_TOOLS.slice(0, 6)) {
       const now = shape(t.input)
       const was = BOARD[t.name as keyof typeof BOARD]
-      if (PACE_API === 4) expect(now).toEqual(was)
+      if (PACE_API === 3) expect(now).toEqual(was)
       else expect(breaks(was as Schema, now as Schema)).toEqual([])
     }
   })
 
-  test('pace_wait has the kinds of item message, delegated and agent, as PACE_API 4 shipped them', () => {
+  test('pace_wait has the kinds of item message, delegated and agent, as PACE_API 3 shipped them', () => {
     const items = shape(tool('pace_wait').input) as { properties: { items: { items: { oneOf: unknown[] } } } }
     for (const [kind, was] of Object.entries(BOARD_ITEMS)) {
       const found = items.properties.items.items.oneOf.find(b => (b as { properties: { kind: { const: string } } }).properties.kind.const === kind)
-      if (PACE_API === 4) expect(found).toEqual(was)
+      if (PACE_API === 3) expect(found).toEqual(was)
       else expect(breaks(was as Schema, found as Schema)).toEqual([])
     }
   })
 })
 
-describe('the contract at PACE_API 5', () => {
-  // What PACE_API 5 added: the board's seventh tool, `pace_spawn`, and the wait item kind `spawn`. PACE_API 2, 3 and 4's shapes stay pinned above and must hold in what is now.
+describe('the contract at PACE_API 3: pace_spawn and the wait item spawn', () => {
+  // What PACE_API 3 also carries: the board's seventh tool, `pace_spawn`, and the wait item kind `spawn`. PACE_API 2's shapes and the board's other tools stay pinned above and must hold in what is now.
   const SPAWN = {"type":"object","required":["use","why"],"properties":{"use":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,60}$"},"why":{"type":"string","minLength":1,"maxLength":500},"task":{"type":"string","pattern":"^t\\d+$"},"model":{"type":"string","minLength":1,"maxLength":60},"effort":{"type":"string","minLength":1,"maxLength":60}},"additionalProperties":false}
   const SPAWN_ITEM = {"type":"object","required":["kind","spawn","max"],"properties":{"kind":{"type":"string","const":"spawn"},"spawn":{"type":"string","pattern":"^s\\d+$"},"max":{"type":"integer","minimum":10,"maximum":86400}},"additionalProperties":false}
 
   test('the surface is at 5 or later', () => {
-    expect(PACE_API >= 5).toBe(true)
+    expect(PACE_API >= 3).toBe(true)
   })
 
-  test('pace_spawn is as PACE_API 5 shipped it, while it is 5', () => {
+  test('pace_spawn is as PACE_API 3 shipped it, while it is 3', () => {
     const now = shape(BOARD_TOOLS.find(t => t.name === 'pace_spawn')!.input)
-    if (PACE_API === 5) expect(now).toEqual(SPAWN)
+    if (PACE_API === 3) expect(now).toEqual(SPAWN)
     else expect(breaks(SPAWN as Schema, now as Schema)).toEqual([])
   })
 
-  test('pace_wait has the kind of item spawn, as PACE_API 5 shipped it', () => {
+  test('pace_wait has the kind of item spawn, as PACE_API 3 shipped it', () => {
     const items = shape(tool('pace_wait').input) as { properties: { items: { items: { oneOf: unknown[] } } } }
     const found = items.properties.items.items.oneOf.find(b => (b as { properties: { kind: { const: string } } }).properties.kind.const === 'spawn')
-    if (PACE_API === 5) expect(found).toEqual(SPAWN_ITEM)
+    if (PACE_API === 3) expect(found).toEqual(SPAWN_ITEM)
     else expect(breaks(SPAWN_ITEM as Schema, found as Schema)).toEqual([])
   })
 })
