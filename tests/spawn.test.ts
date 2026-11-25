@@ -49,11 +49,12 @@ describe('the harness decides', () => {
     expect(decide(fleet(), board(), ask(), null, 'unknown').kind).toBe('ask')
   })
 
-  test('the fleet file may only be stricter: never refuses on any harness, always approves on any, and the agent keeps the harness\'s mode', () => {
+  test('the fleet file may only be stricter: never refuses on any harness, always asks the person on any (one that is on auto too), and the agent keeps the harness\'s mode', () => {
     const never = fleet(f => { f.spawn.approval = 'never' })
     for (const m of ['auto', 'ask', 'unknown'] as const) expect(refused(decide(never, board(), ask(), null, m))).toBe('the fleet file allows no spawns (spawn.approval is never)')
     const always = fleet(f => { f.spawn.approval = 'always' })
-    expect(decide(always, board(), ask(), null, 'ask')).toMatchObject({ kind: 'spawn', mode: 'ask' })
+    // the harness's own word never makes the person's answer unnecessary: a repo that says `always` cannot get an agent started that the harness would have asked about
+    for (const m of ['auto', 'ask', 'unknown'] as const) expect(decide(always, board(), ask(), null, m)).toMatchObject({ kind: 'ask', mode: m === 'auto' ? 'auto' : 'ask' })
   })
 
   test('the agent started is never looser than the one that started it: its mode is auto only where the harness is auto', () => {

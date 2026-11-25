@@ -100,7 +100,8 @@ export function canSpawn(fleet: Fleet, board: Board, r: SpawnRequest, room: Spaw
 
   // Never looser than whoever starts it: the harness's mode, and `ask` where it cannot say
   const started: Started = { use: r.use, host: t.host, provider: host.provider, model, effort, mode: hostMode === 'auto' ? 'auto' : 'ask' }
-  return fleet.spawn.approval === 'always' || hostMode === 'auto' ? { kind: 'spawn', ...started } : { kind: 'ask', ...started }
+  // `always` is the person asked every time, on any harness: the stricter word of the two, which a repo's layer may choose over the machine's `harness`
+  return fleet.spawn.approval !== 'always' && hostMode === 'auto' ? { kind: 'spawn', ...started } : { kind: 'ask', ...started }
 }
 
 // ---- carrying a spawn out: pure builders (the shell side runs them) ----
