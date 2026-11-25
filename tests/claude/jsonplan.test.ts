@@ -1,9 +1,11 @@
 import { expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../../core/account.ts'
+import { emptyBoard } from '../../core/board.ts'
 import { lineCheck } from '../../core/checks.ts'
 import { convertMarkdown, planText, seedRun } from '../../core/planconvert.ts'
-import { textOf, world } from './world.ts'
+import { sealed } from '../../core/seal.ts'
+import { NOW, textOf, world } from './world.ts'
 
 // A plan file, JSON, works where a Markdown plan does (ADR 0030): .pace/plan.json says what the steps are and .pace/run.json beside it which are done
 
@@ -454,4 +456,95 @@ test('a refusal the bin answers with parks the step with its reason', async ($, 
   await w.clock.advance(1)
   expect(assignsOf(starts).length).toBe(1)
   expect(runOf(w).run).toMatchObject({ phase: 'parked', block: { why: 'the fleet is at its most: 4 agents' } })
+})
+
+
+// The check of a step for the fleet, when the task it went as is back: run in the task's worktree (bin/pace-board.ts is only for the board's writes; this is read off the board file and run by the engine)
+
+const COMMON = '/repo/.git'
+const BOARD = `${COMMON}/pace/board.json`
+const checkedPlan = (() => {
+  const p = structuredClone(plan)
+  p.steps[1]!.agent = { where: 'fleet', use: 'impl', type: null, model: null, effort: null, host: null } as never
+  p.steps[1]!.verify = 'tests'
+  p.checks.push({ id: 'tests', command: { shell: 'npm test' }, cwd: null, timeoutMinutes: 1, env: [], pass: { exit: 0, contains: null }, gate: 'step', when: 'manual', retries: 0 } as never)
+  return planText(p)
+})()
+/** The board with the step's task in `state`, held by the codex agent in its own worktree, from this session (a-claude-1) */
+const boardWith = (state: 'open' | 'review' | 'failed') => {
+  const b = emptyBoard({ root: '/repo', commonDir: COMMON })
+  b.agents['a-claude-1'] = { host: 'claude', template: null, role: 'main', provider: 'claude', pane: null, session: 'session-a', worktree: '/tmp', branch: 'main', status: 'idle', task: null, parent: null, capabilities: [], seen: NOW }
+  b.agents['a-codex-2'] = { host: 'codex', template: 'impl', role: 'implementer', provider: 'codex', pane: null, session: 's-x', worktree: '/w/codex', branch: 'feat', status: 'idle', task: null, parent: 'a-claude-1', capabilities: [], seen: NOW }
+  b.tasks.t3 = { title: 'Add the test.', brief: 'b', from: 'a-claude-1', to: state === 'open' ? null : 'a-codex-2', role: 'implementer', step: { plan: '.pace/plan.json', id: ids[1]! }, needs: [], state, worktree: state === 'open' ? null : { path: '/w/codex', branch: 'feat' }, files: [], budget: null, result: state === 'open' ? null : { summary: 'wired the store', evidence: 'ran it', commit: null, artifacts: [] }, at: { created: NOW, claimed: state === 'open' ? null : NOW, finished: null } }
+  b.rev = 3
+  return JSON.stringify(sealed(b))
+}
+function checkWorld(on: any) {
+  const spawned: any[] = []
+  const starts: { stdin?: string }[] = []
+  const around = (event: string, ...rest: any[]) => {
+    const handler = rest.pop()
+    if (event === 'process.spawn') return on(event, ...rest, async function* (_$: unknown, e: any) { spawned.push(e); return yield* handler(_$, e) })
+    if (event !== 'process.run') return on(event, ...rest, handler)
+    return on(event, ...rest, async (_$: unknown, e: any) => {
+      if (e.argv[0] !== '/opt/node/bin/node') return handler(_$, e)
+      starts.push({ stdin: e.init?.stdin })
+      return { value: { exitCode: 0, stdout: JSON.stringify({ ok: true, text: 'The plan step is the task t3.', assigned: { task: 't3' } }) + '\n', stderr: '' } }
+    })
+  }
+  const w = world(around)
+  w.stored.prefs = { band: true, line: true, onboarded: true }
+  w.git.commonDir = COMMON
+  w.files['/tmp/.pace/plan.json'] = checkedPlan
+  w.files['/tmp/.pace/run.json'] = runText(ids.slice(0, 0), checkedPlan)
+  w.files[BOARD] = boardWith('open')
+  return { w, spawned, starts }
+}
+/** The run on the plan whose second step is the fleet's, with the first ticked and its turn ended: asked, answered with t3 and waiting on it */
+async function waitingOnTask($: any, w: ReturnType<typeof world>) {
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  await call($, 'pace_step_done', { step: 1, evidence: 'wrote it' })
+  await turnEnds($, 'Done with one.')
+  await w.clock.advance(1)
+  expect(runOf(w).run).toMatchObject({ fleet: { id: ids[1], task: 't3', answered: true } })
+}
+
+test('the task back in review, its step\'s check runs in the worktree the task is in, and a pass ticks the step as the agent that did it, with the check and its report as the evidence', async ($, on) => {
+  const { w, spawned } = checkWorld(on)
+  await waitingOnTask($, w)
+  w.files[BOARD] = boardWith('review')
+  await w.clock.advance(30_000)
+  const ran = spawned.filter(e => JSON.stringify(e).includes('npm test'))
+  expect(ran.length).toBe(1)
+  expect(JSON.stringify(ran[0])).toContain('/w/codex')
+  const file = JSON.parse(w.files['/tmp/.pace/run.json']!)
+  expect(file.steps[ids[1]!]).toMatchObject({ state: 'done', done: { by: { host: 'codex', agent: 'a-codex-2' } } })
+  expect(file.steps[ids[1]!].done.evidence).toBe('the check tests passed in the worktree of task t3; a-codex-2 reported: wired the store')
+  expect(runOf(w).run.fleet).toBeUndefined()
+  expect(w.submitted.at(-1)).toContain('came back from a-codex-2 (task t3) and its check tests passed')
+})
+
+test('a check that fails ticks nothing: the session is told what it said and which agent has the step, and the step stays the fleet\'s', async ($, on) => {
+  const { w } = checkWorld(on)
+  await waitingOnTask($, w)
+  w.shell.exitCode = 1
+  w.shell.stdout = 'expected 3, got 2'
+  w.files[BOARD] = boardWith('review')
+  await w.clock.advance(30_000)
+  const file = JSON.parse(w.files['/tmp/.pace/run.json']!)
+  expect(file.steps[ids[1]!].state).toBe('todo')
+  expect(w.submitted.at(-1)).toContain('was handed to a-codex-2 (task t3), but its check tests failed')
+  expect(w.submitted.at(-1)).toContain('expected 3, got 2')
+  expect(runOf(w).run.fleet).toMatchObject({ id: ids[1], verified: 'fail' })
+})
+
+test('a task that failed is not checked: the session is told it could not be, with the board\'s words, and no check is started', async ($, on) => {
+  const { w, spawned } = checkWorld(on)
+  await waitingOnTask($, w)
+  w.files[BOARD] = boardWith('failed')
+  await w.clock.advance(30_000)
+  expect(spawned.filter(e => JSON.stringify(e).includes('npm test'))).toEqual([])
+  expect(w.submitted.at(-1)).toContain('its check tests could not be run: task t3 is failed, not back for review')
 })

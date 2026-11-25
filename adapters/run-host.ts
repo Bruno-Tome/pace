@@ -54,8 +54,10 @@ export function nodeEngine(o: NodeHostOptions): RunEngine {
  * Runs a Check as data, spawned and killed (with what it started) at its limit; how it ended is told in words (`checkEnd`, with the Check's own rule). One from a plan file runs in its folder inside the worktree
  * with only the environment it lists (and the basics), and is not started when its folder leaves the worktree; the `Check:` line of a Markdown plan keeps its shell line and the whole environment, as it always did.
  */
-export const nodeRunCheck = (cwd: string): RunPorts['runCheck'] => (check, plan) =>
+export const nodeRunCheck = (host: string): RunPorts['runCheck'] => (check, plan, at) =>
   new Promise(done => {
+    // A step for the fleet is checked in the worktree of its task: that folder, and not the host's, is the worktree the Check's own folder is inside
+    const cwd = at ?? host
     const minutes = check.timeoutMinutes
     const confined = isJsonPlan(plan)
     const start = confined ? checkStart(check, cwd) : { ok: true as const, argv: checkArgv(check), cwd, env: null }

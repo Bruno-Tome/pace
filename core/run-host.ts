@@ -6,7 +6,7 @@ import type { BoardReading, Effect, Run, RunEvent, RunHost, Timer, ToolResult, W
 import { boardtools, checkOfRun, describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
 import type { Check } from '../core/checks.ts'
 import { isJsonPlan } from '../core/paths.ts'
-import { patchPlan, planState, runFileOf, tickPlan, type PlanIO, type Ticker } from '../core/planread.ts'
+import { patchPlan, planState, runFileOf, tickPlan, type PlanIO, type PlanState, type Ticker } from '../core/planread.ts'
 import { keepRun } from '../core/runstore.ts'
 
 /** How many lines of a Check's output a review is handed, and how many characters of it are kept while it runs */
@@ -50,6 +50,30 @@ export type RunEngine = {
   assign?(o: { plan: string; id: string; title: string; brief: string; use: string }): Promise<boardtools.Assigned>
 }
 
+/**
+ * What a `verify` effect comes to, as the `verified` event says it (without its time): the plan's check for step `id` run in the worktree of the task the step went as, how it ended, who reported the task and what they
+ * said, and the plan as it stands after. The task's worktree and its agent are what the board's reading says (`board`: none where the host cannot read it); a task that is not back to be checked, a board that cannot be
+ * read and a check the plan lacks or that cannot be run are `unstarted`, with the reason. Shared by the hosts that carry the effect out (the engine's and Codex's).
+ */
+export async function verifiedOf(o: {
+  run: Run; id: string; check: string; task: string
+  board?: () => Promise<BoardReading | null> | BoardReading | null
+  runCheck: RunPorts['runCheck']
+  readPlan: () => Promise<PlanState | null>
+}): Promise<Omit<Extract<RunEvent, { kind: 'verified' }>, 'at'>> {
+  const told = async (r: { result: 'pass' | 'fail' | 'timeout' | 'unstarted'; by?: { agent: string; host: string }; summary?: string; output?: string; exit?: number | null; why?: string }) => {
+    const state = await o.readPlan().catch(() => null)
+    return { kind: 'verified' as const, id: o.id, ...r, revision: state?.revision ?? 0, ticks: state?.ticks ?? 0, steps: state?.steps ?? [] }
+  }
+  const c = checkOfRun(o.run, o.check)
+  if (!c) return told({ result: 'unstarted', why: 'the plan has no check ' + o.check })
+  if (!o.board) return told({ result: 'unstarted', why: 'this host cannot read the board' })
+  const back = boardtools.taskBack(await Promise.resolve(o.board()).catch(() => null), o.task)
+  if (!back.ok) return told({ result: 'unstarted', why: back.why })
+  const r = await o.runCheck(c, o.run.plan, back.worktree).catch((e: unknown) => ({ ended: 'unstarted' as const, tail: '', exit: undefined, why: 'the check could not be run: ' + (e instanceof Error ? e.message : String(e)) }))
+  return told({ result: r.ended, by: back.by, summary: back.summary, ...(r.tail ? { output: r.tail } : {}), ...(r.exit !== undefined ? { exit: r.exit } : {}), ...('why' in r ? { why: r.why } : {}) })
+}
+
 /** What the host needs of the hooks around it */
 export type RunPorts = {
   /** The run as it is now: its plan, its Check */
@@ -61,7 +85,7 @@ export type RunPorts = {
   /** Who ticks and keeps the run: the session, the host and the model, for run.json to say who finished a step; absent: pace itself */
   who?(): Ticker['by']
   /** Runs a Check as data, the goal's as captured at the start (core/checkrun.ts says what it runs, where and with what environment; `plan` says which kind of plan it came from): how it ended, and the end of its output */
-  runCheck(check: Check, plan: string): Promise<{ tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit?: number | null }>
+  runCheck(check: Check, plan: string, cwd?: string): Promise<{ tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit?: number | null }>
   /** The prompt for a subagent out on a fan-out, for its step */
   fanoutPrompt(goal: string, step: string, n: number): string
 }
@@ -136,9 +160,11 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       return eng.clear().then(go)
     },
     recall() { st.pending?.cancel(); st.pending = undefined },
-    async tick(index, evidence, substep) {
+    async tick(index, evidence, substep, by) {
       const plan = p.run().plan
-      const r = await tickPlan(io, plan, index, { at: await eng.now(), evidence: evidence ?? 'ticked by pace', by: p.who?.() ?? PACE }, substep)
+      // A step an agent of the fleet did is ticked as that agent (its host and id), by the session that checked it
+      const who = p.who?.() ?? PACE
+      const r = await tickPlan(io, plan, index, { at: await eng.now(), evidence: evidence ?? 'ticked by pace', by: by ? { session: who.session, host: by.host, model: null, agent: by.agent } : who }, substep)
       if (!r.ok) { eng.toast(`pace: step ${index + 1} was not ticked: ${r.why}`); return }
       const now = p.run()
       if (isJsonPlan(plan) && now.phase === 'done') await keep(now, plan, false)
@@ -187,6 +213,14 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       st.checkDone = Promise.all(st.running).then(() => {})
     },
     killCheck() { st.checking.clear() },
+    verify(plan, id, check, task) {
+      // In the background, as a Check is: the run's queue is waiting on this effect, and what the check says comes back through it as an event
+      const done: Promise<void> = verifiedOf({ run: p.run(), id, check, task, ...(eng.board ? { board: eng.board } : {}), runCheck: p.runCheck, readPlan: () => planState(io, plan) })
+        .then(e => emit(at => ({ at, ...e })))
+        .catch(() => {}).then(() => { st.running.delete(done) })
+      st.running.add(done)
+      st.checkDone = Promise.all(st.running).then(() => {})
+    },
     async fanout(steps) {
       const run = p.run()
       const ids: string[] = []

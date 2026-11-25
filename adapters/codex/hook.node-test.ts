@@ -7,10 +7,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../../testing/node.ts'
-import { boardCallOf, type BoardToolCall } from '../../core/api.ts'
+import { board, boardCallOf, type BoardToolCall } from '../../core/api.ts'
 import { feedFile, feedOf } from '../../core/host.ts'
 import { callBoard } from '../board-port.ts'
-import { readBoardStore } from '../board-store.ts'
+import { readBoardStore, updateBoard } from '../board-store.ts'
 import { fleetWith, waitingSpawn } from '../../testing/spawn-waiting.ts'
 import { logFile } from '../../core/log.ts'
 import { fakeTmux } from '../../testing/fake-tmux.ts'
@@ -923,7 +923,7 @@ describe('a plan step that goes to the fleet, in Codex', () => {
     // The task is the step's, from Codex, for the role of the template, with what the agent is told; and the run, which the answer put on a wait for that task (a spawn that waits for the person cancels it when it is denied), keeps it
     const board = readBoardStore(dir)
     if (board.state !== 'ok') throw new Error('the board is ' + board.state)
-    const [[taskId, task]] = Object.entries(board.value.tasks)
+    const [taskId, task] = Object.entries(board.value.tasks)[0]!
     expect(task).toMatchObject({ title: 'Two.', from: 'a-codex-1', role: 'reviewer', step: { plan: '.pace/plan.json', id: 'two' } })
     expect(task!.brief).toContain('- the bars\n- the legend')
     expect(task!.brief).toContain('This is step two of the plan .pace/plan.json')
@@ -931,5 +931,83 @@ describe('a plan step that goes to the fleet, in Codex', () => {
     if (!kept.ok) throw new Error('run.json is refused')
     expect(kept.value.fleet).toMatchObject({ id: 'two', asked: true, answered: true, task: taskId })
     expect(kept.value.waits[0]!.items[0]).toMatchObject({ kind: 'delegated', task: taskId })
+  })
+})
+
+describe('a step for the fleet that comes back, in Codex', () => {
+  /** A repo with the plan file (the second step the fleet's, checked by "tests": the marker is in the worktree the agent works in) and a linked worktree for the agent */
+  function checkedWork(): { dir: string; tree: string; home: string; mine: ReturnType<typeof convertMarkdown>['plan'] } {
+    const home = homeWith()
+    fleetWith(home, 8)
+    const dir = repoWork()
+    const tree = join(mkdtempSync(join(tmpdir(), 'pace-tree-')), 'tree')
+    execFileSync('git', ['worktree', 'add', '-q', '-b', 'feat', tree], { cwd: dir })
+    // a third step, so that the run goes on after the second and says what became of it
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n- [ ] **Three.**\n')
+    const mine = structuredClone(plan)
+    mine.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
+    mine.steps[1]!.verify = 'tests'
+    mine.checks.push({ id: 'tests', command: { shell: 'test -f marker.txt' }, cwd: null, timeoutMinutes: 1, env: [], pass: { exit: 0, contains: null }, gate: 'step', when: 'manual', retries: 0 } as never)
+    const text = planText(mine)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    return { dir, tree, home, mine }
+  }
+  /** The run is at the step: asked, and waiting on the task the board made for it. The Stop waits its budget out, then leaves the wait to the next hook */
+  function waiting(w: ReturnType<typeof checkedWork>): string {
+    run(w.home, promptAt(w.dir, '/pace auto .pace/plan.json'))
+    mcpCall(w.home, 'pace_step_done', { step: 1, evidence: 'did it' })
+    run(w.home, stopAt(w.dir, 'Done with one.'), { PACE_HOOK_BUDGET_MS: '1000' })
+    const board = readBoardStore(w.dir)
+    if (board.state !== 'ok') throw new Error('the board is ' + board.state)
+    return Object.keys(board.value.tasks)[0]!
+  }
+  /** An agent of the fleet (a reviewer, from Claude Code) in its own worktree takes the task and reports it in `state` */
+  function agentReports(w: ReturnType<typeof checkedWork>, task: string, state: 'review' | 'failed'): void {
+    const at = Date.now()
+    const up = (change: Parameters<typeof updateBoard>[1]) => { const r = updateBoard(w.dir, change); if (!r.ok) throw new Error(r.error) }
+    up(b => board.heartbeat(b, { at, agent: 'a-claude-3', info: { host: 'claude', template: 'review', role: 'reviewer', provider: 'claude', pane: null, session: 's-9', worktree: w.tree, branch: 'feat', capabilities: [], parent: null } }))
+    up(b => board.claim(b, { at, agent: 'a-claude-3', task }))
+    up(b => board.report(b, { at, agent: 'a-claude-3', task, state, result: { summary: 'wired the store', evidence: 'ran it', commit: null, artifacts: [] } }))
+  }
+  const stepOf = (w: ReturnType<typeof checkedWork>) => {
+    const r = readRunFile(readFileSync(join(w.dir, '.pace/run.json'), 'utf8'), w.mine)
+    if (!r.ok) throw new Error('run.json is refused')
+    return r.value.steps['two']!
+  }
+
+  test('the task back, the next hook runs the step\'s check in the worktree the agent is in, and a pass ticks the step as that agent, with the check and its report as the evidence, and goes on', () => {
+    const w = checkedWork()
+    const task = waiting(w)
+    expect(stepOf(w).state).toBe('todo')
+    agentReports(w, task, 'review')
+    writeFileSync(join(w.tree, 'marker.txt'), 'here')
+    const said = JSON.stringify(out(run(w.home, promptAt(w.dir, 'carry on'))))
+    expect(stepOf(w)).toMatchObject({ state: 'done', done: { by: { host: 'claude', agent: 'a-claude-3' } } })
+    expect(stepOf(w).done!.evidence).toBe(`the check tests passed in the worktree of task ${task}; a-claude-3 reported: wired the store`)
+    expect(said).toContain('its check tests passed')
+  })
+
+  test('a check that fails there ticks nothing, and the session is told which agent has the step and what failed', () => {
+    const w = checkedWork()
+    const task = waiting(w)
+    agentReports(w, task, 'review')
+    // the marker is in the repo's own folder, not in the agent's worktree: the check looks where the task was done
+    writeFileSync(join(w.dir, 'marker.txt'), 'here')
+    const said = JSON.stringify(out(run(w.home, promptAt(w.dir, 'carry on'))))
+    expect(stepOf(w).state).toBe('todo')
+    expect(said).toContain('was handed to a-claude-3')
+    expect(said).toContain('its check tests failed')
+  })
+
+  test('a task that failed is not checked: the session is told it could not be', () => {
+    const w = checkedWork()
+    const task = waiting(w)
+    agentReports(w, task, 'failed')
+    writeFileSync(join(w.tree, 'marker.txt'), 'here')
+    const said = JSON.stringify(out(run(w.home, promptAt(w.dir, 'carry on'))))
+    expect(stepOf(w).state).toBe('todo')
+    expect(said).toContain(`task ${task} is failed, not back for review`)
   })
 })

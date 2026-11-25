@@ -1080,7 +1080,7 @@ function hostFor($: Engine): RunHost {
     })().catch(() => {}),
     answer: () => {},
     who: () => ({ session: spendId, host: 'claude', model: seenModel || null, agent: null }),
-    runCheck: (check, plan) => { $.ui.toast(`pace: running ${isGoalOf(check) ? "the goal's check" : `the check ${check.id}`}: ${shownOf(check)}`); return runCheck($, check, plan) },
+    runCheck: (check, plan, at) => { $.ui.toast(`pace: running ${isGoalOf(check) ? "the goal's check" : `the check ${check.id}`}: ${shownOf(check)}`); return runCheck($, check, plan, at) },
     fanoutPrompt,
   }, hostState)
 }
@@ -1550,7 +1550,7 @@ const AT_WORK = new Set(['pending', 'running', 'waiting'])
  * plan's limit instead (`minutes`), leaving the child's loop to kill it. A check that outlasts the limit and one that
  * could not start are told apart.
  */
-async function runCheck($: Engine, check: Check, plan: string): Promise<{ ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit: number | null }> {
+async function runCheck($: Engine, check: Check, plan: string, at?: string): Promise<{ ok: boolean; tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit: number | null }> {
   const minutes = check.timeoutMinutes
   const command = shownOf(check)
   const facts = await planFacts(planIO($), plan)
@@ -1558,7 +1558,8 @@ async function runCheck($: Engine, check: Check, plan: string): Promise<{ ok: bo
     $.ui.toast(`pace: the plan's Check: line changed; ultra pace runs the one captured at the start: ${command}`)
   }
   // A Check from a plan file runs in its folder inside the worktree with only the environment it lists; a Markdown plan's `Check:` line keeps the whole environment, as it always did
-  const start = isJsonPlan(plan) ? checkStart(check, cwd) : null
+  // The worktree is the session's folder, or the one a step for the fleet is checked in: where its task was done
+  const start = isJsonPlan(plan) ? checkStart(check, at ?? cwd) : null
   if (start && !start.ok) return checkEnd({ code: null, error: start.why }, '', minutes, check.pass)
   const child = $.process.spawn(start?.ok ? { argv: confinedArgv(start.env, start.argv), cwd: start.cwd } : { argv: checkArgv(check) })
   const it = child[Symbol.asyncIterator]()

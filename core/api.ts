@@ -256,7 +256,7 @@ export * from './waits.ts'
 // The plan, as a host reads and ticks it, and the run's store and host over a narrow engine (ADR 0030): a host reaches them here and in no other way
 export * from './planread.ts'
 export * from './runstore.ts'
-export { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type HostState, type RunEngine, type RunPorts } from './run-host.ts'
+export { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, verifiedOf, type HostState, type RunEngine, type RunPorts } from './run-host.ts'
 export { stepsOf, resolvePlan, type Step } from './plan.ts'
 // The fleet file and the board (ADR 0031): the schemas, the strict readers, the merge and the pure transitions, by module, since a name like `say` or `claim` is no name for the whole surface
 export * as fleetfile from './fleetfile.ts'

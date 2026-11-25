@@ -696,3 +696,75 @@ describe('Claude Code\'s run host: a plan step that goes to the fleet', () => {
     expect(bare.events).toEqual([])
   })
 })
+
+describe('Claude Code\'s run host: the check of a step for the fleet', () => {
+  const TESTS: Check = { id: 'tests', command: { argv: ['npm', 'test'] }, cwd: null, timeoutMinutes: 10, env: [], pass: { exit: 0, contains: null }, gate: 'step', when: 'manual', retries: 0 }
+  const reading = (over: Partial<BoardReading> = {}): BoardReading => ({ me: 'a-claude-1', unread: [], delegated: { t7: 'review' }, tasks: { t7: { state: 'review', to: 'a-codex-2', host: 'codex', worktree: '/w/codex', summary: 'wired the store' } }, agents: {}, asks: [], ...over })
+  const fleetRun = (over: Partial<Run> = {}): Run => ({ ...idle(), plan: '.pace/plan.json', phase: 'waiting', planChecks: [TESTS], fleet: { step: 'Draw the band', id: 'draw-the-band', use: 'impl', verify: 'tests', asked: true, answered: true, task: 't7', verifying: true }, ...over })
+  const verify = (s: ReturnType<typeof setup>, check = 'tests') => s.host.verify!('.pace/plan.json', 'draw-the-band', check, 't7')
+
+  test('runs the step\'s check in the worktree of the task, and says how it ended with who reported it, what they said, and the plan as it stands', async () => {
+    const ran: string[] = []
+    const s = setup({ runCheck: async (c, plan, at) => { ran.push(c.id + '|' + plan + '|' + at); return { ended: 'pass', tail: 'all passed', exit: 0 } } }, jsonFiles())
+    s.eng.board = async () => reading()
+    s.setRun(fleetRun())
+    await verify(s)
+    await s.advance(0)
+    expect(ran).toEqual(['tests|.pace/plan.json|/w/codex'])
+    expect(s.events[0]).toMatchObject({ kind: 'verified', id: 'draw-the-band', result: 'pass', by: { agent: 'a-codex-2', host: 'codex' }, summary: 'wired the store', output: 'all passed', exit: 0, revision: 1, ticks: 1 })
+    expect((s.events[0] as Extract<RunEvent, { kind: 'verified' }>).steps.map(x => x.state)).toEqual(['done', 'next', 'next'])
+  })
+
+  test('a failure, a timeout and a check that could not start are told apart, with the output', async () => {
+    for (const ended of ['fail', 'timeout', 'unstarted'] as const) {
+      const s = setup({ runCheck: async () => ({ ended, tail: 'why', exit: 1 }) }, jsonFiles())
+      s.eng.board = async () => reading()
+      s.setRun(fleetRun())
+      await verify(s)
+      await s.advance(0)
+      expect(s.events[0]).toMatchObject({ kind: 'verified', result: ended, output: 'why', by: { agent: 'a-codex-2' } })
+    }
+  })
+
+  test('a task that is not back to be checked, a board that cannot be read or is not there, and a check the plan lacks come back as unstarted, saying why, and no check is run', async () => {
+    let runs = 0
+    const cases: [string, (s: ReturnType<typeof setup>) => void, string][] = [
+      ['a failed task', s => { s.eng.board = async () => reading({ tasks: { t7: { state: 'failed', to: 'a-codex-2', host: 'codex', worktree: '/w/codex', summary: 'x' } } }) }, 'task t7 is failed, not back for review'],
+      ['no board reading', s => { s.eng.board = async () => null }, 'the board could not be read'],
+      ['no way to read the board', s => { delete s.eng.board }, 'this host cannot read the board'],
+    ]
+    for (const [name, arrange, why] of cases) {
+      const s = setup({ runCheck: async () => { runs++; return { ended: 'pass', tail: '' } } }, jsonFiles())
+      arrange(s)
+      s.setRun(fleetRun())
+      await verify(s)
+      await s.advance(0)
+      expect([name, s.events[0]]).toMatchObject([name, { kind: 'verified', id: 'draw-the-band', result: 'unstarted', why }])
+    }
+    const lacking = setup({ runCheck: async () => { runs++; return { ended: 'pass', tail: '' } } }, jsonFiles())
+    lacking.eng.board = async () => reading()
+    lacking.setRun(fleetRun({ planChecks: [] }))
+    await verify(lacking)
+    await lacking.advance(0)
+    expect(lacking.events[0]).toMatchObject({ kind: 'verified', result: 'unstarted', why: 'the plan has no check tests' })
+    expect(runs).toBe(0)
+  })
+
+  test('a check that throws is a check that could not start, with its words', async () => {
+    const s = setup({ runCheck: async () => { throw new Error('no such folder') } }, jsonFiles())
+    s.eng.board = async () => reading()
+    s.setRun(fleetRun())
+    await verify(s)
+    await s.advance(0)
+    expect(s.events[0]).toMatchObject({ kind: 'verified', result: 'unstarted', why: 'the check could not be run: no such folder' })
+  })
+
+  test('a tick by an agent is kept in run.json as the agent that did it: its host and id, with the session that checked it', async () => {
+    const s = setup({ who: () => WHO }, jsonFiles())
+    s.setRun({ ...idle(), plan: '.pace/plan.json', phase: 'running' })
+    await s.host.tick(1, 'the check tests passed', undefined, { agent: 'a-codex-2', host: 'codex' })
+    const run = readRunFile(s.files['.pace/run.json']!, JSON_PLAN)
+    if (!run.ok) throw new Error('refused')
+    expect(run.value.steps['draw-the-band']!.done).toEqual({ at: 1_000_000, evidence: 'the check tests passed', commit: null, by: { session: 's1', host: 'codex', model: null, agent: 'a-codex-2' } })
+  })
+})
