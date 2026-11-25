@@ -202,6 +202,30 @@ describe('the boards of the repos the agents are in', () => {
   })
 })
 
+describe('the fleet looks at the machine for the boards it reads', () => {
+  test('a repo with an agent in it is reaped, at most every fifteen seconds, and a folder with no repo is not', async () => {
+    const w = world()
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'pace-fleet-reap-')))
+    execFileSync('git', ['-C', root, 'init', '-q'])
+    const reaped: string[] = []
+    // two agents in the one repo (the second in a folder of it) are one board, looked at once
+    mkdirSync(join(root, 'sub'))
+    const { d } = deps(() => panes(pane('%1', root, 'claude', 'state=working:app=claude-code'), pane('%3', join(root, 'sub'), 'claude', 'state=working:app=claude-code'), pane('%2', '/nowhere', 'claude', 'state=working:app=claude-code')))
+    const reader = new FleetReader(w.home, { ...d, reap: (cwd: string) => { reaped.push(cwd) } })
+    reader.read(NOW)
+    reader.read(NOW + 5000)
+    expect(reaped).toEqual([root])
+    reader.read(NOW + 16_000)
+    expect(reaped).toEqual([root, root])
+  })
+
+  test('a reader with no reap in its dependencies looks at nothing', () => {
+    const w = world()
+    const { d } = deps(() => panes(pane('%1', '/nowhere', 'claude', 'state=working:app=claude-code')))
+    expect(new FleetReader(w.home, d).read(NOW).agents.length).toBe(1)
+  })
+})
+
 describe('the run of a feed that carries one in its snapshot', () => {
   const runState = { ...idle(), plan: 'PLAN.md', phase: 'running' as const, turns: 1, max: 9 }
 

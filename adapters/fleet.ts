@@ -4,13 +4,17 @@
 
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
 import { board as boards, feedRunOf, liveAgentsOf, QL_FEEDS_DIR, qlFeedOf, type LiveAgent, type QlSession, type Step } from '../core/api.ts'
 import { FEEDS_DIR, type PaceFeed } from '../core/host.ts'
 import { LOG_DIR, logDay } from '../core/log.ts'
 import { listPanesCommand, parsePanes } from '../core/tmux.ts'
+import { nodeBoardPort } from './board-port.ts'
 import { boardFilesOf } from './board-store.ts'
+import { readFleetFiles } from './fleet-store.ts'
+import { nodeReapPort, reapBoard } from './reap.ts'
 import { loadSealed } from './filestore.ts'
 import { readSteps } from './plan-steps.ts'
 import { readFeeds } from './log.ts'
@@ -26,7 +30,12 @@ const TOOL_MS = 2000
 export type FleetInput = { pace: PaceFeed[]; ql: QlSession[]; agents: LiveAgent[]; boards: Board[]; key: string }
 
 /** The two programs the fleet asks, apart so a test can answer for them: tmux's pane listing (none where tmux does not answer) and a folder's branch (none outside git) */
-export type FleetDeps = { tmux: () => string | null; branch: (cwd: string) => string | null }
+export type FleetDeps = {
+  tmux: () => string | null
+  branch: (cwd: string) => string | null
+  /** Looks at the machine for the board of the repo a folder is in (adapters/reap.ts), without waiting for it; none: the reader looks at nothing */
+  reap?: (cwd: string, now: number) => void
+}
 
 /** What a program prints; none where it fails or is not there */
 function printed(argv: readonly string[]): string | null {
@@ -41,6 +50,11 @@ function printed(argv: readonly string[]): string | null {
 export const REAL: FleetDeps = {
   tmux: () => printed(listPanesCommand()),
   branch: cwd => printed(['git', '-C', cwd, 'branch', '--show-current'])?.trim() || null,
+  reap: (cwd, now) => {
+    const files = boardFilesOf(cwd)
+    if (!files) return
+    void reapBoard({ board: nodeBoardPort(cwd), port: nodeReapPort(), fleet: readFleetFiles({ worktree: cwd, home: homedir() }).fleet, repoRoot: files.repo.root, now }).catch(() => {})
+  },
 }
 
 /** A folder's files of one kind by name, size and time: what tells a reader a file was written again, without reading it */
@@ -72,6 +86,8 @@ export class FleetReader {
   private loading = new Set<Promise<void>>()
   private landed = 0
   private shown: { from: PaceFeed[]; landed: number; feeds: PaceFeed[] } = { from: [], landed: -1, feeds: [] }
+  /** When each board was last looked at the machine for */
+  private reaped = new Map<string, number>()
   /** The boards as last read, by file, with the file's size and time then: a board is read again only when its file changed */
   private boards = new Map<string, { sig: string; board: Board | null }>()
 
@@ -148,7 +164,14 @@ export class FleetReader {
         known = { at: now, path: boardFilesOf(cwd, this.home)?.board ?? null }
         this.boardFiles.set(cwd, known)
       }
-      if (known.path) paths.add(known.path)
+      if (known.path && !paths.has(known.path)) {
+        paths.add(known.path)
+        // Looked at the machine for, at most every 15 seconds for a board: what has ended is put on it, and the next read finds the file changed
+        if (this.deps.reap && now - (this.reaped.get(known.path) ?? -Infinity) >= 15_000) {
+          this.reaped.set(known.path, now)
+          this.deps.reap(cwd, now)
+        }
+      }
     }
     const out: Board[] = []
     for (const path of [...paths].sort()) {
