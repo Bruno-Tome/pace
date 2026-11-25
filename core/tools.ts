@@ -288,9 +288,9 @@ function problems(schema: Schema, value: unknown, at: string, what: string): str
   if (is('object') && schema.properties) {
     const o = value as Record<string, unknown>
     const label = (k: string) => (at === 'input' ? k : at + '.' + k)
-    for (const k of schema.required ?? []) if (o[k] === undefined) out.push(label(k) + ' is required')
+    for (const k of schema.required ?? []) if (!Object.hasOwn(o, k) || o[k] === undefined) out.push(label(k) + ' is required')
     for (const k of Object.keys(o)) {
-      if (!schema.properties[k]) { if (schema.additionalProperties === false) out.push(label(k) + ' is not a field of ' + what) } else if (o[k] !== undefined) out.push(...problems(schema.properties[k]!, o[k], label(k), what))
+      if (!Object.hasOwn(schema.properties, k)) { if (schema.additionalProperties === false) out.push(label(k) + ' is not a field of ' + what) } else if (o[k] !== undefined) out.push(...problems(schema.properties[k]!, o[k], label(k), what))
     }
   }
   return out

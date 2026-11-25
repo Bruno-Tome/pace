@@ -129,3 +129,21 @@ describe('a patch is applied, and the review follows', () => {
     expect(r.prompt).not.toContain('patch')
   })
 })
+describe('a key named like a member of Object.prototype is an unknown key, as TypeBox says', () => {
+  const VALID: Record<string, unknown> = {
+    pace_step_done: { step: 1, evidence: 'x' }, pace_replan: { why: 'x' }, pace_room: {}, pace_wait: { items: [{ kind: 'time', max: 60 }] }, pace_block: { task: 't', why: 'x' }, pace_goal: { summary: 'x' }, pace_check: {},
+    pace_say: { to: 'all', body: 'x' }, pace_inbox: {}, pace_delegate: { title: 't', brief: 'b', to: 'a-codex-2' }, pace_claim: { task: 't3' }, pace_report: { task: 't3', state: 'running' }, pace_board: {}, pace_spawn: { use: 'worker', why: 'x' },
+  }
+  const KEYS = ['constructor', 'toString', 'hasOwnProperty', '__proto__']
+  test('every tool of INPUTS and BOARD_INPUTS names the key it refuses, and the valid inputs are valid', () => {
+    expect(Object.keys(VALID).sort()).toEqual([...Object.keys(INPUTS), ...Object.keys(BOARD_INPUTS)].sort())
+    for (const [name, input] of Object.entries(VALID)) {
+      expect([name, 'call' in (name in INPUTS ? callOf(name, input) : boardCallOf(name, input))]).toEqual([name, true])
+      for (const key of KEYS) {
+        const bad = { ...(input as object), ...JSON.parse('{"' + key + '":1}') }
+        const r = name in INPUTS ? callOf(name, bad) : boardCallOf(name, bad)
+        expect([name, key, 'result' in r && r.result.text.includes(key + ' is not a field of ' + name)]).toEqual([name, key, true])
+      }
+    }
+  })
+})
