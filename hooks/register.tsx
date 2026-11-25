@@ -1179,6 +1179,10 @@ type BoardCaller = { host: string; provider: string; session: string | null; pan
 let boardAt: { dir: string; worktree: string } | null | undefined
 /** When a folder with no repository is asked again: a repository made later is found, git is not asked every poll */
 let noRepoUntil = 0
+/** Whether the board file was there at the last poll: a board that is read straight, with no look first (one call a poll, as a session with no board has with its look) */
+let boardKnown = false
+/** What the last poll read of the board and what it made of it: the same text, asked as the same caller, is the same reading, parsed and checked once */
+let boardSeen: { text: string; who: string; reading: Awaited<ReturnType<NonNullable<RunEngine['board']>>> } | undefined
 /** The session's id as the board's tools register it, asked of the engine once: the wake polls every 15 s, and a session at rest asks the engine for little (tests/claude/idle.test.ts) */
 let boardSession: string | null | undefined
 async function boardReading($: Engine): Promise<Awaited<ReturnType<NonNullable<RunEngine['board']>>>> {
@@ -1200,13 +1204,19 @@ async function boardReading($: Engine): Promise<Awaited<ReturnType<NonNullable<R
     const who = { host: 'claude', session: boardSession, pane: (await terminalOf($)) ?? null, worktree }
     const io = { read: (p: string) => $.fs.read(p).catch(() => ''), exists: (p: string) => $.fs.exists(p).catch(() => false) }
     const file = `${dir}/${BOARD_FILE}`
-    // Most sessions have no board, and one look says so: that is all the poll costs them. The .prev is read only for a board that fails
-    if (!(await io.exists(file))) return boardtools.readingOf(boards.emptyBoard({ root: worktree, commonDir: dir }), who)
-    const current = await sealedText(io, file)
+    // Most sessions have no board, and one look says so: that is all the poll costs them. A board that was there is read at once, with no look first, and what a read gives is the same text
+    // as the last one's, it is the same reading. The .prev is read only for a board that fails
+    const current = boardKnown || (await io.exists(file)) ? await sealedText(io, file) : null
+    boardKnown = current !== null
+    if (current === null) { boardSeen = undefined; return boardtools.readingOf(boards.emptyBoard({ root: worktree, commonDir: dir }), who) }
+    const asked = JSON.stringify(who)
+    if (boardSeen && boardSeen.text === current && boardSeen.who === asked) return boardSeen.reading
     let loaded = sealedState(current, null, boards.readBoardFile)
     if (loaded.state === 'refused') loaded = sealedState(current, await sealedText(io, file + PREV_SUFFIX), boards.readBoardFile)
     if (loaded.state === 'refused') return null
-    return boardtools.readingOf(loaded.state === 'none' ? boards.emptyBoard({ root: worktree, commonDir: dir }) : loaded.value, who)
+    const reading = boardtools.readingOf(loaded.state === 'none' ? boards.emptyBoard({ root: worktree, commonDir: dir }) : loaded.value, who)
+    boardSeen = { text: current, who: asked, reading }
+    return reading
   } catch { return null }
 }
 
@@ -1945,6 +1955,8 @@ export const register: Register = (on, options) => {
     boardAt = undefined
     boardSession = undefined
     noRepoUntil = 0
+    boardKnown = false
+    boardSeen = undefined
     wakeTold = ''
     askTold = ''
     startWake($)

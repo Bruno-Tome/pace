@@ -1,5 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
+import { emptyBoard } from '../../core/board.ts'
+import { sealed } from '../../core/seal.ts'
 import { BAND, NOW, reply, world } from './world.ts'
 
 // An idle session still does work every minute (the band's clock, its feed) and, with a warm cache, every 15 seconds.
@@ -104,4 +106,43 @@ test('the minute\'s tick and /pace refresh read the other harnesses\' feeds agai
   // since the last read left the next render to do it
   await w.clock.advance(30_000)
   expect(c.calls[FEEDS]).toBe(2)
+})
+
+// The board's poll, for a session in a repo that has a board: the cost the budget above leaves out (it runs in a folder in no repo, where the poll asks nothing)
+const COMMON = '/repo/.git'
+const BOARD = `${COMMON}/pace/board.json`
+const agent = (host: string, session: string) => ({ host, template: null, role: 'main', provider: host, pane: null, session, worktree: '/repo', branch: 'main', status: 'idle' as const, task: null, parent: null, capabilities: [], seen: NOW })
+/** A board this session is on, with messages of one agent to another: nothing for this session to be woken for, and a file that is not small */
+function boardOfOthers(messages: number) {
+  const b = emptyBoard({ root: '/repo', commonDir: COMMON })
+  b.agents['a-claude-1'] = agent('claude', 'session-a')
+  b.agents['a-codex-1'] = agent('codex', 's-x')
+  b.agents['a-codex-2'] = agent('codex', 's-y')
+  for (let i = 0; i < messages; i++) b.messages.push({ id: `m${i + 1}`, at: NOW, from: 'a-codex-1', to: 'a-codex-2', kind: 'note', body: 'x'.repeat(200), replyTo: null, task: null, readBy: [] })
+  b.rev = 2
+  return JSON.stringify(sealed(b))
+}
+
+test('an idle minute in a repo with a board polls it once every 15 seconds with one read, finds its place once, and stays within the idle budget and that poll', async ($, on) => {
+  const c = counting()
+  c.use(on)
+  const w = world(c.spy)
+  w.git.commonDir = COMMON
+  w.files[BOARD] = boardOfOthers(40)
+  await sessionStart($)
+  await reply($, 100_000)
+  c.reset()
+  await w.clock.advance(MINUTES * 60_000)
+  const polls = 4 * MINUTES
+  const over: string[] = []
+  const atMost = (k: string, n: number) => { if ((c.calls[k] ?? 0) > n) over.push(`${k} ×${c.calls[k]} (at most ${n})`) }
+  // The board file is asked for once a poll: not asked whether it is there and then read
+  atMost(`fs.read ${BOARD}`, polls)
+  atMost(`fs.exists ${BOARD}`, 1)
+  // Where the board is is worked out once (git's common directory and the top of the worktree), not at each poll
+  atMost('process.run git -C', 2)
+  // The 20 calls a minute of a session at rest, and the one read of the board each poll adds
+  const total = Object.entries(c.calls).filter(([k]) => !k.includes(' ') && k !== 'clock.every').reduce((n, [, v]) => n + v, 0)
+  if (total / MINUTES > 20 + 4) over.push(`${total / MINUTES} calls a minute (at most 24: the 20 and a read every 15 seconds)`)
+  expect(over).toEqual([])
 })
