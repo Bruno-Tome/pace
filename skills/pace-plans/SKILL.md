@@ -56,9 +56,48 @@ Check timeout: 10m
 
 Ticks only change `[ ]` to `[x]`; never reword a ticked step. Never put a Done-when line as a checkbox.
 
+## How to format the files
+
+All of pace's data files are UTF-8 JSON: 2-space indent, one trailing newline, no comments, no trailing commas, keys in the order the schemas above list them. Every key is required unless marked optional; an unknown key, a wrong type or a broken reference is refused with its path (`$.steps[3].agent.use`). Dates are `YYYY-MM-DD`. Ids are lowercase `a-z0-9-`, at most 48 characters. Use `null`, not an empty string, for "none".
+
+| File | Who writes it | Format |
+|---|---|---|
+| `.pace/plan.json` | the user, or you at the start of a plan turn; afterwards only `pace_replan` | the shape above. Committed. |
+| `.pace/fleet.json` | the user | repo layer: `{"v":1, ...}`, only `v` is required. It can only **tighten** the machine's file (lower numbers, fewer allowed, stricter approval) and may add `templates`, never `hosts`. |
+| `~/.config/pace/fleet.json` | the user, never you | machine layer: `hosts`, `templates`, `limits`, `spawn`, `tmux`, `reap`, `view`. |
+| `.pace/run.json` | pace only | sealed with a rev and a sum; a hand edit is refused. Never write or "fix" it. |
+| `.pace/board.json` | pace's tools only | the board shared by every worktree of the repo: use `pace_say`, delegate, claim and report. |
+| `.pace/handoff.md` | you, at the end of a turn that changes what the next one needs | Markdown with three headings: `## Done this run`, `## Next`, `## Facts`. Short lines, no secrets. |
+| `.pace/roadmap.md` and `plan.json.rejected` | pace | generated or kept for you to read; do not edit. |
+
+A fleet template (the thing `agent.use` names) looks like:
+
+```json
+{
+  "v": 1,
+  "templates": {
+    "worker": {
+      "host": "claude",
+      "role": "worker",
+      "model": "haiku",
+      "effort": "low",
+      "instructions": "What the agent does, at most 4000 characters, ending with: report with pace_report.",
+      "cwd": "worktree",
+      "worktree": { "branch": "worker", "from": "main" },
+      "capabilities": [],
+      "maxTurns": 8
+    }
+  }
+}
+```
+
+`cwd` is `repo` or `worktree`; `worktree` is `null` when `cwd` is `repo`; `model` and `effort` may be `null` to inherit. Limits worth knowing: `limits.agents` 1-32, `spawnDepth` 0-3, `spawn.approval` one of `harness`, `always`, `never`.
+
+A plan.json that is formatted right looks like the toy plan: one key per line, steps as objects with `substeps`, `needs`, `tags` always present even when empty (`[]`), `agent` and `verify` always present (`null` when none).
+
 ## Check before you hand it over
 
-1. Validate: `node -e` with `planProblems` from `core/planfile.ts` returns `[]`.
+1. Validate: `node -e` with `planProblems` from `core/planfile.ts` returns `[]`, and `readRepoFleet` from `core/fleetfile.ts` returns `ok: true` for a repo `fleet.json`.
 2. Every `doneWhen` has a step and a check; every `verify` and `needs` id exists; a fleet `use` exists in the fleet file.
 3. The first step is runnable now, and a run of `maxTurns` is realistic for the step count.
 4. Writing a plan is a plan turn: no production code.
