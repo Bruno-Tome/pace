@@ -181,6 +181,8 @@ export function mergeFleet(machine: Fleet, repo: RepoFleet): { fleet: Fleet; cli
     reuseIdle: machine.spawn.reuseIdle || repo.spawn?.reuseIdle === true,
   }
 
+  // the repo may lay the panes out, not name the session
+  if (repo.tmux?.session !== undefined && repo.tmux.session !== machine.tmux.session) clip('tmux.session', repo.tmux.session, machine.tmux.session)
   const templates: Record<string, Template> = { ...machine.templates }
   for (const [name, r] of Object.entries(repo.templates ?? {})) {
     const at = `templates.${name}`
@@ -191,28 +193,47 @@ export function mergeFleet(machine: Fleet, repo: RepoFleet): { fleet: Fleet; cli
     if (!host) { clip(`${at}.host`, r.host, undefined); continue }
     const base: Template = m ?? { host: hostName!, role: name, model: null, effort: null, instructions: '', cwd: 'repo', worktree: null, capabilities: [], maxTurns: 1 }
     let bad = false
-    const onLadder = (path: string, v: string | null | undefined, ladder: string[], was: string | null): string | null => {
+    /** A place on a ladder, lightest first; null is the host's default and counts as lighter than any */
+    const rank = (v: string | null, ladder: string[]) => v === null ? -1 : ladder.indexOf(v)
+    const onHost = Object.values(machine.templates).filter(x => x.host === hostName)
+    /** On the ladder, and no heavier than the machine's own template, or for a new one the heaviest the machine has on its host */
+    const onLadder = (path: string, v: string | null | undefined, ladder: string[], was: string | null, of: (t: Template) => string | null): string | null => {
       if (v === undefined) return was
       if (v !== null && !ladder.includes(v)) { clip(path, v, was); if (!m) bad = true; return was }
+      const top = m ? rank(was, ladder) : Math.max(-1, ...onHost.map(x => rank(of(x), ladder)))
+      if (rank(v, ladder) > top) { clip(path, v, was); return was }
       return v
     }
     const offered = m ? m.capabilities : Object.values(machine.templates).filter(x => x.host === hostName).flatMap(x => x.capabilities)
     const askedCaps = r.capabilities ?? (m ? m.capabilities : [])
     const capabilities = askedCaps.filter(c => offered.includes(c))
     if (!same(capabilities, askedCaps)) clip(`${at}.capabilities`, askedCaps, capabilities)
-    const model = onLadder(`${at}.model`, r.model, host.models, base.model)
-    const effort = onLadder(`${at}.effort`, r.effort, host.efforts, base.effort)
+    const model = onLadder(`${at}.model`, r.model, host.models, base.model, t => t.model)
+    const effort = onLadder(`${at}.effort`, r.effort, host.efforts, base.effort, t => t.effort)
+    const keep = <V>(key: string, asked: V | undefined, was: V, ok: (a: V) => boolean = a => same(a, was)): V => {
+      if (asked === undefined) return was
+      if (ok(asked)) return asked
+      clip(`${at}.${key}`, asked, was)
+      return was
+    }
+    // a machine template keeps its role and its worktree, and its instructions may be added to, not replaced
+    const role = m ? keep('role', r.role, m.role) : r.role ?? base.role
+    const instructions = m ? keep('instructions', r.instructions, m.instructions, a => a.startsWith(m.instructions)) : r.instructions ?? base.instructions
+    const worktree = m && m.worktree ? keep('worktree', r.worktree, m.worktree) : r.worktree !== undefined ? r.worktree : base.worktree
+    // a new template runs no longer than the longest the machine allows on its host
+    const turnsTop = Math.max(base.maxTurns, ...onHost.map(x => x.maxTurns))
+    const maxTurns = lower(`${at}.maxTurns`, m ? m.maxTurns : turnsTop, r.maxTurns ?? (m ? undefined : base.maxTurns))
     if (bad) continue // a new template off its host's ladder is not a template
     templates[name] = {
       ...base,
-      role: r.role ?? base.role,
+      role,
       model,
       effort,
-      instructions: r.instructions ?? base.instructions,
+      instructions,
       cwd: m?.cwd === 'worktree' ? 'worktree' : r.cwd ?? base.cwd,
-      worktree: r.worktree !== undefined ? r.worktree : base.worktree,
+      worktree,
       capabilities,
-      maxTurns: m ? lower(`${at}.maxTurns`, m.maxTurns, r.maxTurns) : r.maxTurns ?? base.maxTurns,
+      maxTurns,
     }
   }
 
@@ -226,7 +247,7 @@ export function mergeFleet(machine: Fleet, repo: RepoFleet): { fleet: Fleet; cli
     templates,
     limits,
     spawn,
-    tmux: { ...machine.tmux, ...repo.tmux },
+    tmux: { ...machine.tmux, ...repo.tmux, session: machine.tmux.session },
     reap,
     view: { ...machine.view, ...repo.view, band: { ...machine.view.band, ...repo.view?.band } },
   }

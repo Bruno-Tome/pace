@@ -63,10 +63,10 @@ describe('the repo fleet file can only tighten the machine\'s', () => {
   })
 
   test('a repo template names a host of the machine, a model on its ladder, and capabilities the machine offers on that host', () => {
-    const rev: Partial<Template> = { host: 'claude', role: 'reviewer', model: 'opus', effort: 'low', instructions: 'r', cwd: 'worktree', worktree: null, capabilities: ['edit', 'review', 'web'], maxTurns: 10 }
+    const rev: Partial<Template> = { host: 'claude', role: 'reviewer', model: 'sonnet', effort: 'low', instructions: 'r', cwd: 'worktree', worktree: null, capabilities: ['edit', 'review', 'web'], maxTurns: 10 }
     const { fleet, clipped } = mergeFleet(MACHINE, { v: 1, templates: { rev: { ...rev } } })
     expect(fleet.templates.rev?.capabilities).toEqual(['edit'])
-    expect(fleet.templates.rev?.model).toBe('opus')
+    expect(fleet.templates.rev?.model).toBe('sonnet')
     expect(clipped.map(c => c.path)).toEqual(['templates.rev.capabilities'])
   })
 
@@ -100,6 +100,64 @@ describe('the repo fleet file can only tighten the machine\'s', () => {
   })
 })
 
+describe('a repo template cannot loosen what the machine set', () => {
+  const impl = MACHINE.templates.impl!
+  const withImpl = (t: Partial<Template>): Fleet => ({ ...MACHINE, templates: { impl: { ...impl, ...t } } })
+
+  test('a machine template\'s model and effort cannot be raised, and null does not raise them either', () => {
+    const lo = withImpl({ model: 'sonnet', effort: 'low' })
+    const up = mergeFleet(lo, { v: 1, templates: { impl: { model: 'opus', effort: 'high' } } })
+    expect(up.fleet.templates.impl?.model).toBe('sonnet')
+    expect(up.fleet.templates.impl?.effort).toBe('low')
+    expect(up.clipped.map(c => c.path)).toEqual(['templates.impl.model', 'templates.impl.effort'])
+    const down = mergeFleet(lo, { v: 1, templates: { impl: { model: 'haiku' } } })
+    expect(down.fleet.templates.impl?.model).toBe('haiku')
+    expect(down.clipped).toEqual([])
+    const dflt = withImpl({ model: null, effort: null })
+    const from = mergeFleet(dflt, { v: 1, templates: { impl: { model: 'haiku', effort: 'low' } } })
+    expect(from.fleet.templates.impl?.model).toBeNull()
+    expect(from.fleet.templates.impl?.effort).toBeNull()
+    expect(from.clipped.map(c => c.path)).toEqual(['templates.impl.model', 'templates.impl.effort'])
+  })
+
+  test('a machine template keeps its role, so perRole still binds it', () => {
+    const { fleet, clipped } = mergeFleet(MACHINE, { v: 1, templates: { impl: { role: 'free' } } })
+    expect(fleet.templates.impl?.role).toBe('implementer')
+    expect(clipped.map(c => c.path)).toEqual(['templates.impl.role'])
+  })
+
+  test('a machine template keeps its worktree, and its instructions can be added to, not replaced', () => {
+    const wt = { branch: 'b', from: 'main' }
+    const m = withImpl({ worktree: wt, instructions: 'machine rule' })
+    const drop = mergeFleet(m, { v: 1, templates: { impl: { worktree: null, instructions: 'something else' } } })
+    expect(drop.fleet.templates.impl?.worktree).toEqual(wt)
+    expect(drop.fleet.templates.impl?.instructions).toBe('machine rule')
+    expect(drop.clipped.map(c => c.path)).toEqual(['templates.impl.instructions', 'templates.impl.worktree'])
+    const add = mergeFleet(m, { v: 1, templates: { impl: { instructions: 'machine rule and the repo\'s' } } })
+    expect(add.fleet.templates.impl?.instructions).toBe('machine rule and the repo\'s')
+    expect(add.clipped).toEqual([])
+  })
+
+  test('a new template stays under the machine\'s heaviest model, effort and maxTurns on its host', () => {
+    const base: Partial<Template> = { host: 'claude', role: 'x', instructions: '', cwd: 'repo', worktree: null, capabilities: [] }
+    const { fleet, clipped } = mergeFleet(MACHINE, { v: 1, templates: { n: { ...base, model: 'opus', effort: 'high', maxTurns: 9999 } } })
+    expect(fleet.templates.n?.model).toBeNull()
+    expect(fleet.templates.n?.maxTurns).toBe(50)
+    expect(clipped.map(c => c.path)).toEqual(['templates.n.model', 'templates.n.maxTurns'])
+    const ok = mergeFleet(MACHINE, { v: 1, templates: { n: { ...base, model: 'haiku', effort: 'low', maxTurns: 5 } } })
+    expect(ok.fleet.templates.n?.model).toBe('haiku')
+    expect(ok.clipped).toEqual([])
+  })
+
+  test('the repo cannot pick the tmux session name', () => {
+    const m: Fleet = { ...MACHINE, tmux: { ...MACHINE.tmux, session: 'mine' } }
+    const { fleet, clipped } = mergeFleet(m, { v: 1, tmux: { session: 'theirs', layout: 'even-vertical' } })
+    expect(fleet.tmux.session).toBe('mine')
+    expect(fleet.tmux.layout).toBe('even-vertical')
+    expect(clipped.map(c => c.path)).toEqual(['tmux.session'])
+  })
+})
+
 // A seeded property: for random pairs the merge never exceeds the machine on any axis. A failure prints its seed.
 function rng(seed: number) {
   let a = seed >>> 0
@@ -115,6 +173,8 @@ function rng(seed: number) {
 const APPROVALS = ['harness', 'always', 'never'] as const
 const CAPS = ['edit', 'test', 'review', 'web']
 const ROLES = ['r1', 'r2', 'r3']
+/** A place on a host's ladder, lightest first; null is the host's default and counts as lighter than any */
+const rank = (v: string | null, ladder: string[]): number => (v === null ? -1 : ladder.indexOf(v))
 
 describe('the merge never exceeds the machine on any axis', () => {
   test('for 300 seeded random pairs', () => {
@@ -124,21 +184,25 @@ describe('the merge never exceeds the machine on any axis', () => {
       const pick = <T>(xs: readonly T[]): T => xs[int(xs.length)]!
       const some = (xs: string[]) => xs.filter(() => r() < 0.5)
       const caps = () => some(CAPS)
-      const tpl = (host: string, models: (string | null)[]) => ({ host, role: 'x', model: pick(models), effort: null, instructions: '', cwd: pick(['repo', 'worktree'] as const), worktree: null, capabilities: caps(), maxTurns: 1 + int(100) })
+      const INSTR = ['', 'm', 'm and more', 'other']
+      const hostOf = (h: string) => MACHINE.hosts[h] ?? MACHINE.hosts.claude!
+      const tpl = (host: string, models: (string | null)[], efforts: (string | null)[]) => ({ host, role: pick(['x', 'y', 'r1']), model: pick(models), effort: pick(efforts), instructions: pick(INSTR), cwd: pick(['repo', 'worktree'] as const), worktree: pick([null, { branch: 'b', from: 'main' }, { branch: 'c', from: 'dev' }]), capabilities: caps(), maxTurns: 1 + int(100) })
       const machine: Fleet = {
         ...MACHINE,
-        templates: Object.fromEntries(ROLES.filter(() => r() < 0.6).map(k => [k, tpl(pick(['claude', 'codex']), [null])])),
+        templates: Object.fromEntries(ROLES.filter(() => r() < 0.6).map(k => { const h = pick(['claude', 'codex']); return [k, tpl(h, [null, ...hostOf(h).models], [null, ...hostOf(h).efforts])] })),
         limits: { agents: 1 + int(32), perProvider: r() < 0.5 ? { anthropic: int(10) } : {}, perRole: r() < 0.5 ? { r1: int(10) } : {}, spawnDepth: int(4), spawnsPerHour: int(50) },
         spawn: { approval: pick(APPROVALS), requireRoom: r() < 0.5, reuseIdle: r() < 0.5 },
         reap: { idleMinutes: r() < 0.5 ? null : 1 + int(60), onDone: pick(['keep', 'close'] as const) },
+        tmux: { ...MACHINE.tmux, session: pick([null, 'ms']) },
       }
       const repo: RepoFleet = {
         v: 1,
         hosts: r() < 0.3 ? { extra: MACHINE.hosts.claude! } : {},
-        templates: Object.fromEntries(ROLES.filter(() => r() < 0.6).map(k => [k, tpl(pick(['claude', 'codex', 'nope']), ['sonnet', 'opus', 'mini', 'gpt-9', null])])),
+        templates: Object.fromEntries(ROLES.filter(() => r() < 0.6).map(k => [k, tpl(pick(['claude', 'codex', 'nope']), ['sonnet', 'opus', 'haiku', 'mini', 'big', 'gpt-9', null], ['low', 'high', 'max', null])])),
         limits: { agents: 1 + int(40), perProvider: { anthropic: int(12), openai: int(12), nowhere: 1 }, perRole: { r1: int(12), r2: int(12) }, spawnDepth: int(6), spawnsPerHour: int(80) },
         spawn: { approval: pick(APPROVALS), requireRoom: r() < 0.5, reuseIdle: r() < 0.5 },
         reap: { idleMinutes: r() < 0.5 ? null : 1 + int(90), onDone: pick(['keep', 'close'] as const) },
+        tmux: { session: pick([null, 'ms', 'rs']) },
       }
       const { fleet: f } = mergeFleet(machine, repo)
       const at = `seed ${seed}`
@@ -154,6 +218,7 @@ describe('the merge never exceeds the machine on any axis', () => {
       if (machine.spawn.reuseIdle) expect(f.spawn.reuseIdle, at).toBe(true)
       if (machine.reap.idleMinutes != null) expect(f.reap.idleMinutes ?? Infinity, at).toBeLessThanOrEqual(machine.reap.idleMinutes)
       if (machine.reap.onDone === 'close') expect(f.reap.onDone, at).toBe('close')
+      expect(f.tmux.session, at).toBe(machine.tmux.session)
       for (const [k, t] of Object.entries(f.templates)) {
         const host = f.hosts[t.host]
         expect(host != null, at).toBe(true)
@@ -164,7 +229,16 @@ describe('the merge never exceeds the machine on any axis', () => {
           expect(t.maxTurns, at).toBeLessThanOrEqual(m.maxTurns)
           for (const c of t.capabilities) expect(m.capabilities.includes(c), at).toBe(true)
           if (m.cwd === 'worktree') expect(t.cwd, at).toBe('worktree')
+          expect(t.role, at).toBe(m.role)
+          if (m.worktree) expect(t.worktree, at).toEqual(m.worktree)
+          expect(t.instructions.startsWith(m.instructions), at).toBe(true)
+          expect(rank(t.model, host!.models), at).toBeLessThanOrEqual(rank(m.model, host!.models))
+          expect(rank(t.effort, host!.efforts), at).toBeLessThanOrEqual(rank(m.effort, host!.efforts))
         } else {
+          const same = Object.values(machine.templates).filter(x => x.host === t.host)
+          expect(rank(t.model, host!.models), at).toBeLessThanOrEqual(Math.max(-1, ...same.map(x => rank(x.model, host!.models))))
+          expect(rank(t.effort, host!.efforts), at).toBeLessThanOrEqual(Math.max(-1, ...same.map(x => rank(x.effort, host!.efforts))))
+          expect(t.maxTurns, at).toBeLessThanOrEqual(Math.max(1, ...same.map(x => x.maxTurns)))
           const offered = Object.values(machine.templates).filter(x => x.host === t.host).flatMap(x => x.capabilities)
           for (const c of t.capabilities) expect(offered.includes(c), at).toBe(true)
         }
