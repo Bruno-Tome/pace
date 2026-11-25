@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
-  MAX_MESSAGES, Board as BoardSchema, asks, cancel, claim, decideSpawn, delegate, failedSpawn, newAgentId, spawned, emptyBoard, expire, heartbeat, inbox, invariants, read, readBoard, readBoardFile, report, requestSpawn, say, userSay, userTask,
-  type AgentInfo, type Board,
+  MAX_MESSAGES, Board as BoardSchema, asks, cancel, claim, decideSpawn, delegate, failedSpawn, newAgentId, spawned, emptyBoard, expire, heartbeat, reap, inbox, invariants, read, readBoard, readBoardFile, report, requestSpawn, say, userSay, userTask,
+  type AgentInfo, type Board, type PaneState, type ReapCall,
 } from '../core/board.ts'
 import { problemsText, validate, type Static } from '../core/schema.ts'
 import { sealed } from '../core/seal.ts'
@@ -385,7 +385,7 @@ describe('the board holds its invariants on random sequences of calls', () => {
         const tasks = Object.keys(b.tasks)
         const task = r() < 0.9 && tasks.length ? pick(tasks) : 't99'
         const result = { summary: 's', evidence: 'e', commit: null, artifacts: [] }
-        const k = pick(['hb', 'hb', 'say', 'say', 'usay', 'utask', 'delegate', 'delegate', 'claim', 'claim', 'claim', 'report', 'report', 'cancel', 'spawn', 'decide', 'decide', 'started', 'started', 'failedspawn', 'expire', 'read'] as const)
+        const k = pick(['hb', 'hb', 'say', 'say', 'usay', 'utask', 'delegate', 'delegate', 'claim', 'claim', 'claim', 'report', 'report', 'cancel', 'spawn', 'decide', 'decide', 'started', 'started', 'failedspawn', 'expire', 'reap', 'reap', 'read'] as const)
         const before = b
         let out: { ok: boolean; board?: Board; error?: string }
         switch (k) {
@@ -402,6 +402,7 @@ describe('the board holds its invariants on random sequences of calls', () => {
           case 'started': { const sp = Object.keys(b.spawns); out = spawned(b, { at, spawn: r() < 0.9 && sp.length ? pick(sp) : 's99', agent: r() < 0.9 ? newAgentId(b, 'claude') : pick(AGENTS), info: info('implementer', { pane: r() < 0.3 ? '%2' : null }) }); break }
           case 'failedspawn': { const sp = Object.keys(b.spawns); out = failedSpawn(b, { at, spawn: r() < 0.9 && sp.length ? pick(sp) : 's99' }); break }
           case 'expire': out = { ok: true, board: expire(b, at) }; break
+          case 'reap': { const panes = r() < 0.2 ? null : new Map<string, PaneState>([['%1', pick(['idle', 'blocked', 'done'] as const)]]); out = { ok: true, board: reap(b, { now: at, panes, silentMs: 20_000, idleMinutes: r() < 0.5 ? 1 : null, onDone: pick(['keep', 'close'] as const) }).board }; break }
           case 'read': out = { ok: true, board: read(b, agent ?? AGENTS[0]!) }; break
         }
         const where = 'seed ' + seed + ', call ' + n + ' (' + k + ')'
@@ -411,7 +412,9 @@ describe('the board holds its invariants on random sequences of calls', () => {
         }
         b = out.board!
         if (b.rev < before.rev) throw new Error(where + ': rev went down')
-        if (k !== 'read' && k !== 'expire' && b.rev <= before.rev) throw new Error(where + ': rev did not grow')
+        if (k !== 'read' && k !== 'expire' && k !== 'reap' && b.rev <= before.rev) throw new Error(where + ': rev did not grow')
+        // A look at the machine that changes the board writes it, and one that changes nothing hands back the same board
+        if ((k === 'expire' || k === 'reap') && (b !== before) !== (b.rev > before.rev)) throw new Error(where + ': the board changed without its rev, or its rev without the board')
         const broken = invariants(b)
         if (broken.length) throw new Error(where + ': ' + broken[0])
         const back = readBoard(JSON.parse(JSON.stringify(b)))
@@ -601,5 +604,126 @@ describe('review, gone addressees and blank text', () => {
     const id = Object.keys(w.tasks)[0]!
     w = ok(claim(w, { at: T0, agent: 'a-codex-2', task: id }))
     expect(report(w, { at: T0 + 2, agent: 'a-codex-2', task: id, state: 'review', result: { ...result, summary: ' ' } })).toEqual({ ok: false, error: 'summary: empty' })
+  })
+})
+
+describe('agents end cleanly: reap', () => {
+  const started = (pane: string | null, over: Partial<AgentInfo> = {}) => info('implementer', { template: 'impl', pane, ...over })
+  /** a-claude-1 (the person's own session, pane %1), and a-claude-7 and a-codex-8 started by a spawn, in panes %7 and %8 */
+  function fleetBoard(): Board {
+    let b = emptyBoard(REPO)
+    for (const [id, i] of [['a-claude-1', info('planner', { pane: '%1' })], ['a-claude-7', started('%7')], ['a-codex-8', started('%8', { host: 'codex' })]] as const) b = ok(heartbeat(b, { at: T0, agent: id, info: i }))
+    return b
+  }
+  const alive = (...ids: string[]) => new Map<string, '' | 'working' | 'idle' | 'blocked' | 'done'>(ids.map(i => [i, 'idle']))
+  const call = (over: Partial<ReapCall> = {}): ReapCall => ({ now: T0 + MIN, panes: alive('%1', '%7', '%8'), silentMs: 30 * MIN, idleMinutes: 30, onDone: 'keep', ...over })
+  const done = (b: Board, to: string) => {
+    let next = ok(delegate(b, { at: T0, from: 'a-claude-1', title: 't', brief: 'b', to }))
+    const id = Object.keys(next.tasks).at(-1)!
+    next = ok(claim(next, { at: T0, agent: to, task: id }))
+    return ok(report(next, { at: T0, agent: to, task: id, state: 'done', result: { summary: 's', evidence: 'e', commit: null, artifacts: [] } }))
+  }
+
+  test('an agent whose pane has gone is gone and holds nothing; the others stay; with no answer from tmux nothing is concluded', () => {
+    let b = fleetBoard()
+    b = ok(delegate(b, { at: T0, from: 'a-claude-1', title: 't', brief: 'b', to: 'a-claude-7', files: ['core/x.ts'] }))
+    const t5 = Object.keys(b.tasks).at(-1)!
+    b = ok(claim(b, { at: T0, agent: 'a-claude-7', task: t5 }))
+    const r = reap(b, call({ panes: alive('%1', '%8') }))
+    expect(r.gone).toEqual(['a-claude-7'])
+    expect(r.closing).toEqual([])
+    expect(r.board.agents['a-claude-7']).toMatchObject({ status: 'gone', task: null })
+    expect(r.board.agents['a-codex-8']!.status).toBe('idle')
+    expect(r.board.claims).toEqual([])
+    expect(r.board.tasks[t5]).toMatchObject({ state: 'open', to: null })
+    expect(invariants(r.board)).toEqual([])
+    const blind = reap(b, call({ panes: null }))
+    expect(blind.board).toBe(b)
+    expect(blind.gone).toEqual([])
+  })
+
+  test('an agent with no pane is gone when it has been silent past silentMs, and an agent in a pane that is there is not, however silent', () => {
+    let b = ok(heartbeat(two(), { at: T0, agent: 'a-codex-2', info: info('implementer', { pane: '%2' }) }))
+    const quiet = reap(b, call({ now: T0 + 29 * MIN, panes: alive('%2') }))
+    expect(quiet.gone).toEqual([])
+    const late = reap(b, call({ now: T0 + 31 * MIN, panes: alive('%2') }))
+    expect(late.gone).toEqual(['a-claude-1'])
+    expect(late.board.agents['a-codex-2']!.status).toBe('idle')
+  })
+
+  test('a started agent idle past reap.idleMinutes is closed, its pane named for the host to close; the person\'s own session, one that works and one that is not idle for long enough are not', () => {
+    let b = fleetBoard()
+    b = ok(delegate(b, { at: T0, from: 'a-claude-1', title: 't', brief: 'b', to: 'a-codex-8' }))
+    const t5 = Object.keys(b.tasks).at(-1)!
+    b = ok(claim(b, { at: T0, agent: 'a-codex-8', task: t5 }))
+    const r = reap(b, call({ now: T0 + 31 * MIN, panes: alive('%1', '%7', '%8') }))
+    expect(r.closing).toEqual([{ agent: 'a-claude-7', pane: '%7', worktree: '/r', branch: null, why: 'idle' }])
+    expect(r.board.agents['a-claude-7']!.status).toBe('gone')
+    expect(r.board.agents['a-claude-1']!.status).toBe('idle')
+    expect(r.board.agents['a-codex-8']).toMatchObject({ status: 'working', task: t5 })
+    expect(reap(b, call({ now: T0 + 29 * MIN, panes: alive('%1', '%7', '%8') })).closing).toEqual([])
+    expect(reap(b, call({ now: T0 + 99 * MIN, panes: alive('%1', '%7', '%8'), idleMinutes: null })).closing).toEqual([])
+    expect(invariants(r.board)).toEqual([])
+  })
+
+  test('with reap.onDone close an agent whose task has ended is closed at once; with keep it stays until it has been idle long enough; a person\'s own session never', () => {
+    const b = done(done(fleetBoard(), 'a-claude-7'), 'a-claude-1')
+    const close = reap(b, call({ onDone: 'close' }))
+    expect(close.closing.map(c => [c.agent, c.why])).toEqual([['a-claude-7', 'done']])
+    expect(close.board.agents['a-claude-7']!.status).toBe('gone')
+    expect(close.board.agents['a-claude-1']!.status).toBe('idle')
+    expect(reap(b, call({ onDone: 'keep' })).closing).toEqual([])
+    expect(reap(b, call({ onDone: 'keep', now: T0 + 31 * MIN })).closing.map(c => [c.agent, c.why])).toEqual([['a-claude-7', 'idle'], ['a-codex-8', 'idle']])
+  })
+
+  test('a task that failed or was cancelled has ended too; one in review beside an ended one keeps its agent, and so does an agent that is blocked', () => {
+    let failed = ok(delegate(fleetBoard(), { at: T0, from: 'a-claude-1', title: 't', brief: 'b', to: 'a-claude-7' }))
+    const f5 = Object.keys(failed.tasks).at(-1)!
+    failed = ok(claim(failed, { at: T0, agent: 'a-claude-7', task: f5 }))
+    failed = ok(report(failed, { at: T0, agent: 'a-claude-7', task: f5, state: 'failed', result: { summary: 's', evidence: 'e', commit: null, artifacts: [] } }))
+    expect(reap(failed, call({ onDone: 'close' })).closing.map(c => c.agent)).toEqual(['a-claude-7'])
+    let cancelled = ok(delegate(fleetBoard(), { at: T0, from: 'a-claude-1', title: 't', brief: 'b', to: 'a-claude-7' }))
+    cancelled = ok(cancel(cancelled, { at: T0, by: 'a-claude-1', task: Object.keys(cancelled.tasks).at(-1)! }))
+    expect(reap(cancelled, call({ onDone: 'close' })).closing.map(c => c.agent)).toEqual(['a-claude-7'])
+    let both = done(fleetBoard(), 'a-claude-7')
+    both = ok(delegate(both, { at: T0, from: 'a-claude-1', title: 't2', brief: 'b', to: 'a-claude-7' }))
+    const r5 = Object.keys(both.tasks).at(-1)!
+    both = ok(claim(both, { at: T0, agent: 'a-claude-7', task: r5 }))
+    both = ok(report(both, { at: T0, agent: 'a-claude-7', task: r5, state: 'review', result: { summary: 's', evidence: 'e', commit: null, artifacts: [] } }))
+    expect(reap(both, call({ onDone: 'close' })).closing).toEqual([])
+    const blocked = ok(heartbeat(fleetBoard(), { at: T0, agent: 'a-claude-7', status: 'blocked' }))
+    expect(reap(blocked, call({ now: T0 + 99 * MIN })).closing.map(c => c.agent)).toEqual(['a-codex-8'])
+  })
+
+  test('a task in review keeps its agent: it may be sent back', () => {
+    let b = fleetBoard()
+    b = ok(delegate(b, { at: T0, from: 'a-claude-1', title: 't', brief: 'b', to: 'a-claude-7' }))
+    const t5 = Object.keys(b.tasks).at(-1)!
+    b = ok(claim(b, { at: T0, agent: 'a-claude-7', task: t5 }))
+    b = ok(report(b, { at: T0, agent: 'a-claude-7', task: t5, state: 'review', result: { summary: 's', evidence: 'e', commit: null, artifacts: [] } }))
+    expect(reap(b, call({ onDone: 'close' })).closing).toEqual([])
+  })
+
+  test('a pane that says its agent is blocked puts it on the board as blocked, so that a wait on it clears; a pane that says done changes nothing', () => {
+    const b = fleetBoard()
+    const r = reap(b, call({ panes: new Map([['%1', 'idle'], ['%7', 'blocked'], ['%8', 'done']]) }))
+    expect(r.board.agents['a-claude-7']!.status).toBe('blocked')
+    expect(r.board.agents['a-codex-8']!.status).toBe('idle')
+    expect(r.gone).toEqual([])
+    expect(invariants(r.board)).toEqual([])
+  })
+
+  test('when there is nothing to do it is the same board, so that a poll writes nothing', () => {
+    const b = fleetBoard()
+    const r = reap(b, call())
+    expect(r.board).toBe(b)
+    expect(r).toEqual({ board: b, closing: [], gone: [] })
+  })
+
+  test('an agent that is gone is not closed or counted gone again', () => {
+    const first = reap(fleetBoard(), call({ now: T0 + 31 * MIN }))
+    const again = reap(first.board, call({ now: T0 + 62 * MIN }))
+    expect(again.closing).toEqual([])
+    expect(again.gone).toEqual([])
   })
 })

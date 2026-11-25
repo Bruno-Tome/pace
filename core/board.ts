@@ -236,12 +236,58 @@ function release(b: Board, id: string): Board {
 }
 
 /** Agents with no pane that have been silent past the ttl are gone. The same board (same rev) when nobody is. */
-export function expire(b: Board, now: number): Board {
-  const stale = Object.entries(b.agents).filter(([, a]) => a.status !== 'gone' && a.pane === null && now - a.seen > SEEN_TTL_MS).map(([id]) => id)
+export function expire(b: Board, now: number, ttl: number = SEEN_TTL_MS): Board {
+  const stale = Object.entries(b.agents).filter(([, a]) => a.status !== 'gone' && a.pane === null && now - a.seen > ttl).map(([id]) => id)
   if (!stale.length) return b
   let next = b
   for (const id of stale) next = release(next, id)
   return bump(b, { agents: next.agents, tasks: next.tasks, claims: next.claims })
+}
+
+export type PaneState = '' | 'working' | 'idle' | 'blocked' | 'done'
+export type ReapCall = {
+  now: number
+  /** The panes tmux says are there, and what each one's agent says of itself (its `@brnt_agent` state); null when tmux could not be asked: nothing is then concluded from a pane */
+  panes: ReadonlyMap<string, PaneState> | null
+  /** How long an agent with no pane may be silent before it is gone */
+  silentMs: number
+  /** The fleet file's `reap.idleMinutes` and `reap.onDone` */
+  idleMinutes: number | null
+  onDone: 'keep' | 'close'
+}
+/** An agent a spawn started that is to be closed: its pane, and where its worktree is, for the host to close and to look at */
+export type Closing = { agent: string; pane: string | null; worktree: string; branch: string | null; why: 'idle' | 'done' }
+/**
+ * What a look at the machine says of the agents (ADR 0031): an agent whose pane has gone is gone and holds nothing (its task goes back to open, its paths are freed); so is one with no pane
+ * that has been silent past `silentMs`; an agent a spawn started (it has a template, the person's own session never) that is idle with nothing to do is closed when it has been idle past
+ * `reap.idleMinutes`, or at once when its task has ended and `reap.onDone` is close (a task in review keeps it: it may be sent back); and a pane that says its agent is blocked puts it on
+ * the board as blocked, so that a wait on it clears. The same board, with nothing to say, when there is nothing to do.
+ */
+export function reap(b: Board, c: ReapCall): { board: Board; closing: Closing[]; gone: string[] } {
+  let next = b
+  const gone: string[] = []
+  const closing: Closing[] = []
+  const live = () => Object.entries(next.agents).filter(([, a]) => a.status !== 'gone')
+  if (c.panes) for (const [id, a] of live()) if (a.pane !== null && !c.panes.has(a.pane)) { next = release(next, id); gone.push(id) }
+  for (const [id, a] of live()) if (a.pane === null && c.now - a.seen > c.silentMs) { next = release(next, id); gone.push(id) }
+  for (const [id, a] of live()) {
+    if (a.template === null || a.status !== 'idle' || a.task !== null) continue
+    const mine = Object.values(next.tasks).filter(t => t.to === id)
+    if (mine.some(t => t.state === 'review')) continue
+    const ended = mine.some(t => t.state === 'done' || t.state === 'failed' || t.state === 'cancelled')
+    const why = c.onDone === 'close' && ended ? 'done' : c.idleMinutes !== null && c.now - a.seen > c.idleMinutes * 60_000 ? 'idle' : null
+    if (why === null) continue
+    next = release(next, id)
+    gone.push(id)
+    closing.push({ agent: id, pane: a.pane, worktree: a.worktree, branch: a.branch, why })
+  }
+  if (c.panes) {
+    for (const [id, a] of live()) {
+      if (a.pane !== null && c.panes.get(a.pane) === 'blocked' && a.status !== 'blocked') next = { ...next, agents: { ...next.agents, [id]: { ...a, status: 'blocked' } } }
+    }
+  }
+  if (next === b) return { board: b, closing, gone }
+  return { board: bump(b, { agents: next.agents, tasks: next.tasks, claims: next.claims }), closing, gone }
 }
 
 export type SayCall = { at: number; from: string | null; to: string; kind: MessageKind; body: string; replyTo?: string | null; task?: string | null }
