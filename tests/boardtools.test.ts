@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { askOf, BOARD_PROTOCOL, boardTool, readingOf, secretIn, wakeOf, type BoardPort, type Caller } from '../core/boardtools.ts'
+import { askOf, BOARD_PROTOCOL, boardTool, readingOf, secretIn, wakeOf, type BoardPort, type Caller, type SpawnSide } from '../core/boardtools.ts'
 import type { BoardReading } from '../core/waits.ts'
-import { emptyBoard, heartbeat, say, userSay, type AgentInfo, type Board } from '../core/board.ts'
+import { emptyBoard, heartbeat, requestSpawn, say, userSay, type AgentInfo, type Board } from '../core/board.ts'
+import { defaultFleet, type Fleet } from '../core/fleetfile.ts'
+import type { HostMode, SpawnRoom } from '../core/spawn.ts'
 import { BOARD_TOOLS, TOOLS, boardCallOf, isBoardTool, type BoardToolCall } from '../core/tools.ts'
 
 const T0 = Date.UTC(2026, 10, 24, 12)
@@ -42,9 +44,9 @@ function two(): ReturnType<typeof memory> {
   return m
 }
 
-describe('the six board tools are read from their name and input', () => {
-  test('are six, apart from the seven a run is driven by, each input closed', () => {
-    expect(BOARD_TOOLS.map(t => t.name)).toEqual(['pace_say', 'pace_inbox', 'pace_delegate', 'pace_claim', 'pace_report', 'pace_board'])
+describe('the seven board tools are read from their name and input', () => {
+  test('are seven, apart from the seven a run is driven by, each input closed', () => {
+    expect(BOARD_TOOLS.map(t => t.name)).toEqual(['pace_say', 'pace_inbox', 'pace_delegate', 'pace_claim', 'pace_report', 'pace_board', 'pace_spawn'])
     expect(TOOLS.length).toBe(7)
     expect(TOOLS.some(t => isBoardTool(t.name))).toBe(false)
     expect(BOARD_TOOLS.every(t => isBoardTool(t.name))).toBe(true)
@@ -377,9 +379,9 @@ describe('what the board says to a waiting session', () => {
     m.port.update(b => say(b, { at: T0, from: 'a-codex-2', to: 'a-claude-1', kind: 'note', body: 'hi' }))
     m.port.update(b => say(b, { at: T0, from: null, to: 'all', kind: 'note', body: 'to all' }))
     const r = readingOf(m.board(), who('s1'))
-    expect(r).toEqual({ me: 'a-claude-1', unread: [{ id: 'm5', from: 'a-codex-2' }, { id: 'm6', from: null }], delegated: { [id]: 'open' }, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [] })
+    expect(r).toEqual({ me: 'a-claude-1', unread: [{ id: 'm5', from: 'a-codex-2' }, { id: 'm6', from: null }], delegated: { [id]: 'open' }, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [], spawns: {} })
     const other = readingOf(m.board(), who('s-new'))
-    expect(other).toEqual({ me: null, unread: [], delegated: {}, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [] })
+    expect(other).toEqual({ me: null, unread: [], delegated: {}, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [], spawns: {} })
   })
 
   test('is only of the tasks the waiter handed out: another\'s are not its to wait on', async () => {
@@ -446,5 +448,170 @@ describe('an agent asks the person', () => {
     expect(more).toEqual({ text: 'pace: 2 questions for you on the board, from a-codex-2 and a-pi-3: see /pace fleet', told: 'm3,m4' })
     expect(askOf(ask(), more.told)).toEqual({ text: null, told: '' })
     expect(askOf(null, 'm3')).toEqual({ text: null, told: 'm3' })
+  })
+})
+
+// ---- pace_spawn: an agent asks for another, and canSpawn says (core/spawn.ts) ----
+
+describe('pace_spawn', () => {
+  const spawnCall = (input: unknown) => boardCallOf('pace_spawn', input)
+
+  test('a template and a reason, and optionally the task it is for and a lighter model or effort; the input closed', () => {
+    expect(spawnCall({ use: 'impl', why: 'more hands' })).toEqual({ call: { tool: 'pace_spawn', use: 'impl', why: 'more hands' } })
+    expect(spawnCall({ use: 'impl', why: 'x', task: 't3', model: 'haiku', effort: 'low' })).toEqual({ call: { tool: 'pace_spawn', use: 'impl', why: 'x', task: 't3', model: 'haiku', effort: 'low' } })
+    for (const bad of [{ why: 'x' }, { use: 'impl' }, { use: '', why: 'x' }, { use: 'a b', why: 'x' }, { use: 'impl', why: '' }, { use: 'impl', why: 'x', task: 'three' }, { use: 'impl', why: 'x', more: 1 }]) {
+      expect('result' in spawnCall(bad)).toBe(true)
+    }
+  })
+
+  const fleetWith = (over: (f: Fleet) => void = () => {}): Fleet => {
+    const f = defaultFleet()
+    f.templates.impl = { host: 'claude', role: 'implementer', model: 'sonnet', effort: 'medium', instructions: '', cwd: 'repo', worktree: null, capabilities: [], maxTurns: 40 }
+    over(f)
+    return f
+  }
+  /** A spawn side that answers for the fleet and the harness, and says what was carried out */
+  function side(o: { fleet?: Fleet; mode?: HostMode; room?: SpawnRoom; carry?: SpawnSide['carryOut'] } = {}) {
+    const carried: string[] = []
+    const asked: string[] = []
+    const s: SpawnSide = {
+      fleet: () => o.fleet ?? fleetWith(),
+      room: p => { asked.push(p); return o.room ?? null },
+      hostMode: () => o.mode ?? 'auto',
+      carryOut: o.carry ?? (async (spawn, mode) => { carried.push(spawn + ' ' + mode); return { ok: true, agent: 'a-claude-3', pane: '%31' } }),
+    }
+    return { s, carried, asked }
+  }
+  const spawnOn = (m: ReturnType<typeof memory>, s: SpawnSide | undefined, input: unknown, as: Caller = who('s1')) => boardTool(call('pace_spawn', input), as, { ...m.port, ...(s ? { spawning: s } : {}) })
+
+  test('a host with no spawn side says it cannot start agents, and nothing is changed', async () => {
+    const m = two()
+    const rev = m.board().rev
+    const r = await spawnOn(m, undefined, { use: 'impl', why: 'x' })
+    expect(r).toEqual({ ok: false, text: 'This host cannot start agents. Nothing was changed.' })
+    expect(m.board().rev).toBe(rev)
+  })
+
+  test('under a harness on auto: the request is recorded, approved by policy and carried out, and the answer gives the agent and the pane', async () => {
+    const m = two()
+    const { s, carried, asked } = side({ mode: 'auto' })
+    const r = await spawnOn(m, s, { use: 'impl', why: 'more hands' })
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('a-claude-3')
+    expect(r.text).toContain('%31')
+    expect(carried.length).toBe(1)
+    expect(carried[0]).toMatch(/^s\d+ auto$/)
+    expect(asked).toEqual(['claude'])
+    const [id, spawn] = Object.entries(m.board().spawns)[0]!
+    expect(spawn).toMatchObject({ by: 'a-claude-1', use: 'impl', task: null, why: 'more hands', state: 'approved', approvedBy: 'policy' })
+    expect(carried[0]).toBe(id + ' auto')
+  })
+
+  test('under a harness that asks: the request is left pending for the person, nothing is carried out, and the answer says what to wait on', async () => {
+    for (const mode of ['ask', 'unknown'] as const) {
+      const m = two()
+      const { s, carried } = side({ mode })
+      const r = await spawnOn(m, s, { use: 'impl', why: 'more hands' })
+      expect(r.ok).toBe(true)
+      expect(carried).toEqual([])
+      const [id, spawn] = Object.entries(m.board().spawns)[0]!
+      expect(spawn).toMatchObject({ state: 'pending', approvedBy: null })
+      expect(r.text).toContain(id + ' waits for the user')
+      expect(r.text).toContain(`pace_wait`)
+      expect(r.text).toContain(`"kind":"spawn"`)
+      expect(r.text).toContain(`"spawn":"${id}"`)
+    }
+  })
+
+  test('a refusal says why and changes nothing, not even the caller\'s registration', async () => {
+    const m = memory()
+    const { s, carried } = side({ fleet: fleetWith(f => { f.limits.spawnsPerHour = 0 }) })
+    const r = await spawnOn(m, s, { use: 'impl', why: 'x' })
+    expect(r).toEqual({ ok: false, text: '0 agents were started in the last hour, the most the fleet allows. Nothing was changed.' })
+    expect(m.board().rev).toBe(0)
+    expect(carried).toEqual([])
+    expect((await spawnOn(two(), s, { use: 'nope', why: 'x' })).text).toBe('no template nope: the fleet has impl. Nothing was changed.')
+  })
+
+  test('an idle agent of the role is named instead, and nothing is recorded', async () => {
+    const m = two()
+    const { s, carried } = side({ fleet: fleetWith(f => { f.templates.impl!.host = 'codex'; f.hosts.codex = { kind: 'codex', argv: ['codex'], provider: 'codex', models: ['mini'], efforts: ['low'] }; f.templates.impl!.model = null; f.templates.impl!.effort = null }) })
+    const rev = m.board().rev
+    const r = await spawnOn(m, s, { use: 'impl', why: 'x' })
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('a-codex-2')
+    expect(r.text).toContain('pace_delegate')
+    expect(carried).toEqual([])
+    expect(Object.keys(m.board().spawns)).toEqual([])
+    expect(m.board().rev).toBe(rev + 0)
+  })
+
+  test('the room asked is the template\'s provider, and a hold on it refuses', async () => {
+    const m = two()
+    const { s, asked } = side({ room: { hold: { kind: 'gassedOut', until: T0 + 3600_000, why: 'the 5 hours are used' } } })
+    const r = await spawnOn(m, s, { use: 'impl', why: 'x' })
+    expect(asked).toEqual(['claude'])
+    expect(r).toEqual({ ok: false, text: 'no room on claude: the 5 hours are used. Nothing was changed.' })
+  })
+
+  test('a task it is for must be on the board; the answer then says to wait on it when the caller delegated it', async () => {
+    const m = two()
+    const { s } = side()
+    expect((await spawnOn(m, s, { use: 'impl', why: 'x', task: 't9' })).text).toBe('task: no task t9. Nothing was changed.')
+    const mine = await boardTool(call('pace_delegate', { title: 'Fix it', brief: 'do', role: 'implementer' }), who('s1'), m.port)
+    expect(mine.ok).toBe(true)
+    const task = /Delegated (t\d+)/.exec(mine.text)![1]!
+    const r = await spawnOn(m, s, { use: 'impl', why: 'x', task })
+    expect(r.ok).toBe(true)
+    expect(Object.values(m.board().spawns)[0]!.task).toBe(task)
+    expect(r.text).toContain('"kind":"delegated"')
+    expect(r.text).toContain(`"task":"${task}"`)
+  })
+
+  test('a task it did not delegate is not one it can wait on as delegated', async () => {
+    const m = two()
+    const { s } = side()
+    const theirs = await boardTool(call('pace_delegate', { title: 'Theirs', brief: 'do', role: 'implementer' }), who('s-codex', { host: 'codex', provider: 'codex', pane: null }), m.port)
+    const task = /Delegated (t\d+)/.exec(theirs.text)![1]!
+    const r = await spawnOn(m, s, { use: 'impl', why: 'x', task })
+    expect(r.ok).toBe(true)
+    expect(r.text).toContain('It takes ' + task + ' with pace_claim.')
+    expect(r.text).not.toContain('"kind":"delegated"')
+  })
+
+  test('an agent that was itself started by an agent may not start one at the default depth, one a person started may', async () => {
+    const m = two()
+    const { s } = side({ fleet: fleetWith(f => { f.limits.agents = 10 }) })
+    expect((await spawnOn(m, s, { use: 'impl', why: 'x' })).ok).toBe(true)
+    m.port.update(b => heartbeat(b, { at: T0, agent: 'a-claude-9', info: { host: 'claude', template: 'impl', role: 'implementer', provider: 'claude', pane: '%9', session: 's9', worktree: '/r', branch: 'main', capabilities: [], parent: 'a-claude-1' } }))
+    const r = await spawnOn(m, s, { use: 'impl', why: 'x' }, who('s9', { pane: '%9' }))
+    expect(r).toEqual({ ok: false, text: 'a-claude-9 may not start agents: spawnDepth is 1. Nothing was changed.' })
+  })
+
+  test('a lighter gear goes to the request and is checked; a key in the reason is refused', async () => {
+    const m = two()
+    const { s } = side()
+    await spawnOn(m, s, { use: 'impl', why: 'x', model: 'haiku', effort: 'low' })
+    expect(Object.values(m.board().spawns)[0]!.overrides).toEqual({ model: 'haiku', effort: 'low' })
+    expect((await spawnOn(m, s, { use: 'impl', why: 'x', model: 'opus' })).text).toBe("model opus is heavier than the template's sonnet. Nothing was changed.")
+    const key = await spawnOn(m, s, { use: 'impl', why: 'use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789' })
+    expect(key.ok).toBe(false)
+    expect(key.text).toContain('API key')
+  })
+
+  test('a spawn that was approved and could not be carried out says why, and the caller knows which spawn it was', async () => {
+    const m = two()
+    const { s } = side({ carry: async () => ({ ok: false, why: 'its window could not be opened: no server running' }) })
+    const r = await spawnOn(m, s, { use: 'impl', why: 'x' })
+    const id = Object.keys(m.board().spawns)[0]!
+    expect(r).toEqual({ ok: false, text: `${id} was approved and could not be carried out: its window could not be opened: no server running.` })
+  })
+})
+
+describe('what a session reads of the spawns on the board', () => {
+  test('the state of each spawn and the agent it started, for a wait on it', () => {
+    const m = two()
+    m.port.update(b => requestSpawn(b, { at: T0, by: 'a-claude-1', use: 'impl', task: null, why: 'x', overrides: { model: null, effort: null } }))
+    expect(readingOf(m.board(), who('s1')).spawns).toEqual({ s3: { state: 'pending', agent: null } })
   })
 })

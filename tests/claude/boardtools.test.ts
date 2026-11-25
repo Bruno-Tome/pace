@@ -7,7 +7,7 @@ import { NOW, world } from './world.ts'
 const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
 const call = ($: any, name: string, input: object = {}, more: object = {}) => $.tool.call({ tool: `mcp__pace__${name}`, tool_use_id: 'u1', ...input, ...more } as any)
 const SEVEN = ['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal', 'pace_check']
-const SIX = ['pace_say', 'pace_inbox', 'pace_delegate', 'pace_claim', 'pace_report', 'pace_board']
+const SIX = ['pace_say', 'pace_inbox', 'pace_delegate', 'pace_claim', 'pace_report', 'pace_board', 'pace_spawn']
 const COMMON = '/repo/.git'
 const BOARD = `${COMMON}/pace/board.json`
 
@@ -40,7 +40,7 @@ function worldWith(on: any, b: ReturnType<typeof bin>, env: Record<string, strin
   return world(around, env)
 }
 
-test('the board\'s six tools are registered beside the seven, listed from the first prompt', async ($, on) => {
+test('the board\'s seven tools are registered beside the seven, listed from the first prompt', async ($, on) => {
   const w = world(on)
   await start($)
   expect(w.registeredTools.map((t: any) => t.name)).toEqual([...SEVEN, ...SIX])

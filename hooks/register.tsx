@@ -1140,7 +1140,7 @@ async function paceTool($: Engine, name: string, e: Record<string, unknown>): Pr
 const refusedBoard = (words: string): { ok: boolean; text: string } => ({ ok: false, text: words + ' Nothing was changed.' })
 
 /**
- * One of the board's six tools (ADR 0031), answered with or without a run, for the main conversation only. The board is the repo's, kept in its git
+ * One of the board's seven tools (ADR 0031), answered with or without a run, for the main conversation only. The board is the repo's, kept in its git
  * common directory: a read (pace_board) is made here from the file, a write by bin/pace-board.ts, since the engine can neither lock nor rename a file.
  */
 async function boardTool($: Engine, name: string, e: Record<string, unknown>): Promise<{ result: string } | { deny: string }> {

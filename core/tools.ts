@@ -39,8 +39,8 @@ export type ToolName = 'pace_step_done' | 'pace_replan' | 'pace_room' | 'pace_wa
 
 export type ToolDef = { name: ToolName; description: string; input: Schema }
 
-/** The six tools of the board (ADR 0031), apart from the seven a run is driven by: they are answered from the board (core/boardtools.ts), with or without a run */
-export type BoardToolName = 'pace_say' | 'pace_inbox' | 'pace_delegate' | 'pace_claim' | 'pace_report' | 'pace_board'
+/** The seven tools of the board (ADR 0031), apart from the seven a run is driven by: they are answered from the board (core/boardtools.ts), with or without a run */
+export type BoardToolName = 'pace_say' | 'pace_inbox' | 'pace_delegate' | 'pace_claim' | 'pace_report' | 'pace_board' | 'pace_spawn'
 
 export type BoardToolDef = { name: BoardToolName; description: string; input: Schema }
 
@@ -52,6 +52,7 @@ export type BoardToolCall =
   | { tool: 'pace_claim'; task: string }
   | { tool: 'pace_report'; task: string; state: 'running' | 'review' | 'done' | 'failed'; summary?: string; evidence?: string; commit?: string; artifacts?: string[] }
   | { tool: 'pace_board' }
+  | { tool: 'pace_spawn'; use: string; why: string; task?: string; model?: string; effort?: string }
 
 /** A call that passed its schema, as the run reads it */
 export type ToolCall =
@@ -103,6 +104,7 @@ const AGENT_ID = '^a-[a-z0-9]+-\\d+$'
 const TASK_ID = '^t\\d+$'
 const agentRef = (description: string) => Type.String({ pattern: AGENT_ID, description })
 const taskRef = (description: string) => Type.String({ pattern: TASK_ID, description })
+const spawnRef = (description: string) => Type.String({ pattern: '^s\\d+$', description })
 
 /** Each tool's input, a TypeBox schema (ADR 0029): what is taken is written here once, and the JSON Schema a host is given is made from it */
 const closedInputs = <T extends Record<string, TypeSchema>>(inputs: T): T => Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, strict(v)])) as T
@@ -127,6 +129,7 @@ export const INPUTS = closedInputs({
       item('message', { from: optional(agentRef('Optional: only a message from this agent, by id. From anyone when left out')) }, 'A message for you on the board, unread'),
       item('delegated', { task: taskRef('The id of a task you delegated; it clears when it is done, failed, cancelled or in review') }, 'A task you delegated, ended'),
       item('agent', { agent: agentRef('The id of a board agent; it clears when that agent is idle, blocked or gone') }, 'A board agent, no longer working'),
+      item('spawn', { spawn: spawnRef('The id of a spawn pace_spawn answered (s7); it clears when it is no longer pending: started, failed or denied') }, 'A spawn, decided'),
     ]), { minItems: 1, maxItems: 8, description: 'What to wait on' }),
     any: optional(Type.Boolean({ description: 'Wake when any item clears, not all of them (default: all)' })),
   }),
@@ -164,6 +167,13 @@ export const BOARD_INPUTS = closedInputs({
     artifacts: optional(Type.Array(text(500, 'A path or a link'), { maxItems: 50, description: 'Optional: what else it made' })),
   }),
   pace_board: Type.Object({}),
+  pace_spawn: Type.Object({
+    use: Type.String({ pattern: '^[A-Za-z0-9_-]{1,60}$', description: "The template to start the agent as: a name in the fleet file's templates" }),
+    why: text(500, 'Why another agent: what it is for, in a line'),
+    task: optional(taskRef('Optional: the id of the task it is for; it takes it with pace_claim')),
+    model: optional(text(60, "Optional: a lighter model than the template's")),
+    effort: optional(text(60, "Optional: a lighter effort than the template's")),
+  }),
 })
 
 /**
@@ -216,7 +226,7 @@ export const TOOLS: readonly ToolDef[] = [
 /** A board tool as a host registers it */
 const boardDef = (name: BoardToolName, description: string): BoardToolDef => ({ name, description, input: jsonSchemaOf(BOARD_INPUTS[name]) })
 
-/** The six tools of the board, as a host registers them beside `TOOLS` */
+/** The seven tools of the board, as a host registers them beside `TOOLS` */
 export const BOARD_TOOLS: readonly BoardToolDef[] = [
   boardDef('pace_say',
     "Say something to another agent on the board: its id (a-codex-2), 'all', or 'role:<role>', or to 'user' to ask the person, who sees it in /pace fleet and as a toast. 'kind' says what it is: a note, a question, an answer, a handoff or an alert. It returns the message's id; the answer comes to your inbox. " + BOARD_PROTOCOL),
@@ -232,6 +242,9 @@ export const BOARD_TOOLS: readonly BoardToolDef[] = [
       'A report is a record on the board: it ticks no step of a plan, and the work is done when pace says so.'),
   boardDef('pace_board',
     'See the board: who is there and what each is doing, the tasks that are live, the last messages, and which of the agents you are. It changes nothing.'),
+  boardDef('pace_spawn',
+    "Ask for another agent, started from a template of the fleet file ('use'), with 'why' and, when it is for a task on the board, 'task'. Where the harness approves, it starts at once and the answer names it; where the harness asks, the request waits for the user and the answer says what to wait on. " +
+      'An idle agent of the role is named instead of a new one, and a refusal says which limit it hit. An agent that was itself started by an agent cannot start one at the default depth. A request may ask for a lighter model or effort, never a heavier one.'),
 ]
 
 const NOTHING = ' Nothing was changed.'
@@ -323,6 +336,7 @@ export function boardCallOf(name: string, input: unknown, agentId?: string): { c
     case 'pace_report':
       return { call: { tool: def.name, task: v.task, state: v.state, ...(has('summary') ? { summary: v.summary } : {}), ...(has('evidence') ? { evidence: v.evidence } : {}), ...(has('commit') ? { commit: v.commit } : {}), ...(has('artifacts') ? { artifacts: v.artifacts } : {}) } }
     case 'pace_board': return { call: { tool: def.name } }
+    case 'pace_spawn': return { call: { tool: def.name, use: v.use, why: v.why, ...(has('task') ? { task: v.task } : {}), ...(has('model') ? { model: v.model } : {}), ...(has('effort') ? { effort: v.effort } : {}) } }
   }
 }
 

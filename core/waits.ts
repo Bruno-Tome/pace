@@ -12,7 +12,7 @@ export const WAIT_MAX_S = 24 * 60 * 60
 /** What an item waits on, each with a maximum, `max`, after which it is given up (a time: after which it is over); the type is part of the stored run, in types/ */
 export type WaitItem = PaceWaitItem
 
-export const WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell', 'check', 'message', 'delegated', 'agent'] as const
+export const WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell', 'check', 'message', 'delegated', 'agent', 'spawn'] as const
 
 /** What a wait on the board looks at, as data: who the waiting session is on the board (none before its first board call), what it has not read and from whom, the tasks it delegated by their state, every agent's status, and what is asked of the person */
 export type BoardReading = {
@@ -22,6 +22,8 @@ export type BoardReading = {
   agents: Record<string, string>
   /** What agents have asked the person and the person has not answered: who asked and what (cut), for the person's toast and their view of the fleet */
   asks: { id: string; from: string; body: string }[]
+  /** Each spawn by its state, and the agent it started: for a wait on a spawn. A reading from before has none */
+  spawns?: Record<string, { state: string; agent: string | null }>
 }
 
 /** How a host looks: run `command` with `args` (no shell) and read its exit code and output, look for `path`, or read the board; again after `every` ms */
@@ -56,7 +58,7 @@ export function probeOf(item: WaitItem): Probe | null {
     case 'process': return { kind: 'command', command: 'ps', args: ['-p', String(item.pid)], every: POLL_FAST }
     case 'file': return { kind: 'file', path: item.path, every: POLL_FAST }
     case 'pr': return { kind: 'command', command: 'gh', args: ['pr', 'checks', String(item.pr), ...(item.repo ? ['--repo', item.repo] : []), '--json', 'bucket,name,state'], every: POLL_PR }
-    case 'message': case 'delegated': case 'agent': return { kind: 'board', every: POLL_FAST }
+    case 'message': case 'delegated': case 'agent': case 'spawn': return { kind: 'board', every: POLL_FAST }
     case 'time': case 'task': case 'subagent': case 'shell': case 'check': return null
   }
 }
@@ -82,6 +84,7 @@ export function describeItem(item: WaitItem): string {
     case 'message': return item.from ? 'a message from ' + item.from : 'a message'
     case 'delegated': return 'task ' + item.task + ' you delegated'
     case 'agent': return 'agent ' + item.agent
+    case 'spawn': return 'spawn ' + item.spawn
   }
 }
 
@@ -100,7 +103,7 @@ function checksOf(stdout: string): Check[] | null {
  * same, so the JSON is what is read, not the exit; ps exits 1 when the process is gone. A PR with no checks yet waits.
  */
 export function readProbe(item: WaitItem, reading: Reading): Cleared {
-  if (item.kind === 'message' || item.kind === 'delegated' || item.kind === 'agent') return readBoard(item, 'board' in reading ? reading.board : null)
+  if (item.kind === 'message' || item.kind === 'delegated' || item.kind === 'agent' || item.kind === 'spawn') return readBoard(item, 'board' in reading ? reading.board : null)
   if (item.kind === 'file' && 'exists' in reading) return reading.exists ? { state: 'cleared', text: item.path + ' is there' } : { state: 'waiting' }
   if (!('code' in reading)) return { state: 'unreadable', text: 'could not read ' + describeItem(item) }
   if (item.kind === 'process') {
@@ -122,7 +125,7 @@ export function readProbe(item: WaitItem, reading: Reading): Cleared {
 }
 
 /** What the board says of an item that waits on it: a message unread for the waiter, a task it delegated that has ended (or waits for its review), an agent that is no longer working; what is not on the board clears, saying so, rather than waiting for a maximum */
-function readBoard(item: Extract<WaitItem, { kind: 'message' | 'delegated' | 'agent' }>, r: BoardReading | null): Cleared {
+function readBoard(item: Extract<WaitItem, { kind: 'message' | 'delegated' | 'agent' | 'spawn' }>, r: BoardReading | null): Cleared {
   if (!r) return { state: 'unreadable', text: 'could not read the board' }
   switch (item.kind) {
     case 'message': {
@@ -137,6 +140,13 @@ function readBoard(item: Extract<WaitItem, { kind: 'message' | 'delegated' | 'ag
       if (state === undefined) return { state: 'cleared', text: 'task ' + item.task + ' is not a task you delegated' }
       if (state === 'review') return { state: 'cleared', text: 'task ' + item.task + ' is in review: its result waits for you' }
       return state === 'done' || state === 'failed' || state === 'cancelled' ? { state: 'cleared', text: 'task ' + item.task + ' is ' + state } : { state: 'waiting' }
+    }
+    case 'spawn': {
+      const spawn = r.spawns?.[item.spawn]
+      if (spawn === undefined) return { state: 'cleared', text: 'spawn ' + item.spawn + ' is not on the board' }
+      if (spawn.state === 'pending' || spawn.state === 'approved') return { state: 'waiting' }
+      if (spawn.state === 'started') return { state: 'cleared', text: 'spawn ' + item.spawn + ' started ' + (spawn.agent ?? 'its agent') }
+      return { state: 'cleared', text: 'spawn ' + item.spawn + (spawn.state === 'denied' ? ' was denied' : ' ' + spawn.state) }
     }
     case 'agent': {
       const status = r.agents[item.agent]

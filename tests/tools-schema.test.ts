@@ -25,7 +25,7 @@ describe('each tool\'s input is a TypeBox schema', () => {
     const step = TOOLS.find(t => t.name === 'pace_step_done')!.input.properties!.step!
     expect(step.type).toEqual(['string', 'integer'])
     const wait = TOOLS.find(t => t.name === 'pace_wait')!.input.properties!.items!.items!
-    expect(wait.oneOf!.length).toBe(11)
+    expect(wait.oneOf!.length).toBe(12)
     const patch = TOOLS.find(t => t.name === 'pace_replan')!.input.properties!.patch!
     expect(patch.items!.oneOf!.map(b => b.properties!.kind!.const)).toEqual(['add', 'remove', 'move', 'edit'])
   })

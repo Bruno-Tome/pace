@@ -94,7 +94,7 @@ core/gearing.ts     ultra pace's gear policy, the driver's: the climb after two 
 core/ultra.ts       ultra pace's words: its prompts, the gear note, the subagent's brief and its instructions (its decisions are core/run.ts's)
 core/run-host.ts     the RunHost over a narrow engine: Claude Code's, and the Node hosts' by adapters/run-host.ts
 core/run.ts         the run as a state machine, step(state, event, room) → { state, effects }: auto mode's and ultra pace's rules, pure
-core/tools.ts       the seven tools a run is driven by, and beside them the six of the board: names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
+core/tools.ts       the seven tools a run is driven by, and beside them the seven of the board (the seventh, pace_spawn, asks for another agent): names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
 core/waits.ts       what a run can wait on, as data: each kind's probe, its reading parsed, what clears it by an event; a wait on the board (a message, a task delegated, an agent) is read off a BoardReading
 core/spawn.ts       whether an agent may be started, as a rule (canSpawn: the template, the approval and the harness's mode, the gear, an idle agent to reuse, the limits, the room, the child's mode), and the pure builders of carrying one out: safe names, the worktree's folder and branch, the host's argv with the first prompt
 core/schema.ts      strict validation of the JSON pace reads on the vendored TypeBox: every object closed, every fault named by its path, no coercion (ADR 0029)
@@ -112,7 +112,7 @@ core/policy.ts     a plan file's policy read where the flags and defaults are: w
 core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (start, stop, a stale pass, a fail's tail, parked, done), pure
 core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused
 core/board.ts       the board agents talk and hand work through: its shape, a strict read, and the pure transitions (say, delegate, claim, report, cancel), and the person on it (what agents asked them, their say and their task)
-core/boardtools.ts  the board's six tools as a session uses them: the caller registered on its first call, one call as one change of the board through a port a host gives, the answers, the protocol text, the lint for keys, what a waiting session reads of the board, and when a message wakes it
+core/boardtools.ts  the board's seven tools as a session uses them (pace_spawn decides canSpawn on the board inside the update that registers the caller, through a SpawnSide the host gives): the caller registered on its first call, one call as one change of the board through a port a host gives, the answers, the protocol text, the lint for keys, what a waiting session reads of the board, and when a message wakes it
 core/alerts.ts      warnings, keyed so each is said once per window
 core/api.ts         the one surface hosts call, the driver and RunHost/runEffects too (ADRs 0018, 0022): a host declares its surfaces and what it can do
                     to its agent; route() turns a /pace command into what it does there, stepOf() auto mode's
@@ -141,7 +141,7 @@ core/plan.ts        the plan's checklist as steps on a timeline
 core/timeline.ts    the plan timeline's animation as frames, shared by the pane and the sidebar
 adapters/account.ts the account a Node adapter's session spends: pace's key made once, the email hashed, numbered
 adapters/acp/       proxy.ts: pace between an ACP client and agent, the traffic as metered events, pure
-adapters/mcp/       server.ts: the protocol over the seven tools and the board's six (a board call is answered with no run on, through what the bin gives it); session.ts: who calls, read
+adapters/mcp/       server.ts: the protocol over the seven tools and the board's seven (a board call is answered with no run on, through what the bin gives it); session.ts: who calls, read
                     from the environment; state.ts: the run file and inbox the server and the host's process share; disk.ts: those files on disk (bin/pace-mcp.ts runs it)
 adapters/antigravity/ status.ts: GetUserStatus read into readings, the server found, pure; feed.ts: the hook's input
                     and the shared history, pure; server.ts: the server asked on loopback; hook.ts: the hook
@@ -174,7 +174,7 @@ bin/activity.ts     activity full screen in any terminal, from the log: chips on
 bin/pace-hermes.ts  the Hermes bridge: the plugin's events in, the core run on them, replies and prompts out
 bin/pace-acp.ts     pace as an ACP proxy: `pace-acp -- <agent>`; meters, answers /pace, runs auto mode
 bin/pace-board.ts   the board's writes for Claude Code's engine, which can neither lock nor rename a file: one board call on stdin, one JSON line {ok, text} on stdout, answered through adapters/board-port.ts
-bin/pace-mcp.ts     pace's thirteen tools (the run's seven, the board's six) as an MCP server on stdio, for the hosts that cannot register tools (ACP agents, Codex, Hermes)
+bin/pace-mcp.ts     pace's fourteen tools (the run's seven, the board's seven) as an MCP server on stdio, for the hosts that cannot register tools (ACP agents, Codex, Hermes)
 testing/            expect.ts: the matchers, host-neutral; node.ts and register.ts: the suite on node:test;
                     load.ts: feeds the size real use makes; budget.ts: a step held to a time budget; bridge.ts: a bridge run
                     for a Node test, waiting for the output the test expects;

@@ -293,3 +293,4 @@ export type PaceWaitItem =
   | { kind: 'message'; from?: string; max: number }
   | { kind: 'delegated'; task: string; max: number }
   | { kind: 'agent'; agent: string; max: number }
+  | { kind: 'spawn'; spawn: string; max: number }

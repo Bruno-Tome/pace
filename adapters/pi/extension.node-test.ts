@@ -495,7 +495,7 @@ describe('auto mode in pi', () => {
     const cwd = work()
     const { pi, fire, tools, pace } = fakePi({ cwd })
     extension(pi)
-    expect([...tools.keys()]).toEqual(['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal', 'pace_check', 'pace_say', 'pace_inbox', 'pace_delegate', 'pace_claim', 'pace_report', 'pace_board'])
+    expect([...tools.keys()]).toEqual(['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal', 'pace_check', 'pace_say', 'pace_inbox', 'pace_delegate', 'pace_claim', 'pace_report', 'pace_board', 'pace_spawn'])
     for (const t of tools.values()) expect(t.description.length).toBeGreaterThan(80)
     expect(await failure(tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'x' }))).toContain('No pace run is on')
     await pace('auto PLAN.md')

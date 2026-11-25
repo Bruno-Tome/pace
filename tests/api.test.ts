@@ -279,7 +279,7 @@ describe('a step\'s effects, carried out through the host\'s port', () => {
 
   test('the API reaches the board\'s tools: their list, how a call is read, and what carries it out on a board', () => {
     expect([typeof boardtools.boardTool, typeof boardtools.secretIn, typeof boardtools.BOARD_PROTOCOL]).toEqual(['function', 'function', 'string'])
-    expect([BOARD_TOOLS.length, typeof boardCallOf, typeof isBoardTool]).toEqual([6, 'function', 'function'])
+    expect([BOARD_TOOLS.length, typeof boardCallOf, typeof isBoardTool]).toEqual([7, 'function', 'function'])
   })
 
   test('a tick that names a sub-step passes it as the third argument, and one that does not passes none', async () => {

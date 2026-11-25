@@ -29,10 +29,10 @@ const call = async (at: ReturnType<typeof atOf>, name: string, args: unknown): P
 }
 
 describe('the MCP server and the board', () => {
-  test('lists the seven tools and the board\'s six', async () => {
+  test('lists the seven tools and the board\'s seven', async () => {
     const r: any = (await rpc(atOf({}, '/x'), 'tools/list')).result
     expect(r.tools.map((t: any) => t.name)).toEqual([...TOOLS, ...BOARD_TOOLS].map(t => t.name))
-    expect(r.tools.length).toBe(13)
+    expect(r.tools.length).toBe(14)
   })
 
   test('a board call with no run file is answered on the board of the repo', async () => {

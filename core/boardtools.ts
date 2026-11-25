@@ -2,7 +2,9 @@
 // one transition of core/board.ts, and a read), so the same rules run on a Node host that writes the file under its lock and on one that goes through another process. A call is the caller's registration (a
 // heartbeat: found again by its host and session, or numbered after the highest on the board) and its transition in one write; a call that is refused changes nothing, not even the registration.
 
-import { asks, claim, delegate, heartbeat, inbox, read, report, say, type AgentInfo, type Board, type Message, type Next, type Refused } from './board.ts'
+import { asks, claim, decideSpawn, delegate, heartbeat, inbox, read, report, requestSpawn, say, type AgentInfo, type Board, type Message, type Next, type Refused } from './board.ts'
+import type { Fleet } from './fleetfile.ts'
+import { canSpawn, type ChildMode, type HostMode, type SpawnDecision, type SpawnRoom } from './spawn.ts'
 import type { Loaded } from './sealedfile.ts'
 import { problemsText, type Problem } from './schema.ts'
 import type { BoardToolCall, ToolResult } from './tools.ts'
@@ -37,6 +39,17 @@ export type Caller = { host: string; session: string | null; pane: string | null
 export type BoardPort = {
   update(change: (b: Board) => Next | Refused): Updated | Promise<Updated>
   read(): Loaded<Board> | Promise<Loaded<Board>>
+  /** What `pace_spawn` needs of the host; none where the host cannot start agents */
+  spawning?: SpawnSide
+}
+
+/** What a host gives to start an agent: the fleet file as merged, the room of a provider's quotas, the mode of the harness the caller runs in, and carrying an approved spawn out (adapters/spawn.ts's `startSpawn`) */
+export type SpawnSide = {
+  fleet(): Fleet | Promise<Fleet>
+  /** What the quotas of the provider say; null where the host cannot read them */
+  room(provider: string): SpawnRoom | Promise<SpawnRoom>
+  hostMode(): HostMode
+  carryOut(spawn: string, mode: ChildMode): Promise<{ ok: true; agent: string; pane: string } | { ok: false; why: string }>
 }
 export type Updated = { ok: true; board: Board; id?: string; archived: number; refused: Problem[] } | { ok: false; why: string; error: string }
 
@@ -85,6 +98,7 @@ function words(call: BoardToolCall): string[] {
     case 'pace_say': return [call.body]
     case 'pace_delegate': return [call.title, call.brief]
     case 'pace_report': return [call.summary ?? '', call.evidence ?? '']
+    case 'pace_spawn': return [call.why]
     default: return []
   }
 }
@@ -133,6 +147,7 @@ export function readingOf(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane
     delegated: Object.fromEntries(Object.entries(b.tasks).filter(([, t]) => me !== null && t.from === me).map(([id, t]) => [id, t.state])),
     agents: Object.fromEntries(Object.entries(b.agents).map(([id, a]) => [id, a.status])),
     asks: asks(b).flatMap(m => (m.from === null ? [] : [{ id: m.id, from: m.from, body: clip(m.body, 300) }])),
+    spawns: Object.fromEntries(Object.entries(b.spawns).map(([id, s]) => [id, { state: s.state, agent: s.agent }])),
   }
 }
 
@@ -185,6 +200,7 @@ export async function boardTool(call: BoardToolCall, who: Caller, port: BoardPor
     const kind = secretIn(w)
     if (kind) return refused('That looks like ' + kind + ', and a board message carries no secret: say where it is kept instead')
   }
+  if (call.tool === 'pace_spawn') return spawnTool(call, who, port)
   let me = ''
   let delivered: { messages: Message[]; more: number } = { messages: [], more: 0 }
   const r = await port.update(b => {
@@ -225,6 +241,57 @@ export async function boardTool(call: BoardToolCall, who: Caller, port: BoardPor
     }
     case 'pace_report': return ok('Reported ' + call.task + ': ' + call.state + '.' + (call.state === 'running' ? '' : call.state === 'review' ? ' It waits for review.' : ' It is ended, and you are free to claim another task.') + ' The report is on the board; it ticks no step of a plan.')
   }
+}
+
+/** How long a wait on a spawn or on a task the caller delegated may last when the answer suggests one */
+const SPAWN_WAIT_S = 3600
+const waitOn = (item: object) => 'pace_wait ' + JSON.stringify({ items: [{ ...item, max: SPAWN_WAIT_S }] })
+
+/**
+ * A request for another agent (core/spawn.ts's `canSpawn` decides, on the board as the one update finds it, so that two requests at once do not both pass a limit). A refusal, and an idle agent of the role to use instead, change
+ * nothing, not even the caller's registration; the other two record the request: approved by policy and carried out where the harness approves, left pending for the user where it asks.
+ */
+async function spawnTool(call: Extract<BoardToolCall, { tool: 'pace_spawn' }>, who: Caller, port: BoardPort): Promise<ToolResult> {
+  const side = port.spawning
+  if (!side) return refused('This host cannot start agents')
+  const fleet = await side.fleet()
+  const template = fleet.templates[call.use]
+  const provider = template ? fleet.hosts[template.host]?.provider : undefined
+  const room = provider ? await side.room(provider) : null
+  const mode = side.hostMode()
+  const got: { me: string; id: string; decision: SpawnDecision } = { me: '', id: '', decision: { kind: 'refuse', why: '' } }
+  const r = await port.update(b => {
+    const place = placeOf(b, who)
+    got.me = place.id
+    const hb = heartbeat(b, { at: who.now, agent: place.id, info: place.info })
+    if (!hb.ok) return hb
+    if (call.task && !hb.board.tasks[call.task]) return { ok: false, error: 'task: no task ' + call.task }
+    const overrides = { model: call.model ?? null, effort: call.effort ?? null }
+    got.decision = canSpawn(fleet, hb.board, { by: place.id, use: call.use, overrides, now: who.now }, room, mode)
+    // Nothing is written for a refusal or for an agent to use instead
+    if (got.decision.kind === 'refuse') return { ok: false, error: got.decision.why }
+    if (got.decision.kind === 'reuse') return { ok: false, error: 'reuse' }
+    const req = requestSpawn(hb.board, { at: who.now, by: place.id, use: call.use, task: call.task ?? null, why: call.why, overrides })
+    if (!req.ok) return req
+    got.id = req.id!
+    if (got.decision.kind === 'ask') return req
+    const approved = decideSpawn(req.board, { at: who.now, spawn: got.id, state: 'approved', by: 'policy' })
+    return approved.ok ? { ...approved, id: got.id } : approved
+  })
+  const decision = got.decision
+  if (!r.ok) {
+    if (decision.kind === 'reuse') return ok(decision.agent + ' is idle in the role ' + template!.role + ': hand it the work with pace_delegate (to: ' + decision.agent + ') instead of starting another.')
+    return failure(r)
+  }
+  if (decision.kind === 'ask') {
+    return ok(got.id + ' waits for the user: the harness asks, so they are asked and it starts once they approve. Wait for it with ' + waitOn({ kind: 'spawn', spawn: got.id }) + '.')
+  }
+  if (decision.kind !== 'spawn') return refused('pace_spawn decided nothing')
+  const done = await side.carryOut(got.id, decision.mode)
+  if (!done.ok) return { ok: false, text: sentence(got.id + ' was approved and could not be carried out: ' + done.why) }
+  const mine = call.task !== undefined && r.board.tasks[call.task]?.from === got.me
+  return ok('Started ' + done.agent + ' (' + template!.role + ') in pane ' + done.pane + ' for ' + got.id + '. ' +
+    (call.task ? 'It takes ' + call.task + ' with pace_claim' + (mine ? '; wait for it with ' + waitOn({ kind: 'delegated', task: call.task }) + '.' : '.') : 'Give it work with pace_delegate (to: ' + done.agent + ') or pace_say.'))
 }
 
 /** What an inbox call answers: the protocol first, so that it is read before the words it is about, then each message, and how many are left */

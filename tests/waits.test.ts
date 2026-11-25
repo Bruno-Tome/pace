@@ -124,6 +124,30 @@ describe('a wait on a check, as data', () => {
   })
 })
 
+describe('a wait on a spawn', () => {
+  const spawn: WaitItem = { kind: 'spawn', spawn: 's7', max: 3600 }
+  const reading = (spawns: Record<string, { state: string; agent: string | null }>, over: Partial<BoardReading> = {}): { board: BoardReading } => ({ board: { me: 'a-claude-1', unread: [], delegated: {}, agents: {}, asks: [], spawns, ...over } })
+
+  test('is a read of the board every 15 seconds, said by the spawn, and never ends at its maximum', () => {
+    expect(probeOf(spawn)).toEqual({ kind: 'board', every: 15_000 })
+    expect(endsAtMax(spawn)).toBe(false)
+    expect(describeItem(spawn)).toBe('spawn s7')
+  })
+
+  test('clears once the spawn is no longer pending, saying how it ended, and waits while it is', () => {
+    expect(readProbe(spawn, reading({ s7: { state: 'pending', agent: null } }))).toEqual({ state: 'waiting' })
+    expect(readProbe(spawn, reading({ s7: { state: 'approved', agent: null } }))).toEqual({ state: 'waiting' })
+    expect(readProbe(spawn, reading({ s7: { state: 'started', agent: 'a-claude-3' } }))).toEqual({ state: 'cleared', text: 'spawn s7 started a-claude-3' })
+    expect(readProbe(spawn, reading({ s7: { state: 'denied', agent: null } }))).toEqual({ state: 'cleared', text: 'spawn s7 was denied' })
+    expect(readProbe(spawn, reading({ s7: { state: 'failed', agent: null } }))).toEqual({ state: 'cleared', text: 'spawn s7 failed' })
+  })
+
+  test('a spawn that is not on the board clears saying so, and a board that cannot be read is said', () => {
+    expect(readProbe(spawn, reading({}))).toEqual({ state: 'cleared', text: 'spawn s7 is not on the board' })
+    expect(readProbe(spawn, { board: null })).toEqual({ state: 'unreadable', text: 'could not read the board' })
+  })
+})
+
 describe('a wait on the board', () => {
   const message: WaitItem = { kind: 'message', max: 600 }
   const fromAgent: WaitItem = { kind: 'message', from: 'a-codex-2', max: 600 }

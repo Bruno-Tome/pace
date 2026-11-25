@@ -38,6 +38,7 @@ const WaitItem = Type.Union([
   Type.Object({ kind: Type.Literal('message'), from: Type.Optional(Name), max: Max }),
   Type.Object({ kind: Type.Literal('delegated'), task: Name, max: Max }),
   Type.Object({ kind: Type.Literal('agent'), agent: Name, max: Max }),
+  Type.Object({ kind: Type.Literal('spawn'), spawn: Name, max: Max }),
 ])
 
 const CheckRun = Type.Object({ result: oneOf('pass', 'fail', 'timeout', 'unstarted'), revision: Count, ticks: Count, attempt: Count, at: Type.Number(), output: Text })

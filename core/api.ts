@@ -23,8 +23,9 @@ import type { PaceView } from './viewspec.ts'
  * 3: the seventh tool, `pace_check`, and the wait item kind `check` (additive over 2).
  * 4: the board (ADR 0031): its six tools (`BOARD_TOOLS`), the wait item kinds `message`, `delegated` and `agent`, the actions `tell` and `assign`, and the
  *    exports `board`, `boardtools` and `fleetfile` (additive over 3); the shapes of the six and of the three items are pinned by tests/tools.test.ts.
+ * 5: the board's seventh tool, `pace_spawn`, and the wait item kind `spawn` (additive over 4), and `canSpawn` with its builders; `pace_spawn` and the item are pinned by tests/tools.test.ts.
  */
-export const PACE_API: number = 4
+export const PACE_API: number = 5
 
 /**
  * Where pace can show something for a host:
