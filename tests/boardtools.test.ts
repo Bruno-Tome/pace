@@ -615,3 +615,77 @@ describe('what a session reads of the spawns on the board', () => {
     expect(readingOf(m.board(), who('s1')).spawns).toEqual({ s3: { state: 'pending', agent: null } })
   })
 })
+
+describe('an agent started by a spawn is the one that speaks from its pane', () => {
+  /** What `startSpawn` leaves: an idle agent of the template, child of a-claude-1, in its pane, with no session yet */
+  function started(over: Partial<AgentInfo> = {}) {
+    const m = two()
+    m.port.update(b => heartbeat(b, { at: T0, agent: 'a-claude-5', info: { host: 'claude', template: 'impl', role: 'implementer', provider: 'claude', pane: '%31', session: null, worktree: '/r2', branch: 'impl-s1', capabilities: ['edit'], parent: 'a-claude-1', ...over } }))
+    return m
+  }
+  const child = (over: Partial<Caller> = {}) => who('s-child', { pane: '%31', worktree: '/r2', branch: 'impl-s1', ...over })
+
+  test('its first call with a session id is the agent that was registered for its pane: no second agent, its role, template and parent kept, the session recorded', async () => {
+    const m = started()
+    const before = Object.keys(m.board().agents)
+    const r = await run(m, 'pace_say', { to: 'all', body: 'here' }, child())
+    expect(r.ok).toBe(true)
+    expect(Object.keys(m.board().agents)).toEqual(before)
+    expect(m.board().agents['a-claude-5']).toMatchObject({ role: 'implementer', template: 'impl', parent: 'a-claude-1', session: 's-child', pane: '%31', capabilities: ['edit'] })
+  })
+
+  test('and then it is found by its session, and the task for its role can be taken by it', async () => {
+    const m = started()
+    const t = await run(m, 'pace_delegate', { title: 'Fix it', brief: 'do', role: 'implementer' }, who('s1'))
+    const task = /Delegated (t\d+)/.exec(t.text)![1]!
+    expect((await run(m, 'pace_claim', { task }, child())).ok).toBe(true)
+    expect(Object.keys(m.board().agents).length).toBe(3)
+    expect(m.board().tasks[task]).toMatchObject({ to: 'a-claude-5', state: 'claimed' })
+    // a second call is the same agent by its session, wherever the pane says it is
+    expect((await run(m, 'pace_inbox', {}, child({ pane: null }))).ok).toBe(true)
+    expect(Object.keys(m.board().agents).length).toBe(3)
+  })
+
+  test('what a wait reads of the board is its own before its first call', () => {
+    const m = started()
+    expect(readingOf(m.board(), child()).me).toBe('a-claude-5')
+    expect(readingOf(m.board(), child({ pane: '%99' })).me).toBe(null)
+  })
+
+  test('a pane that holds two agents with no session is not guessed: the call is a new agent', async () => {
+    const m = started()
+    m.port.update(b => heartbeat(b, { at: T0, agent: 'a-claude-6', info: { host: 'claude', template: 'impl', role: 'implementer', provider: 'claude', pane: '%31', session: null, worktree: '/r3', branch: null, capabilities: [], parent: 'a-claude-1' } }))
+    await run(m, 'pace_say', { to: 'all', body: 'here' }, child())
+    expect(Object.keys(m.board().agents)).toEqual(['a-claude-1', 'a-codex-2', 'a-claude-5', 'a-claude-6', 'a-claude-7'])
+  })
+
+  test('an agent that is gone, one that already has a session of its own, and one of another host are not taken over', async () => {
+    const gone = started()
+    gone.port.update(b => heartbeat(b, { at: T0, agent: 'a-claude-5', status: 'gone' }))
+    await run(gone, 'pace_say', { to: 'all', body: 'here' }, child())
+    expect(Object.keys(gone.board().agents).length).toBe(4)
+    const own = started({ session: 's-other' })
+    await run(own, 'pace_say', { to: 'all', body: 'here' }, child())
+    expect(Object.keys(own.board().agents).length).toBe(4)
+    expect(own.board().agents['a-claude-5']!.session).toBe('s-other')
+    const other = two()
+    other.port.update(b => heartbeat(b, { at: T0, agent: 'a-codex-5', info: { host: 'codex', template: 'impl', role: 'implementer', provider: 'codex', pane: '%31', session: null, worktree: '/r2', branch: null, capabilities: [], parent: 'a-claude-1' } }))
+    await run(other, 'pace_say', { to: 'all', body: 'here' }, child())
+    expect(other.board().agents['a-codex-5']!.session).toBe(null)
+    expect(Object.keys(other.board().agents).length).toBe(4)
+  })
+
+  test('a call with a session and no pane, or a pane that is not the agent\'s, registers as before', async () => {
+    const m = started()
+    await run(m, 'pace_say', { to: 'all', body: 'here' }, child({ pane: null }))
+    await run(m, 'pace_say', { to: 'all', body: 'here' }, who('s-third', { pane: '%77' }))
+    expect(m.board().agents['a-claude-5']!.session).toBe(null)
+    expect(Object.keys(m.board().agents).length).toBe(5)
+    // an agent with no pane and no session is the folder's, not the first session with a session to come by
+    const bare = two()
+    bare.port.update(b => heartbeat(b, { at: T0, agent: 'a-claude-5', info: { host: 'claude', template: null, role: 'main', provider: 'claude', pane: null, session: null, worktree: '/r9', branch: null, capabilities: [], parent: null } }))
+    await run(bare, 'pace_say', { to: 'all', body: 'here' }, who('s-x', { pane: null, worktree: '/r9' }))
+    expect(bare.board().agents['a-claude-5']!.session).toBe(null)
+    expect(Object.keys(bare.board().agents).length).toBe(4)
+  })
+})

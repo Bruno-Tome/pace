@@ -76,8 +76,15 @@ const hostId = (host: string) => host.toLowerCase().replace(/[^a-z0-9]/g, '') ||
 function findAgent(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane' | 'worktree'>): string | null {
   const host = hostId(who.host)
   const same = (a: Board['agents'][string]) => (who.session !== null ? a.session === who.session : who.pane !== null ? a.session === null && a.pane === who.pane : a.session === null && a.pane === null && a.worktree === who.worktree)
-  const found = Object.entries(b.agents).find(([id, a]) => id.startsWith('a-' + host + '-') && same(a))
-  return found ? found[0] : null
+  const ofHost = Object.entries(b.agents).filter(([id]) => id.startsWith('a-' + host + '-'))
+  const found = ofHost.find(([, a]) => same(a))
+  if (found) return found[0]
+  // An agent a spawn started was registered with its pane and no session: its first call with a session is that agent, unless the pane holds more than one such (not guessed) or it has left
+  if (who.session !== null && who.pane !== null) {
+    const waiting = ofHost.filter(([, a]) => a.session === null && a.pane === who.pane && a.status !== 'gone')
+    if (waiting.length === 1) return waiting[0]![0]
+  }
+  return null
 }
 
 /** The caller's id on this board and what it says of itself: a known agent keeps its role, template and capabilities and renews where it is; a new one is the main thread of its host, numbered after the highest */
