@@ -20,6 +20,7 @@ import { boardCallOf, type BoardToolCall } from '../../core/api.ts'
 import { callBoard } from '../board-port.ts'
 import { readBoardStore } from '../board-store.ts'
 import { readFeeds } from '../log.ts'
+import { fleetWith, waitingSpawn } from '../../testing/spawn-waiting.ts'
 import extension from './extension.ts'
 
 type Handler = (event: unknown, ctx: unknown) => unknown
@@ -1086,5 +1087,52 @@ describe('the person on the board from pi', () => {
     } finally {
       mock.timers.reset()
     }
+  })
+})
+
+describe('the person approves a spawn from pi', () => {
+  const tick = async () => { mock.timers.tick(15_000); await new Promise(r => setTimeout(r, 50)) }
+
+  test('a spawn waiting for the person is toasted once from the poll', async () => {
+    const h = home()
+    const root = repoWork()
+    mock.timers.enable({ apis: ['setInterval'] })
+    try {
+      const { pi, fire, drawn } = fakePi({ cwd: root })
+      extension(pi)
+      await fire('session_start', { reason: 'startup' })
+      const id = await waitingSpawn(root, h)
+      const told = () => drawn.notes.filter(n => n.includes(id)).length
+      await tick()
+      expect(told()).toBe(1)
+      await tick()
+      expect(told()).toBe(1)
+      await fire('session_shutdown', { reason: 'quit' })
+    } finally {
+      mock.timers.reset()
+    }
+  })
+
+  test('/pace deny is the person\'s answer: nothing is started, and the answer says so', async () => {
+    const h = home()
+    const root = repoWork()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: root })
+    extension(pi)
+    const id = await waitingSpawn(root, h)
+    await pace(`deny ${id}`)
+    expect(drawn.notes.join('\n')).toContain(`Denied ${id}: nothing was started.`)
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('/pace approve asks the fleet again: a limit reached since the request denies it, saying why', async () => {
+    const h = home()
+    const root = repoWork()
+    const { pi, fire, drawn, pace } = fakePi({ cwd: root })
+    extension(pi)
+    const id = await waitingSpawn(root, h)
+    fleetWith(h, 1)
+    await pace(`approve ${id}`)
+    expect(drawn.notes.join('\n')).toContain(`Denied ${id}: not started, the fleet is at its most: 1 agent.`)
+    await fire('session_shutdown', { reason: 'quit' })
   })
 })

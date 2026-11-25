@@ -133,3 +133,40 @@ test('a question answered and another asked is toasted again; no board toasts no
   expect(asks(w)).toHaveLength(2)
   expect(asks(w)[1]).toContain('two?')
 })
+
+test('/pace approve and /pace deny go to the Node bin as the person\'s answer, and its answer is what the person is told', async ($, on) => {
+  const { starts, w } = worldWithBin(on, said('Denied s1: nothing was started.'))
+  w.git.commonDir = COMMON
+  await start($)
+  await pace($, 'deny s1')
+  await pace($, 'approve s2')
+  expect(starts).toHaveLength(2)
+  expect(starts[0]!.argv[1]).toMatch(/\/bin\/pace-board\.ts$/)
+  expect(starts.map(s => JSON.parse(s.stdin!))).toEqual([{ user: { kind: 'deny', spawn: 's1' }, cwd: '/tmp' }, { user: { kind: 'approve', spawn: 's2' }, cwd: '/tmp' }])
+  expect(w.toasts).toContain('Denied s1: nothing was started.')
+})
+
+/** A board on which a-codex-1 asked to start an agent (s1), still waiting for the person unless it is `state`d otherwise */
+function spawnWaiting(state: 'pending' | 'denied' = 'pending') {
+  const b = emptyBoard({ root: '/repo', commonDir: COMMON })
+  b.agents['a-codex-1'] = { ...agent }
+  b.spawns.s1 = { by: 'a-codex-1', use: 'review', task: null, why: 'a second pair of eyes', overrides: { model: null, effort: null }, state, approvedBy: null, agent: null, at: NOW }
+  b.rev = 2
+  return JSON.stringify(sealed(b))
+}
+const spawnToasts = (w: ReturnType<typeof world>) => w.toasts.filter(t => t.includes('asks to start an agent'))
+
+test('a spawn waiting for the person is toasted once from the poll, with how to answer it, and not again once it is answered', async ($, on) => {
+  const w = world(on)
+  w.git.commonDir = COMMON
+  w.files[BOARD] = spawnWaiting()
+  await start($)
+  await w.clock.advance(15_000)
+  expect(spawnToasts(w)).toHaveLength(1)
+  expect(spawnToasts(w)[0]).toContain('/pace approve s1')
+  await w.clock.advance(60_000)
+  expect(spawnToasts(w)).toHaveLength(1)
+  w.files[BOARD] = spawnWaiting('denied')
+  await w.clock.advance(15_000)
+  expect(spawnToasts(w)).toHaveLength(1)
+})

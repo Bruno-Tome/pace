@@ -16,6 +16,7 @@ import { logFile } from '../core/log.ts'
 import { readFeeds } from '../adapters/log.ts'
 import { boardCallOf, type BoardToolCall } from '../core/api.ts'
 import { callBoard } from '../adapters/board-port.ts'
+import { fleetWith, waitingSpawn } from '../testing/spawn-waiting.ts'
 import { accountId, sha256Hex } from '../core/account.ts'
 
 const KEY = '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff'
@@ -498,5 +499,35 @@ describe('a message on the board wakes the Hermes session', () => {
     expect(notices(out)[0].params).toMatchObject({ session: 'h1' })
     expect(notices(out)[0].params.text).toContain('a-pi-2 asks you')
     expect(notices(out)[1].params.text).toContain('2 questions for you')
+  })
+  test('a spawn waiting for the person is told to them once, from the poll', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const root = await repo()
+    const until = (n: number) => (o: any[]) => notices(o).length >= n
+    const out = await bridge(dir, [
+      opened(root),
+      { method: 'session/prompt', params: { session: 'h1' } },
+      async ctx => { await waitingSpawn(root, dir); await ctx.until(until(1)); await sleep(400) },
+    ], env, until(1))
+    expect(notices(out).length).toBe(1)
+    expect(notices(out)[0].params).toMatchObject({ session: 'h1' })
+    expect(notices(out)[0].params.text).toContain('asks to start an agent')
+  })
+
+  test('/pace deny is the person\'s answer: nothing is started', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const root = await repo()
+    const id = await waitingSpawn(root, dir)
+    const out = await bridge(dir, [opened(root), usage, cmd(1, `deny ${id}`)])
+    expect(typed(out, 1)).toContain(`Denied ${id}: nothing was started.`)
+  })
+
+  test('/pace approve asks the fleet again: a limit reached since the request denies it, saying why', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const root = await repo()
+    const id = await waitingSpawn(root, dir)
+    fleetWith(dir, 1)
+    const out = await bridge(dir, [opened(root), usage, cmd(1, `approve ${id}`)])
+    expect(typed(out, 1)).toContain(`Denied ${id}: not started, the fleet is at its most: 1 agent.`)
   })
 })

@@ -17,6 +17,7 @@ import { fakeTmux } from '../testing/fake-tmux.ts'
 import { readFeeds } from '../adapters/log.ts'
 import { boardCallOf, type BoardToolCall } from '../core/api.ts'
 import { callBoard } from '../adapters/board-port.ts'
+import { fleetWith, waitingSpawn } from '../testing/spawn-waiting.ts'
 
 const BIN = join(import.meta.dirname, 'pace-acp.ts')
 
@@ -568,6 +569,34 @@ describe('a message on the board wakes the ACP session', () => {
       await callBoard(call('pace_say', { to: 'user', body: 'and which remote?' }), OTHER, s.root, 4)
       for (let t = 0; t < 60 && s.said().split('questions for you').length < 2; t++) await sleep(50)
       expect(s.said()).toContain('2 questions for you')
+    } finally { s.stop() }
+  })
+  test('a spawn waiting for the person is toasted once, from the poll', async () => {
+    const s = await live()
+    try {
+      await waitingSpawn(s.root, s.dir)
+      const toasts = () => s.said().split('asks to start an agent').length - 1
+      for (let t = 0; t < 60 && !toasts(); t++) await sleep(50)
+      await sleep(300)
+      expect(toasts()).toBe(1)
+    } finally { s.stop() }
+  })
+
+  test('/pace deny is the person\'s answer: nothing is started, and the toast does not come back', async () => {
+    const s = await live()
+    try {
+      const id = await waitingSpawn(s.root, s.dir)
+      expect(await typed(s, 3, `/pace deny ${id}`)).toContain(`Denied ${id}: nothing was started.`)
+      expect(s.prompts().some(p => p.includes('/pace deny'))).toBe(false)
+    } finally { s.stop() }
+  })
+
+  test('/pace approve asks the fleet again: a limit reached since the request denies it, saying why', async () => {
+    const s = await live()
+    try {
+      const id = await waitingSpawn(s.root, s.dir)
+      fleetWith(s.dir, 1)
+      expect(await typed(s, 3, `/pace approve ${id}`)).toContain(`Denied ${id}: not started, the fleet is at its most: 1 agent.`)
     } finally { s.stop() }
   })
 })

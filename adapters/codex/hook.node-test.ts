@@ -10,6 +10,7 @@ import { describe, expect, test } from '../../testing/node.ts'
 import { boardCallOf, type BoardToolCall } from '../../core/api.ts'
 import { feedFile, feedOf } from '../../core/host.ts'
 import { callBoard } from '../board-port.ts'
+import { fleetWith, waitingSpawn } from '../../testing/spawn-waiting.ts'
 import { logFile } from '../../core/log.ts'
 import { fakeTmux } from '../../testing/fake-tmux.ts'
 import { shellWords } from '../../testing/shell.ts'
@@ -871,5 +872,28 @@ describe('the person on the board from Codex', () => {
     await callBoard(boardCall('pace_say', { to: 'user', body: 'and the window?', kind: 'question' }), CODEX, dir, Date.now())
     expect(out(run(home, stopAt(dir, 'Done.'))).systemMessage).toContain('2 questions for you')
     expect(out(run(home, promptAt(dir, 'again'))).systemMessage).toBeUndefined()
+  })
+})
+
+describe('the person approves a spawn from Codex', () => {
+  test('a spawn waiting for the person is toasted once', async () => {
+    const dir = repoWork(), home = homeWith()
+    const id = await waitingSpawn(dir, home)
+    expect(out(run(home, promptAt(dir, 'carry on'))).systemMessage).toContain(id)
+    expect(out(run(home, stopAt(dir, 'Done.'))).systemMessage).toBeUndefined()
+  })
+
+  test('/pace deny is the person\'s answer: nothing is started, and the toast does not come back', async () => {
+    const dir = repoWork(), home = homeWith()
+    const id = await waitingSpawn(dir, home)
+    expect(out(run(home, promptAt(dir, `/pace deny ${id}`))).reason).toContain(`Denied ${id}: nothing was started.`)
+    expect(out(run(home, promptAt(dir, 'carry on'))).systemMessage).toBeUndefined()
+  })
+
+  test('/pace approve asks the fleet again: a limit reached since the request denies it, saying why', async () => {
+    const dir = repoWork(), home = homeWith()
+    const id = await waitingSpawn(dir, home)
+    fleetWith(home, 1)
+    expect(out(run(home, promptAt(dir, `/pace approve ${id}`))).reason).toContain(`Denied ${id}: not started, the fleet is at its most: 1 agent.`)
   })
 })
