@@ -24,7 +24,7 @@ import { isJsonPlan } from '../../core/paths.ts'
 import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line } from '../../core/view.ts'
 import { showInSplit } from '../tmux.ts'
 import { stepsOf, planState, type PlanState, HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
-import { boardReading, callBoard, tellBoard, type Session } from '../board-port.ts'
+import { answerBoardSpawn, boardReading, callBoard, tellBoard, type Session } from '../board-port.ts'
 import { startBoardWake } from '../board-wake.ts'
 import { nodeRunHost } from '../run-host.ts'
 import { planGuard, type PlanGuard } from '../plan-guard.ts'
@@ -254,6 +254,7 @@ export default function pace(pi: Pi): void {
       case 'close': case 'preview': return say('Not in pi')
       // The person's say and task are the user's on the board, from nobody
       case 'tell': case 'assign': return void tellBoard(action, ctx.cwd).then(say, e => say('pace: the board could not be written: ' + (e instanceof Error ? e.message : String(e))))
+      case 'approve': case 'deny': return void answerBoardSpawn(action, ctx.cwd).then(say, e => 'pace: the board could not be written: ' + (e instanceof Error ? e.message : String(e)))
       case 'open': {
         if (action.note) say(action.note)
         if (action.surface === 'split') {

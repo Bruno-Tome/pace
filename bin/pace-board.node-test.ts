@@ -95,6 +95,16 @@ describe('pace-board', () => {
     return { code: r.code, answer: JSON.parse(r.out.trim()) as { ok: boolean; text: string } }
   }
 
+  test('the person\'s approval or denial of a spawn reaches the board: one that is none is said so, and what is not a spawn id is refused', async () => {
+    const root = repo()
+    await ask(root, 'sess-1', 'pace_say', { to: 'all', body: 'registering' })
+    for (const kind of ['approve', 'deny']) {
+      const r = await run(JSON.stringify({ user: { kind, spawn: 'nope' }, cwd: root }))
+      expect(r.code).toBe(0)
+      expect(JSON.parse(r.out.trim())).toEqual({ ok: false, text: 'pace: no spawn nope' })
+    }
+  })
+
   test('the person\'s say to an agent is on the board from nobody, and the answer says so', async () => {
     const root = repo()
     await ask(root, 'sess-1', 'pace_say', { to: 'all', body: 'registering' })
@@ -133,7 +143,7 @@ describe('pace-board', () => {
     expect((await ask(root, 'sess-1', 'pace_board')).answer.text).not.toContain('hello')
     const none = await tell(realpathSync(mkdtempSync(join(tmpdir(), 'pace-board-none-'))), 'tell', 'all', 'x')
     expect(none.answer.ok).toBe(false)
-    for (const bad of [{ kind: 'tell', to: 'all' }, { kind: 'dance', to: 'all', body: 'x' }, { kind: 'tell', to: 3, body: 'x' }]) {
+    for (const bad of [{ kind: 'approve' }, { kind: 'deny', spawn: 3 }, { kind: 'tell', to: 'all' }, { kind: 'dance', to: 'all', body: 'x' }, { kind: 'tell', to: 3, body: 'x' }]) {
       const b = await run(JSON.stringify({ user: bad, cwd: root }))
       expect(b.code).toBe(1)
       expect(JSON.parse(b.out).text).toContain('Nothing was changed')

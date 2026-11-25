@@ -190,3 +190,10 @@ test('/pace say and /pace task keep the lines and the indentation of what is sai
   expect(commandOf('task a-claude-1\nfix x\n  - a')).toEqual({ kind: 'task', to: 'a-claude-1', body: 'fix x\n  - a' })
   expect(paceArgsOf('/pace task a-claude-1 fix x\n  - a\n  - b')).toBe('task a-claude-1 fix x\n  - a\n  - b')
 })
+
+test('/pace approve and /pace deny are the person\'s answer to a spawn that waits for them: the spawn named, nothing else', () => {
+  expect(commandOf('approve s1')).toEqual({ kind: 'approve', spawn: 's1' })
+  expect(commandOf('  Deny   s2 ')).toEqual({ kind: 'deny', spawn: 's2' })
+  expect(commandOf('approve')).toEqual({ kind: 'error', text: 'Use /pace approve <spawn>' })
+  expect(commandOf('deny s1 now')).toEqual({ kind: 'error', text: 'Use /pace deny <spawn>' })
+})

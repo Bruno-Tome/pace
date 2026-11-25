@@ -26,7 +26,7 @@ import { appendLog, pruneLog, readFeeds, writeFeed } from '../adapters/log.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
 import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
-import { boardReading, tellBoard } from '../adapters/board-port.ts'
+import { answerBoardSpawn, boardReading, tellBoard } from '../adapters/board-port.ts'
 import { startBoardWake } from '../adapters/board-wake.ts'
 import { keepSteps, readSteps } from '../adapters/plan-steps.ts'
 import { planGuard, type PlanGuard } from '../adapters/plan-guard.ts'
@@ -204,6 +204,7 @@ async function command(id: string, args: string): Promise<string> {
     case 'close': return 'Hermes has no pane of pace\'s own to close'
     case 'preview': return 'Ultra pace\'s preview is not in Hermes yet'
     case 'tell': case 'assign': return tellBoard(a, s.cwd || process.cwd())
+    case 'approve': case 'deny': return answerBoardSpawn(a, s.cwd || process.cwd())
     default: {
       const stored = feed.snapshot.auto ?? null
       const d = await drive(a, {

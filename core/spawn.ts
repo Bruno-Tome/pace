@@ -8,6 +8,16 @@ import type { Hold } from './throttle.ts'
 /** How the harness the requester runs in answers a request for an agent: `auto` approves, `ask` asks the person, `unknown` (a host that cannot say) asks */
 export type HostMode = 'auto' | 'ask' | 'unknown'
 
+/**
+ * The mode of the harness as its host says it, from the host's own setting: Claude Code's permission mode (`bypassPermissions` and `auto` run without asking, the rest ask),
+ * Codex's approval policy (`never` never asks, the others ask). A setting not known, or a host with none to read, is `unknown`, which asks the person.
+ */
+export function hostModeOf(host: string, setting: string | undefined): HostMode {
+  if (host === 'claude') return setting === 'bypassPermissions' || setting === 'auto' ? 'auto' : setting === 'default' || setting === 'acceptEdits' || setting === 'plan' || setting === 'dontAsk' ? 'ask' : 'unknown'
+  if (host === 'codex') return setting === 'never' ? 'auto' : setting === 'untrusted' || setting === 'on-request' || setting === 'on-failure' ? 'ask' : 'unknown'
+  return 'unknown'
+}
+
 /** The mode a started agent runs in: never looser than the mode of whoever started it */
 export type ChildMode = 'auto' | 'ask'
 

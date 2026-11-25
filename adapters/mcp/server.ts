@@ -2,6 +2,7 @@
 // core/tools.ts and the board's seven (a board call goes through `serve`), written out here rather than taken from an SDK, as adapters/acp/ writes ACP. A call is read by `callOf`, answered by stepping the run the
 // host last stored (adapters/mcp/state.ts) and queued for the host's runner, which carries out what the step asks. Pure over its ports: it runs everywhere.
 
+import type { HostMode } from '../../core/spawn.ts'
 import { BOARD_TOOLS, boardCallOf, callOf, isBoardTool, NO_RUN, step, TOOLS, type BoardToolCall, type RunEvent, type ToolResult } from '../../core/api.ts'
 import { enqueue, seenRun, type Files } from './state.ts'
 
@@ -30,10 +31,10 @@ export function callTool(files: Files, dir: string, key: string, name: string, i
 export type Session = { host: string; provider: string; session: string | null; pane: string | null }
 
 /** Who calls and from where, as the board needs it (adapters/mcp/session.ts reads it from the environment) */
-export type At = { session: Session; cwd: string }
+export type At = { session: Session; cwd: string; mode?: HostMode }
 
 /** What answers a board call for a session in a folder: on a Node host, adapters/board-port.ts's callBoard, given by the bin so that this module stays free of Node and its tests run in the engine too */
-export type BoardCall = (call: BoardToolCall, session: Session, cwd: string, now: number) => Promise<ToolResult>
+export type BoardCall = (call: BoardToolCall, session: Session, cwd: string, now: number, mode?: HostMode) => Promise<ToolResult>
 
 /** One message in, the reply out (none for a notification): a board call is answered on the repo's board before any run file is looked for, since a board works with no run on; the rest is `handle` */
 export async function serve(files: Files, dir: string, key: string, line: string, now: number, at: At, board: BoardCall): Promise<Rpc | undefined> {
@@ -42,7 +43,7 @@ export async function serve(files: Files, dir: string, key: string, line: string
   const name = m?.method === 'tools/call' ? m.params?.name : undefined
   if (m?.id === undefined || typeof name !== 'string' || !isBoardTool(name)) return handle(files, dir, key, line, now)
   const c = boardCallOf(name, m.params.arguments ?? {})
-  return reply(m.id, asContent('result' in c ? c.result : await board(c.call, at.session, at.cwd, now)))
+  return reply(m.id, asContent('result' in c ? c.result : await board(c.call, at.session, at.cwd, now, at.mode)))
 }
 
 /** One message in, the reply out (none for a notification) */

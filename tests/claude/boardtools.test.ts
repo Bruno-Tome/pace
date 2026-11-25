@@ -108,6 +108,19 @@ test('every board tool but pace_board goes through the bin, with no run on', asy
   expect(b.starts.map(s => JSON.parse(s.stdin!).name)).toEqual(Object.keys(inputs))
 })
 
+test('the permission mode the call came in is told to the bin as the mode of the harness, and never reaches the input of the tool', async ($, on) => {
+  const b = bin()
+  const w = worldWith(on, b)
+  w.git.commonDir = COMMON
+  await start($)
+  expect(((await call($, 'pace_inbox', {}, { permission_mode: 'bypassPermissions' })) as any).result).toBe('said it')
+  expect(((await call($, 'pace_inbox', {}, { permission_mode: 'default' })) as any).result).toBe('said it')
+  await call($, 'pace_inbox', {})
+  const sent = b.starts.map(s => JSON.parse(s.stdin!))
+  expect(sent.map(s => s.mode)).toEqual(['auto', 'ask', undefined])
+  expect(sent.every(s => !('permission_mode' in s.input))).toBe(true)
+})
+
 test('a refusal the bin prints is the answer, a denial', async ($, on) => {
   const b = bin()
   b.answer.exitCode = 1

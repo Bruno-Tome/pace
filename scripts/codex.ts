@@ -18,7 +18,7 @@ export const skillText = (template: string, repo: string): string => template.re
 
 /** What to add to config.toml for pace's tools as an MCP server: the path a TOML string, whatever it holds */
 export const mcpLines = (codex: string, repo: string): string =>
-  `\nTo let Codex call pace's tools, add this to ${join(codex, 'config.toml')}:\n\n[mcp_servers.pace]\ncommand = "node"\nargs = [${JSON.stringify(join(repo, 'bin/pace-mcp.ts'))}]\nenv = { PACE_MCP_KEY = "codex" }\n`
+  `\nTo let Codex call pace's tools, add this to ${join(codex, 'config.toml')}:\n\n[mcp_servers.pace]\ncommand = "node"\nargs = [${JSON.stringify(join(repo, 'bin/pace-mcp.ts'))}]\nenv = { PACE_MCP_KEY = "codex", PACE_PERMISSION = "on-request" }\n\nPACE_PERMISSION is the approval_policy of that file: with "never" pace_spawn starts an agent at once, with any other it asks you first (/pace approve s7, /pace deny s7).\n`
 
 function install(): void {
   const codex = join(homedir(), '.codex')

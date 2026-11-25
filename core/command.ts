@@ -9,7 +9,7 @@ export const DEFAULT_PLAN = 'ROADMAP.md'
 export const AUTO_TURNS = 40
 export const ULTRA_TURNS = 80
 
-export const USAGE = 'split | pane | window | band | fleet | activity | refresh | status | timeline | close | on | off | auto [plan] [turns] | auto off | auto resume | auto burst [off] | auto ignore <model> [off] | ultra [plan] [turns] [floor..ceiling] | ultra off | ultra resume | ultra preview | plan [file] [file] | hide | show | line on | line off | warm compact | warm ping | warm off | say <agent|all> <text> | task <agent|role> <brief>'
+export const USAGE = 'split | pane | window | band | fleet | activity | refresh | status | timeline | close | on | off | auto [plan] [turns] | auto off | auto resume | auto burst [off] | auto ignore <model> [off] | ultra [plan] [turns] [floor..ceiling] | ultra off | ultra resume | ultra preview | plan [file] [file] | hide | show | line on | line off | warm compact | warm ping | warm off | say <agent|all> <text> | task <agent|role> <brief> | approve <spawn> | deny <spawn>'
 
 /** Where a view opens: '' for the host's own choice */
 export type ViewWhere = '' | 'split' | 'pane' | 'window' | 'band' | 'fleet' | 'activity'
@@ -31,6 +31,8 @@ export type PaceCommand =
   | { kind: 'ignore'; model: string; on: boolean }
   /** The person's words to the board (ADR 0031): to an agent, all or a role; and a brief for an agent or a role */
   | { kind: 'say' | 'task'; to: string; body: string }
+  /** The person's answer to a spawn that waits for them */
+  | { kind: 'approve' | 'deny'; spawn: string }
   | { kind: 'error'; text: string }
 
 const VIEWS: readonly ViewWhere[] = ['', 'split', 'pane', 'window', 'band', 'fleet', 'activity']
@@ -64,6 +66,11 @@ const ULTRA_USAGE = 'Use /pace ultra [plan file] [turns] [floor..ceiling], /pace
 const IGNORE_USAGE = 'Use /pace auto ignore <model> [off]'
 const SAY_USAGE = 'Use /pace say <agent|all|role:name> <text>'
 const TASK_USAGE = 'Use /pace task <agent|role> <brief>'
+
+/** `approve <spawn>` and `deny <spawn>`: the one word after it is the spawn's id; whether it waits for the person is the board's to say */
+function answerOf(kind: 'approve' | 'deny', rest: string): PaceCommand {
+  return /^\S+$/.test(rest) ? { kind, spawn: rest } : { kind: 'error', text: `Use /pace ${kind} <spawn>` }
+}
 
 /** `say <to> <words>` and `task <to> <brief>`: who it is for is the first word and the rest is what is said, which keeps its case and its words; whether `to` is an agent, all or a role the board says */
 function toBoard(kind: 'say' | 'task', rest: string): PaceCommand {
@@ -130,6 +137,8 @@ export function commandOf(args: string): PaceCommand {
   if (arg === 'ultra' || arg.startsWith('ultra ')) return ultraOf(raw.slice(5).trim())
   if (arg === 'say' || arg.startsWith('say ')) return toBoard('say', text.slice(4).trim())
   if (arg === 'task' || arg.startsWith('task ')) return toBoard('task', text.slice(5).trim())
+  if (arg === 'approve' || arg.startsWith('approve ')) return answerOf('approve', text.slice(8).trim())
+  if (arg === 'deny' || arg.startsWith('deny ')) return answerOf('deny', text.slice(4).trim())
   return { kind: 'error', text: `Unknown argument "${arg}": use ${USAGE}` }
 }
 

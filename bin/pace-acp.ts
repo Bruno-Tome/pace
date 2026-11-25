@@ -26,7 +26,7 @@ import { answerPrompt, fromAgent, fromClient, PROXY_START, sendPrompt, setOption
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
 import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
-import { boardReading, tellBoard } from '../adapters/board-port.ts'
+import { answerBoardSpawn, boardReading, tellBoard } from '../adapters/board-port.ts'
 import { startBoardWake } from '../adapters/board-wake.ts'
 import { keepSteps, readSteps } from '../adapters/plan-steps.ts'
 import { planGuard, type PlanGuard } from '../adapters/plan-guard.ts'
@@ -244,6 +244,7 @@ async function paceCommand(session: string, args: string): Promise<string> {
     case 'close': return 'ACP has no pane of pace\'s own to close'
     case 'preview': return 'Ultra pace\'s preview is not over ACP yet'
     case 'tell': case 'assign': return tellBoard(a, sessions.get(session)?.cwd ?? process.cwd())
+    case 'approve': case 'deny': return answerBoardSpawn(a, sessions.get(session)?.cwd ?? process.cwd())
     default: {
       const cwd = sessions.get(session)?.cwd ?? process.cwd()
       const d = await drive(a, {

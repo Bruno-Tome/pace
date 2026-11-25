@@ -22,7 +22,7 @@ function repo(): string {
 }
 // No run file anywhere: the files port holds nothing
 const none: Files = { read: () => undefined, write: () => {}, append: () => {} }
-const rpc = async (at: ReturnType<typeof atOf>, method: string, params?: unknown) => (await serve(none, '/mcp', 'k', JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), 1_000_000, at, callBoard))!
+const rpc = async (at: ReturnType<typeof atOf>, method: string, params?: unknown) => (await serve(none, '/mcp', 'k', JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), 1_000_000, at, (c, s, d, n, mode) => callBoard(c, s, d, n, mode ? { mode } : {})))!
 const call = async (at: ReturnType<typeof atOf>, name: string, args: unknown): Promise<{ text: string; isError: boolean }> => {
   const r: any = (await rpc(at, 'tools/call', { name, arguments: args })).result
   return { text: r.content[0].text, isError: r.isError }
@@ -71,6 +71,13 @@ describe('the MCP server and the board', () => {
 describe('the environment of pace-mcp as a session', () => {
   test('is its host, provider, session, pane and folder', () => {
     expect(atOf({ PACE_HOST: 'codex', PACE_PROVIDER: 'openai', PACE_SESSION: 's1', TMUX_PANE: '%3', PACE_CWD: '/work' }, '/srv')).toEqual({ session: { host: 'codex', provider: 'openai', session: 's1', pane: '%3' }, cwd: '/work' })
+  })
+
+  test('carries the mode of the harness where the host names its own setting and it means one (PACE_PERMISSION)', () => {
+    expect(atOf({ PACE_MCP_KEY: 'codex', PACE_PERMISSION: 'never' }, '/srv').mode).toBe('auto')
+    expect(atOf({ PACE_MCP_KEY: 'codex', PACE_PERMISSION: 'on-request' }, '/srv').mode).toBe('ask')
+    expect('mode' in atOf({ PACE_MCP_KEY: 'codex' }, '/srv')).toBe(false)
+    expect('mode' in atOf({ PACE_MCP_KEY: 'hermes', PACE_PERMISSION: 'auto' }, '/srv')).toBe(false)
   })
 
   test('defaults: the host from the key, the provider from the host, no session, no pane, the server\'s folder', () => {

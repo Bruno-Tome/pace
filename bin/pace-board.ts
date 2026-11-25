@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 
 import { boardCallOf, type ToolResult } from '../core/api.ts'
 import type { HostMode } from '../core/spawn.ts'
-import { callBoard, tellBoard, type Session } from '../adapters/board-port.ts'
+import { answerBoardSpawn, callBoard, tellBoard, type Session } from '../adapters/board-port.ts'
 
 const refuse = (why: string): never => {
   process.stdout.write(JSON.stringify({ ok: false, text: why + ' Nothing was changed.' } satisfies ToolResult) + '\n')
@@ -25,7 +25,13 @@ try {
 }
 const user = given.user as Record<string, unknown> | undefined
 if (user !== undefined) {
-  if (!isText(given.cwd) || !user || typeof user !== 'object' || (user.kind !== 'tell' && user.kind !== 'assign') || !isText(user.to) || !isText(user.body)) refuse("The person's words lack their kind, who they are for, their text or the folder.")
+  if (!isText(given.cwd) || !user || typeof user !== 'object' || (user.kind !== 'tell' && user.kind !== 'assign' && user.kind !== 'approve' && user.kind !== 'deny')) refuse("The person's words lack their kind, who they are for, their text or the folder.")
+  else if (user.kind === 'approve' || user.kind === 'deny') {
+    if (typeof user.spawn !== 'string' || !user.spawn) refuse("The person's answer lacks the spawn it is for.")
+    const text = await answerBoardSpawn({ kind: user.kind, spawn: user.spawn as string }, given.cwd as string)
+    process.stdout.write(JSON.stringify({ ok: /^(Approved|Denied) /.test(text), text }) + '\n')
+    process.exit(0)
+  } else if (!isText(user.to) || !isText(user.body)) refuse("The person's words lack their kind, who they are for, their text or the folder.")
   const text = await tellBoard({ kind: user.kind as 'tell' | 'assign', to: user.to as string, body: user.body as string }, given.cwd as string)
   // tellBoard answers in words; what it made starts with what it did, and a refusal is the board's own words
   process.stdout.write(JSON.stringify({ ok: /^(Said to|Answered|Handed) /.test(text), text }) + '\n')

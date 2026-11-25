@@ -377,6 +377,7 @@ A tick goes to `run.json` and never into `plan.json`, so the plan in git does no
 | `/pace auto ignore <model>`, `auto ignore <model> off` | The run decides without that model's own week (`fable`, or a model id); the band still shows it |
 | `/pace say <agent|all> <text>` | Say something to the board as yourself: to one agent by its id, to all, or to a role (`role:reviewer`). To an agent that asked you something, it is the answer. Agents read it with `pace_inbox`, as a request they may refuse |
 | `/pace task <agent|role> <brief>` | Hand work to an agent (its id, like `a-codex-2`) or to any agent of a role (`implementer`): a task from you on the board, taken with `pace_claim` |
+| `/pace approve <spawn>`, `deny <spawn>` | Answer an agent's request for another agent (`s7`) that waits for you: `approve` starts it, in a mode no looser than the harness's, `deny` starts nothing. The agent that asked can wait on it with `pace_wait` |
 | `/pace ultra [plan] [turns] [floor..ceiling]`, `ultra off`, `ultra resume` | Ultra pace: works toward the plan's goal until its check passes |
 | `/pace timeline` | The plans' timelines in a split under the Pace split while one is open (again: closes it), else as `/pace plan` opens them; the split's `[t]` button |
 | `/pace plan [file] [file]` | The plan's timeline in a sidebar (a tmux split, or a pane): the files named, side by side for two; else the roadmap beside an ultra run's plan, auto mode's plan, or `ROADMAP.md` |

@@ -27,6 +27,9 @@ describe('node scripts/codex.ts install', () => {
     expect(r.stdout).toContain('[mcp_servers.pace]')
     expect(r.stdout).toContain(`args = ["${join(root, 'bin/pace-mcp.ts')}"]`)
     expect(r.stdout).toContain('PACE_MCP_KEY = "codex"')
+    // The harness's mode, for pace_spawn: the approval policy of config.toml, said as the cautious one that asks until the person sets theirs
+    expect(r.stdout).toContain('PACE_PERMISSION = "on-request"')
+    expect(r.stdout).toContain('approval_policy')
     expect(existsSync(join(home, '.codex/config.toml'))).toBe(false)
   })
 })

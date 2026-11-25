@@ -18,5 +18,5 @@ const at = atOf(process.env, process.cwd())
 
 createInterface({ input: process.stdin }).on('line', line => {
   if (!line.trim()) return
-  void serve(files, dir, key, line, Date.now(), at, callBoard).then(out => { if (out) process.stdout.write(JSON.stringify(out) + '\n') })
+  void serve(files, dir, key, line, Date.now(), at, (call, who, cwd, now, mode) => callBoard(call, who, cwd, now, mode ? { mode } : {})).then(out => { if (out) process.stdout.write(JSON.stringify(out) + '\n') })
 })

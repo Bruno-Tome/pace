@@ -277,6 +277,13 @@ describe('a step\'s effects, carried out through the host\'s port', () => {
     }
   })
 
+  test('an approval and a denial of a spawn are the same action on every host: the spawn they answer', () => {
+    for (const h of [claude, codex, pi, agy]) {
+      expect(route({ kind: 'approve', spawn: 's1' }, h)).toEqual({ kind: 'approve', spawn: 's1' })
+      expect(route({ kind: 'deny', spawn: 's1' }, h)).toEqual({ kind: 'deny', spawn: 's1' })
+    }
+  })
+
   test('the API reaches the board\'s tools: their list, how a call is read, and what carries it out on a board', () => {
     expect([typeof boardtools.boardTool, typeof boardtools.secretIn, typeof boardtools.BOARD_PROTOCOL]).toEqual(['function', 'function', 'string'])
     expect([BOARD_TOOLS.length, typeof boardCallOf, typeof isBoardTool]).toEqual([7, 'function', 'function'])

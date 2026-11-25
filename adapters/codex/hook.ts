@@ -36,7 +36,7 @@ import { inboxFrom, readRunFile, runPath, type RunFile } from '../mcp/state.ts'
 import { commandLine, paneOfEnv } from '../../core/tmux.ts'
 import { hostKeyOf } from '../../core/viewspec.ts'
 import { showInSplit } from '../tmux.ts'
-import { boardReading, tellBoard } from '../board-port.ts'
+import { answerBoardSpawn, boardReading, tellBoard } from '../board-port.ts'
 import { carry, codexWho, dueEvents, fileIO, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
 import { codexMetered, hookInputOf, nextFeed, rolloutOf, type HookInput, type RolloutLast } from './rollout.ts'
 
@@ -361,6 +361,7 @@ async function command(home: string, feed: PaceFeed, args: string, cwd: string):
     case 'ultra': case 'preview': return block('Ultra pace is not in Codex')
     // The person's say and task are the user's on the board, from nobody
     case 'tell': case 'assign': return block(await tellBoard(a, cwd).catch(e => 'pace: the board could not be written: ' + (e instanceof Error ? e.message : String(e))))
+    case 'approve': case 'deny': return block(await answerBoardSpawn(a, cwd).catch(e => 'pace: the board could not be written: ' + (e instanceof Error ? e.message : String(e))))
     default: {
       const d = await drive(a, {
         cwd, now: Date.now(), stored: feed.snapshot.auto ?? null,

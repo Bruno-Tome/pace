@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { boardCallOf, type BoardToolCall } from '../core/api.ts'
-import { boardReading, callBoard, tellBoard, whereIs } from './board-port.ts'
+import { answerBoardSpawn, boardReading, callBoard, tellBoard, whereIs } from './board-port.ts'
 import type { SpawnPort } from './spawn.ts'
 import { defaultFleet } from '../core/fleetfile.ts'
 import { MACHINE_FLEET_FILE } from '../core/paths.ts'
@@ -163,6 +163,27 @@ describe('pace_spawn on a Node host', () => {
     expect(calls).toEqual(['window ' + root])
     const view = await callBoard(call('pace_board', {}), CLAUDE, root, 2000, { home: h, port })
     expect(view.text).toContain('a-claude-2')
+  })
+
+  test('the person approves a waiting spawn: it is decided by the user, carried out through the port, and the agent is on the board', async () => {
+    const root = repo(), h = home(), { port, calls } = fakePort()
+    const r = await callBoard(call('pace_spawn', spawn), CLAUDE, root, 1000, { home: h, port })
+    const id = /(\S+) waits for the user/.exec(r.text)![1]!
+    const said = await answerBoardSpawn({ kind: 'approve', spawn: id }, root, 2000, { home: h, port })
+    expect(said).toContain('Started a-claude-2')
+    expect(calls).toEqual(['window ' + root])
+    const view = await callBoard(call('pace_board', {}), CLAUDE, root, 3000, { home: h, port })
+    expect(view.text).toContain('a-claude-2')
+    expect(await answerBoardSpawn({ kind: 'approve', spawn: id }, root, 4000, { home: h, port })).toBe(`pace: ${id} is started, not waiting for the person`)
+  })
+
+  test('the person denies a waiting spawn: nothing is started; a spawn that is none is said so', async () => {
+    const root = repo(), h = home(), { port, calls } = fakePort()
+    const r = await callBoard(call('pace_spawn', spawn), CLAUDE, root, 1000, { home: h, port })
+    const id = /(\S+) waits for the user/.exec(r.text)![1]!
+    expect(await answerBoardSpawn({ kind: 'deny', spawn: id }, root, 2000, { home: h, port })).toBe(`Denied ${id}: nothing was started.`)
+    expect(calls).toEqual([])
+    expect(await answerBoardSpawn({ kind: 'deny', spawn: 'nope' }, root, 3000, { home: h, port })).toBe('pace: no spawn nope')
   })
 
   test("asks the host for the room of the template's provider", async () => {

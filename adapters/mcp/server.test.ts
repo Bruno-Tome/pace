@@ -249,6 +249,14 @@ describe('serve: a board call goes to what answers the board, and nothing else d
     expect(asked).toEqual([[{ tool: 'pace_say', to: 'all', body: 'hi', kind: 'note' }, at.session, '/repo', T]])
   })
 
+  test('hands the board the mode of the harness when the session has one, and none otherwise', async () => {
+    const modes: unknown[] = []
+    const spy: BoardCall = async (_c, _s, _d, _n, mode) => { modes.push(mode); return { ok: true, text: 'x' } }
+    await serve(memory(), D, K, line('pace_say', { to: 'all', body: 'hi' }), T, { ...at, mode: 'auto' }, spy)
+    await serve(memory(), D, K, line('pace_say', { to: 'all', body: 'hi' }), T, at, spy)
+    expect(modes).toEqual(['auto', undefined])
+  })
+
   test('refuses a call that fails its schema without asking the board, and leaves a run tool and any other message to handle', async () => {
     asked.length = 0
     const bad: any = await serve(memory(), D, K, line('pace_say', { to: 'nobody', body: 'hi' }), T, at, board)

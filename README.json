@@ -517,6 +517,10 @@
               "Hand work to an agent (its id, like `a-codex-2`) or to any agent of a role (`implementer`): a task from you on the board, taken with `pace_claim`"
             ],
             [
+              "`/pace approve <spawn>`, `deny <spawn>`",
+              "Answer an agent's request for another agent (`s7`) that waits for you: `approve` starts it, in a mode no looser than the harness's, `deny` starts nothing. The agent that asked can wait on it with `pace_wait`"
+            ],
+            [
               "`/pace ultra [plan] [turns] [floor..ceiling]`, `ultra off`, `ultra resume`",
               "Ultra pace: works toward the plan's goal until its check passes"
             ],

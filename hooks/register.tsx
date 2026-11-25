@@ -19,6 +19,7 @@ import type { ElementConstructor, EngineInterface as Engine, Register, RenderEle
 import type { Pace, PaceAuto, PacePolicy, PaceCacheInfo, PaceCacheTtl, PaceGear, PaceSnapshot, PacePrefs, PaceReading, PaceSample, PaceSpend, PaceUltra, PaceWarmMode } from '../types'
 import { alertsOf } from '../core/alerts.ts'
 import { AUTO_TURNS, commandOf, DEFAULT_PLAN, ULTRA_TURNS, USAGE, type PaceCommand } from '../core/command.ts'
+import { hostModeOf, type HostMode } from '../core/spawn.ts'
 import { CHECK_FAILS, QUIET_REVIEWS, REVIEW_EVERY, resolvePlan, recallRun, guardPlanText, lacksOf, planEditDenied, planFacts, planMoved, planState, underway, type PlanState, CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, type RunEngine, route, ACTIVITY_WHERE, callOf, clearedBy, idle, markerEvents, NO_RUN, rearm, runEffects, runner, TOOLS, autoOfRun, runOfAuto, roomRunOf, type Runner, type Run, type RunEvent, type RunHost, liveOf, answerQuestions, askedAbout, HANDOFF_FILE, ignoreText, neverAnswerMessage, protocol, effortFor, upkeep, warmModeFor, isReviewer, mainModelFor, notchName, requestModel, spawnAllowed, startingGear, subagentModelFor, fanoutPrompt, ultraProtocol, type Host, type PaceAction, type Surface, BOARD_TOOLS, boardCallOf, isBoardTool, boardtools, board as boards, type BoardToolCall } from '../core/api.ts'
 import { accountId, numbered, type Accounts } from '../core/account.ts'
 import { FEED_STALE, FEEDS_DIR, feedFile, feedOf as parseFeed, type PaceFeed } from '../core/host.ts'
@@ -1144,11 +1145,13 @@ const refusedBoard = (words: string): { ok: boolean; text: string } => ({ ok: fa
  * common directory: a read (pace_board) is made here from the file, a write by bin/pace-board.ts, since the engine can neither lock nor rename a file.
  */
 async function boardTool($: Engine, name: string, e: Record<string, unknown>): Promise<{ result: string } | { deny: string }> {
-  const { tool: _tool, tool_use_id: _id, consent: _consent, agentId, ...input } = e
+  // The permission mode the call came in is the harness's own word on whether it asks: told to the bin as the mode, and not an argument of the tool
+  const { tool: _tool, tool_use_id: _id, consent: _consent, agentId, permission_mode: permission, permissionMode: camel, ...input } = e
+  const mode = hostModeOf('claude', typeof permission === 'string' ? permission : typeof camel === 'string' ? camel : undefined)
   const read = boardCallOf(name, input, typeof agentId === 'string' ? agentId : undefined)
   if ('result' in read) return { deny: read.result.text }
   const who = { host: 'claude', provider: 'claude', session: await $.session.id().catch(() => null), pane: (await terminalOf($)) ?? null }
-  const answer = !cwd ? refusedBoard("The session's folder is not known, and the board is the repo's.") : read.call.tool === 'pace_board' ? await boardRead($, read.call, who) : await boardWrite($, name, input, who)
+  const answer = !cwd ? refusedBoard("The session's folder is not known, and the board is the repo's.") : read.call.tool === 'pace_board' ? await boardRead($, read.call, who) : await boardWrite($, name, input, who, mode)
   return answer.ok ? { result: answer.text } : { deny: answer.text }
 }
 
@@ -1246,14 +1249,20 @@ async function boardRead($: Engine, call: BoardToolCall, who: BoardCaller): Prom
 }
 
 /** Any other board tool, written by the Node bin: it answers the whole call (adapters/board-port.ts) as one JSON line, {ok, text} */
-async function boardWrite($: Engine, name: string, input: Record<string, unknown>, who: BoardCaller): Promise<{ ok: boolean; text: string }> {
-  return viaBoardBin($, { name, input, who, cwd })
+async function boardWrite($: Engine, name: string, input: Record<string, unknown>, who: BoardCaller, mode: HostMode = 'unknown'): Promise<{ ok: boolean; text: string }> {
+  return viaBoardBin($, { name, input, who, cwd, ...(mode === 'unknown' ? {} : { mode }) })
 }
 
 /** The person's say or task (/pace say, /pace task), written by the same bin as the person's: its answer is what the person is told */
 async function tellViaBin($: Engine, a: { kind: 'tell' | 'assign'; to: string; body: string }): Promise<string> {
   if (!cwd) return refusedBoard("The session's folder is not known, and the board is the repo's.").text
   return (await viaBoardBin($, { user: { kind: a.kind, to: a.to, body: a.body }, cwd })).text
+}
+
+/** The person's approval or denial of a spawn (/pace approve, /pace deny), carried out by the same bin: it starts the agent, which the engine cannot */
+async function answerViaBin($: Engine, a: { kind: 'approve' | 'deny'; spawn: string }): Promise<string> {
+  if (!cwd) return refusedBoard("The session's folder is not known, and the board is the repo's.").text
+  return (await viaBoardBin($, { user: { kind: a.kind, spawn: a.spawn }, cwd })).text
 }
 
 async function viaBoardBin($: Engine, payload: Record<string, unknown>): Promise<{ ok: boolean; text: string }> {
@@ -1784,6 +1793,7 @@ async function paceCommand($: Engine, args: string, columns: number): Promise<st
     case 'status': return statusCommand($)
     // The person's say and task: on the board as the person, written by the Node bin
     case 'tell': case 'assign': return tellViaBin($, a)
+    case 'approve': case 'deny': return answerViaBin($, a)
     case 'auto': return autoCommand($, a.plan, a.max, a.turnsGiven === true)
     case 'ultra': return ultraCommand($, a)
     case 'preview': return previewCommand($)

@@ -10,7 +10,7 @@ import { board, boardtools, type BoardReading, type BoardToolCall, type PaceActi
 import type { HostMode, SpawnRoom } from '../core/spawn.ts'
 import { readBoardStore, updateBoard } from './board-store.ts'
 import { readFleetFiles } from './fleet-store.ts'
-import { nodeSpawnPort, startSpawn, type SpawnPort } from './spawn.ts'
+import { answerSpawn, nodeSpawnPort, startSpawn, type SpawnPort } from './spawn.ts'
 
 /** The board of the repo `cwd` is in, on disk, as the tools reach it */
 export const nodeBoardPort = (cwd: string): boardtools.BoardPort => ({ update: change => updateBoard(cwd, change), read: () => readBoardStore(cwd) })
@@ -49,6 +49,18 @@ export async function tellBoard(action: Extract<PaceAction, { kind: 'tell' | 'as
     return m?.kind === 'answer' ? `Answered ${action.to}'s question (${r.id}): it is in its inbox.` : `Said to ${action.to} (${r.id}).`
   }
   return `Handed ${r.id} to ${/^a-[a-z0-9]+-\d+$/.test(action.to) ? action.to : 'the role ' + action.to}: a handoff is in ${/^a-[a-z0-9]+-\d+$/.test(action.to) ? 'its inbox' : "its role's inboxes"}.`
+}
+
+/**
+ * The person's approval or denial of a spawn that waits for them (what /pace approve and /pace deny route to), on the board of the repo a folder is in: an approval is carried
+ * out at once (the agent is started in mode ask), a denial starts nothing; what happened, or why not, in words for the person
+ */
+export async function answerBoardSpawn(action: Extract<PaceAction, { kind: 'approve' | 'deny' }>, cwd: string, now: number = Date.now(), host: SpawnHost = {}): Promise<string> {
+  const port = nodeBoardPort(cwd)
+  const r = await answerSpawn({ port: host.port ?? nodeSpawnPort(), board: port, fleet: await nodeSpawning({ worktree: cwd, now }, port, host).fleet(), repoRoot: repoRootOf(cwd), spawn: action.spawn, now, approve: action.kind === 'approve' })
+  if (!r.ok) return 'pace: ' + r.why
+  if (r.approved === false) return `Denied ${action.spawn}: nothing was started.`
+  return `Approved ${action.spawn}. Started ${r.agent} in pane ${r.pane}.`
 }
 
 /** What a host says of itself for `pace_spawn`: the mode of its harness (`unknown` where it cannot say, which asks the person), what it can read of a provider's quotas (none where it cannot), and, for a test, the home the machine's fleet is read from and the port that starts the agent */

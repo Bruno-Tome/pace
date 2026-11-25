@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { emptyBoard, type Agent, type Board, type Spawn, type Task } from '../core/board.ts'
 import { defaultFleet, type Fleet, type Host, type Template } from '../core/fleetfile.ts'
-import { canSpawn, firstPrompt, safeName, startArgv, worktreeOf, type Started, type HostMode, type SpawnDecision, type SpawnRequest, type SpawnRoom } from '../core/spawn.ts'
+import { canSpawn, firstPrompt, hostModeOf, safeName, startArgv, worktreeOf, type Started, type HostMode, type SpawnDecision, type SpawnRequest, type SpawnRoom } from '../core/spawn.ts'
 
 const NOW = Date.UTC(2026, 10, 25, 12)
 const HOUR = 3600_000
@@ -222,5 +222,27 @@ describe('carrying a spawn out', () => {
     expect(p.length < 4000).toBe(true)
     expect(p).toContain('…\nClaim it with pace_claim')
     expect(firstPrompt(null, null, { why: 'y'.repeat(9000) } as Spawn).length < 4000).toBe(true)
+  })
+})
+
+describe('hostModeOf: what a host says of its own harness', () => {
+  test('Claude Code: a bypass or auto permission mode is auto, any other asks, none is unknown', () => {
+    expect(hostModeOf('claude', 'bypassPermissions')).toBe('auto')
+    expect(hostModeOf('claude', 'auto')).toBe('auto')
+    for (const m of ['default', 'acceptEdits', 'plan', 'dontAsk']) expect(hostModeOf('claude', m)).toBe('ask')
+    expect(hostModeOf('claude', undefined)).toBe('unknown')
+    expect(hostModeOf('claude', 'something-new')).toBe('unknown')
+  })
+
+  test('Codex: an approval policy of never is auto, the policies that ask are ask, anything else is unknown', () => {
+    expect(hostModeOf('codex', 'never')).toBe('auto')
+    for (const p of ['untrusted', 'on-request', 'on-failure']) expect(hostModeOf('codex', p)).toBe('ask')
+    expect(hostModeOf('codex', undefined)).toBe('unknown')
+    expect(hostModeOf('codex', 'granular')).toBe('unknown')
+  })
+
+  test('a host with no setting to read is unknown, whatever it says', () => {
+    expect(hostModeOf('pi', 'never')).toBe('unknown')
+    expect(hostModeOf('hermes', 'auto')).toBe('unknown')
   })
 })
