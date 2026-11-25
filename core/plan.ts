@@ -11,7 +11,12 @@ export type StepState = 'done' | 'now' | 'next'
  * One step of the plan; `section` is the heading it sits under, null above the first. `parallel`: marked
  * `(parallel)`, so it may go to a subagent; left out on a step that is not, so the state file is unchanged.
  */
-export type Step = { text: string; state: StepState; section: string | null; parallel?: true; substeps?: readonly SubStep[] }
+export type Step = {
+  text: string; state: StepState; section: string | null; parallel?: true; substeps?: readonly SubStep[]
+  /** A step of a plan file that goes to the fleet (its id, and the template it is started as); left out of any other, so the steps of a Markdown plan are as they were */
+  id?: string
+  agent?: { where: 'subagent' | 'fleet'; use: string | null }
+}
 
 /** A sub-step of a step of a plan file, with where the run file has it: a step is done only when all of its sub-steps are; left out of a step that has none (a Markdown plan's steps never do) */
 export type SubStep = { id: string; title: string; state: 'done' | 'next' }

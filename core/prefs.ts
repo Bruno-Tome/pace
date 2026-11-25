@@ -184,6 +184,12 @@ function waitOf(v: unknown): PaceRun['wait'] {
  * The run's own state as stored under `PaceAuto.run`, or null where it does not parse (the run is then driven by the markers, as an older pace's was);
  * a wait that does not parse is left out, the rest kept
  */
+/** The step a run holds for the fleet as stored: its title, id and template, and whether it was asked for and answered; none where it does not parse */
+function fleetOf(v: unknown): PaceRun['fleet'] {
+  if (!isObject(v) || !isId(v.step) || !isId(v.id) || !isId(v.use)) return undefined
+  return { step: v.step, id: v.id, use: v.use, ...(v.asked === true ? { asked: true as const } : {}), ...(v.answered === true ? { answered: true as const } : {}) }
+}
+
 export function runOf(v: unknown): PaceRun | null {
   if (!isObject(v) || v.v !== 1 || (v.mode !== 'auto' && v.mode !== 'ultra') || typeof v.plan !== 'string' || !RUN_PHASES.includes(v.phase as PaceRun['phase'])) return null
   if (!isCount(v.turns) || !isCount(v.max) || !isCount(v.stalls) || !isCount(v.waitSeq) || !isCount(v.reviews) || !isCount(v.done)) return null
@@ -211,6 +217,7 @@ export function runOf(v: unknown): PaceRun | null {
     ...(seen ? { seen } : {}),
     ...(policy ? { policy } : {}),
     ...(isStrings(v.parallel) ? { parallel: v.parallel } : {}),
+    ...(fleetOf(v.fleet) ? { fleet: fleetOf(v.fleet)! } : {}),
     ...(typeof v.model === 'string' ? { model: v.model } : {}),
     ...(EFFORTS.includes(v.effort as PaceGear['effort']) ? { effort: v.effort as PaceGear['effort'] } : {}),
     ...(v.verify === true ? { verify: true as const } : {}),

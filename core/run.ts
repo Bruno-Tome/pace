@@ -20,7 +20,7 @@ import {
 import {
   closingPrompt, gearNote, integratePrompt, planPrompt, reviewPrompt, REVIEW_EVERY, verifyPrompt, workPrompt,
 } from './ultra.ts'
-import { clearedBy, describeItem, endsAtMax, type WaitItem } from './waits.ts'
+import { clearedBy, describeItem, endsAtMax, WAIT_MAX_S, type WaitItem } from './waits.ts'
 
 /** Failed checks in a row, and reviews in a row with no new step done, before an ultra pace run stops */
 const WAIT_CHECK = 15 * 60_000
@@ -141,6 +141,8 @@ export type RunEvent = { at: number } & (
   /** `started`: the steps whose subagents started (one that came back with no id, a remote one, is still out; the check-in covers it); absent: those with an id */
   | { kind: 'agents'; ids: string[]; started?: string[] }
   | { kind: 'report'; agentId: string }
+  /** What came of asking the fleet for step `id` (an `assign` effect): the task it was delegated as, or the spawn waiting for the person, or why it could not go */
+  | { kind: 'assigned'; id: string; task?: string; spawn?: string; refused?: string }
   /** An item of the wait `id` cleared, or reached its maximum */
   /** `quiet`: cleared by a turn the engine starts for it, which says so itself: no prompt of pace's says it again */
   | { kind: 'wait.item'; id: string; index: number; text: string; timedOut?: boolean; quiet?: true }
@@ -168,6 +170,8 @@ export type Effect =
   | { kind: 'send'; prompt: string; clear?: true }
   /** Send subagents out, one on each of these steps */
   | { kind: 'fanout'; steps: string[] }
+  /** Ask the fleet for the step: its plan's step `id`, its title and the template it is started as; the host answers with an `assigned` event */
+  | { kind: 'assign'; plan: string; id: string; title: string; use: string }
   /** Take back a prompt that is queued and has not started its turn */
   | { kind: 'recall' }
   /** Tick the step at `index`; `evidence`: how the model knows it is done, for a host that keeps it */
@@ -216,6 +220,14 @@ export const idle = (): Run => ({ v: 1, mode: 'auto', plan: '', phase: 'idle', t
 
 const live = (s: Run) => s.phase !== 'idle' && s.phase !== 'done'
 const toast = (text: string): Effect => ({ kind: 'toast', text })
+/** The step the run is at when it is the fleet's: the first not done, with its template; `asked` is kept while it is the same step. A step with no fleet agent is the session's, and the sequence goes no further */
+function fleetOf(steps: readonly Step[], was: Run['fleet']): Run['fleet'] {
+  const next = steps.find(x => x.state !== 'done')
+  if (!next || next.agent?.where !== 'fleet' || next.agent.use === null || next.id === undefined) return undefined
+  const same = was?.id === next.id
+  return { step: next.text, id: next.id, use: next.agent.use, ...(same && was.asked ? { asked: true as const } : {}), ...(same && was.answered ? { answered: true as const } : {}) }
+}
+
 const drop = (s: Run, ...keys: (keyof Run)[]): Run => { const n = { ...s }; for (const k of keys) delete n[k]; return n }
 
 const NUDGE = (plan: string) => 'Say what you did with a pace tool: pace_step_done for a step you finished, pace_wait to wait on something, pace_block if you need the user, pace_replan if the plan is wrong. Then continue with the next unfinished step of ' + plan + '.'
@@ -244,6 +256,12 @@ function proceed(s: Run, room: Room, at: number, fx: Effect[], t?: { running: bo
   // Each subagent ending starts a turn: nothing to prompt until the last of them has reported
   const fan = s.ultra?.phase === 'fanout' ? s.ultra.fanout : undefined
   if (fan && fan.agentIds.length !== (fan.reported?.length ?? 0)) return { ...s, phase: 'waiting' }
+  // The next step is the fleet's: it is asked for once, and the run waits for the host's answer (a task, a spawn waiting for the person, or a refusal). The room is the session's own, and
+  // the step is for another agent: its provider's room is asked where the agent is started, so a hold on this session's quota does not hold a step that is not its
+  if (s.fleet && !s.fleet.asked && !s.wait && !s.check) {
+    fx.push({ kind: 'assign', plan: s.plan, id: s.fleet.id, title: s.fleet.step, use: s.fleet.use })
+    return { ...drop(s, 'hold', 'why', 'until'), fleet: { ...s.fleet, asked: true }, phase: 'waiting', why: 'Waiting on the fleet for ' + s.fleet.step }
+  }
   if (room.hold) {
     fx.push({ kind: 'arm', timer: 'hold', at: room.hold.until }, toast('Auto mode holding until ' + clockAt(room.hold.until, room.hold.until - at >= 86400_000) + '. ' + room.hold.why))
     return { ...s, phase: 'held', hold: { until: room.hold.until, why: room.hold.why } }
@@ -264,7 +282,14 @@ function proceed(s: Run, room: Room, at: number, fx: Effect[], t?: { running: bo
     return { ...s, phase: 'waiting', until, why, ...(s.ultra && !s.reviews ? { reviews: 1, due: { reason: 'the last turn made no progress' } } : {}) }
   }
   const go = drop(s, 'hold', 'why', 'until')
-  if (go.wake) return send({ ...go, wake: null }, fx, go.wake.join('; ') + '. Continue with the next unfinished step of ' + go.plan + '.' + room.notes)
+  // Asked, and the host has not answered: nothing is prompted about the step meanwhile, and a host that never answers is looked for again after a while
+  if (go.fleet?.asked && !go.fleet.answered) {
+    const until = at + WAIT_CHECK
+    fx.push({ kind: 'arm', timer: 'stall', at: until })
+    return { ...go, phase: 'waiting', until, why: 'Waiting on the fleet for ' + go.fleet.step }
+  }
+  const handed = go.fleet ? ' Step "' + go.fleet.step + '" was handed to the fleet: read what came back with pace_board before you tick it, or take it back.' : ''
+  if (go.wake) return send({ ...go, wake: null }, fx, go.wake.join('; ') + '. Continue with the next unfinished step of ' + go.plan + '.' + handed + room.notes)
   if (go.ultra) return ultraSend(go, room, at, fx)
   if (go.reviews > 0) return startExtras(send(drop({ ...go, reviews: go.reviews - 1 }, 'due'), fx, REVIEW(go.plan, go.due)), fx, at, { ...seenOf(go), allDone: false, reviewing: true })
   if (needsHandoff(room)) return send(go, fx, handoffWith(go.plan, room.notes), true)
@@ -699,7 +724,7 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
         ...(e.steps ? withProgress(n, progressOf(e.steps)) : n), stalls, ticked, ...(e.steps ? { seen: { revision: e.revision ?? n.seen?.revision ?? 0, ticks: e.ticks ?? doneOf(e.steps) } } : {}), ...(e.lock?.length ? { reviews: n.reviews + 1, due: { reason: 'ticked steps changed with no revision logged (' + e.lock.join('; ') + '): restore them, or log why under ## Revisions' } } : {}),
         // A plan file the model edited by hand was put back by the host: the review says so, and where the change goes
         ...(e.edited ? { reviews: n.reviews + 1, due: { reason: e.edited } } : {}),
-        ...(e.steps ? { parallel: e.steps.filter(x => x.state !== 'done' && x.parallel).map(x => x.text) } : {}),
+        ...(e.steps ? { parallel: e.steps.filter(x => x.state !== 'done' && x.parallel).map(x => x.text), fleet: fleetOf(e.steps, n.fleet) } : {}),
         ...(e.model ? { model: e.model } : {}), ...(e.effort ? { effort: e.effort } : {}),
         ...(u ? { ultra: { ...u, quietReviews: ticked ? 0 : u.quietReviews, sinceReview: u.sinceReview + (u.phase === 'work' ? 1 : 0) } } : {}),
       }
@@ -773,6 +798,19 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       const sent: Run = { ...s, ultra: { ...s.ultra, fanout: { ...f, agentIds: e.ids, steps: started } } }
       // None started: nothing to wait for, so the main thread takes the next step itself
       return started.length ? sent : proceed(sent, room, at, fx)
+    }
+    case 'assigned': {
+      const f = s.fleet
+      if (!f?.asked || f.answered || f.id !== e.id || s.wait) return s
+      if (e.refused !== undefined) {
+        fx.push(toast('Step "' + f.step + '" could not go to the fleet: ' + e.refused))
+        return { ...s, fleet: { ...f, answered: true }, block: { task: f.step, why: e.refused }, phase: 'parked' }
+      }
+      const item: WaitItem | null = e.task !== undefined ? { kind: 'delegated', task: e.task, max: WAIT_MAX_S } : e.spawn !== undefined ? { kind: 'spawn', spawn: e.spawn, max: WAIT_MAX_S } : null
+      if (!item) return s
+      const id = 'w' + (s.waitSeq + 1)
+      fx.push({ kind: 'poll', id, items: [item] })
+      return { ...s, fleet: { ...f, answered: true }, waitSeq: s.waitSeq + 1, wait: { id, items: [item], any: false, cleared: {}, at }, phase: 'waiting' }
     }
     case 'report': {
       const f = s.ultra?.fanout

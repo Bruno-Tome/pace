@@ -234,6 +234,7 @@ describe('a step\'s effects, carried out through the host\'s port', () => {
       check: r => { calls.push('check ' + r) },
       killCheck: () => { calls.push('killCheck') },
       fanout: s => { calls.push('fanout ' + s.join()) },
+      assign: (plan, id, title, use) => { calls.push('assign ' + plan + ' ' + id + ' ' + title + ' ' + use) },
       toast: t => { calls.push('toast ' + t.slice(0, 8)) },
     }
     return { calls, host }
@@ -251,11 +252,18 @@ describe('a step\'s effects, carried out through the host\'s port', () => {
     const effects: Effect[] = [
       { kind: 'send', prompt: 'prompt!!', clear: true }, { kind: 'recall' }, { kind: 'tick', index: 3 }, { kind: 'answer', result: { ok: false, text: 'x' } },
       { kind: 'arm', timer: 'hold', at: 5 }, { kind: 'disarm', timer: 'all' }, { kind: 'poll', id: 'w1', items: [] }, { kind: 'unpoll', id: 'w1' },
-      { kind: 'check', revision: 2 }, { kind: 'killCheck' }, { kind: 'fanout', steps: ['a', 'b'] }, { kind: 'toast', text: 'toasted!' },
+      { kind: 'check', revision: 2 }, { kind: 'killCheck' }, { kind: 'fanout', steps: ['a', 'b'] }, { kind: 'assign', plan: 'PLAN.md', id: 'build', title: 'Build it', use: 'impl' }, { kind: 'toast', text: 'toasted!' },
     ]
     const { calls, host } = fake()
     await runEffects(idle(), effects, host)
-    expect(calls).toEqual(['send clear prompt!!', 'recall', 'tick 3', 'answer false', 'arm hold 5', 'disarm all', 'poll w1', 'unpoll w1', 'check 2', 'killCheck', 'fanout a,b', 'toast toasted!'])
+    expect(calls).toEqual(['send clear prompt!!', 'recall', 'tick 3', 'answer false', 'arm hold 5', 'disarm all', 'poll w1', 'unpoll w1', 'check 2', 'killCheck', 'fanout a,b', 'assign PLAN.md build Build it impl', 'toast toasted!'])
+  })
+
+  test('a host that cannot hand a step to the fleet has no assign, and the effect is nothing to it', async () => {
+    const { calls, host } = fake()
+    const { assign: _, ...without } = host
+    await runEffects(idle(), [{ kind: 'assign', plan: 'PLAN.md', id: 'build', title: 'Build it', use: 'impl' }, { kind: 'toast', text: 'after' }], without)
+    expect(calls).toEqual(['toast after'])
   })
 
   test('a tick goes to the port with the evidence it carries, and with none when it has none', async () => {

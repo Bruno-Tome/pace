@@ -1489,3 +1489,121 @@ describe('sub-steps, ticked by pace_step_done', () => {
     expect(JSON.stringify(last.effects.filter(e => e.kind === 'toast'))).toContain('Plan done')
   })
 })
+
+describe('a plan step that goes to the fleet', () => {
+  const FLEET: Step[] = [
+    { text: 'Read the feed', state: 'done', section: null },
+    { text: 'Build it', state: 'now', section: null, id: 'build', agent: { where: 'fleet', use: 'impl' } },
+    { text: 'Ship it', state: 'next', section: null },
+  ]
+  const assigns = (fx: Effect[]) => fx.filter((e): e is Extract<Effect, { kind: 'assign' }> => e.kind === 'assign')
+  const ASSIGN = { kind: 'assign', plan: 'PLAN.md', id: 'build', title: 'Build it', use: 'impl' }
+  const reach = (from: Run = idle(), steps: Step[] = FLEET) => play([START, PACE_TURN, { ...END, progressed: true, steps }], room(), from)
+
+  test('the next step being the fleet\'s, the driver asks for an assignment where it would prompt the session, and waits', () => {
+    for (const ultra of [undefined, { ...ULTRA }]) {
+      const out = ultra ? play([{ ...START, ultra }, PACE_TURN, { ...END, progressed: true, steps: FLEET }]) : reach()
+      expect(assigns(out.effects)).toEqual([ASSIGN])
+      expect(sent(out.effects)).toEqual([])
+      expect(out.state.phase).toBe('waiting')
+      expect(out.state.fleet).toEqual({ step: 'Build it', id: 'build', use: 'impl', asked: true })
+    }
+  })
+
+  test('the session\'s own quota on hold does not hold a step that is not its: the room is asked where the agent is started', () => {
+    const held = room({ headroom: 'hold', hold: { kind: 'gassedOut', until: T + 60 * MIN, why: 'the 5 hours are used' } })
+    const out = play([START, PACE_TURN, { ...END, progressed: true, steps: FLEET }], held)
+    expect(assigns(out.effects)).toEqual([ASSIGN])
+    expect(out.state.phase).toBe('waiting')
+    expect(out.state.hold).toBeUndefined()
+    // and once the task is back, the hold is the session's again
+    const waiting = play([{ kind: 'assigned', id: 'build', task: 't7' }], held, out.state).state
+    const back = play([{ kind: 'wait.item', id: waiting.wait!.id, index: 0, text: 'task t7 is done' }], held, waiting)
+    expect(back.state.phase).toBe('held')
+  })
+
+  test('it asks once: a later turn end, a timer or a reload with the step still undone asks nothing more', () => {
+    const first = reach()
+    const again = play([PACE_TURN, { ...END, progressed: true, steps: FLEET }], room(), first.state)
+    expect(assigns(again.effects)).toEqual([])
+    expect(sent(again.effects)).toEqual([])
+    const late = play([{ kind: 'timer', timer: 'stall', min: 30 }], room(), first.state)
+    expect(assigns(late.effects)).toEqual([])
+    expect(sent(late.effects)).toEqual([])
+    // a host that has not answered is looked for again after a while, not waited on in silence for ever
+    expect(late.effects.some(e => e.kind === 'arm' && e.timer === 'stall')).toBe(true)
+  })
+
+  test('once the host has answered, the same step is not asked for again, and the state says so', () => {
+    const waiting = play([{ kind: 'assigned', id: 'build', task: 't7' }], room(), reach().state).state
+    expect(waiting.fleet).toEqual({ step: 'Build it', id: 'build', use: 'impl', asked: true, answered: true })
+    const later = play([PACE_TURN, { ...END, progressed: true, steps: FLEET }], room(), { ...waiting, wait: null, phase: 'running' })
+    expect(assigns(later.effects)).toEqual([])
+    // answered, the session is prompted as usual; it is not left in the silence that waits for an answer
+    expect(later.state.fleet!.answered).toBe(true)
+    expect(sent(later.effects).length).toBe(1)
+    // a second answer for the same step is nothing
+    expect(play([{ kind: 'assigned', id: 'build', task: 't8' }], room(), { ...waiting, wait: null }).state.wait).toBeNull()
+  })
+
+  test('a step that is not the next one to do, or has no fleet agent, is the session\'s as before', () => {
+    const second: Step[] = [{ text: 'Read', state: 'now', section: null }, { text: 'Build it', state: 'next', section: null, id: 'build', agent: { where: 'fleet', use: 'impl' } }]
+    const out = reach(idle(), second)
+    expect(assigns(out.effects)).toEqual([])
+    expect(sent(out.effects).length).toBe(1)
+    expect(out.state.fleet).toBeUndefined()
+    const sub: Step[] = [{ text: 'Build it', state: 'now', section: null, id: 'build', agent: { where: 'subagent', use: null } }]
+    expect(assigns(reach(idle(), sub).effects)).toEqual([])
+    const named: Step[] = [{ text: 'Build it', state: 'now', section: null, id: 'build', agent: { where: 'subagent', use: 'impl' } }]
+    expect(assigns(reach(idle(), named).effects)).toEqual([])
+    expect(reach(idle(), named).state.fleet).toBeUndefined()
+  })
+
+  test('the host answers with a task: the run waits on it', () => {
+    const asked = reach().state
+    const out = play([{ kind: 'assigned', id: 'build', task: 't7' }], room(), asked)
+    expect(out.effects.find(e => e.kind === 'poll')).toMatchObject({ kind: 'poll', items: [{ kind: 'delegated', task: 't7' }] })
+    expect(out.state.wait).toMatchObject({ any: false, items: [{ kind: 'delegated', task: 't7' }] })
+    expect(out.state.phase).toBe('waiting')
+    expect(sent(out.effects)).toEqual([])
+  })
+
+  test('with a spawn waiting for the person, the run waits on the spawn', () => {
+    const out = play([{ kind: 'assigned', id: 'build', spawn: 's9' }], room(), reach().state)
+    expect(out.state.wait).toMatchObject({ items: [{ kind: 'spawn', spawn: 's9' }] })
+    expect(out.effects.find(e => e.kind === 'poll')).toMatchObject({ items: [{ kind: 'spawn', spawn: 's9' }] })
+  })
+
+  test('with a refusal the run is parked on the step, saying why, and nothing waits', () => {
+    const out = play([{ kind: 'assigned', id: 'build', refused: 'the fleet is at its most: 4 agents' }], room(), reach().state)
+    expect(out.state.block).toEqual({ task: 'Build it', why: 'the fleet is at its most: 4 agents' })
+    expect(out.state.phase).toBe('parked')
+    expect(out.state.wait).toBeNull()
+    expect(out.effects.some(e => e.kind === 'toast' && e.text.includes('the fleet is at its most'))).toBe(true)
+  })
+
+  test('an answer for a step the run did not ask for is nothing', () => {
+    const asked = reach().state
+    expect(play([{ kind: 'assigned', id: 'other', task: 't7' }], room(), asked).state).toEqual(asked)
+    const none = play([START]).state
+    expect(play([{ kind: 'assigned', id: 'build', task: 't7' }], room(), none).state.wait).toBeNull()
+  })
+
+  test('when the wait clears the session is told the step was the fleet\'s, and the step is not asked for again', () => {
+    const waiting = play([{ kind: 'assigned', id: 'build', task: 't7' }], room(), reach().state).state
+    const out = play([{ kind: 'wait.item', id: waiting.wait!.id, index: 0, text: 'task t7 is in review: its result waits for you' }], room(), waiting)
+    expect(assigns(out.effects)).toEqual([])
+    const prompt = sent(out.effects)[0]!.prompt
+    expect(prompt).toContain('task t7 is in review')
+    expect(prompt).toContain('Build it')
+    expect(prompt).toContain('handed to the fleet')
+  })
+
+  test('once the step is ticked the run no longer holds it, and the next step is the session\'s', () => {
+    const asked = reach().state
+    const done: Step[] = FLEET.map(x => (x.text === 'Build it' ? { ...x, state: 'done' as const } : x))
+    const out = play([PACE_TURN, { ...END, progressed: true, steps: done }], room(), { ...asked, phase: 'running', wait: null })
+    expect(out.state.fleet).toBeUndefined()
+    expect(assigns(out.effects)).toEqual([])
+  })
+})

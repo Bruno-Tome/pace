@@ -131,6 +131,14 @@ describe('the run file, and the run that maps onto it', () => {
     expect(fromRunFile(JSON.parse(JSON.stringify(file)), ORDER)).toEqual({ ...run, turn: null, sent: false })
   })
 
+  test('the step a run holds for the fleet goes into the file and comes back, and a run with none leaves no trace of it', () => {
+    const run: Run = { ...RUN, fleet: { step: 'Step code', id: 'code', use: 'impl', asked: true, answered: true } }
+    const file = toRunFile(run, ctxOf(ALL_TODO))
+    expect(validate(RunFile, JSON.parse(JSON.stringify(file))).ok).toBe(true)
+    expect(fromRunFile(JSON.parse(JSON.stringify(file)), ORDER)).toEqual({ ...run, turn: null, sent: false })
+    expect('fleet' in toRunFile(RUN, ctxOf(ALL_TODO))).toBe(false)
+  })
+
   test('the plan\'s policy goes into the file and comes back, and a run with none leaves no trace of it', () => {
     const policy = { reviewEvery: 3, checkFailLimit: 2, subagents: { allowed: true, max: 4, model: null }, effort: { floor: 'low', ceiling: 'high' }, git: { commit: 'per-step' as const, push: 'never' as const }, overrides: ['max turns: the plan says 300, the command 50'] }
     const run: Run = { ...RUN, policy }

@@ -290,6 +290,8 @@ export type RunHost = {
   check(revision: number, id?: string): void | Promise<void>
   killCheck(): void | Promise<void>
   fanout(steps: string[]): void | Promise<void>
+  /** Asks the fleet for a step of the plan (its `id`, title and the template it is started as); what comes of it is an `assigned` event. A host that cannot has none: the run waits and asks again after a while */
+  assign?(plan: string, id: string, title: string, use: string): void | Promise<void>
   toast(text: string): void | Promise<void>
 }
 
@@ -331,6 +333,7 @@ export async function runEffects(state: Run, effects: readonly Effect[], host: R
       case 'check': await host.check(e.revision, e.id); break
       case 'killCheck': await host.killCheck(); break
       case 'fanout': await host.fanout(e.steps); break
+      case 'assign': await host.assign?.(e.plan, e.id, e.title, e.use); break
       case 'toast': await host.toast(e.text); break
     }
   }

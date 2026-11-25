@@ -50,6 +50,15 @@ test('a fan-out or a review owed that does not parse is left out, the rest of th
   expect(prefsFrom({}, { at: 0, auto: { ...RUN, ultra: { ...ULTRA, due: { tail: 'x' } } } }).auto).toEqual({ ...RUN, ultra: noDue })
 })
 
+test('the step a run holds for the fleet reads back; a step that does not parse is left out of the run, and a flag that is not true is dropped', () => {
+  const run = step(idle(), { at: 0, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null }, ROOM).state
+  const fleet = { step: 'Build it', id: 'build', use: 'impl', asked: true as const, answered: true as const }
+  expect(autoOf({ ...RUN, run: { ...run, fleet } })?.run?.fleet).toEqual(fleet)
+  expect(autoOf({ ...RUN, run })?.run?.fleet).toBeUndefined()
+  expect(autoOf({ ...RUN, run: { ...run, fleet: { step: 'Build it' } } })?.run?.fleet).toBeUndefined()
+  expect(autoOf({ ...RUN, run: { ...run, fleet: { ...fleet, asked: 'yes', answered: 1 } } })?.run?.fleet).toEqual({ step: 'Build it', id: 'build', use: 'impl' })
+})
+
 test('a run in burst reads back in burst; one stored without it is not', () => {
   expect(prefsFrom({}, { at: 0, auto: { ...RUN, burst: true } }).auto).toEqual({ ...RUN, burst: true })
   expect(prefsFrom({}, { at: 0, auto: { ...RUN, burst: 'yes' } }).auto).toEqual(RUN)
