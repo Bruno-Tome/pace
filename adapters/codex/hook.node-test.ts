@@ -998,6 +998,30 @@ describe('a plan step for the fleet follows the policy Codex runs under, in Code
   })
 })
 
+describe('a check of the plan, in Codex, which runs no check as data', () => {
+  test('the check a tick asks for is ended as unstarted, with why: the run records it, shows none running, and the model is told', () => {
+    const home = homeWith()
+    const dir = repoWork()
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const mine = structuredClone(plan)
+    mine.checks.push({ id: 'each', command: { shell: 'true' }, cwd: null, timeoutMinutes: 1, env: [], pass: { exit: 0, contains: null }, gate: 'step', when: 'each-step', retries: 0 } as never)
+    const text = planText(mine)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did one' })
+    const stopped = out(run(home, stopAt(dir, 'Done with one.'), { PACE_HOOK_BUDGET_MS: '1500' }))
+    const kept = readRunFile(readFileSync(join(dir, '.pace/run.json'), 'utf8'), mine)
+    if (!kept.ok) throw new Error('run.json is refused')
+    expect(kept.value.checks?.each?.last?.result).toBe('unstarted')
+    expect(kept.value.checks?.each?.running ?? null).toBe(null)
+    expect(JSON.stringify(stopped)).toContain('Codex runs no check as data')
+    // on the plan as it stands (the run's current revision), not one that changed while it ran
+    expect(JSON.stringify(stopped)).not.toContain('changed while it ran')
+  })
+})
+
 describe('a step for the fleet that comes back, in Codex', () => {
   /** A repo with the plan file (the second step the fleet's, checked by "tests": the marker is in the worktree the agent works in) and a linked worktree for the agent */
   function checkedWork(): { dir: string; tree: string; home: string; mine: ReturnType<typeof convertMarkdown>['plan'] } {

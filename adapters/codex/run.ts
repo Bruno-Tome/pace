@@ -94,6 +94,12 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
           queue.unshift({ at: Date.now(), ...verified })
           break
         }
+        case 'check': {
+          // Codex runs no check as data (its hook's time is short): the run's own next event ends it as unstarted, so it is recorded, shown no longer running, and the model is told why
+          const plan = await planState(io, run.plan).catch(() => null)
+          queue.unshift({ at: Date.now(), kind: 'check.finished', ...(fx.id !== undefined ? { check: fx.id } : {}), result: 'unstarted', revision: fx.revision, current: plan?.revision ?? fx.revision, ...(plan ? { ticks: plan.ticks } : {}), allTicked: !!plan && plan.steps.length > 0 && plan.steps.every(s => s.state === 'done'), output: 'Codex runs no check as data: run it yourself with the shell, or let the plan step\'s verify run it' })
+          break
+        }
         default: break
       }
     }
