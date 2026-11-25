@@ -5,7 +5,7 @@ import { PACE_API } from '../core/api.ts'
 import type { Step } from '../core/plan.ts'
 import type { Room } from '../core/throttle.ts'
 import {
-  blockResult, callOf, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, resolveSubstep, roomResult, stepDoneResult, substepDoneResult, TOOLS, waitResult, type Schema,
+  BOARD_TOOLS, blockResult, callOf, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, resolveSubstep, roomResult, stepDoneResult, substepDoneResult, TOOLS, waitResult, type Schema,
 } from '../core/tools.ts'
 import { WAIT_KINDS, WAIT_MAX_S, WAIT_MIN_S } from '../core/waits.ts'
 
@@ -504,5 +504,45 @@ describe('pace_wait on the board', () => {
     expect(d).toContain('a message')
     expect(d).toContain('a task you delegated')
     expect(d).toContain('a board agent')
+  })
+})
+
+describe('the contract at PACE_API 4', () => {
+  // What PACE_API 4 added: the board's six tools and three kinds of wait item (ADR 0031). PACE_API 2's and 3's shapes stay pinned above and must hold in what is now.
+  const BOARD = {
+    pace_say: {"type":"object","required":["to","body"],"properties":{"to":{"type":"string","pattern":"^(all|user|a-[a-z0-9]+-\\d+|role:[a-z0-9-]+)$"},"body":{"type":"string","minLength":1,"maxLength":8000},"kind":{"type":"string","enum":["note","question","answer","handoff","alert"]},"replyTo":{"type":"string","minLength":1,"maxLength":200},"task":{"type":"string","pattern":"^t\\d+$"}},"additionalProperties":false},
+    pace_inbox: {"type":"object","properties":{},"additionalProperties":false},
+    pace_delegate: {"type":"object","required":["title","brief"],"properties":{"title":{"type":"string","minLength":1,"maxLength":300},"brief":{"type":"string","minLength":1,"maxLength":16000},"to":{"type":"string","pattern":"^a-[a-z0-9]+-\\d+$"},"role":{"type":"string","pattern":"^[a-z0-9-]+$"},"needs":{"type":"array","items":{"type":"string","pattern":"^t\\d+$"},"maxItems":20},"files":{"type":"array","items":{"type":"string","minLength":1,"maxLength":300},"maxItems":50},"budget":{"type":"object","required":["turns","minutes"],"properties":{"turns":{"type":"integer","minimum":0},"minutes":{"type":"integer","minimum":0}},"additionalProperties":false}},"additionalProperties":false},
+    pace_claim: {"type":"object","required":["task"],"properties":{"task":{"type":"string","pattern":"^t\\d+$"}},"additionalProperties":false},
+    pace_report: {"type":"object","required":["task","state"],"properties":{"task":{"type":"string","pattern":"^t\\d+$"},"state":{"type":"string","enum":["running","review","done","failed"]},"summary":{"type":"string","minLength":1,"maxLength":4000},"evidence":{"type":"string","minLength":1,"maxLength":4000},"commit":{"type":"string","minLength":1,"maxLength":200},"artifacts":{"type":"array","items":{"type":"string","minLength":1,"maxLength":500},"maxItems":50}},"additionalProperties":false},
+    pace_board: {"type":"object","properties":{},"additionalProperties":false},
+  }
+  const BOARD_ITEMS = {
+    message: {"type":"object","required":["kind","max"],"properties":{"kind":{"type":"string","const":"message"},"from":{"type":"string","pattern":"^a-[a-z0-9]+-\\d+$"},"max":{"type":"integer","minimum":10,"maximum":86400}},"additionalProperties":false},
+    delegated: {"type":"object","required":["kind","task","max"],"properties":{"kind":{"type":"string","const":"delegated"},"task":{"type":"string","pattern":"^t\\d+$"},"max":{"type":"integer","minimum":10,"maximum":86400}},"additionalProperties":false},
+    agent: {"type":"object","required":["kind","agent","max"],"properties":{"kind":{"type":"string","const":"agent"},"agent":{"type":"string","pattern":"^a-[a-z0-9]+-\\d+$"},"max":{"type":"integer","minimum":10,"maximum":86400}},"additionalProperties":false},
+  }
+
+  test('the surface is at 4 or later', () => {
+    expect(PACE_API >= 4).toBe(true)
+  })
+
+  test('the board has its six tools, each as PACE_API 4 shipped it, while it is 4', () => {
+    expect(BOARD_TOOLS.map(t => t.name)).toEqual(Object.keys(BOARD))
+    for (const t of BOARD_TOOLS) {
+      const now = shape(t.input)
+      const was = BOARD[t.name as keyof typeof BOARD]
+      if (PACE_API === 4) expect(now).toEqual(was)
+      else expect(breaks(was as Schema, now as Schema)).toEqual([])
+    }
+  })
+
+  test('pace_wait has the kinds of item message, delegated and agent, as PACE_API 4 shipped them', () => {
+    const items = shape(tool('pace_wait').input) as { properties: { items: { items: { oneOf: unknown[] } } } }
+    for (const [kind, was] of Object.entries(BOARD_ITEMS)) {
+      const found = items.properties.items.items.oneOf.find(b => (b as { properties: { kind: { const: string } } }).properties.kind.const === kind)
+      if (PACE_API === 4) expect(found).toEqual(was)
+      else expect(breaks(was as Schema, found as Schema)).toEqual([])
+    }
   })
 })

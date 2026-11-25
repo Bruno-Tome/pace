@@ -21,8 +21,10 @@ import type { PaceView } from './viewspec.ts'
  * 1: the commands, the surfaces and what a host can do (the routes below).
  * 2: the six tools a run is driven by (core/tools.ts), their schemas pinned by tests/tools.test.ts.
  * 3: the seventh tool, `pace_check`, and the wait item kind `check` (additive over 2).
+ * 4: the board (ADR 0031): its six tools (`BOARD_TOOLS`), the wait item kinds `message`, `delegated` and `agent`, the actions `tell` and `assign`, and the
+ *    exports `board`, `boardtools` and `fleetfile` (additive over 3); the shapes of the six and of the three items are pinned by tests/tools.test.ts.
  */
-export const PACE_API: number = 3
+export const PACE_API: number = 4
 
 /**
  * Where pace can show something for a host:
