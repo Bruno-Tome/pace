@@ -88,6 +88,25 @@ describe('a pane that goes', () => {
     expect(r.gone).toEqual([])
     expect(w2.read().agents['a-claude-2']!.status).toBe('idle')
   })
+
+  test('the listing is taken when the board is judged, not before the wait for it: an agent registered in between, whose pane opened after the first look, is not gone', async () => {
+    const w = await world()
+    let registered = false
+    const port = fakePort({ panes: null }).port
+    // tmux lists %9 only from the moment its agent is on the board, as a pane a spawn opened and then registered
+    port.panes = () => (registered ? listing(pane('%1'), pane('%7'), pane('%9')) : listing(pane('%1'), pane('%7')))
+    const waiting = {
+      read: () => w.board.read(),
+      update: async (f: Parameters<typeof w.board.update>[0]) => {
+        await w.board.update(b => boards.heartbeat(b, { at: NOW, agent: 'a-claude-3', info: { host: 'claude', template: 'impl', role: 'implementer', provider: 'claude', pane: '%9', session: null, worktree: w.root, branch: 'main', capabilities: [], parent: null } as never }))
+        registered = true
+        return w.board.update(f)
+      },
+    } as unknown as typeof w.board
+    const r = await reapBoard({ board: waiting, port, fleet: fleet(f => { f.reap.idleMinutes = null }), repoRoot: w.root, now: NOW })
+    expect(r.gone).toEqual([])
+    expect(w.read().agents['a-claude-3']!.status).not.toBe('gone')
+  })
 })
 
 describe('an agent a spawn started that is no longer needed', () => {

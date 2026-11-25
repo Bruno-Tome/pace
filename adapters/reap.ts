@@ -48,10 +48,11 @@ function statesOf(listing: string): Map<string, boards.PaneState> {
 export async function reapBoard(o: ReapJob): Promise<ReapResult> {
   const read = await o.board.read()
   if (read.state !== 'ok' && read.state !== 'prev') return NOTHING
-  const listing = o.port.panes()
-  const panes = listing === null ? null : statesOf(listing)
   let result: ReturnType<typeof boards.reap> = { board: read.value, closing: [], gone: [] }
   const updated = await o.board.update(b => {
+    // Looked at inside the update, as fresh as the board it is judged against: a pane a spawn opened while the lock was awaited is in it
+    const listing = o.port.panes()
+    const panes = listing === null ? null : statesOf(listing)
     result = boards.reap(b, { now: o.now, panes, silentMs: SILENT_MS, idleMinutes: o.fleet.reap.idleMinutes, onDone: o.fleet.reap.onDone })
     return { ok: true, board: result.board }
   })
