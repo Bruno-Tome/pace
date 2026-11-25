@@ -10,7 +10,8 @@ step() { label=$1; shift; out=$("$@" 2>&1) || { echo "$out" | tail -25; fail "$l
 step "tsc" npx tsc -p .
 step "oxlint" npx oxlint
 step "core suite on Node" sh -c 'node --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts'
-step "Node-only tests" sh -c 'node --test testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts'
+# Two files at a time: the files' own waits are 2 s, and a full parallel run on a machine with other sessions on it times them out
+step "Node-only tests" sh -c 'env -u TMUX -u TMUX_PANE node --test --test-concurrency=2 testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts'
 step "claude plugin validate" claude plugin validate .
 step "README.md generated from README.json" node scripts/readme.ts --check
 # The engine suite is run twice before it is believed red: it has failed once under load with every test passing
