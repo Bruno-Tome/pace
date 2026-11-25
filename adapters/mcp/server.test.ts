@@ -141,6 +141,23 @@ describe('the MCP server', () => {
     expect(seenRun(f, D, K)!.run.wait!.items[0]).toMatchObject({ max: 90 })
     expect(await pump(f, D, K, r, applied)).toBe(0)
   })
+
+  test('two pumps at once dispatch each event once, in order: the second waits for the first and applies what is left', async () => {
+    const f = memory()
+    put(f, started())
+    tool(f, 'pace_wait', { items: [{ kind: 'time', max: 60 }] })
+    tool(f, 'pace_wait', { items: [{ kind: 'time', max: 90 }] }, 2)
+    const { host } = recorder()
+    const applied = { n: 0 }
+    const r = runner(fileHost(f, D, K, host, { room: () => ROOM, steps: () => STEPS, applied: () => applied.n }), () => ROOM, started())
+    const orig = r.dispatch
+    const seen: number[] = []
+    r.dispatch = async e => { seen.push((e as any).call.items[0].max); await new Promise(res => setTimeout(res, 20)); return orig(e) }
+    const [a, b] = await Promise.all([pump(f, D, K, r, applied), pump(f, D, K, r, applied)])
+    expect(seen).toEqual([60, 90])
+    expect(a + b).toBe(2)
+    expect(applied.n).toBe(2)
+  })
 })
 
 // The contract on the server's port: the run stored in the file the server reads, and read back equal

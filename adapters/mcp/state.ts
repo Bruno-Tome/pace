@@ -79,8 +79,16 @@ export function fileHost(files: Files, dir: string, key: string, inner: RunHost,
 }
 
 /** The host's side of the inbox: dispatches each event the server queued since the last pump, in order, to the host's runner; returns how many it applied */
-export async function pump(files: Files, dir: string, key: string, r: Runner, applied: { n: number }): Promise<number> {
-  const events = inboxFrom(files, dir, key, applied.n)
-  for (const e of events) { applied.n++; await r.dispatch(e) }
-  return events.length
+export function pump(files: Files, dir: string, key: string, r: Runner, applied: { n: number }): Promise<number> {
+  const run = async (): Promise<number> => {
+    const events = inboxFrom(files, dir, key, applied.n)
+    for (const e of events) { applied.n++; await r.dispatch(e) }
+    return events.length
+  }
+  // one pump at a time per applied counter: a second caller (the timer, the end of a turn) waits for the one running and then reads what is left, so no event is dispatched twice
+  const after = (chain.get(applied) ?? Promise.resolve()).then(run, run)
+  chain.set(applied, after.catch(() => 0))
+  return after
 }
+
+const chain = new WeakMap<{ n: number }, Promise<unknown>>()
