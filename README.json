@@ -1047,7 +1047,7 @@
             ],
             [
               "`.pace/plan.json.rejected`",
-              "In the worktree, not committed: the last edit of the plan that anything but `pace_replan` or you made, put back and kept here"
+              "In the worktree, not committed: the last edit of the plan that anything but `pace_replan` or you made, put back and kept here; a `pace_replan` made in the same turn after such an edit is refused, so it cannot adopt the edit as its own"
             ],
             [
               "`.pace/roadmap.md`",
