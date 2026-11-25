@@ -6,11 +6,15 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { liveAgentsOf, QL_FEEDS_DIR, qlFeedOf, type LiveAgent, type QlSession } from '../core/api.ts'
+import { board as boards, liveAgentsOf, QL_FEEDS_DIR, qlFeedOf, type LiveAgent, type QlSession } from '../core/api.ts'
 import { FEEDS_DIR, type PaceFeed } from '../core/host.ts'
 import { LOG_DIR, logDay } from '../core/log.ts'
 import { listPanesCommand, parsePanes } from '../core/tmux.ts'
+import { boardFilesOf } from './board-store.ts'
+import { loadSealed } from './filestore.ts'
 import { readFeeds } from './log.ts'
+
+type Board = boards.Board
 
 const MIN = 60_000
 const DAY = 24 * 3600_000
@@ -18,7 +22,7 @@ const DAY = 24 * 3600_000
 const TOOL_MS = 2000
 
 /** What the fleet reads of the world: pace's feeds, ql's, the agents among the panes, and the key of all of it */
-export type FleetInput = { pace: PaceFeed[]; ql: QlSession[]; agents: LiveAgent[]; key: string }
+export type FleetInput = { pace: PaceFeed[]; ql: QlSession[]; agents: LiveAgent[]; boards: Board[]; key: string }
 
 /** The two programs the fleet asks, apart so a test can answer for them: tmux's pane listing (none where tmux does not answer) and a folder's branch (none outside git) */
 export type FleetDeps = { tmux: () => string | null; branch: (cwd: string) => string | null }
@@ -59,6 +63,10 @@ export class FleetReader {
   /** What the feeds and the log looked like, and the minute, when they were last read */
   private seen = ''
   private branches = new Map<string, { at: number; branch: string | null }>()
+  /** A folder's repo board file, asked of git once (a folder outside git is asked again each minute) */
+  private boardFiles = new Map<string, { at: number; path: string | null }>()
+  /** The boards as last read, by file, with the file's size and time then: a board is read again only when its file changed */
+  private boards = new Map<string, { sig: string; board: Board | null }>()
 
   constructor(home: string, deps: FleetDeps = REAL) {
     this.home = home
@@ -93,6 +101,35 @@ export class FleetReader {
     })
   }
 
+  /** The board of each repo an agent is in, read only when its file changed; none for a folder outside git or a board that is refused */
+  private readBoards(cwds: readonly string[], now: number): Board[] {
+    const paths = new Set<string>()
+    for (const cwd of new Set(cwds)) {
+      let known = this.boardFiles.get(cwd)
+      if (!known || (known.path === null && now - known.at >= MIN)) {
+        known = { at: now, path: boardFilesOf(cwd, this.home)?.board ?? null }
+        this.boardFiles.set(cwd, known)
+      }
+      if (known.path) paths.add(known.path)
+    }
+    const out: Board[] = []
+    for (const path of [...paths].sort()) {
+      let sig = ''
+      try {
+        const s = statSync(path)
+        sig = `${s.size}:${s.mtimeMs}`
+      } catch {}
+      let kept = this.boards.get(path)
+      if (!kept || kept.sig !== sig) {
+        const loaded = sig ? loadSealed(path, boards.readBoardFile) : { state: 'none' as const }
+        kept = { sig, board: loaded.state === 'ok' || loaded.state === 'prev' ? loaded.value : null }
+        this.boards.set(path, kept)
+      }
+      if (kept.board) out.push(kept.board)
+    }
+    return out
+  }
+
   /**
    * What the fleet shows at `now`. The panes are asked each time; the feeds, ql's and the log are read again only when a file of them changed (a slim feed may
    * stay as it was while a reading is logged, so the log's files count) or the minute turned (what a feed shows ages by the minute).
@@ -108,7 +145,8 @@ export class FleetReader {
       this.ql = this.readQl()
     }
     const agents = liveAgentsOf(parsePanes(this.deps.tmux() ?? ''), { pace: this.pace, ql: this.ql, branchOf: cwd => this.branchOf(cwd, now), now })
-    const key = [sig, ...agents.map(a => [a.terminal, a.status, a.app, a.title, a.cwd, a.branch].join(':'))].join('\n')
-    return { pace: this.pace, ql: this.ql, agents, key }
+    const boards = this.readBoards([...agents.map(a => a.cwd ?? ''), ...this.pace.map(f => f.cwd)].filter(Boolean), now)
+    const key = [sig, ...agents.map(a => [a.terminal, a.status, a.app, a.title, a.cwd, a.branch].join(':')), ...boards.map(b => b.repo.commonDir + ':' + b.rev)].join('\n')
+    return { pace: this.pace, ql: this.ql, agents, boards, key }
   }
 }

@@ -6,7 +6,8 @@
 // tmux (no pane) is an agent too. ql's feed is read here by its shape, not imported: pace and ql share no code.
 
 import { repoOf } from './dims.ts'
-import { FEED_STALE, fleetOf, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from './host.ts'
+import type { Board } from './board.ts'
+import { FEED_STALE, fleetOf, type FeedRun, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from './host.ts'
 import { FIVE_HOURS, formatDuration } from './quota.ts'
 import { agentOptionOf, agentStatusOf, type Pane } from './tmux.ts'
 import { chipLines, fittedLayout, paneLines, providerLines, STATUS_LOOK, type AgentStatus, type Hit, type Line, type Seg } from './view.ts'
@@ -74,6 +75,12 @@ export type FleetMember = {
   read: number
   /** Its provider's readings no longer hold */
   stale: boolean
+  /** The run its feed carries */
+  run?: FeedRun
+  /** Who it is on the repo's board and the task it holds; absent when it is not on it or no board was read */
+  board?: { id: string; role: string; task: { id: string; title: string; state: string } | null }
+  /** The agents (board ids) its run waits for that still work: one that is idle or gone on the board, or that its pane says is done or blocked, ends the wait */
+  waitsOn: string[]
 }
 
 /** A quota as the fleet compares it: percent used, its pace, its reset */
@@ -150,8 +157,36 @@ function memberOf(key: string, terminal: string | null, host: string, a: LiveAge
     key, terminal, host, provider: p?.provider ?? providerOf(host), ...(p ? { session: p.session } : {}), title: a?.title || host,
     state: stateOf(a?.status || q?.state || ''), since: q?.since ?? null,
     cwd, repo: q?.repo || repoOf(cwd), branch: a?.branch ?? null, context,
-    edited: q?.edited ?? 0, read: q?.read ?? 0, stale: false,
+    edited: q?.edited ?? 0, read: q?.read ?? 0, stale: false, waitsOn: [], ...(p?.run ? { run: p.run } : {}),
   }
+}
+
+/** The boards' say of each member (found by its pane, else its session, on whichever repo's board), and the agents each one's run waits for that still work */
+function withBoard(members: FleetMember[], boards: readonly Board[]): FleetMember[] {
+  if (!boards.length) return members
+  const board = {
+    agents: Object.assign({}, ...boards.map(b => b.agents)) as Board['agents'],
+    tasks: Object.assign({}, ...boards.map(b => b.tasks)) as Board['tasks'],
+  }
+  const idOf = (m: FleetMember) =>
+    Object.entries(board.agents).find(([, a]) => (m.terminal != null && a.pane === m.terminal) || (m.session != null && a.session === m.session))?.[0]
+  const ids = new Map(members.map(m => [m, idOf(m)] as const))
+  const memberOf = (id: string) => members.find(m => ids.get(m) === id)
+  const working = (id: string) => {
+    const there = board.agents[id]
+    const pane = memberOf(id)?.state
+    return there?.status === 'working' && pane !== 'done' && pane !== 'blocked'
+  }
+  return members.map(m => {
+    const id = ids.get(m)
+    const a = id ? board.agents[id] : undefined
+    const t = a?.task ? board.tasks[a.task] : undefined
+    return {
+      ...m,
+      ...(id && a ? { board: { id, role: a.role, task: a.task && t ? { id: a.task, title: t.title, state: t.state } : null } } : {}),
+      waitsOn: (m.run?.waiting ?? []).filter(working),
+    }
+  })
 }
 
 function brief(row: FleetRow, key: string): QuotaBrief | null {
@@ -181,7 +216,7 @@ const rank = (a: FleetProvider, b: FleetProvider) =>
   Number(a.stale) - Number(b.stale) || ROOM.indexOf(a.row.headroom) - ROOM.indexOf(b.row.headroom) || b.left - a.left || a.working - b.working
 
 /** The fleet: every agent, every provider, and where the next piece of work goes */
-export function fleetModel(input: { pace: readonly PaceFeed[]; ql: readonly QlSession[]; agents: readonly LiveAgent[]; now: number }): FleetModel {
+export function fleetModel(input: { pace: readonly PaceFeed[]; ql: readonly QlSession[]; agents: readonly LiveAgent[]; now: number; boards?: readonly Board[] }): FleetModel {
   const { now } = input
   const pace = input.pace.filter(f => f.at >= now - FEED_STALE)
   const ql = input.ql.filter(f => f.at >= now - FEED_STALE)
@@ -197,7 +232,7 @@ export function fleetModel(input: { pace: readonly PaceFeed[]; ql: readonly QlSe
     outside.set(key, { host: q.host, ...was, q, at: Math.max(was?.at ?? 0, q.at) })
   }
   const elsewhere = [...outside].sort(([, a], [, b]) => b.at - a.at).map(([key, o]) => memberOf(key, null, o.host, null, o.p, o.q))
-  const members = [...inPanes, ...elsewhere]
+  const members = withBoard([...inPanes, ...elsewhere], input.boards ?? [])
   const rows = fleetOf(pace, now)
   const providers = rows.map(row => providerRow(row, members, now, rows.find(r => r.provider === row.provider) === row)).sort(rank)
   const stale = new Set(providers.filter(p => p.stale).map(p => p.provider))
@@ -227,12 +262,17 @@ export function byProvider(m: FleetModel): FleetGroup[] {
 
 /** By repo: the agents on each repo and branch, in the order first seen; two on one tree is a clash */
 export function byRepo(m: FleetModel): FleetGroup[] {
-  const groups = new Map<string, FleetMember[]>()
+  const groups = new Map<string, { title: string; agents: FleetMember[] }>()
+  const titles = new Set<string>()
   for (const a of m.agents) {
-    const title = a.branch ? `${a.repo} · ${a.branch}` : a.repo
-    groups.set(title, [...(groups.get(title) ?? []), a])
+    const named = a.branch ? `${a.repo} · ${a.branch}` : a.repo
+    // A tree is its folder: two folders of one repo on one branch are two groups, the second said by its folder
+    const was = groups.get(a.cwd)
+    const title = was?.title ?? (titles.has(named) ? `${named} (${a.cwd})` : named)
+    titles.add(named)
+    groups.set(a.cwd, { title, agents: [...(was?.agents ?? []), a] })
   }
-  return [...groups].map(([title, agents]) => ({ title, agents, clash: agents.length > 1 }))
+  return [...groups.values()].map(({ title, agents }) => ({ title, agents, clash: agents.length > 1 }))
 }
 
 /** A context this full is close to a compaction */
@@ -265,6 +305,9 @@ export function memberLine(a: FleetMember, now: number): Line {
   if (a.branch) out.push(DOT, { t: a.branch, dim: true })
   if (a.context != null) out.push(DOT, { t: `ctx ${a.context}%`, ...(a.context >= CONTEXT_FULL ? { color: 'warning' } : { dim: true }) })
   if (a.edited || a.read) out.push(DOT, { t: `${a.edited} edited, ${a.read} read`, dim: true })
+  if (a.run) out.push(DOT, { t: `${a.run.done}/${a.run.total}${a.run.step ? ' ' + a.run.step : ''}`, dim: true })
+  if (a.board?.task) out.push(DOT, { t: `${a.board.task.id} ${a.board.task.title}`, dim: true })
+  if (a.waitsOn.length) out.push(DOT, { t: `waits on ${a.waitsOn.join(', ')}`, color: 'warning' })
   if (a.stale) out.push(DOT, { t: 'stale', dim: true })
   return out
 }

@@ -46,7 +46,7 @@ function draw(): void {
   const key = `${input.key}|${tab}|${cols}x${rows}|${focus}`
   if (!once && key === drawnKey) return
   drawnKey = key
-  const model = fleetModel({ pace: input.pace, ql: input.ql, agents: input.agents, now })
+  const model = fleetModel({ pace: input.pace, ql: input.ql, agents: input.agents, boards: input.boards, now })
   // A one-off frame has no focus to show
   screen = fleetScreen(model, { tab, cols, rows, now, ...(once ? {} : { focus, scroll }) })
   scroll = screen.scroll

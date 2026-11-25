@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
+import { emptyBoard, type Agent, type Board, type Task } from '../core/board.ts'
 import { byProvider, byRepo, byUrgency, fleetModel, groupLines, memberLine, qlFeedOf, recommendLine, type FleetMember, type LiveAgent, type QlSession } from '../core/fleet.ts'
 import type { PaceFeed } from '../core/host.ts'
 import type { Snapshot } from '../core/model.ts'
@@ -73,7 +74,7 @@ describe('the agents', () => {
     })
     expect(m.agents).toEqual([{
       key: 't2', terminal: 't2', host: 'codex', provider: 'codex', session: 'c', title: 'claude', state: 'blocked', since: NOW - 5 * MIN,
-      cwd: '/work/ql', repo: 'me/ql', branch: 'fix', context: 25, edited: 2, read: 3, stale: false,
+      cwd: '/work/ql', repo: 'me/ql', branch: 'fix', context: 25, edited: 2, read: 3, stale: false, waitsOn: [],
     }])
   })
 
@@ -196,7 +197,69 @@ const text = (line: Line) => line.map(s => s.t).join('')
 
 const member = (over: Partial<FleetMember>): FleetMember => ({
   key: 't2', terminal: 't2', host: 'codex', provider: 'codex', title: 'codex', state: 'blocked', since: NOW - 5 * MIN,
-  cwd: '/work/ql', repo: 'me/ql', branch: 'fix', context: 25, edited: 2, read: 3, stale: false, ...over,
+  cwd: '/work/ql', repo: 'me/ql', branch: 'fix', context: 25, edited: 2, read: 3, stale: false, waitsOn: [], ...over,
+})
+
+describe('the fleet and the board', () => {
+  const agent = (over: Partial<Agent>): Agent => ({
+    host: 'claude', template: null, role: 'worker', provider: 'claude', pane: null, session: null, worktree: '/work/pace', branch: 'main', status: 'working', task: null, parent: null,
+    capabilities: [], seen: NOW, ...over,
+  } as Agent)
+  const task = (over: Partial<Task>): Task => ({
+    title: 'Wire the hosts', brief: '', from: null, to: null, role: null, step: null, needs: [], state: 'running', worktree: null, files: [], budget: null, result: null,
+    at: { created: NOW, claimed: NOW, finished: null }, ...over,
+  } as Task)
+  const board = (agents: Board['agents'], tasks: Board['tasks'] = {}): Board => ({ ...emptyBoard({ root: '/work/pace', commonDir: '/work/pace/.git' }), agents, tasks })
+  const run = { plan: 'PLAN.md', phase: 'running' as const, done: 2, total: 5, step: 'Wire the hosts' }
+  const on = (b: Board | null, feeds: PaceFeed[] = [pace({ session: 'a', terminal: 't1', run }), pace({ session: 'b', terminal: 't2', run: { ...run, waiting: ['a-claude-1'] } })], agents = [live({ terminal: 't1' }), live({ terminal: 't2', cwd: '/work/pace-b', branch: 'b' })]) =>
+    fleetModel({ pace: feeds, ql: [], agents, now: NOW, boards: b ? [b] : [] })
+
+  test('an agent shows the run its feed carries, and none for an older feed', () => {
+    const m = on(null, [pace({ session: 'a', terminal: 't1', run }), pace({ session: 'b', terminal: 't2' })])
+    expect(m.agents.map(a => a.run)).toEqual([run, undefined])
+  })
+
+  test('an agent on the board, found by its pane or its session, shows who it is and the task it holds', () => {
+    const b = board(
+      { 'a-claude-1': agent({ pane: 't1', task: 't1' }), 'a-claude-2': agent({ session: 'b', role: 'reviewer', worktree: '/work/pace-b', branch: 'b' }) },
+      { t1: task({ to: 'a-claude-1' }) },
+    )
+    const [first, second] = on(b).agents
+    expect(first).toMatchObject({ board: { id: 'a-claude-1', role: 'worker', task: { id: 't1', title: 'Wire the hosts', state: 'running' } } })
+    expect(second!.board).toEqual({ id: 'a-claude-2', role: 'reviewer', task: null })
+    expect(on(null).agents.map(a => a.board)).toEqual([undefined, undefined])
+  })
+
+  test('who waits on whom: the agents its run waits for that still work; one that is idle or gone, or that its pane says is done or blocked, no longer holds it', () => {
+    const waits = (b: Board, agents?: LiveAgent[]) => on(b, undefined, agents).agents[1]!.waitsOn
+    const both = { 'a-claude-1': agent({ pane: 't1' }), 'a-claude-2': agent({ session: 'b' }) }
+    expect(waits(board(both))).toEqual(['a-claude-1'])
+    expect(waits(board({ ...both, 'a-claude-1': agent({ pane: 't1', status: 'idle' }) }))).toEqual([])
+    expect(waits(board({ ...both, 'a-claude-1': agent({ pane: 't1', status: 'gone' }) }))).toEqual([])
+    expect(waits(board(both), [live({ terminal: 't1', status: 'done' }), live({ terminal: 't2', cwd: '/work/pace-b', branch: 'b' })])).toEqual([])
+    expect(waits(board(both), [live({ terminal: 't1', status: 'blocked' }), live({ terminal: 't2', cwd: '/work/pace-b', branch: 'b' })])).toEqual([])
+    expect(on(board(both)).agents[0]!.waitsOn).toEqual([])
+  })
+
+  test('a line says the run, the task it holds and who it waits on, when it has them', () => {
+    const b = board({ 'a-claude-1': agent({ pane: 't1', task: 't1' }), 'a-claude-2': agent({ session: 'b' }) }, { t1: task({ to: 'a-claude-1' }) })
+    const [first, second] = on(b).agents
+    expect(text(memberLine(first!, NOW))).toContain('2/5 Wire the hosts')
+    expect(text(memberLine(first!, NOW))).toContain('t1 Wire the hosts')
+    expect(text(memberLine(second!, NOW))).toContain('waits on a-claude-1')
+    expect(text(memberLine(on(null).agents[0]!, NOW))).not.toContain('waits')
+  })
+
+  test('by repo, an agent is on its worktree: two trees of one repo on one branch are two groups, two agents on one worktree a clash', () => {
+    const m = fleetModel({
+      pace: [], ql: [], now: NOW,
+      agents: [live({ terminal: 'a' }), live({ terminal: 'b' }), live({ terminal: 'c', cwd: '/other/pace' })],
+    })
+    expect(byRepo(m).map(g => [g.title, g.agents.map(a => a.key), g.clash])).toEqual([
+      ['pace · main', ['a', 'b'], true],
+      ['pace · main (/other/pace)', ['c'], false],
+    ])
+  })
 })
 
 describe('drawing the fleet', () => {

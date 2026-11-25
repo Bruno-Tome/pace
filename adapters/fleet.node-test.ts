@@ -1,13 +1,16 @@
 // The fleet's I/O, against a scratch home and a tmux and a git of the test's own: tmux asked each time, the feeds and ql's read on only when their files
 // changed, an agent's branch asked of git once a minute for each folder. Run by Node: `node --test adapters/fleet.node-test.ts`.
 
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
+import { board } from '../core/api.ts'
 import { QL_FEEDS_DIR } from '../core/fleet.ts'
 import { feedFile, type PaceFeed } from '../core/host.ts'
+import { updateBoard } from './board-store.ts'
 import { FleetReader, REAL, type FleetDeps } from './fleet.ts'
 
 const MIN = 60_000
@@ -171,6 +174,30 @@ describe('when the fleet need not be drawn again', () => {
     writeFileSync(logPath, '{}\n')
     utimesSync(logPath, new Date(NOW + 1000), new Date(NOW + 1000))
     expect(reader.read(NOW + 1000).key).not.toBe(before)
+  })
+})
+
+describe('the boards of the repos the agents are in', () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
+  const beat = (repo: string, agent: string, pane: string | null, status?: 'idle') => updateBoard(repo, b => board.heartbeat(b, {
+    at: 1, agent, ...(status ? { status } : { info: { host: 'claude', template: null, role: 'main', provider: 'claude', pane, session: null, worktree: repo, branch: null, capabilities: [], parent: null } }),
+  }))
+
+  test('are read for each repo with an agent in it, once, and again when a board changed; a folder that is no repo has none', () => {
+    const w = world()
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'pace-fleet-repo-')))
+    git(repo, 'init', '-q')
+    beat(repo, 'a-claude-1', '%1')
+    w.paceFeed(feed('a', { cwd: repo }))
+    const { d } = deps(() => panes(pane('%1', repo, 'claude', 'state=working:app=claude-code'), pane('%2', '/nowhere', 'claude', 'state=working:app=claude-code')))
+    const reader = new FleetReader(w.home, d)
+    const first = reader.read(NOW)
+    expect(first.boards.map(b => Object.keys(b.agents))).toEqual([['a-claude-1']])
+    expect(reader.read(NOW + 1000).boards[0]).toBe(first.boards[0])
+    beat(repo, 'a-claude-1', '%1', 'idle')
+    const second = reader.read(NOW + 2000)
+    expect(second.boards[0]!.agents['a-claude-1']!.status).toBe('idle')
+    expect(second.key).not.toBe(first.key)
   })
 })
 

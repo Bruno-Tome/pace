@@ -39,7 +39,13 @@ export type PaceFeed = {
   at: number
   snapshot: Snapshot
   context?: PaceContext
+  /** The run the session is on, as its plan and run file say (adapters/log.ts reads them where the feed is written): the fleet shows it. A feed from before had none */
+  run?: FeedRun
 }
+
+export const RUN_PHASES = ['idle', 'running', 'waiting', 'held', 'parked', 'paused', 'done'] as const
+/** Where a session's run stands: its plan, its phase, the steps done of all, the step it is on, and the agents (board ids) it waits for */
+export type FeedRun = { plan: string; phase: (typeof RUN_PHASES)[number]; done: number; total: number; step?: string; waiting?: string[] }
 
 /** A feed not written for this long is a session gone: the fleet drops it */
 export const FEED_STALE = 6 * 3600_000
@@ -109,6 +115,7 @@ export function feedOf(text: string): PaceFeed | null {
   const context = isObject(v.context) && isNumber(v.context.tokens) && isNumber(v.context.window) && v.context.window > 0
     ? { tokens: v.context.tokens, window: v.context.window }
     : undefined
+  const run = runOf(v.run)
   return {
     version: 1, host: v.host as PaceHost, provider: v.provider as PaceProvider, session: v.session, cwd: v.cwd, at: v.at,
     snapshot,
@@ -116,6 +123,18 @@ export function feedOf(text: string): PaceFeed | null {
     ...(typeof v.terminal === 'string' ? { terminal: v.terminal } : {}),
     ...(typeof v.model === 'string' && v.model ? { model: v.model } : {}),
     ...(context ? { context } : {}),
+    ...(run ? { run } : {}),
+  }
+}
+
+function runOf(v: unknown): FeedRun | undefined {
+  if (!isObject(v) || typeof v.plan !== 'string' || !RUN_PHASES.includes(v.phase as FeedRun['phase'])) return undefined
+  if (!isNumber(v.done) || !isNumber(v.total) || v.done < 0 || v.total < 0) return undefined
+  if (v.waiting !== undefined && !(Array.isArray(v.waiting) && v.waiting.every(w => typeof w === 'string'))) return undefined
+  return {
+    plan: v.plan, phase: v.phase as FeedRun['phase'], done: v.done, total: v.total,
+    ...(typeof v.step === 'string' && v.step ? { step: v.step } : {}),
+    ...(Array.isArray(v.waiting) && v.waiting.length ? { waiting: v.waiting as string[] } : {}),
   }
 }
 

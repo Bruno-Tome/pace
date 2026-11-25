@@ -29,6 +29,16 @@ describe('a feed', () => {
     expect(feedOf(JSON.stringify(written))).toEqual(written)
   })
 
+  test('reads back the run a session is on (plan, phase, steps done of all, the step now, who it waits for), and an older feed with none; what is not a run is dropped', () => {
+    const run = { plan: 'PLAN.md', phase: 'running', done: 2, total: 5, step: 'Wire the hosts', waiting: ['a-codex-2'] }
+    expect(feedOf(JSON.stringify(feed({ run } as never)))!.run).toEqual(run)
+    expect(feedOf(JSON.stringify(feed({ run: { plan: 'PLAN.md', phase: 'done', done: 5, total: 5 } } as never)))!.run).toEqual({ plan: 'PLAN.md', phase: 'done', done: 5, total: 5 })
+    expect(feedOf(JSON.stringify(feed({})))!.run).toBeUndefined()
+    for (const bad of [7, null, 'x', {}, { ...run, done: '2' }, { ...run, phase: 'sleeping' }, { ...run, total: -1 }, { ...run, waiting: 'a' }]) {
+      expect(feedOf(JSON.stringify({ ...feed({}), run: bad }))!.run).toBeUndefined()
+    }
+  })
+
   test('reads back the model the session runs on, and an older feed with none; what is not a model is dropped', () => {
     const written = feed({ model: 'claude-opus-5-5' })
     expect(feedOf(JSON.stringify(written))!.model).toBe('claude-opus-5-5')
