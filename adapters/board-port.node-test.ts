@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { boardCallOf, type BoardToolCall } from '../core/api.ts'
-import { answerBoardSpawn, assignBoard, boardReading, callBoard, tellBoard, whereIs } from './board-port.ts'
+import { answerBoardSpawn, assignBoard, boardReading, callBoard, closeBoard, tellBoard, whereIs } from './board-port.ts'
+import { readBoardStore } from './board-store.ts'
 import type { ReapPort } from './reap.ts'
 import type { SpawnPort } from './spawn.ts'
 import { defaultFleet } from '../core/fleetfile.ts'
@@ -332,5 +333,45 @@ describe('a plan step goes to the fleet on a Node host', () => {
     const r = await assignBoard(step('nope'), CLAUDE, root, 1000, { home: h, port, mode: 'auto' })
     expect('refused' in r && r.refused.includes('nope')).toBe(true)
     expect(calls).toEqual([])
+  })
+})
+
+describe('a step\'s task is closed on a Node host', () => {
+  const CLAUDE = { host: 'claude', provider: 'claude', session: 's-9', pane: '%2' }
+  const AGENT = { host: 'claude', provider: 'claude', session: 's-agent', pane: '%31' }
+  function home(): string {
+    const h = realpathSync(mkdtempSync(join(tmpdir(), 'pace-home-')))
+    const f = defaultFleet()
+    f.templates.review = { host: 'claude', role: 'reviewer', model: null, effort: null, instructions: '', cwd: 'repo', worktree: null, capabilities: [], maxTurns: 20 }
+    mkdirSync(dirname(join(h, MACHINE_FLEET_FILE)), { recursive: true })
+    writeFileSync(join(h, MACHINE_FLEET_FILE), JSON.stringify(f))
+    return h
+  }
+  const fakePort = (): SpawnPort => ({ addWorktree: () => ({ ok: true }), openWindow: () => ({ ok: true, pane: '%31' }), closePane: () => {} })
+  /** The step is a task, an agent started for it claims it and reports it in review */
+  async function reported(): Promise<{ root: string; h: string; task: string }> {
+    const root = repo(), h = home(), port = fakePort()
+    const r = await assignBoard({ plan: '.pace/plan.json', id: 'review-it', title: 'Review it', brief: 'Review the band.', use: 'review' }, CLAUDE, root, 1000, { home: h, port, mode: 'auto' })
+    if (!('task' in r)) throw new Error('no task')
+    await callBoard(call('pace_claim', { task: r.task }), AGENT, root, 2000, { home: h, port })
+    await callBoard(call('pace_report', { task: r.task, state: 'review', summary: 'drew it', evidence: 'ran it' }), AGENT, root, 3000, { home: h, port })
+    return { root, h, task: r.task }
+  }
+
+  test('the delegator closes the task in review as done, with the result of the agent, and the board says so', async () => {
+    const { root, task } = await reported()
+    expect(await closeBoard(task, CLAUDE, root, 4000)).toEqual({ ok: true })
+    const loaded = readBoardStore(root)
+    if (loaded.state !== 'ok') throw new Error('the board is ' + loaded.state)
+    expect(loaded.value.tasks[task]).toMatchObject({ state: 'done', result: { summary: 'drew it', evidence: 'ran it' }, at: { finished: 4000 } })
+  })
+
+  test('another session cannot, and a folder in no repo says so; nothing is changed', async () => {
+    const { root, task } = await reported()
+    const other = await closeBoard(task, { ...CLAUDE, session: 's-other', pane: '%8' }, root, 4000)
+    expect(other.ok).toBe(false)
+    expect((readBoardStore(root) as { value: { tasks: Record<string, { state: string }> } }).value.tasks[task]!.state).toBe('review')
+    const outside = await closeBoard(task, CLAUDE, mkdtempSync(join(tmpdir(), 'pace-norepo-')), 4000)
+    expect(outside.ok === false && outside.why).toContain('git repository')
   })
 })

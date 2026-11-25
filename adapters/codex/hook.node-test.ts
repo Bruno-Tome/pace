@@ -987,6 +987,9 @@ describe('a step for the fleet that comes back, in Codex', () => {
     expect(stepOf(w)).toMatchObject({ state: 'done', done: { by: { host: 'claude', agent: 'a-claude-3' } } })
     expect(stepOf(w).done!.evidence).toBe(`the check tests passed in the worktree of task ${task}; a-claude-3 reported: wired the store`)
     expect(said).toContain('its check tests passed')
+    // the task is closed on the board by the session that delegated it, so the agent is free to be closed
+    const board = readBoardStore(w.dir)
+    expect(board.state === 'ok' && board.value.tasks[task]!.state).toBe('done')
   })
 
   test('a check that fails there ticks nothing, and the session is told which agent has the step and what failed', () => {
@@ -999,6 +1002,9 @@ describe('a step for the fleet that comes back, in Codex', () => {
     expect(stepOf(w).state).toBe('todo')
     expect(said).toContain('was handed to a-claude-3')
     expect(said).toContain('its check tests failed')
+    // and the task stays in review: the session may send it back
+    const board = readBoardStore(w.dir)
+    expect(board.state === 'ok' && board.value.tasks[task]!.state).toBe('review')
   })
 
   test('a task that failed is not checked: the session is told it could not be', () => {

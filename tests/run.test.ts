@@ -1693,6 +1693,15 @@ describe('a step for the fleet that comes back', () => {
     expect(prompt).not.toContain('handed to the fleet')
   })
 
+  test('a task that could not be closed on the board is said with the pass, which ticks all the same', () => {
+    const out = play([BACK({ closeFailed: 'a-claude-1 was not the one' })], room(), verifying())
+    expect(tickOf(out.effects).length).toBe(1)
+    const prompt = sent(out.effects)[0]!.prompt
+    expect(prompt).toContain('tests passed')
+    expect(prompt).toContain('its task could not be closed on the board: a-claude-1 was not the one')
+    expect(sent(play([BACK()], room(), verifying()).effects)[0]!.prompt).not.toContain('could not be closed')
+  })
+
   test('a pass on the next step being the fleet\'s too asks for it at once, with no prompt in between', () => {
     const two: Step[] = [...FLEET.slice(0, 2), { text: 'Ship it', state: 'next', section: null, id: 'ship', agent: { where: 'fleet', use: 'impl' } }]
     const out = play([BACK({ steps: two })], room(), verifying(two))

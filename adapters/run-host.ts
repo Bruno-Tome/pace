@@ -23,6 +23,8 @@ export type NodeHostOptions = {
   wrote?(path: string, text: string): void
   /** Asks the fleet for a step of the plan, for the host's session (adapters/board-port.ts's assignBoard); a host that gives none leaves the run to ask again after a while */
   assign?: RunEngine['assign']
+  /** Closes the task a plan step went as, once its check passed (adapters/board-port.ts's closeBoard, for the host's session); a host that gives none leaves the task in review */
+  close?: RunEngine['close']
 }
 
 export function nodeEngine(o: NodeHostOptions): RunEngine {
@@ -45,6 +47,7 @@ export function nodeEngine(o: NodeHostOptions): RunEngine {
     }),
     ...(o.board ? { board: async () => o.board!() } : {}),
     ...(o.assign ? { assign: o.assign } : {}),
+    ...(o.close ? { close: o.close } : {}),
     // A host with no way to start a subagent denies it: a fan-out starts none, and the run goes on
     spawnAgent: o.spawnAgent ?? (async () => ({ deny: 'this host cannot start a subagent' })),
   }

@@ -46,6 +46,8 @@ export type RunEngine = {
   /** The board as a wait on it reads it, for the session that waits (adapters/board-port.ts's readingOf over the store, or the same through the engine's files); none: the host cannot read the board, and a wait on it is cleared, saying so */
   board?(): Promise<BoardReading | null>
   spawnAgent(o: { prompt: string; description: string; model: string }): Promise<{ agentId?: string; deny?: unknown } | null>
+  /** Closes a task of the board as done, as the session that delegated it, once its step's check passed (adapters/board-port.ts's closeBoard on Node, bin/pace-board.ts for Claude Code); none: the host cannot, and the task stays in review */
+  close?(o: { task: string }): Promise<{ ok: true } | { ok: false; why: string }>
   /** Asks the fleet for a step of the plan (the brief is what the agent is told): the task it was delegated as, the spawn that waits for the person, or why it could not go (adapters/board-port.ts's assignBoard on Node, bin/pace-board.ts for Claude Code); none: the host cannot, and the run asks again after a while */
   assign?(o: { plan: string; id: string; title: string; brief: string; use: string }): Promise<boardtools.Assigned>
 }
@@ -58,10 +60,12 @@ export type RunEngine = {
 export async function verifiedOf(o: {
   run: Run; id: string; check: string; task: string
   board?: () => Promise<BoardReading | null> | BoardReading | null
+  /** Closes the task as done once the check passed: what it says is kept in the event when it could not */
+  close?: (task: string) => Promise<{ ok: true } | { ok: false; why: string }>
   runCheck: RunPorts['runCheck']
   readPlan: () => Promise<PlanState | null>
 }): Promise<Omit<Extract<RunEvent, { kind: 'verified' }>, 'at'>> {
-  const told = async (r: { result: 'pass' | 'fail' | 'timeout' | 'unstarted'; by?: { agent: string; host: string }; summary?: string; output?: string; exit?: number | null; why?: string }) => {
+  const told = async (r: { result: 'pass' | 'fail' | 'timeout' | 'unstarted'; by?: { agent: string; host: string }; summary?: string; output?: string; exit?: number | null; why?: string; closeFailed?: string }) => {
     const state = await o.readPlan().catch(() => null)
     return { kind: 'verified' as const, id: o.id, ...r, revision: state?.revision ?? 0, ticks: state?.ticks ?? 0, steps: state?.steps ?? [] }
   }
@@ -71,7 +75,9 @@ export async function verifiedOf(o: {
   const back = boardtools.taskBack(await Promise.resolve(o.board()).catch(() => null), o.task)
   if (!back.ok) return told({ result: 'unstarted', why: back.why })
   const r = await o.runCheck(c, o.run.plan, back.worktree).catch((e: unknown) => ({ ended: 'unstarted' as const, tail: '', exit: undefined, why: 'the check could not be run: ' + (e instanceof Error ? e.message : String(e)) }))
-  return told({ result: r.ended, by: back.by, summary: back.summary, ...(r.tail ? { output: r.tail } : {}), ...(r.exit !== undefined ? { exit: r.exit } : {}), ...('why' in r ? { why: r.why } : {}) })
+  // The check passed: the task is the delegator's to close, so that its agent is freed to be closed; what keeps it from closing is said with the pass, and the step is ticked all the same
+  const closed = r.ended === 'pass' && o.close ? await o.close(o.task).catch((e: unknown) => ({ ok: false as const, why: e instanceof Error ? e.message : String(e) })) : null
+  return told({ result: r.ended, by: back.by, summary: back.summary, ...(r.tail ? { output: r.tail } : {}), ...(r.exit !== undefined ? { exit: r.exit } : {}), ...('why' in r ? { why: r.why } : {}), ...(closed && !closed.ok ? { closeFailed: closed.why } : {}) })
 }
 
 /** What the host needs of the hooks around it */
@@ -215,7 +221,7 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
     killCheck() { st.checking.clear() },
     verify(plan, id, check, task) {
       // In the background, as a Check is: the run's queue is waiting on this effect, and what the check says comes back through it as an event
-      const done: Promise<void> = verifiedOf({ run: p.run(), id, check, task, ...(eng.board ? { board: eng.board } : {}), runCheck: p.runCheck, readPlan: () => planState(io, plan) })
+      const done: Promise<void> = verifiedOf({ run: p.run(), id, check, task, ...(eng.board ? { board: eng.board } : {}), ...(eng.close ? { close: (t: string) => eng.close!({ task: t }) } : {}), runCheck: p.runCheck, readPlan: () => planState(io, plan) })
         .then(e => emit(at => ({ at, ...e })))
         .catch(() => {}).then(() => { st.running.delete(done) })
       st.running.add(done)

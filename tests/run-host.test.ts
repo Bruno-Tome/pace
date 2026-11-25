@@ -750,6 +750,47 @@ describe('Claude Code\'s run host: the check of a step for the fleet', () => {
     expect(runs).toBe(0)
   })
 
+  test('a pass closes the step\'s task on the board, once the check is over: the host is asked to, and a check that did not pass leaves it in review', async () => {
+    const closed: string[] = []
+    const s = setup({ runCheck: async () => ({ ended: 'pass', tail: 'ok', exit: 0 }) }, jsonFiles())
+    s.eng.board = async () => reading()
+    s.eng.close = async o => { closed.push(o.task); return { ok: true } }
+    s.setRun(fleetRun())
+    await verify(s)
+    await s.advance(0)
+    expect(closed).toEqual(['t7'])
+    expect(s.events[0]).toMatchObject({ kind: 'verified', result: 'pass' })
+    expect('closeFailed' in s.events[0]!).toBe(false)
+    for (const ended of ['fail', 'timeout', 'unstarted'] as const) {
+      const f = setup({ runCheck: async () => ({ ended, tail: 'why' }) }, jsonFiles())
+      f.eng.board = async () => reading()
+      f.eng.close = async o => { closed.push('wrongly ' + o.task); return { ok: true } }
+      f.setRun(fleetRun())
+      await verify(f)
+      await f.advance(0)
+    }
+    expect(closed).toEqual(['t7'])
+  })
+
+  test('a task that cannot be closed is said in the pass, with why, and the step is ticked all the same; a host with no way to close says nothing', async () => {
+    const cases: [RunEngine['close'], string][] = [[async () => ({ ok: false, why: 'a-claude-1 was not the one' }), 'a-claude-1 was not the one'], [async () => { throw new Error('the board is locked') }, 'the board is locked']]
+    for (const [close, why] of cases) {
+      const s = setup({ runCheck: async () => ({ ended: 'pass', tail: '' }) }, jsonFiles())
+      s.eng.board = async () => reading()
+      s.eng.close = close
+      s.setRun(fleetRun())
+      await verify(s)
+      await s.advance(0)
+      expect(s.events[0]).toMatchObject({ kind: 'verified', result: 'pass', closeFailed: why })
+    }
+    const bare = setup({ runCheck: async () => ({ ended: 'pass', tail: '' }) }, jsonFiles())
+    bare.eng.board = async () => reading()
+    bare.setRun(fleetRun())
+    await verify(bare)
+    await bare.advance(0)
+    expect('closeFailed' in bare.events[0]!).toBe(false)
+  })
+
   test('a check that throws is a check that could not start, with its words', async () => {
     const s = setup({ runCheck: async () => { throw new Error('no such folder') } }, jsonFiles())
     s.eng.board = async () => reading()

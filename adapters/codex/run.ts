@@ -10,7 +10,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 
 import { boardtools, patchPlan, planState, tickPlan, verifiedOf, type PlanIO, type Ticker, idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem } from '../../core/api.ts'
 import { isJsonPlan } from '../../core/paths.ts'
-import { assignBoard, boardReading, type Session } from '../board-port.ts'
+import { assignBoard, boardReading, closeBoard, type Session } from '../board-port.ts'
 import { nodeReapPort } from '../reap.ts'
 import { nodeRunCheck } from '../run-host.ts'
 import type { PaceFeed } from '../../core/host.ts'
@@ -89,7 +89,7 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
         }
         case 'verify': {
           // The task a step for the fleet went as is back: the plan's check for the step is run here, in this hook, in the worktree the board says the task was done in, and what it says is the run's next event
-          const verified = await verifiedOf({ run, id: fx.id, check: fx.check, task: fx.task, board: () => boardReading(codexWho(), cwd), runCheck: nodeRunCheck(cwd), readPlan: () => planState(io, fx.plan) })
+          const verified = await verifiedOf({ run, id: fx.id, check: fx.check, task: fx.task, board: () => boardReading(codexWho(), cwd), close: task => closeBoard(task, codexWho(), cwd), runCheck: nodeRunCheck(cwd), readPlan: () => planState(io, fx.plan) })
           queue.unshift({ at: Date.now(), ...verified })
           break
         }

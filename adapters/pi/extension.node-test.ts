@@ -16,9 +16,9 @@ import { sha256Hex } from '../../core/account.ts'
 import { convertMarkdown, planText, seedRun } from '../../core/planconvert.ts'
 import { readRunFile } from '../../core/runfile.ts'
 import { sealed } from '../../core/seal.ts'
-import { boardCallOf, type BoardToolCall } from '../../core/api.ts'
+import { board, boardCallOf, type BoardToolCall } from '../../core/api.ts'
 import { callBoard } from '../board-port.ts'
-import { readBoardStore } from '../board-store.ts'
+import { readBoardStore, updateBoard } from '../board-store.ts'
 import { readFeeds } from '../log.ts'
 import { fleetWith, waitingSpawn } from '../../testing/spawn-waiting.ts'
 import extension from './extension.ts'
@@ -1160,6 +1160,52 @@ describe('a plan step that goes to the fleet, in pi', () => {
     const view = await callBoard(boardCall('pace_board', {}), { host: 'claude', provider: 'claude', session: 's-9', pane: '%2' }, root, Date.now(), { home: h })
     expect(view.text).toContain('Two.')
     expect(view.text).toContain('review')
+    await pace('auto off')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
+  test('a fleet step whose agent reported and whose check passes in its worktree is ticked as that agent and the board\'s task is closed as done', async () => {
+    const h = home()
+    fleetWith(h, 8)
+    const root = repoWork()
+    const tree = join(mkdtempSync(join(tmpdir(), 'pace-tree-')), 'tree')
+    execFileSync('git', ['worktree', 'add', '-q', '-b', 'feat', tree], { cwd: root })
+    writeFileSync(join(tree, 'marker.txt'), 'x')
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n- [ ] **Three.**\n')
+    const mine = structuredClone(plan)
+    mine.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
+    mine.steps[1]!.verify = 'tests'
+    mine.checks.push({ id: 'tests', command: { shell: 'test -f marker.txt' }, cwd: null, timeoutMinutes: 1, env: [], pass: { exit: 0, contains: null }, gate: 'step', when: 'manual', retries: 0 } as never)
+    const text = planText(mine)
+    mkdirSync(join(root, '.pace'))
+    writeFileSync(join(root, '.pace/plan.json'), text)
+    writeFileSync(join(root, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    const { pi, fire, pace, tools } = fakePi({ cwd: root })
+    extension(pi)
+    await pace('auto .pace/plan.json')
+    await fire('input', { source: 'extension' })
+    await tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'did it' })
+    await settle(fire, reply({ text: 'Done with one.' }))
+    await new Promise(r => setTimeout(r, 100))
+    const read = () => { const s = readBoardStore(root); if (s.state !== 'ok') throw new Error('the board is ' + s.state); return s.value }
+    const task = Object.keys(read().tasks)[0]!
+    const at = Date.now()
+    const up = (change: Parameters<typeof updateBoard>[1]) => { const r = updateBoard(root, change); if (!r.ok) throw new Error(r.error) }
+    up(b => board.heartbeat(b, { at, agent: 'a-claude-3', info: { host: 'claude', template: 'review', role: 'reviewer', provider: 'claude', pane: null, session: 's-9', worktree: tree, branch: 'feat', capabilities: [], parent: null } }))
+    up(b => board.claim(b, { at, agent: 'a-claude-3', task }))
+    up(b => board.report(b, { at, agent: 'a-claude-3', task, state: 'review', result: { summary: 'wired the store', evidence: 'ran it', commit: null, artifacts: [] } }))
+    const stepTwo = () => {
+      const r = readRunFile(readFileSync(join(root, '.pace/run.json'), 'utf8'), mine)
+      if (!r.ok) throw new Error('run.json is refused')
+      return r.value.steps['two']!
+    }
+    const until = Date.now() + 30_000
+    while (stepTwo().state !== 'done' && Date.now() < until) await new Promise(r => setTimeout(r, 150))
+    const two = stepTwo()
+    expect(two.state).toBe('done')
+    expect(two.done?.by).toMatchObject({ host: 'claude', agent: 'a-claude-3' })
+    expect(two.done?.evidence).toBe(`the check tests passed in the worktree of task ${task}; a-claude-3 reported: wired the store`)
+    expect(read().tasks[task]!.state).toBe('done')
     await pace('auto off')
     await fire('session_shutdown', { reason: 'quit' })
   })

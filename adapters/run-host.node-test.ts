@@ -16,7 +16,9 @@ import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
 import { readRunFile } from '../core/runfile.ts'
 import type { Room } from '../core/throttle.ts'
 import { newHostState } from '../core/run-host.ts'
-import { boardReading } from './board-port.ts'
+import { boardReading, closeBoard, nodeBoardPort } from './board-port.ts'
+import { reapBoard } from './reap.ts'
+import { defaultFleet } from '../core/fleetfile.ts'
 import { readBoardStore, updateBoard } from './board-store.ts'
 import { nodeEngine, nodeRunCheck, nodeRunHost } from './run-host.ts'
 
@@ -296,7 +298,8 @@ describe('a step for the fleet that comes back, on the Node host', () => {
     up(b => board.heartbeat(b, { at, agent: 'a-pi-1', info: info('main', dir, 's-main') }))
     up(b => board.delegate(b, { at, from: 'a-pi-1', title: 'Draw the band.', brief: 'b', role: 'implementer', step: { plan: '.pace/plan.json', id: 'draw-the-band' } }))
     const task = Object.keys(readBoardStore(dir).state === 'ok' ? (readBoardStore(dir) as { value: board.Board }).value.tasks : {})[0]!
-    up(b => board.heartbeat(b, { at, agent: 'a-pi-2', info: info('implementer', tree, 'p-1') }))
+    // an agent a spawn started (it has a template and a pane), which the reaping may close once its task is done
+    up(b => board.heartbeat(b, { at, agent: 'a-pi-2', info: { ...info('implementer', tree, 'p-1'), template: 'impl', pane: '%5' } }))
     up(b => board.claim(b, { at, agent: 'a-pi-2', task }))
     up(b => board.report(b, { at, agent: 'a-pi-2', task, state: reported, result: { summary: 'drew it', evidence: 'ran it', commit: null, artifacts: [] } }))
     return { dir, tree, plan, task }
@@ -307,7 +310,7 @@ describe('a step for the fleet that comes back, on the Node host', () => {
     sent.length = 0; said.length = 0
     let run = idle()
     const dispatched: RunEvent[] = []
-    const host = nodeRunHost({ ...options(r.dir), board: () => boardReading(MAIN, r.dir), assign: async () => ({ task: r.task }) }, { run: () => run, save: async x => { run = x }, dispatch: e => { dispatched.push(e); void rn.dispatch(e) }, answer: () => {}, who: () => ({ session: 's-main', host: 'pi', model: null, agent: null }) })
+    const host = nodeRunHost({ ...options(r.dir), board: () => boardReading(MAIN, r.dir), assign: async () => ({ task: r.task }), close: o => closeBoard(o.task, MAIN, r.dir) }, { run: () => run, save: async x => { run = x }, dispatch: e => { dispatched.push(e); void rn.dispatch(e) }, answer: () => {}, who: () => ({ session: 's-main', host: 'pi', model: null, agent: null }) })
     const rn = runner(host, () => ROOM, idle())
     await rn.dispatch({ at: Date.now(), kind: 'start', plan: '.pace/plan.json', max: 9, lacks: null, checks: r.plan.checks as never })
     await rn.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' })
@@ -326,10 +329,31 @@ describe('a step for the fleet that comes back, on the Node host', () => {
     writeFileSync(join(r.tree, 'marker.txt'), 'here')
     const { rn, dispatched } = await reachTask(r)
     expect(dispatched.find(e => e.kind === 'verified')).toMatchObject({ result: 'pass', by: { agent: 'a-pi-2', host: 'pi' }, summary: 'drew it' })
+    // the task is closed on the board as done, by the session that delegated it, so the agent is free to be closed
+    const loaded = readBoardStore(r.dir)
+    expect(loaded.state === 'ok' && loaded.value.tasks[r.task]!.state).toBe('done')
     expect(stepOf(r)).toMatchObject({ state: 'done', done: { by: { host: 'pi', agent: 'a-pi-2' } } })
     expect(stepOf(r).done!.evidence).toBe(`the check tests passed in the worktree of task ${r.task}; a-pi-2 reported: drew it`)
     expect(rn.state().fleet).toBeUndefined()
     expect(sent.at(-1)).toContain('came back from a-pi-2')
+  })
+
+  /** The reaping with a fake tmux that lists the agent's pane, a fleet that closes an agent when its task is done: what it closes */
+  async function reaped(dir: string): Promise<string[]> {
+    const closed: string[] = []
+    const port = { panes: () => ['%5', '/tmp', 'pi', '', '', '@1', 'main', '0'].join('\t') + '\n', closePane: (p: string) => { closed.push(p) }, dirty: () => false, removeWorktree: () => ({ ok: true as const }) }
+    const fleet = defaultFleet()
+    fleet.reap = { idleMinutes: null, onDone: 'close' }
+    await reapBoard({ board: nodeBoardPort(dir), port, fleet, repoRoot: dir, now: Date.now() })
+    return closed
+  }
+
+  test('with its task done the agent is free to be closed by the reaping, which a task left in review would have kept it from', async () => {
+    const r = fleetRepo()
+    expect(await reaped(r.dir)).toEqual([])
+    writeFileSync(join(r.tree, 'marker.txt'), 'here')
+    await reachTask(r)
+    expect(await reaped(r.dir)).toEqual(['%5'])
   })
 
   test('where the agent\'s worktree has no marker the check fails there, though the repo\'s own folder has one: nothing is ticked and the session is told', async () => {
@@ -337,7 +361,11 @@ describe('a step for the fleet that comes back, on the Node host', () => {
     writeFileSync(join(r.dir, 'marker.txt'), 'in the repo, not in the worktree')
     const { rn } = await reachTask(r)
     expect(stepOf(r).state).toBe('todo')
+    // a check that failed leaves the task in review: the session may send it back
+    const loaded = readBoardStore(r.dir)
+    expect(loaded.state === 'ok' && loaded.value.tasks[r.task]!.state).toBe('review')
     expect(rn.state().fleet).toMatchObject({ verified: 'fail' })
+    expect(await reaped(r.dir)).toEqual([])
     expect(sent.at(-1)).toContain('its check tests failed')
   })
 })

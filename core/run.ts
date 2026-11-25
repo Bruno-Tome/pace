@@ -145,9 +145,9 @@ export type RunEvent = { at: number } & (
   | { kind: 'assigned'; id: string; task?: string; spawn?: string; refused?: string }
   /**
    * What came of the check of step `id` run in the worktree of the task it went as (a `verify` effect): `by` and `summary` say who reported the task and what they said; `why`, for `unstarted`, that the task was
-   * not back to be checked or the check could not be had; `steps`, `revision` and `ticks` are the plan as it stands, which the tick that follows a pass is made on
+   * not back to be checked or the check could not be had; `closeFailed`, on a pass, why the host could not close the task on the board (the step is ticked all the same); `steps`, `revision` and `ticks` are the plan as it stands, which the tick that follows a pass is made on
    */
-  | { kind: 'verified'; id: string; result: 'pass' | 'fail' | 'timeout' | 'unstarted'; by?: { agent: string; host: string }; summary?: string; output?: string; exit?: number | null; why?: string; revision: number; ticks: number; steps: readonly Step[] }
+  | { kind: 'verified'; id: string; result: 'pass' | 'fail' | 'timeout' | 'unstarted'; by?: { agent: string; host: string }; summary?: string; output?: string; exit?: number | null; why?: string; closeFailed?: string; revision: number; ticks: number; steps: readonly Step[] }
   /** An item of the wait `id` cleared, or reached its maximum */
   /** `quiet`: cleared by a turn the engine starts for it, which says so itself: no prompt of pace's says it again */
   | { kind: 'wait.item'; id: string; index: number; text: string; timedOut?: boolean; quiet?: true }
@@ -258,7 +258,7 @@ function checkedStep(s: Run, e: Extract<RunEvent, { kind: 'verified' }>, room: R
   const index = e.steps.findIndex(x => x.id === f.id)
   const here = index >= 0 ? e.steps[index] : undefined
   const ticking = here !== undefined && here.state !== 'done'
-  const said = 'Step "' + f.step + '" came back from ' + from + ' and its check ' + f.verify + ' passed' + (ticking ? ', so it is ticked' : here ? ' (it was ticked meanwhile)' : ' (it is no longer in the plan)')
+  const said = 'Step "' + f.step + '" came back from ' + from + ' and its check ' + f.verify + ' passed' + (ticking ? ', so it is ticked' : here ? ' (it was ticked meanwhile)' : ' (it is no longer in the plan)') + (e.closeFailed ? '; its task could not be closed on the board: ' + e.closeFailed : '')
   const stepsNow = ticking ? e.steps.map((x, i) => (i === index ? { ...x, state: 'done' as const } : x)) : e.steps
   let n: Run = { ...drop(s, 'fleet'), wake: [...(s.wake ?? []), said], phase: 'running' }
   const next = fleetOf(stepsNow, undefined)

@@ -17,6 +17,8 @@ import { fakeTmux } from '../testing/fake-tmux.ts'
 import { readFeeds } from '../adapters/log.ts'
 import { boardCallOf, type BoardToolCall } from '../core/api.ts'
 import { callBoard } from '../adapters/board-port.ts'
+import { readBoardStore, updateBoard } from '../adapters/board-store.ts'
+import { board as boards } from '../core/api.ts'
 import { fleetWith, waitingSpawn } from '../testing/spawn-waiting.ts'
 
 const BIN = join(import.meta.dirname, 'pace-acp.ts')
@@ -297,7 +299,7 @@ describe('pace between an ACP client and an agent', () => {
 
 describe('a plan file in ACP, past its first read', () => {
   /** The proxy on a plan file (two steps) whose run file has its own count of ticks; the pace tools' server is started as the agent would, and a call on it answered */
-  async function planRun(ticks: number, agentEnv: (dir: string, text: string) => Record<string, string> = () => ({}), own = false, fleetStep = false) {
+  async function planRun(ticks: number, agentEnv: (dir: string, text: string) => Record<string, string> = () => ({}), own = false, fleetStep = false, checked = false) {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
     const { plan } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
     // The models the agent behind the proxy offers are its own ids, which a plan may name
@@ -306,6 +308,11 @@ describe('a plan file in ACP, past its first read', () => {
     if (fleetStep) {
       plan.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
       fleetWith(dir, 8)
+      // A step that names a check, which the plan has: it is what a step's coming back is held to
+      if (checked) {
+        plan.steps[1]!.verify = 'tests'
+        plan.checks.push({ id: 'tests', command: { shell: 'test -f marker.txt' }, cwd: null, timeoutMinutes: 1, env: [], pass: { exit: 0, contains: null }, gate: 'step', when: 'manual', retries: 0 } as never)
+      }
       for (const a of [['init', '-q', '-b', 'trunk'], ['add', '.'], ['commit', '-q', '--allow-empty', '-m', 'x']]) execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...a], { cwd: dir, stdio: 'ignore' })
     }
     const text = planText(plan)
@@ -425,6 +432,36 @@ describe('a plan file in ACP, past its first read', () => {
       let text = ''
       for (let t = 0; t < 100 && !text.includes('Draw the band'); t++) { text = (await board()).text; await new Promise(x => setTimeout(x, 50)) }
       expect(text).toContain('Draw the band')
+    } finally { r.stop() }
+  })
+
+  test('a fleet step that comes back with its check passing in the task\'s worktree is done, and the task is closed on the board', async () => {
+    const r = await planRun(0, undefined, false, true, true)
+    try {
+      await r.until(() => r.runFile().rev > 1)
+      expect(await r.call('pace_step_done', { step: 1, evidence: 'did it' })).toContain('Ticked step 1')
+      await r.until(() => r.runFile().steps['read-the-feed'].state === 'done')
+      r.send(ask(4, 'carry on'))
+      const tree = join(r.dir, 'tree')
+      execFileSync('git', ['worktree', 'add', '-q', '-b', 'feat', tree], { cwd: r.dir, stdio: 'ignore' })
+      writeFileSync(join(tree, 'marker.txt'), 'x')
+      const tasks = () => { const b = readBoardStore(r.dir); return b.state === 'ok' ? b.value.tasks : {} }
+      await r.until(() => Object.keys(tasks()).length > 0, 100)
+      const task = Object.keys(tasks())[0]!
+      const at = Date.now()
+      const agent = 'a-claude-3'
+      const info = { host: 'claude', template: 'review', role: 'reviewer', provider: 'claude', pane: null, session: 's-9', worktree: tree, branch: 'feat', capabilities: [], parent: null }
+      for (const change of [
+        (b: any) => boards.heartbeat(b, { at, agent, info } as never),
+        (b: any) => boards.claim(b, { at, agent, task } as never),
+        (b: any) => boards.report(b, { at, agent, task, state: 'review', result: { summary: 'wired the store', evidence: 'ran it', commit: null, artifacts: [] } } as never),
+      ]) { const u = updateBoard(r.dir, change); if (!u.ok) throw new Error(JSON.stringify(u)) }
+      // The host's board poll clears the wait on a real clock
+      const stepState = () => r.runFile().steps[r.plan.steps[1]!.id]
+      for (let t = 0; t < 300 && stepState()?.state !== 'done'; t++) await new Promise(x => setTimeout(x, 100))
+      expect(stepState()).toMatchObject({ state: 'done', done: { by: { host: 'claude', agent } } })
+      expect(stepState().done.evidence).toBe(`the check tests passed in the worktree of task ${task}; a-claude-3 reported: wired the store`)
+      expect(tasks()[task]!.state).toBe('done')
     } finally { r.stop() }
   })
 

@@ -1026,6 +1026,13 @@ function engineOf($: Engine): RunEngine {
       const a = r.assigned
       return a && typeof a === 'object' && ('task' in a || 'spawn' in a || 'refused' in a) ? a : { refused: r.text }
     },
+    // The task of a step whose check passed is closed by the session that delegated it, through the same bin (the engine cannot lock the board)
+    close: async o => {
+      if (!cwd) return { ok: false, why: "the session's folder is not known, and the board is the repo's" }
+      const who = { host: 'claude', provider: 'claude', session: await $.session.id().catch(() => null), pane: (await terminalOf($)) ?? null }
+      const r = await viaBoardBin($, { close: { task: o.task }, who, cwd })
+      return r.ok ? { ok: true } : { ok: false, why: r.text }
+    },
   }
 }
 

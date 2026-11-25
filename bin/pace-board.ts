@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 
 import { boardCallOf, type ToolResult } from '../core/api.ts'
 import type { HostMode } from '../core/spawn.ts'
-import { answerBoardSpawn, assignBoard, callBoard, tellBoard, type Session } from '../adapters/board-port.ts'
+import { answerBoardSpawn, assignBoard, callBoard, closeBoard, tellBoard, type Session } from '../adapters/board-port.ts'
 import { nodeReapPort } from '../adapters/reap.ts'
 
 const refuse = (why: string): never => {
@@ -50,6 +50,16 @@ if (assign !== undefined) {
   const assigned = await assignBoard(step, who as Session, given.cwd as string, Date.now(), { ...(mode ? { mode: mode as HostMode } : {}), reap: nodeReapPort() })
   const text = 'refused' in assigned ? 'The plan step could not go to the fleet: ' + assigned.refused + '. Nothing was changed.' : assigned.spawn !== undefined ? 'The plan step is the task ' + assigned.task + ', and waits for the person to approve ' + assigned.spawn + '.' : 'The plan step is the task ' + assigned.task + '.'
   process.stdout.write(JSON.stringify({ ok: !('refused' in assigned), text, assigned }) + '\n')
+  process.exit(0)
+}
+const close = given.close as Record<string, unknown> | undefined
+if (close !== undefined) {
+  // The task a plan step went as is done, its check having passed (adapters/board-port.ts's closeBoard): the session that delegated it closes it
+  if (!isText(given.cwd) || !who || typeof who !== 'object' || !isText(who.host) || !isText(who.provider) || !isText(who.session, true) || !isText(who.pane, true)) refuse('The close lacks its folder or who closes.')
+  if (!close || typeof close !== 'object' || !isText(close.task)) refuse('The close lacks its task.')
+  const task = close.task as string
+  const closed = await closeBoard(task, who as Session, given.cwd as string)
+  process.stdout.write(JSON.stringify({ ok: closed.ok, text: closed.ok ? 'The task ' + task + ' is done.' : 'The task ' + task + ' could not be closed: ' + closed.why + '. Nothing was changed.' }) + '\n')
   process.exit(0)
 }
 if (!isText(given.name) || !isText(given.cwd) || !who || typeof who !== 'object' || !isText(who.host) || !isText(who.provider) || !isText(who.session, true) || !isText(who.pane, true)) {

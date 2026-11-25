@@ -512,12 +512,16 @@ async function waitingOnTask($: any, w: ReturnType<typeof world>) {
 }
 
 test('the task back in review, its step\'s check runs in the worktree the task is in, and a pass ticks the step as the agent that did it, with the check and its report as the evidence', async ($, on) => {
-  const { w, spawned } = checkWorld(on)
+  const { w, spawned, starts } = checkWorld(on)
   await waitingOnTask($, w)
   w.files[BOARD] = boardWith('review')
   await w.clock.advance(30_000)
   const ran = spawned.filter(e => JSON.stringify(e).includes('npm test'))
   expect(ran.length).toBe(1)
+  // the task is closed on the board by the session that delegated it, through the bin that can lock the board, once the check passed
+  const closes = starts.map(s => JSON.parse(s.stdin ?? '{}')).filter(p => p.close)
+  expect(closes.length).toBe(1)
+  expect(closes[0]).toMatchObject({ close: { task: 't3' }, who: { host: 'claude', provider: 'claude', session: 'session-a' }, cwd: '/tmp' })
   expect(JSON.stringify(ran[0])).toContain('/w/codex')
   const file = JSON.parse(w.files['/tmp/.pace/run.json']!)
   expect(file.steps[ids[1]!]).toMatchObject({ state: 'done', done: { by: { host: 'codex', agent: 'a-codex-2' } } })
@@ -527,7 +531,7 @@ test('the task back in review, its step\'s check runs in the worktree the task i
 })
 
 test('a check that fails ticks nothing: the session is told what it said and which agent has the step, and the step stays the fleet\'s', async ($, on) => {
-  const { w } = checkWorld(on)
+  const { w, starts } = checkWorld(on)
   await waitingOnTask($, w)
   w.shell.exitCode = 1
   w.shell.stdout = 'expected 3, got 2'
@@ -535,6 +539,8 @@ test('a check that fails ticks nothing: the session is told what it said and whi
   await w.clock.advance(30_000)
   const file = JSON.parse(w.files['/tmp/.pace/run.json']!)
   expect(file.steps[ids[1]!].state).toBe('todo')
+  // and the task stays in review: nothing is closed
+  expect(starts.map(s => JSON.parse(s.stdin ?? '{}')).filter(p => p.close)).toEqual([])
   expect(w.submitted.at(-1)).toContain('was handed to a-codex-2 (task t3), but its check tests failed')
   expect(w.submitted.at(-1)).toContain('expected 3, got 2')
   expect(runOf(w).run.fleet).toMatchObject({ id: ids[1], verified: 'fail' })

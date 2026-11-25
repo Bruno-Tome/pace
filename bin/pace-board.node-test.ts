@@ -8,6 +8,8 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { fakeTmux } from '../testing/fake-tmux.ts'
 import { fleetWith } from '../testing/spawn-waiting.ts'
+import { board } from '../core/api.ts'
+import { readBoardStore, updateBoard } from '../adapters/board-store.ts'
 
 const BIN = join(import.meta.dirname, 'pace-board.ts')
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
@@ -243,5 +245,53 @@ describe('pace-board asks the fleet for a plan step', () => {
     }
     const c = await run(JSON.stringify({ assign: step, cwd: root }), { HOME: home })
     expect(c.code).toBe(1)
+  })
+})
+
+describe('pace-board closes the task of a step', () => {
+  /** The board of a repo with the task of a step delegated by sess-a, held by another agent, reported in review */
+  function reported(): { root: string; task: string } {
+    const root = repo()
+    const at = Date.now()
+    const up = (change: Parameters<typeof updateBoard>[1]) => { const r = updateBoard(root, change); if (!r.ok) throw new Error(r.error) }
+    const info = (role: string, session: string) => ({ host: 'claude', template: null, role, provider: 'claude', pane: null, session, worktree: root, branch: null, capabilities: [], parent: null })
+    up(b => board.heartbeat(b, { at, agent: 'a-claude-1', info: info('main', 'sess-a') }))
+    up(b => board.delegate(b, { at, from: 'a-claude-1', title: 'Draw the band', brief: 'b', role: 'implementer', step: { plan: '.pace/plan.json', id: 'draw' } }))
+    const loaded = readBoardStore(root)
+    if (loaded.state !== 'ok') throw new Error('the board is ' + loaded.state)
+    const task = Object.keys(loaded.value.tasks)[0]!
+    up(b => board.heartbeat(b, { at, agent: 'a-claude-2', info: info('implementer', 'sess-b') }))
+    up(b => board.claim(b, { at, agent: 'a-claude-2', task }))
+    up(b => board.report(b, { at, agent: 'a-claude-2', task, state: 'review', result: { summary: 'drew it', evidence: 'ran it', commit: null, artifacts: [] } }))
+    return { root, task }
+  }
+  const closed = async (cwd: string, close: object, who = 'sess-a') => {
+    const r = await run(JSON.stringify({ close, who: { host: 'claude', provider: 'claude', session: who, pane: null }, cwd }))
+    return { code: r.code, answer: JSON.parse(r.out.trim()) as { ok: boolean; text: string } }
+  }
+
+  test('the session that delegated it closes the task as done: the answer says so, and the board has it', async () => {
+    const { root, task } = reported()
+    const r = await closed(root, { task })
+    expect(r.code).toBe(0)
+    expect(r.answer).toEqual({ ok: true, text: 'The task ' + task + ' is done.' })
+    const loaded = readBoardStore(root)
+    expect(loaded.state === 'ok' && loaded.value.tasks[task]!.state).toBe('done')
+  })
+
+  test('another session is refused in the answer, with the reason, and the task stays in review; a call that lacks its task or who is refused with exit 1', async () => {
+    const { root, task } = reported()
+    const r = await closed(root, { task }, 'sess-b')
+    expect(r.answer.ok).toBe(false)
+    expect(r.answer.text).toContain('could not be closed')
+    const loaded = readBoardStore(root)
+    expect(loaded.state === 'ok' && loaded.value.tasks[task]!.state).toBe('review')
+    for (const bad of [{}, { task: 3 }, 'no']) {
+      const b = await run(JSON.stringify({ close: bad, who: { host: 'claude', provider: 'claude', session: 'sess-a', pane: null }, cwd: root }))
+      expect(b.code).toBe(1)
+    }
+    const nobody = await run(JSON.stringify({ close: { task }, cwd: root }))
+    expect(nobody.code).toBe(1)
+    expect(JSON.parse(nobody.out).text).toContain('lacks its folder or who closes')
   })
 })

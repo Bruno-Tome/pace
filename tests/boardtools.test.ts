@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { askOf, assignBrief, assignTool, BOARD_PROTOCOL, boardTool, readingOf, secretIn, taskBack, wakeOf, type BoardPort, type Caller, type SpawnSide } from '../core/boardtools.ts'
+import { askOf, assignBrief, assignTool, BOARD_PROTOCOL, boardTool, closeTool, readingOf, secretIn, taskBack, wakeOf, type BoardPort, type Caller, type SpawnSide } from '../core/boardtools.ts'
 import type { BoardReading } from '../core/waits.ts'
 import { decideSpawn, emptyBoard, heartbeat, requestSpawn, say, userSay, type AgentInfo, type Board } from '../core/board.ts'
 import { defaultFleet, type Fleet } from '../core/fleetfile.ts'
@@ -860,5 +860,48 @@ describe('what a task that came back says of where and by whom it was done', () 
   test('is not taken for a task done where no worktree is on the board', () => {
     const r: BoardReading = { me: 'a-claude-1', unread: [], delegated: { t1: 'done' }, agents: {}, asks: [], tasks: { t1: { state: 'done', to: 'a-codex-2', host: 'codex', worktree: null, summary: 'x' } } }
     expect(taskBack(r, 't1')).toEqual({ ok: false, why: 'task t1 has no worktree on the board' })
+  })
+})
+
+describe('closeTool', () => {
+  /** A task the waiter (s1) delegated to the codex agent, claimed by it and reported in `state` with its own result */
+  async function reported(state: 'review' | 'done' | 'failed' | 'running') {
+    const m = two()
+    const made = await run(m, 'pace_delegate', { title: 'x', brief: 'y', to: 'a-codex-2' }, who('s1'))
+    const id = /Delegated (t\d+)/.exec(made.text)![1]!
+    const codex = who('s-codex', { host: 'codex', provider: 'codex' })
+    await run(m, 'pace_claim', { task: id }, codex)
+    if (state === 'running') await run(m, 'pace_report', { task: id, state: 'running' }, codex)
+    else await run(m, 'pace_report', { task: id, state, summary: 'wired the store', evidence: 'ran it', commit: 'abc1234', artifacts: ['notes.md'] }, codex)
+    return { m, id }
+  }
+
+  test('closes a task in review as done, by the one who delegated it, with the result the agent gave', async () => {
+    const { m, id } = await reported('review')
+    const before = m.board().tasks[id]!
+    expect(await closeTool(id, who('s1', { now: T0 + 5 }), m.port)).toEqual({ ok: true })
+    expect(m.board().tasks[id]).toMatchObject({ state: 'done', result: before.result, at: { finished: T0 + 5 } })
+    expect(m.board().agents['a-codex-2']).toMatchObject({ status: 'idle', task: null })
+  })
+
+  test('a task that is done already is left as it is', async () => {
+    const { m, id } = await reported('done')
+    const before = m.board().tasks[id]
+    expect(await closeTool(id, who('s1', { now: T0 + 5 }), m.port)).toEqual({ ok: true })
+    expect(m.board().tasks[id]).toEqual(before)
+  })
+
+  test('refuses, with the reason and nothing changed, a task that is not in review, one that is not the caller\'s and one that is not there', async () => {
+    const running = await reported('running')
+    expect(await closeTool(running.id, who('s1'), running.m.port)).toEqual({ ok: false, why: running.id + ' is running, not in review' })
+    const failed = await reported('failed')
+    expect(await closeTool(failed.id, who('s1'), failed.m.port)).toEqual({ ok: false, why: failed.id + ' is failed, not in review' })
+    const { m, id } = await reported('review')
+    const rev = m.board().rev
+    const other = await closeTool(id, who('s-codex', { host: 'codex', provider: 'codex' }), m.port)
+    expect(other.ok).toBe(false)
+    expect(m.board().tasks[id]!.state).toBe('review')
+    expect(await closeTool('t99', who('s1'), m.port)).toEqual({ ok: false, why: 'no task t99' })
+    expect(m.board().rev).toBe(rev)
   })
 })

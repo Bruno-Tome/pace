@@ -26,7 +26,7 @@ import { answerPrompt, fromAgent, fromClient, PROXY_START, sendPrompt, setOption
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
 import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
-import { answerBoardSpawn, assignBoard, boardReading, tellBoard } from '../adapters/board-port.ts'
+import { answerBoardSpawn, assignBoard, boardReading, closeBoard, tellBoard } from '../adapters/board-port.ts'
 import { nodeReapPort } from '../adapters/reap.ts'
 import { startBoardWake } from '../adapters/board-wake.ts'
 import { keepSteps, readSteps } from '../adapters/plan-steps.ts'
@@ -189,6 +189,7 @@ function runnerOf(session: string, from?: Run): { runner: Runner; applied: { n: 
     cwd: sessions.get(session)?.cwd ?? process.cwd(),
     board: () => boardReading(who, sessions.get(session)?.cwd ?? process.cwd()),
     assign: step => assignBoard(step, who, sessions.get(session)?.cwd ?? process.cwd(), Date.now(), { reap: nodeReapPort() }),
+    close: o => closeBoard(o.task, who, sessions.get(session)?.cwd ?? process.cwd()),
     // A prompt goes after the command's answer: the client's `/pace` turn ends first
     send: async text => { setTimeout(() => { const first = entry.protocol; entry.protocol = false; beginTurn(session); prompt(session, first ? `${entry.runner.state().ultra ? ultraProtocol() : protocol()}\n\n${text}` : text); void entry.runner.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' }).catch(() => {}) }, 0) },
     say: () => {},

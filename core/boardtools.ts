@@ -379,6 +379,26 @@ export function taskBack(r: BoardReading | null, task: string): TaskBack {
   return { ok: true, by: { agent: t.to, host: t.host ?? 'unknown' }, worktree: t.worktree, summary: t.summary ?? '' }
 }
 
+/**
+ * A plan step's task is closed once its check passed: the delegator reports it `done` with the result its agent gave (a task in review waits for them, and the reaping keeps an agent with a task in review), so
+ * that the agent is freed to be closed. A task that is done already is left as it is.
+ */
+export async function closeTool(task: string, who: Caller, port: BoardPort): Promise<{ ok: true } | { ok: false; why: string }> {
+  const closed = await port.update(b => {
+    const place = placeOf(b, who)
+    const hb = heartbeat(b, { at: who.now, agent: place.id, info: place.info })
+    if (!hb.ok) return hb
+    const t = hb.board.tasks[task]
+    if (!t) return { ok: false as const, error: 'no task ' + task }
+    if (t.state === 'done') return { ok: true as const, board: b }
+    if (t.from !== place.id) return { ok: false as const, error: task + ' was not delegated by ' + place.id + ': only ' + (t.from ?? 'the person') + ' closes it' }
+    if (t.state !== 'review') return { ok: false as const, error: task + ' is ' + t.state + ', not in review' }
+    // A task in review has the result its agent gave: it is the one it is closed with (the board refuses a done with none)
+    return report(hb.board, { at: who.now, agent: place.id, task, state: 'done', ...(t.result ? { result: t.result } : {}) })
+  })
+  return closed.ok ? { ok: true } : { ok: false, why: closed.error }
+}
+
 /** What an inbox call answers: the protocol first, so that it is read before the words it is about, then each message, and how many are left */
 function inboxText(d: { messages: Message[]; more: number }, me: string): string {
   if (!d.messages.length) return 'Your inbox is empty.'

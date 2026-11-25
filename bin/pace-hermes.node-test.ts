@@ -1,7 +1,7 @@
 // The Hermes bridge end to end: the plugin's events in as JSON lines, the feed and the answers out, in a scratch home.
 // Run by Node: `node --test bin/pace-hermes.node-test.ts`.
 
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,6 +16,8 @@ import { logFile } from '../core/log.ts'
 import { readFeeds } from '../adapters/log.ts'
 import { boardCallOf, type BoardToolCall } from '../core/api.ts'
 import { callBoard } from '../adapters/board-port.ts'
+import { readBoardStore, updateBoard } from '../adapters/board-store.ts'
+import { board } from '../core/api.ts'
 import { fleetWith, waitingSpawn } from '../testing/spawn-waiting.ts'
 import { accountId, sha256Hex } from '../core/account.ts'
 
@@ -31,6 +33,22 @@ delete process.env.TMUX_PANE
 const bridge = (dir: string, events: BridgeEvent[], env: Record<string, string> = {}, until?: (out: any[]) => boolean): Promise<any[]> => runBridge(BIN, dir, events, env, until)
 
 /** The bridge has injected `n` prompts */
+/** The bridge for a run that waits on the host's own 15 second board poll: runBridge stops its child at 15 seconds, which is too soon */
+async function slowBridge(dir: string, events: (object | (() => unknown))[]): Promise<void> {
+  const child = spawn(process.execPath, [BIN], { env: { ...process.env, HOME: dir } })
+  const exited = new Promise(r => child.on('exit', r))
+  const killer = setTimeout(() => child.kill(), 60_000)
+  let text = ''
+  child.stdout.on('data', d => { text += d })
+  for (const e of events) {
+    if (typeof e === 'function') { await e(); continue }
+    child.stdin.write(JSON.stringify(e) + '\n')
+    for (let t = 0; t < 60 && (e as { id?: number }).id != null && !text.includes('"id":' + (e as { id: number }).id + ','); t++) await new Promise(r => setTimeout(r, 50))
+  }
+  child.stdin.end()
+  await exited
+  clearTimeout(killer)
+}
 const injected = (n: number) => (out: any[]) => out.filter(m => m.method === '_pace/inject').length >= n
 
 const NOW = Date.now()
@@ -255,18 +273,25 @@ describe('a plan file in Hermes, past its first read', () => {
   const startIn = (cwd: string) => ({ method: 'session/new', params: { session: 'h1', cwd, mode: 'session' } })
   const cmd = (id: number, args: string) => ({ id, method: '_pace/command', params: { session: 'h1', args } })
   /** A folder with a plan file (two steps) whose run file has its own count of ticks */
-  function folder(ticks: number, own = false, fleet = false) {
+  function folder(ticks: number, own = false, fleet = false, checked = false) {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
     const { plan } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
     // The models Hermes offers are its own ids, which a plan may name
     if (own) plan.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
     // The second step is the fleet's, in a repository, with a home whose fleet has the template it names
     if (fleet) plan.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
+    // The fleet's step names a check, which passes where a file is: the worktree of an agent
+    if (checked) {
+      plan.steps[1]!.verify = 'tests'
+      plan.checks.push({ id: 'tests', command: { shell: 'test -f marker.txt' }, cwd: null, timeoutMinutes: 1, env: [], pass: { exit: 0, contains: null }, gate: 'step', when: 'manual', retries: 0 } as never)
+    }
     const planned = planText(plan)
     const cwd = mkdtempSync(join(tmpdir(), 'pace-work-'))
+    const tree = join(mkdtempSync(join(tmpdir(), 'pace-tree-')), 'tree')
     if (fleet) {
       fleetWith(dir, 8)
       for (const a of [['init', '-q', '-b', 'trunk'], ['commit', '-q', '--allow-empty', '-m', 'x']]) execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...a], { cwd, stdio: 'ignore' })
+      if (checked) { execFileSync('git', ['worktree', 'add', '-q', '-b', 'feat', tree], { cwd }); writeFileSync(join(tree, 'marker.txt'), 'x') }
     }
     mkdirSync(join(cwd, '.pace'))
     writeFileSync(join(cwd, '.pace/plan.json'), planned)
@@ -280,7 +305,7 @@ describe('a plan file in Hermes, past its first read', () => {
       return JSON.parse(r.stdout.trim().split('\n').at(-1)!).result.content[0].text
     }
     const until = async (f: () => boolean) => { for (let t = 0; t < 100 && !f(); t++) await new Promise(r => setTimeout(r, 50)) }
-    return { dir, cwd, planned, runFile, mcp, until }
+    return { dir, cwd, tree, plan, planned, runFile, mcp, until }
   }
 
   const rewritten = (f: { planned: string }) => f.planned.replace('Draw the band.', 'Draw the band twice.')
@@ -376,6 +401,44 @@ describe('a plan file in Hermes, past its first read', () => {
     if (!('call' in asked)) throw new Error(asked.result.text)
     const view = await callBoard(asked.call, { host: 'claude', provider: 'claude', session: 's-9', pane: '%2' }, f.cwd, Date.now(), { home: f.dir })
     expect(view.text).toContain('Draw the band')
+  })
+
+  test('a step for the fleet that comes back with its check passing in the agent\'s worktree is done as that agent, and its task is closed on the board', async () => {
+    const f = folder(0, false, true, true)
+    const stepOf = () => {
+      const r = readRunFile(readFileSync(join(f.cwd, '.pace/run.json'), 'utf8'), f.plan)
+      if (!r.ok) throw new Error('run.json is refused: ' + r.problems.join('; '))
+      return r.value.steps['draw-the-band']!
+    }
+    let task = ''
+    await slowBridge(f.dir, [
+      startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json'),
+      async () => {
+        await f.until(() => f.runFile().rev > 1)
+        for (let t = 0; t < 100; t++) { if (f.mcp('pace_step_done', { step: 1, evidence: 'did it' }).includes('Ticked step 1')) break; await new Promise(r => setTimeout(r, 50)) }
+        await f.until(() => f.runFile().steps['read-the-feed'].state === 'done')
+      },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Done with one.' } },
+      async () => {
+        for (let t = 0; t < 50 && !task; t++) {
+          const b = readBoardStore(f.cwd)
+          task = b.state === 'ok' ? Object.keys(b.value.tasks)[0] ?? '' : ''
+          if (!task) await new Promise(r => setTimeout(r, 100))
+        }
+        if (!task) throw new Error('the step was never put on the board')
+        const at = Date.now()
+        const up = (change: Parameters<typeof updateBoard>[1]) => { const r = updateBoard(f.cwd, change); if (!r.ok) throw new Error(r.error) }
+        up(b => board.heartbeat(b, { at, agent: 'a-claude-3', info: { host: 'claude', template: 'review', role: 'reviewer', provider: 'claude', pane: null, session: 's-9', worktree: f.tree, branch: 'feat', capabilities: [], parent: null } }))
+        up(b => board.claim(b, { at, agent: 'a-claude-3', task }))
+        up(b => board.report(b, { at, agent: 'a-claude-3', task, state: 'review', result: { summary: 'wired the store', evidence: 'ran it', commit: null, artifacts: [] } }))
+        // The host's own board poll (every 15 seconds) clears the wait: the step is done when the run file says so
+        for (let t = 0; t < 150 && stepOf().state !== 'done'; t++) await new Promise(r => setTimeout(r, 200))
+        if (stepOf().state !== 'done') throw new Error('the step was not done 30 seconds after the agent reported: ' + readFileSync(join(f.cwd, '.pace/run.json'), 'utf8').slice(0, 1500))
+      },
+    ])
+    expect(stepOf()).toMatchObject({ state: 'done', done: { by: { host: 'claude', agent: 'a-claude-3' }, evidence: 'the check tests passed in the worktree of task ' + task + '; a-claude-3 reported: wired the store' } })
+    const after = readBoardStore(f.cwd)
+    expect(after.state === 'ok' ? after.value.tasks[task]?.state : after.state).toBe('done')
   })
 
   test('the plan state\'s ticks are what the run counts from: the run file\'s own count, which is not the steps done once a step was reopened or dropped', async () => {

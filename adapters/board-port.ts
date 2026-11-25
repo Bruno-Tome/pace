@@ -121,6 +121,13 @@ export async function assignBoard(step: { plan: string; id: string; title: strin
   return boardtools.assignTool(step, caller, { ...port, spawning })
 }
 
+/** Closes the task a plan step went as, as the session in \`cwd\` that delegated it, once its check passed (core/boardtools.ts's closeTool): the task is done on the board of that folder's repo, and its agent is the reaping's to close */
+export async function closeBoard(task: string, who: Session, cwd: string, now: number = Date.now()): Promise<{ ok: true } | { ok: false; why: string }> {
+  const at = whereIs(cwd)
+  const caller = { ...who, worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }
+  return boardtools.closeTool(task, caller, nodeBoardPort(cwd))
+}
+
 /** Looks at the machine for the repo's board, at most every 15 seconds, and never at the cost of the call: what fails here is not the caller's */
 async function reapOnce(caller: { worktree: string; now: number }, port: boardtools.BoardPort, spawning: boardtools.SpawnSide, reap: ReapPort): Promise<void> {
   const key = repoRootOf(caller.worktree)
