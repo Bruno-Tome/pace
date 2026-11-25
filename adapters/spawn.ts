@@ -55,7 +55,7 @@ export async function startSpawn(o: SpawnJob): Promise<SpawnResult> {
   if (!template || !host) return failed(`${spawn.use}: the template or its host is not in the fleet`)
   const task = spawn.task ? read.value.tasks[spawn.task] ?? null : null
   const started = { use: spawn.use, host: template.host, provider: host.provider, model: spawn.overrides.model ?? template.model, effort: spawn.overrides.effort ?? template.effort, mode: o.mode }
-  const argv = startArgv(host, started, firstPrompt(spawn.task, task, spawn))
+  const argv = startArgv(host, started, firstPrompt(spawn.task, task, spawn, template.instructions))
   if ('error' in argv) return failed(argv.error)
   const tree = worktreeOf(o.repoRoot, template, o.spawn)
   if (tree && 'error' in tree) return failed(tree.error)

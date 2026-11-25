@@ -195,6 +195,20 @@ describe('what goes wrong', () => {
     expect(asked.window!.argv.at(-1)).toContain(brief)
     expect(asked.window!.argv.filter(a => a.includes('rm -rf')).length).toBe(1)
   })
+
+  test('a template\'s instructions are the end of the first prompt; none leave it as it was', async () => {
+    const last = async (instructions: string) => {
+      const w = await world('review', { task: { title: 'Odd', brief: 'the brief' } })
+      const { port, asked } = fakePort()
+      await startSpawn(w.job(port, fleet(f => { f.templates.review!.instructions = instructions })))
+      return asked.window!.argv.at(-1)!
+    }
+    const none = await last('')
+    const some = await last('USE-TOOL-X')
+    expect(some).toBe(none + '\n\nUSE-TOOL-X')
+    expect(none).toContain('the brief')
+    expect(none).not.toContain('USE-TOOL-X')
+  })
 })
 
 describe('the machine\'s port', () => {

@@ -210,7 +210,12 @@ export const startArgv = (host: Host, started: Started, prompt: string): string[
 const FIRST_MAX = 3900
 
 /** What a started agent is told first: its task (or why it was started) and the tools to answer with, in plain text */
-export const firstPrompt = (taskId: string | null, task: Task | null, spawn: Spawn): string => {
+export const firstPrompt = (taskId: string | null, task: Task | null, spawn: Spawn, instructions = ''): string => {
+  const base = promptOf(taskId, task, spawn)
+  return instructions === '' ? base : base + '\n\n' + instructions
+}
+
+const promptOf = (taskId: string | null, task: Task | null, spawn: Spawn): string => {
   const cut = (s: string, room: number) => (s.length <= room ? s : s.slice(0, Math.max(0, room - 1)) + '…')
   if (task === null) return 'pace: you were started: ' + cut(spawn.why, FIRST_MAX - 80) + '\nCall pace_board to see the board.'
   const head = 'pace: you were started for task ' + (taskId ?? '') + ': ' + cut(task.title, 300)
