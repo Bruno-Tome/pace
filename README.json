@@ -736,7 +736,7 @@
             {
               "type": "list",
               "items": [
-                "The driver asks the host for an assignment, once. The host delegates a task for the step to the template's role, with a brief made from the step, and asks for the agent as `pace_spawn` would, so the limits, the room and the harness's mode decide. An idle agent of the role just takes the task.",
+                "The driver asks the host for an assignment, once. When the step is the first of the plan it is asked for as the run starts, before any prompt (auto mode; ultra pace plans in its first turn, so it asks after it), so the session is not sent to do it itself. The host delegates a task for the step to the template's role, with a brief made from the step, and asks for the agent as `pace_spawn` would, so the limits, the room and the harness's mode decide. An idle agent of the role just takes the task.",
                 "The run **waits on the task**. A spawn that is denied or fails cancels the step's open task.",
                 "The agent claims the task, works in its worktree and reports `review` or `done`.",
                 "The driver then runs the step's `verify` check **in the task's worktree**.",
