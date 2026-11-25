@@ -10,8 +10,12 @@ import { createInterface } from 'node:readline'
 import { callBoard } from '../adapters/board-port.ts'
 import { nodeReapPort } from '../adapters/reap.ts'
 import { serve } from '../adapters/mcp/server.ts'
-import { atOf } from '../adapters/mcp/session.ts'
+import { atOf, liveEnv } from '../adapters/mcp/session.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
+
+// A reference the host did not expand (Hermes hands the text `${TMUX}` over where the variable is unset) is not a value: the tmux this server runs, and the reaping that asks one, read process.env
+const live = liveEnv(process.env)
+for (const k of Object.keys(process.env)) if (!(k in live)) delete process.env[k]
 
 const dir = process.env.PACE_MCP_DIR || join(homedir(), '.local/state/pace/mcp')
 const key = process.env.PACE_MCP_KEY || 'default'

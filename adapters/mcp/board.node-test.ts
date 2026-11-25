@@ -10,7 +10,7 @@ import { describe, expect, test } from '../../testing/node.ts'
 import { BOARD_TOOLS, TOOLS } from '../../core/api.ts'
 import { callBoard } from '../board-port.ts'
 import { serve } from './server.ts'
-import { atOf } from './session.ts'
+import { atOf, liveEnv } from './session.ts'
 import type { Files } from './state.ts'
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
@@ -78,6 +78,13 @@ describe('the environment of pace-mcp as a session', () => {
     expect(atOf({ PACE_MCP_KEY: 'codex', PACE_PERMISSION: 'on-request' }, '/srv').mode).toBe('ask')
     expect('mode' in atOf({ PACE_MCP_KEY: 'codex' }, '/srv')).toBe(false)
     expect('mode' in atOf({ PACE_MCP_KEY: 'hermes', PACE_PERMISSION: 'auto' }, '/srv')).toBe(false)
+  })
+
+  test('a value that is an unexpanded reference, as Hermes passes one when the variable is unset, is as if it were not set', () => {
+    // Hermes writes TMUX_PANE: "${TMUX_PANE}" in its entry, and outside tmux the server is handed the text itself
+    expect(atOf({ PACE_MCP_KEY: 'hermes', TMUX_PANE: '${TMUX_PANE}' }, '/srv').session.pane).toBeNull()
+    expect(atOf({ PACE_MCP_KEY: 'hermes', TMUX_PANE: '%4' }, '/srv').session.pane).toBe('%4')
+    expect(liveEnv({ TMUX: '${TMUX}', TMUX_PANE: '%4', A: 'a${B}', C: '${C}x', D: '' })).toEqual({ TMUX_PANE: '%4', A: 'a${B}', C: '${C}x', D: '' })
   })
 
   test('defaults: the host from the key, the provider from the host, no session, no pane, the server\'s folder', () => {

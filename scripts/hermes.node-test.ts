@@ -41,6 +41,13 @@ describe('installing pace in Hermes', () => {
     expect(existsSync(join(dir, '.hermes/config.yaml'))).toBe(false)
   })
 
+  test('prints the entry so that Hermes hands the server its pane and its tmux server, which it does not do of its own', () => {
+    const r = install(home())
+    // Hermes starts an MCP server with HOME, PATH and a few more and the entry's own env, and expands ${VAR} in an entry's env: without these the agent is on the board with no pane, and a spawn opens its window in the default tmux server
+    expect(r.stdout).toContain('TMUX_PANE: "${TMUX_PANE}"')
+    expect(r.stdout).toContain('TMUX: "${TMUX}"')
+  })
+
   test('installs again over itself', () => {
     const dir = home()
     install(dir)

@@ -1,7 +1,7 @@
 // The MCP server over stdio, as a client runs it: one process, JSON-RPC lines in and out, in a scratch folder. Run by Node: `node --test bin/pace-mcp.node-test.ts`.
 
-import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -14,8 +14,8 @@ const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null
 const STEPS = [{ text: 'one', state: 'now', section: 'A' }, { text: 'two', state: 'next', section: 'A' }]
 
 /** Runs the server on a folder and sends each message a line, answering what came back by id */
-async function client(dir: string, messages: object[]): Promise<any[]> {
-  const child = spawn(process.execPath, [BIN], { env: { ...process.env, PACE_MCP_DIR: dir, PACE_MCP_KEY: 'k1' } })
+async function client(dir: string, messages: object[], env: Record<string, string> = {}): Promise<any[]> {
+  const child = spawn(process.execPath, [BIN], { env: { ...process.env, PACE_MCP_DIR: dir, PACE_MCP_KEY: 'k1', ...env } })
   const exited = new Promise(r => child.on('exit', r))
   setTimeout(() => child.kill(), 15_000).unref()
   let out = ''
@@ -32,6 +32,24 @@ async function client(dir: string, messages: object[]): Promise<any[]> {
 const init = [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '0' } } }, { jsonrpc: '2.0', method: 'notifications/initialized' }]
 
 describe('pace-mcp over stdio', () => {
+  test('a TMUX that is an unexpanded reference (Hermes passes the text when the variable is unset) is not a tmux the server is inside: no tmux is run', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-mcp-'))
+    const repo = join(dir, 'repo')
+    mkdirSync(repo)
+    execFileSync('git', ['init', '-q'], { cwd: repo })
+    // A tmux that says it was run, with the TMUX it was run under
+    const bin = join(dir, 'bin')
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'tmux'), '#!/bin/sh\necho "$TMUX" >> ' + JSON.stringify(join(dir, 'tmux-ran')) + '\nexit 1\n', { mode: 0o755 })
+    const base = { PATH: bin + ':' + process.env.PATH, PACE_CWD: repo, PACE_MCP_KEY: 'hermes' }
+    // The reaping looks at the machine only where a board is already, and once in 15 seconds a process: the board is made by a server that is not in tmux
+    const made = await client(dir, [...init, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'pace_say', arguments: { to: 'all', kind: 'note', body: 'here' } } }], { ...base, TMUX: '', TMUX_PANE: '' })
+    expect(made.find(m => m.id === 2).result.isError).toBe(false)
+    const r = await client(dir, [...init, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'pace_board', arguments: {} } }], { ...base, TMUX: '${TMUX}', TMUX_PANE: '${TMUX_PANE}' })
+    expect(r.find(m => m.id === 2).result.isError).toBe(false)
+    expect(existsSync(join(dir, 'tmux-ran')) ? readFileSync(join(dir, 'tmux-ran'), 'utf8') : '').toBe('')
+  })
+
   test('a client initializes, lists the fourteen tools (the seven and seven for the board) and is refused while no run is on', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-mcp-'))
     const r = await client(dir, [...init, { jsonrpc: '2.0', id: 2, method: 'tools/list' }, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'pace_room', arguments: {} } }])

@@ -11,7 +11,7 @@ const root = join(import.meta.dirname, '..')
 
 /** What to add to config.yaml for pace's tools as an MCP server: the node and the path YAML strings, whatever they hold (a JSON string is one) */
 export const mcpLines = (node: string, repo: string): string =>
-  `\nTo let Hermes call pace's tools, add this to ~/.hermes/config.yaml:\n\nmcp_servers:\n  pace:\n    command: ${JSON.stringify(node)}\n    args: [${JSON.stringify(join(repo, 'bin/pace-mcp.ts'))}]\n    env:\n      PACE_MCP_KEY: hermes`
+  `\nTo let Hermes call pace's tools, add this to ~/.hermes/config.yaml:\n\nmcp_servers:\n  pace:\n    command: ${JSON.stringify(node)}\n    args: [${JSON.stringify(join(repo, 'bin/pace-mcp.ts'))}]\n    env:\n      PACE_MCP_KEY: hermes\n      TMUX_PANE: "\${TMUX_PANE}"\n      TMUX: "\${TMUX}"\n\nHermes starts the server with an environment of its own: TMUX_PANE and TMUX hand it the pane and the tmux server Hermes runs in, so that its agent is on the board with a pane and a spawn opens its window in that tmux. Outside tmux they reach it as the text itself, which pace takes as unset.`
 
 function install(): void {
   const dir = join(homedir(), '.hermes/plugins/pace')
