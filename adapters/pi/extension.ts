@@ -24,7 +24,7 @@ import { isJsonPlan } from '../../core/paths.ts'
 import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line } from '../../core/view.ts'
 import { showInSplit } from '../tmux.ts'
 import { stepsOf, planState, type PlanState, HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
-import { boardReading, callBoard, type Session } from '../board-port.ts'
+import { boardReading, callBoard, tellBoard, type Session } from '../board-port.ts'
 import { startBoardWake } from '../board-wake.ts'
 import { nodeRunHost } from '../run-host.ts'
 import { planGuard, type PlanGuard } from '../plan-guard.ts'
@@ -252,8 +252,8 @@ export default function pace(pi: Pi): void {
         return say(action.text)
       case 'auto': case 'ultra': case 'resume': case 'stop': case 'burst': case 'ignore': case 'status': return void runCommand(action, ctx)
       case 'close': case 'preview': return say('Not in pi')
-      // The person's say and task reach the board through the host's step that follows; until it lands pi says so
-      case 'tell': case 'assign': return say('/pace say and /pace task are not in pi yet')
+      // The person's say and task are the user's on the board, from nobody
+      case 'tell': case 'assign': return void tellBoard(action, ctx.cwd).then(say, e => say('pace: the board could not be written: ' + (e instanceof Error ? e.message : String(e))))
       case 'open': {
         if (action.note) say(action.note)
         if (action.surface === 'split') {
@@ -501,6 +501,8 @@ export default function pace(pi: Pi): void {
       who: boardWho(), cwd: ctx.cwd,
       idle: () => !busy && (last?.isIdle ? last.isIdle() : true),
       wake: text => pi.sendUserMessage(text),
+      // What an agent asked the person reaches them whatever pi is doing
+      ask: text => ctx.ui.notify(text, 'info'),
     })
     if (timer) clearInterval(timer)
     timer = setInterval(() => {

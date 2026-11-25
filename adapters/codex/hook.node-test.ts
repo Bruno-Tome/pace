@@ -823,3 +823,53 @@ describe('the board in Codex', () => {
     expect(out(run(home, stopAt(dir, 'Done.')))).toEqual({})
   })
 })
+
+describe('the person on the board from Codex', () => {
+  const asking = async (dir: string, body = 'which door?') => {
+    await callBoard(boardCall('pace_say', { to: 'all', body: 'register me' }), CODEX, dir, Date.now())
+    await callBoard(boardCall('pace_say', { to: 'user', body, kind: 'question' }), CODEX, dir, Date.now())
+  }
+  const inboxOf = async (dir: string) => JSON.stringify(await callBoard(boardCall('pace_inbox', {}), CODEX, dir, Date.now()))
+
+  test('/pace say to an agent is on the board from nobody, and the answer says so', async () => {
+    const dir = repoWork()
+    const home = homeWith()
+    await callBoard(boardCall('pace_say', { to: 'all', body: 'register me' }), CODEX, dir, Date.now())
+    const r = out(run(home, promptAt(dir, '/pace say a-codex-1 take the left door')))
+    expect(r.decision).toBe('block')
+    expect(r.reason).toContain('Said to a-codex-1')
+    expect(await inboxOf(dir)).toContain('take the left door')
+  })
+
+  test('/pace say to an agent that asked is its answer', async () => {
+    const dir = repoWork()
+    const home = homeWith()
+    await asking(dir)
+    expect(out(run(home, promptAt(dir, '/pace say a-codex-1 the left one'))).reason).toContain("Answered a-codex-1's question")
+  })
+
+  test('/pace task is on the board; a refusal says the board\'s words and writes nothing', async () => {
+    const dir = repoWork()
+    const home = homeWith()
+    await callBoard(boardCall('pace_say', { to: 'all', body: 'register me' }), CODEX, dir, Date.now())
+    expect(out(run(home, promptAt(dir, '/pace task a-codex-1 build the thing'))).reason).toContain('Handed')
+    expect(await inboxOf(dir)).toContain('build the thing')
+    const bare = work()
+    const r = out(run(home, promptAt(bare, '/pace say a-codex-1 hello')))
+    expect(r.decision).toBe('block')
+    expect(r.reason).not.toContain('not in Codex yet')
+    expect(r.reason).not.toContain('Said to')
+    expect(existsSync(join(bare, '.git'))).toBe(false)
+  })
+
+  test('a question an agent asked is toasted once, and again for a new one, at a prompt and at a Stop', async () => {
+    const dir = repoWork()
+    const home = homeWith()
+    await asking(dir)
+    expect(out(run(home, promptAt(dir, 'carry on'))).systemMessage).toContain('asks you: which door?')
+    expect(out(run(home, stopAt(dir, 'Done.'))).systemMessage).toBeUndefined()
+    await callBoard(boardCall('pace_say', { to: 'user', body: 'and the window?', kind: 'question' }), CODEX, dir, Date.now())
+    expect(out(run(home, stopAt(dir, 'Done.'))).systemMessage).toContain('2 questions for you')
+    expect(out(run(home, promptAt(dir, 'again'))).systemMessage).toBeUndefined()
+  })
+})

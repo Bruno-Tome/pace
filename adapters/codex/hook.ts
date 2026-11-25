@@ -36,7 +36,7 @@ import { inboxFrom, readRunFile, runPath, type RunFile } from '../mcp/state.ts'
 import { commandLine, paneOfEnv } from '../../core/tmux.ts'
 import { hostKeyOf } from '../../core/viewspec.ts'
 import { showInSplit } from '../tmux.ts'
-import { boardReading } from '../board-port.ts'
+import { boardReading, tellBoard } from '../board-port.ts'
 import { carry, codexWho, dueEvents, fileIO, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
 import { codexMetered, hookInputOf, nextFeed, rolloutOf, type HookInput, type RolloutLast } from './rollout.ts'
 
@@ -50,6 +50,7 @@ const toldFile = (session: string) => cursorFile(session).replace(/\.json$/, '.t
 
 /** Where the hook keeps what the board has already told the session (the told of core/boardtools.ts wakeOf): the unread messages it was woken for, so each is told once */
 const boardToldFile = (session: string) => cursorFile(session).replace(/\.json$/, '.board-told.json')
+const askToldFile = (session: string) => cursorFile(session).replace(/\.json$/, '.ask-told.json')
 
 /** Where the hook keeps the warnings already said, shared by Codex's sessions, relative to the home directory */
 const ALERTED_FILE = '.local/state/pace/codex/alerted.json'
@@ -358,8 +359,8 @@ async function command(home: string, feed: PaceFeed, args: string, cwd: string):
     case 'open': return block(show(home, feed, a))
     case 'close': return block('Close the pace split with q there')
     case 'ultra': case 'preview': return block('Ultra pace is not in Codex')
-    // The person's say and task reach the board through the host's step that follows; until it lands Codex says so
-    case 'tell': case 'assign': return block('/pace say and /pace task are not in Codex yet')
+    // The person's say and task are the user's on the board, from nobody
+    case 'tell': case 'assign': return block(await tellBoard(a, cwd).catch(e => 'pace: the board could not be written: ' + (e instanceof Error ? e.message : String(e))))
     default: {
       const d = await drive(a, {
         cwd, now: Date.now(), stored: feed.snapshot.auto ?? null,
@@ -440,6 +441,19 @@ function boardWake(home: string, input: HookInput): string | null {
   }
 }
 
+/** What an agent asked the person, as a toast (a systemMessage) once for the questions open, and again for a new one: what was told is kept in the session's own file */
+function boardAsk(home: string, input: HookInput): string | null {
+  try {
+    const path = join(home, askToldFile(input.session))
+    const told = readJson(path)
+    const r = boardtools.askOf(boardReading(codexWho(), input.cwd), typeof told === 'string' ? told : '')
+    if (r.told !== told) writeAtomically(path, JSON.stringify(r.told))
+    return r.text
+  } catch {
+    return null
+  }
+}
+
 /** The warnings not yet said in this window, said once across Codex's sessions */
 function warnings(home: string, feed: PaceFeed): string | null {
   const path = join(home, ALERTED_FILE)
@@ -484,7 +498,7 @@ async function main(): Promise<void> {
     const text = boardWake(home, input)
     if (text) out = { ...out, hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: [out.hookSpecificOutput?.additionalContext, text].filter(Boolean).join('\n\n') } }
   }
-  const warning = warnings(home, feed)
+  const warning = [warnings(home, feed), boardAsk(home, input)].filter(Boolean).join('\n')
   if (warning) out = { ...out, systemMessage: out.systemMessage ? `${out.systemMessage}\n${warning}` : warning }
   if (Object.keys(out).length) process.stdout.write(JSON.stringify(out))
 }
