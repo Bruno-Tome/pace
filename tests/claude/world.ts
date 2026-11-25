@@ -53,9 +53,9 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
   /**
    * What a command spawned through `sh -c` (ultra pace's goal check) does: how long it takes in fake time (it prints a
    * dot a minute, where leaving the loop stops it), what it prints and how it ends; or why it cannot start. `stopped`:
-   * the loop was left before its end, which kills a real child
+   * the loop was left before its end, which kills a real child. `by`: what one command does instead, by its text (the last of its argv)
    */
-  const shell = { exitCode: 0, stdout: '', stderr: '', takes: 0, cannotStart: '', stopped: false }
+  const shell = { exitCode: 0, stdout: '', stderr: '', takes: 0, cannotStart: '', stopped: false, by: {} as Record<string, Partial<{ exitCode: number; stdout: string; stderr: string; takes: number }>> }
   /** What `git rev-parse --git-common-dir` answers: none, outside git */
   const git = { commonDir: '', branch: 'main' }
   /** Programs that fail when run: tmux missing, say */
@@ -103,16 +103,17 @@ export function world(on: any, env: Record<string, string> = {}, usage: unknown 
     if (e.argv[0] !== 'sh') return { value: { code: 0, signal: null } }
     // A child that cannot start rejects the caller's first pull: a hook denies the call with the reason
     if (shell.cannotStart) return { deny: shell.cannotStart }
+    const own = { ...shell, ...shell.by[e.argv.at(-1) ?? ''] }
     let finished = false
     try {
-      for (let left = shell.takes; left > 0; left -= 60_000) {
+      for (let left = own.takes; left > 0; left -= 60_000) {
         await clock.sleep(Math.min(left, 60_000))
         yield { stream: 'stdout' as const, text: '.' }
       }
-      if (shell.stdout) yield { stream: 'stdout' as const, text: shell.stdout }
-      if (shell.stderr) yield { stream: 'stderr' as const, text: shell.stderr }
+      if (own.stdout) yield { stream: 'stdout' as const, text: own.stdout }
+      if (own.stderr) yield { stream: 'stderr' as const, text: own.stderr }
       finished = true
-      return { value: { code: shell.exitCode, signal: null } }
+      return { value: { code: own.exitCode, signal: null } }
     } finally {
       if (!finished) shell.stopped = true
     }
