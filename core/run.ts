@@ -426,6 +426,13 @@ function tool(s: Run, call: ToolCall, steps: readonly Step[], room: Room, at: nu
       const r = resolveStep(steps, call.step)
       if ('refusal' in r) return refuse(r.refusal + '.')
       const was = steps[r.index]!.state === 'done'
+      // A step that goes to the fleet with a check is ticked by that check, on the task coming back: while the task is out (the run waits on it) or the check runs, the session's own tick would
+      // skip it and leave the agent's task open. Once the check has failed, or with no check, the step is the session's, as it was
+      const f = s.fleet
+      if (!was && call.substep === undefined && f && f.id !== undefined && f.id === steps[r.index]!.id && f.verify !== undefined && f.task !== undefined && !f.verified
+        && (f.verifying || s.wait?.items.some(i => i.kind === 'delegated' && i.task === f.task))) {
+        return refuse('Step ' + (r.index + 1) + ' went to the fleet, and its check ' + f.verify + ' ticks it when task ' + f.task + ' comes back and the check passes. Wait on the task (pace_wait with the item delegated). If the check fails the step is yours.')
+      }
       // A step with sub-steps is ticked one sub-step at a time, and with its last: whole, it is refused while any is left
       const subs = steps[r.index]!.substeps ?? []
       const open = (at?: number) => subs.map((x, i) => ({ x, i })).filter(({ x, i }) => i !== at && x.state !== 'done')

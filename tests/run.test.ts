@@ -1535,6 +1535,46 @@ describe('a plan step that goes to the fleet', () => {
     expect(sent(working.effects)).toEqual([])
   })
 
+  describe('a tick of a step that goes to the fleet with a check', () => {
+    const CHECKED: Step[] = [
+      { text: 'Read the feed', state: 'done', section: null },
+      { text: 'Build it', state: 'now', section: null, id: 'build', agent: { where: 'fleet', use: 'impl' }, verify: 'tests' },
+      { text: 'Ship it', state: 'next', section: null },
+    ]
+    const UNCHECKED = CHECKED.map(({ verify: _, ...x }) => x as Step)
+    const tick = (steps: Step[]) => ({ kind: 'tool' as const, call: { tool: 'pace_step_done' as const, step: 2, evidence: 'ran it' }, steps })
+    const out = (steps: Step[]) => play([{ kind: 'assigned', id: 'build', task: 't7' }], room(), reach(idle(), steps).state).state
+
+    test('is refused while the task is out and the run waits on it: the check ticks the step, and the answer says to wait on the task', () => {
+      // The live trial: the session ticked it with its own evidence while a worker held the task, and the worker's task stayed open
+      const waiting = out(CHECKED)
+      expect(waiting.wait?.items[0]).toMatchObject({ kind: 'delegated', task: 't7' })
+      const r = play([tick(CHECKED)], room(), waiting)
+      const said = answered(r.effects)[0]!
+      expect(said.ok).toBe(false)
+      expect(said.text).toContain('tests')
+      expect(said.text).toContain('t7')
+      expect(r.effects.some(e => e.kind === 'tick')).toBe(false)
+    })
+
+    test('is refused while the check runs', () => {
+      const waiting = out(CHECKED)
+      const r = play([tick(CHECKED)], room(), { ...waiting, wait: null, fleet: { ...waiting.fleet!, verifying: true } })
+      expect(answered(r.effects)[0]!.ok).toBe(false)
+      expect(r.effects.some(e => e.kind === 'tick')).toBe(false)
+    })
+
+    test('is the session\'s once the check has failed, and for a step with no check, as it was', () => {
+      const waiting = out(CHECKED)
+      const failed = play([tick(CHECKED)], room(), { ...waiting, wait: null, phase: 'running', fleet: { ...waiting.fleet!, verified: 'fail' } })
+      expect(answered(failed.effects)[0]!.ok).toBe(true)
+      expect(failed.effects.some(e => e.kind === 'tick')).toBe(true)
+      const plain = play([tick(UNCHECKED)], room(), out(UNCHECKED))
+      expect(answered(plain.effects)[0]!.ok).toBe(true)
+      expect(plain.effects.some(e => e.kind === 'tick')).toBe(true)
+    })
+  })
+
   test('the session\'s own quota on hold does not hold a step that is not its: the room is asked where the agent is started', () => {
     const held = room({ headroom: 'hold', hold: { kind: 'gassedOut', until: T + 60 * MIN, why: 'the 5 hours are used' } })
     const out = play([START, PACE_TURN, { ...END, progressed: true, steps: FLEET }], held)
