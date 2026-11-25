@@ -18,7 +18,7 @@ export const skillText = (template: string, repo: string): string => template.re
 
 /** What to add to config.toml for pace's tools as an MCP server: the path a TOML string, whatever it holds */
 export const mcpLines = (codex: string, repo: string): string =>
-  `\nTo let Codex call pace's tools, add this to ${join(codex, 'config.toml')}:\n\n[mcp_servers.pace]\ncommand = "node"\nargs = [${JSON.stringify(join(repo, 'bin/pace-mcp.ts'))}]\nenv = { PACE_MCP_KEY = "codex", PACE_PERMISSION = "on-request" }\n\nPACE_PERMISSION is the approval_policy of that file: with "never" pace_spawn starts an agent at once, with any other it asks you first (/pace approve s7, /pace deny s7).\n`
+  `\nTo let Codex call pace's tools, add this to ${join(codex, 'config.toml')}:\n\n[mcp_servers.pace]\ncommand = "node"\nargs = [${JSON.stringify(join(repo, 'bin/pace-mcp.ts'))}]\nenv = { PACE_MCP_KEY = "codex", PACE_PERMISSION = "on-request" }\nenv_vars = ["TMUX_PANE", "TMUX"]\ndefault_tools_approval_mode = "approve"\n\nPACE_PERMISSION is the approval_policy of that file: with "never" pace_spawn starts an agent at once, with any other it asks you first (/pace approve s7, /pace deny s7). It is your word and Codex does not pass its own, so keep the two the same.\nenv_vars hands the server the pane and the tmux server Codex runs in (Codex starts it with an environment of its own): without them the agent is on the board with no pane, so a message cannot find it, and a spawn opens its window in the default tmux server.\ndefault_tools_approval_mode lets Codex call pace's tools without asking each time; under approval_policy "never" it rejects them otherwise.\n`
 
 function install(): void {
   const codex = join(homedir(), '.codex')

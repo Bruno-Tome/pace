@@ -32,4 +32,13 @@ describe('node scripts/codex.ts install', () => {
     expect(r.stdout).toContain('approval_policy')
     expect(existsSync(join(home, '.codex/config.toml'))).toBe(false)
   })
+
+  test('prints the entry so that Codex hands the server its pane and its tmux server, and lets it call the tools under approval policy never', () => {
+    const home = mkdtempSync(join(tmpdir(), 'pace-codex-install-'))
+    const r = spawnSync(process.execPath, [join(root, 'scripts/codex.ts'), 'install'], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: home } })
+    // Codex starts an MCP server with an environment of its own: without these the agent is on the board with no pane (the hook's wake looks for it by pane), and a spawn opens its window in the default tmux server
+    expect(r.stdout).toContain('env_vars = ["TMUX_PANE", "TMUX"]')
+    // Under approval policy never Codex rejects a tool call that needs approval, so every pace tool would fail
+    expect(r.stdout).toContain('default_tools_approval_mode = "approve"')
+  })
 })
