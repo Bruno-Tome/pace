@@ -67,8 +67,9 @@ const TASK_USAGE = 'Use /pace task <agent|role> <brief>'
 
 /** `say <to> <words>` and `task <to> <brief>`: who it is for is the first word and the rest is what is said, which keeps its case and its words; whether `to` is an agent, all or a role the board says */
 function toBoard(kind: 'say' | 'task', rest: string): PaceCommand {
-  const m = /^(\S+) (.+)$/.exec(rest)
-  return m ? { kind, to: m[1]!, body: m[2]! } : { kind: 'error', text: kind === 'say' ? SAY_USAGE : TASK_USAGE }
+  const m = /^(\S+)\s+(\S[\s\S]*)$/.exec(rest)
+  // the lines and their indentation stay; only runs of blanks inside a line are one
+  return m ? { kind, to: m[1]!, body: m[2]!.trim().replace(/(\S)[ \t]{2,}/g, '$1 ') } : { kind: 'error', text: kind === 'say' ? SAY_USAGE : TASK_USAGE }
 }
 
 const keywordError = (mode: 'auto' | 'ultra', word: string): PaceCommand => ({
@@ -112,7 +113,8 @@ function ultraOf(rest: string): PaceCommand {
 
 /** What `/pace <args>` asks for; an error that says what it takes when it cannot be read */
 export function commandOf(args: string): PaceCommand {
-  const raw = args.trim().replace(/\s+/g, ' ')
+  const text = args.trim()
+  const raw = text.replace(/\s+/g, ' ')
   const arg = raw.toLowerCase()
   if (VIEWS.includes(arg as ViewWhere)) return { kind: 'view', where: arg as ViewWhere }
   if (arg === 'refresh' || arg === 'timeline' || arg === 'close' || arg === 'status') return { kind: arg }
@@ -126,13 +128,13 @@ export function commandOf(args: string): PaceCommand {
   if (arg === 'plan' || arg.startsWith('plan ')) return { kind: 'plan', files: raw.split(' ').slice(1, 3) }
   if (arg === 'auto' || arg.startsWith('auto ')) return autoOf(raw.slice(4).trim())
   if (arg === 'ultra' || arg.startsWith('ultra ')) return ultraOf(raw.slice(5).trim())
-  if (arg === 'say' || arg.startsWith('say ')) return toBoard('say', raw.slice(4))
-  if (arg === 'task' || arg.startsWith('task ')) return toBoard('task', raw.slice(5))
+  if (arg === 'say' || arg.startsWith('say ')) return toBoard('say', text.slice(4).trim())
+  if (arg === 'task' || arg.startsWith('task ')) return toBoard('task', text.slice(5).trim())
   return { kind: 'error', text: `Unknown argument "${arg}": use ${USAGE}` }
 }
 
 /** The arguments of a prompt that is `/pace` or `$pace` (a skill by name), alone or with any; null for any other prompt */
 export function paceArgsOf(prompt: string): string | null {
   const m = /^[/$]pace(?:\s+([\s\S]*))?$/.exec(prompt.trim())
-  return m ? (m[1] ?? '').trim().replace(/\s+/g, ' ') : null
+  return m ? (m[1] ?? '').trim() : null
 }

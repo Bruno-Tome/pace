@@ -183,3 +183,10 @@ test('/pace say and /pace task refuse what has no words or no one to say them to
   expect(USAGE).toContain('say <agent|all> <text>')
   expect(USAGE).toContain('task <agent|role> <brief>')
 })
+
+test('/pace say and /pace task keep the lines and the indentation of what is said; only its ends are trimmed', () => {
+  expect(commandOf('task a-claude-1 fix x\n  - a\n  - b')).toEqual({ kind: 'task', to: 'a-claude-1', body: 'fix x\n  - a\n  - b' })
+  expect(commandOf('  say all  line one\n\n    indented   two \n')).toEqual({ kind: 'say', to: 'all', body: 'line one\n\n    indented two' })
+  expect(commandOf('task a-claude-1\nfix x\n  - a')).toEqual({ kind: 'task', to: 'a-claude-1', body: 'fix x\n  - a' })
+  expect(paceArgsOf('/pace task a-claude-1 fix x\n  - a\n  - b')).toBe('task a-claude-1 fix x\n  - a\n  - b')
+})

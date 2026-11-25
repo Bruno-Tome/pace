@@ -132,6 +132,7 @@ function readBoard(item: Extract<WaitItem, { kind: 'message' | 'delegated' | 'ag
       return { state: 'cleared', text: mine.length === 1 ? 'a message from ' + names[0] + ' is waiting on the board' : mine.length + ' messages are waiting on the board (from ' + names.join(', ') + ')' }
     }
     case 'delegated': {
+      if (r.me === null) return { state: 'waiting' }
       const state = r.delegated[item.task]
       if (state === undefined) return { state: 'cleared', text: 'task ' + item.task + ' is not a task you delegated' }
       if (state === 'review') return { state: 'cleared', text: 'task ' + item.task + ' is in review: its result waits for you' }

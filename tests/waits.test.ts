@@ -146,6 +146,11 @@ describe('a wait on the board', () => {
     expect(readProbe(message, board({ me: null, unread }))).toEqual({ state: 'waiting' })
   })
 
+  test('a delegated task stays waiting when the waiter is not on the board: it cannot know whose tasks they are', () => {
+    expect(readProbe(delegated, board({ me: null, delegated: {} }))).toEqual({ state: 'waiting' })
+    expect(readProbe(delegated, board({ me: null, delegated: { t9: 'done' } }))).toEqual({ state: 'waiting' })
+  })
+
   test('a delegated task clears when it has ended or waits for review, and not before; a task that is not the waiter\'s clears saying so', () => {
     for (const state of ['open', 'claimed', 'running']) expect(readProbe(delegated, board({ delegated: { t4: state } }))).toEqual({ state: 'waiting' })
     for (const state of ['done', 'failed', 'cancelled']) expect(readProbe(delegated, board({ delegated: { t4: state } }))).toEqual({ state: 'cleared', text: 'task t4 is ' + state })
