@@ -747,7 +747,7 @@
             },
             {
               "type": "paragraph",
-              "text": "A report alone never ticks. A step with no `verify` is judged by the session, as a step always was. Every host carries both halves: the assignment and the check."
+              "text": "A report alone never ticks. Nor does the session while the task is out or the check runs: `pace_step_done` on a step that has a `verify` is refused then, and says to wait on the task. Once the check has failed, the step is the session's to take and tick. A step with no `verify` is judged by the session, as a step always was. Every host carries both halves: the assignment and the check."
             },
             {
               "type": "paragraph",

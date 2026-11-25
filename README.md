@@ -587,7 +587,7 @@ When that step is the next one, the run goes like this:
 5. On a pass, **the check ticks the step**, recorded in `run.json` as done by the agent that did it (its host and id) with the evidence `the check <id> passed in the worktree of task <t>; <agent> reported: <summary>`. The task is closed as `done` on the board, by the session that delegated it, so the reaping can close the agent. The run goes on.
 6. On a failure, a timeout or a check that could not run, nothing is ticked. The session's next prompt says which agent had the step, which task, and what the check said, and the session tells the agent with `pace_say`, or takes the step itself. When the agent reports again and the session waits on the task again, the check runs again.
 
-A report alone never ticks. A step with no `verify` is judged by the session, as a step always was. Every host carries both halves: the assignment and the check.
+A report alone never ticks. Nor does the session while the task is out or the check runs: `pace_step_done` on a step that has a `verify` is refused then, and says to wait on the task. Once the check has failed, the step is the session's to take and tick. A step with no `verify` is judged by the session, as a step always was. Every host carries both halves: the assignment and the check.
 
 Limits today:
 
