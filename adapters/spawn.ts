@@ -5,7 +5,7 @@
 
 import { execFileSync } from 'node:child_process'
 
-import { board as boards, type boardtools, firstPrompt, type fleetfile, safeName, startArgv, worktreeOf, type ChildMode } from '../core/api.ts'
+import { board as boards, canSpawn, type boardtools, firstPrompt, type fleetfile, safeName, startArgv, worktreeOf, type ChildMode } from '../core/api.ts'
 import { setOptionCommand, windowCommand } from '../core/tmux.ts'
 
 type Fleet = fleetfile.Fleet
@@ -95,14 +95,26 @@ export type AnswerJob = Omit<SpawnJob, 'mode'> & {
  * The person answers a spawn that waits for them (canSpawn said `ask`): the board records them as the one who decided, and an approval is carried out at once, in the
  * mode `ask` (the harness asked, so the agent it starts never runs looser than that). A spawn already decided is not answered twice.
  */
-export async function answerSpawn(o: AnswerJob): Promise<(SpawnResult & { approved?: true }) | { ok: true; approved: false }> {
+export async function answerSpawn(o: AnswerJob): Promise<(SpawnResult & { approved?: true }) | { ok: true; approved: false; why?: string }> {
   const read = await o.board.read()
   if (read.state !== 'ok' && read.state !== 'prev') return { ok: false, why: 'the board cannot be read' }
   const spawn = read.value.spawns[o.spawn]
   if (!spawn) return { ok: false, why: `no spawn ${o.spawn}` }
   if (spawn.state !== 'pending') return { ok: false, why: `${o.spawn} is ${spawn.state}, not waiting for the person` }
-  const decided = await o.board.update(b => boards.decideSpawn(b, { at: o.now, spawn: o.spawn, state: o.approve ? 'approved' : 'denied', by: 'user' }))
+  // An approval asks canSpawn again, in the same locked update that records it: a limit reached since the request (another agent, another approval) denies it. This spawn is
+  // not counted against itself, and a reuse or an ask does not stop the person's approval.
+  let refused: string | null = null
+  const decided = await o.board.update(b => {
+    refused = null
+    if (o.approve) {
+      const { [o.spawn]: _this, ...others } = b.spawns
+      const d = canSpawn(o.fleet, { ...b, spawns: others }, { by: spawn.by, use: spawn.use, overrides: spawn.overrides, now: o.now }, null, 'ask')
+      if (d.kind === 'refuse') refused = d.why
+    }
+    return boards.decideSpawn(b, { at: o.now, spawn: o.spawn, state: o.approve && refused === null ? 'approved' : 'denied', by: 'user' })
+  })
   if (!decided.ok) return { ok: false, why: decided.error }
+  if (refused !== null) return { ok: true, approved: false, why: refused }
   if (!o.approve) return { ok: true, approved: false }
   const r = await startSpawn({ ...o, mode: 'ask' })
   return r.ok ? { ...r, approved: true } : r

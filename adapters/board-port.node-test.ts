@@ -75,7 +75,7 @@ describe('a board tool called from a folder', () => {
 describe('what a waiting session reads of the board', () => {
   test('is its place, what it has not read and from whom, and the agents, off the repo\'s board; the board of a repo that has none says it is not there', async () => {
     const root = repo()
-    expect(boardReading(WHO, root)).toEqual({ me: null, unread: [], delegated: {}, agents: {}, asks: [], spawns: {} })
+    expect(boardReading(WHO, root)).toEqual({ me: null, unread: [], delegated: {}, agents: {}, asks: [], spawns: {}, requests: [] })
     await callBoard(call('pace_say', { to: 'all', body: 'hello' }), { ...WHO, session: 's-2' }, root, 1000)
     await callBoard(call('pace_say', { to: 'all', body: 'second' }), WHO, root, 2000)
     const r = boardReading(WHO, root)!
@@ -184,6 +184,18 @@ describe('pace_spawn on a Node host', () => {
     expect(await answerBoardSpawn({ kind: 'deny', spawn: id }, root, 2000, { home: h, port })).toBe(`Denied ${id}: nothing was started.`)
     expect(calls).toEqual([])
     expect(await answerBoardSpawn({ kind: 'deny', spawn: 'nope' }, root, 3000, { home: h, port })).toBe('pace: no spawn nope')
+  })
+
+  test('an approval that a limit reached since the request now refuses is denied, with the reason in the text, and nothing is started', async () => {
+    const root = repo(), h = home(), { port, calls } = fakePort()
+    const r = await callBoard(call('pace_spawn', spawn), CLAUDE, root, 1000, { home: h, port })
+    const id = /(\S+) waits for the user/.exec(r.text)![1]!
+    const f = defaultFleet()
+    f.limits.agents = 1
+    f.templates.review = { host: 'claude', role: 'reviewer', model: null, effort: null, instructions: '', cwd: 'repo', worktree: null, capabilities: [], maxTurns: 20 }
+    writeFileSync(join(h, MACHINE_FLEET_FILE), JSON.stringify(f))
+    expect(await answerBoardSpawn({ kind: 'approve', spawn: id }, root, 2000, { home: h, port })).toBe(`Denied ${id}: not started, the fleet is at its most: 1 agent.`)
+    expect(calls).toEqual([])
   })
 
   test("asks the host for the room of the template's provider", async () => {

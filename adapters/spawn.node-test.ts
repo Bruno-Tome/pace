@@ -252,3 +252,50 @@ describe('the person answers a spawn that waits for them', () => {
     expect(w.read().spawns[w.spawn]).toMatchObject({ state: 'failed', approvedBy: 'user' })
   })
 })
+
+describe('an approval asks canSpawn again, so a limit cannot be passed by waiting', () => {
+  const other = (board: ReturnType<typeof nodeBoardPort>, id: string, role: string) =>
+    board.update(b => boards.heartbeat(b, { at: 5, agent: id, info: { host: 'claude', template: null, role, provider: 'claude', pane: null, session: 's', worktree: '/', branch: 'main', capabilities: [], parent: null } }))
+  const answer = (w: Awaited<ReturnType<typeof world>>, port: SpawnPort, f: Fleet, approve: boolean, now = NOW) => {
+    const { mode: _m, ...job } = w.job(port, f)
+    return answerSpawn({ ...job, now, approve })
+  }
+
+  test('a limit reached by an agent started since the request denies the approval with the reason and starts nothing', async () => {
+    const w = await world('review', { state: 'pending' })
+    await other(w.board, 'a-claude-2', 'main')
+    const { port, calls } = fakePort()
+    const r = await answer(w, port, fleet(f => { f.limits.agents = 1 }), true)
+    expect(r).toEqual({ ok: true, approved: false, why: 'the fleet is at its most: 1 agent' })
+    expect(calls).toEqual([])
+    expect(w.read().spawns[w.spawn]).toMatchObject({ state: 'denied', approvedBy: null, agent: null })
+  })
+
+  test('a spawnsPerHour of 1 with just this spawn in the hour approves it: it is not counted against itself', async () => {
+    const w = await world('review', { state: 'pending' })
+    const { port, calls } = fakePort()
+    const r = await answer(w, port, fleet(f => { f.limits.spawnsPerHour = 1 }), true, 10)
+    expect(r).toMatchObject({ ok: true, approved: true })
+    expect(calls).toEqual(['window'])
+    expect(w.read().spawns[w.spawn]).toMatchObject({ state: 'started', approvedBy: 'user' })
+  })
+
+  test('an idle agent that appeared since does not stop the approval', async () => {
+    const w = await world('review', { state: 'pending' })
+    await other(w.board, 'a-claude-2', 'reviewer')
+    const { port, calls } = fakePort()
+    const r = await answer(w, port, fleet(f => { f.spawn.reuseIdle = true }), true)
+    expect(r).toMatchObject({ ok: true, approved: true })
+    expect(calls).toEqual(['window'])
+  })
+
+  test('a denial by the person never asks canSpawn: it is a denial whatever the limits say', async () => {
+    const w = await world('review', { state: 'pending' })
+    await other(w.board, 'a-claude-2', 'main')
+    const { port, calls } = fakePort()
+    const r = await answer(w, port, fleet(f => { f.limits.agents = 1 }), false)
+    expect(r).toEqual({ ok: true, approved: false })
+    expect(calls).toEqual([])
+    expect(w.read().spawns[w.spawn]).toMatchObject({ state: 'denied' })
+  })
+})

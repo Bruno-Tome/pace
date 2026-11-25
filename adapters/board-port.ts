@@ -59,7 +59,7 @@ export async function answerBoardSpawn(action: Extract<PaceAction, { kind: 'appr
   const port = nodeBoardPort(cwd)
   const r = await answerSpawn({ port: host.port ?? nodeSpawnPort(), board: port, fleet: await nodeSpawning({ worktree: cwd, now }, port, host).fleet(), repoRoot: repoRootOf(cwd), spawn: action.spawn, now, approve: action.kind === 'approve' })
   if (!r.ok) return 'pace: ' + r.why
-  if (r.approved === false) return `Denied ${action.spawn}: nothing was started.`
+  if (r.approved === false) return `Denied ${action.spawn}: ${'why' in r && r.why ? `not started, ${r.why}` : 'nothing was started'}.`
   return `Approved ${action.spawn}. Started ${r.agent} in pane ${r.pane}.`
 }
 
