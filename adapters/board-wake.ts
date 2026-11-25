@@ -31,15 +31,19 @@ export function startBoardWake(o: BoardWake): { check(): Promise<boolean>; stop(
       const board = boardReading(o.who, o.cwd)
       if (o.ask) {
         const a = boardtools.askOf(board, toldAsk)
-        toldAsk = a.told
-        if (a.text !== null) await o.ask(a.text)
+        // A toast that fails is given again at the next check, and does not hold the wake back
+        try {
+          if (a.text !== null) await o.ask(a.text)
+          toldAsk = a.told
+        } catch {}
       }
       const r = boardtools.wakeOf(board, told)
       if (r.text === null) { told = r.told; return false }
       // Not told while the session is busy: it is told when it is idle, and what it was not told is still unread
       if (!o.idle()) return false
-      told = r.told
+      // A wake that fails told nothing: the same messages are told again at the next check
       await o.wake(r.text)
+      told = r.told
       return true
     } catch {
       return false

@@ -117,3 +117,44 @@ describe('telling the person what an agent asked', () => {
     }
   })
 })
+
+describe('a wake or a toast that fails', () => {
+  test('a wake that throws is tried again on the next check: the session was not told', async () => {
+    const root = repo()
+    await callBoard(call('pace_say', { to: 'all', body: 'register me' }), ME, root, 1)
+    await callBoard(call('pace_say', { to: 'a-pi-1', body: 'are you there?' }), OTHER, root, 2)
+    const woke: string[] = []
+    let fail = true
+    const w = startBoardWake({ who: ME, cwd: root, idle: () => true, wake: t => { if (fail) throw new Error('closing'); woke.push(t) }, every: 60_000 })
+    try {
+      expect(await w.check()).toBe(false)
+      expect(woke).toEqual([])
+      fail = false
+      expect(await w.check()).toBe(true)
+      expect(woke.length).toBe(1)
+    } finally {
+      w.stop()
+    }
+  })
+
+  test('a toast that throws is given again on the next check, and the wake goes out in the same check', async () => {
+    const root = repo()
+    await callBoard(call('pace_say', { to: 'all', body: 'register me' }), ME, root, 1)
+    await callBoard(call('pace_say', { to: 'a-pi-1', body: 'are you there?' }), OTHER, root, 2)
+    await callBoard(call('pace_say', { to: 'user', body: 'which node version?', kind: 'question' }), OTHER, root, 3)
+    const woke: string[] = []
+    const asked: string[] = []
+    let fail = true
+    const w = startBoardWake({ who: ME, cwd: root, idle: () => true, wake: t => { woke.push(t) }, ask: t => { if (fail) throw new Error('no toast'); asked.push(t) }, every: 60_000 })
+    try {
+      expect(await w.check()).toBe(true)
+      expect(woke.length).toBe(1)
+      expect(asked).toEqual([])
+      fail = false
+      await w.check()
+      expect(asked.length).toBe(1)
+    } finally {
+      w.stop()
+    }
+  })
+})

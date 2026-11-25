@@ -1177,7 +1177,8 @@ async function boardReading($: Engine): Promise<Awaited<ReturnType<NonNullable<R
       boardAt = { dir, worktree: (await git('rev-parse', '--show-toplevel')) || cwd }
     }
     const { dir, worktree } = boardAt
-    if (boardSession === undefined) boardSession = await $.session.id().catch(() => null)
+    // A session id that was not there at the first poll is asked again, not kept as none
+    if (!boardSession) boardSession = await $.session.id().catch(() => null)
     const who = { host: 'claude', session: boardSession, pane: (await terminalOf($)) ?? null, worktree }
     const io = { read: (p: string) => $.fs.read(p).catch(() => ''), exists: (p: string) => $.fs.exists(p).catch(() => false) }
     const file = `${dir}/${BOARD_FILE}`

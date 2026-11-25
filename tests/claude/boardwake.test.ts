@@ -104,3 +104,15 @@ test('a wait on a message is cleared by one on the board, read as this session',
   expect(w.submitted.slice(before).some(t => t.includes('waiting on the board'))).toBe(true)
 })
 
+test('a session id that is not ready at the first poll is asked again: the session is woken once it is known', async ($, on) => {
+  let ready = false
+  const w = world(on, {}, undefined, () => { if (!ready) throw new Error('not ready'); return 'session-a' })
+  w.git.commonDir = COMMON
+  w.files[BOARD] = boardText(['hello'])
+  await start($)
+  await w.clock.advance(15_000)
+  expect(w.submitted).toEqual([])
+  ready = true
+  await w.clock.advance(15_000)
+  expect(w.submitted).toEqual(['pace: a message for you is on the board, from a-codex-1: read it with pace_inbox.'])
+})
