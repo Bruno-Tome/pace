@@ -802,9 +802,11 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       if (!woke.wake!.length) woke.wake = null
       // The task a step for the fleet went as is back: the plan's check for the step is run on its work before anyone is prompted, and the step is ticked on its pass
       const f = s.fleet
-      if (f?.answered && f.task !== undefined && f.verify !== undefined && !f.verifying && !f.verified && w.items.some(i => i.kind === 'delegated' && i.task === f.task)) {
+      // A report after a check that did not pass is checked again: the session waits on the task once more, having said what was wrong
+      if (f?.answered && f.task !== undefined && f.verify !== undefined && !f.verifying && w.items.some(i => i.kind === 'delegated' && i.task === f.task)) {
         fx.push({ kind: 'verify', plan: s.plan, id: f.id, check: f.verify, task: f.task })
-        return { ...woke, fleet: { ...f, verifying: true }, phase: 'waiting', why: 'Checking ' + f.step }
+        const { verified: _, ...again } = f
+        return { ...woke, fleet: { ...again, verifying: true }, phase: 'waiting', why: 'Checking ' + f.step }
       }
       return proceed(woke, room, at, fx)
     }

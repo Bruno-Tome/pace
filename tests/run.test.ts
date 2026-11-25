@@ -1748,6 +1748,19 @@ describe('a step for the fleet that comes back', () => {
     expect(play([BACK()], room(), asked).state).toEqual(asked)
   })
 
+  test('after a check that failed, a wait the session sets on the same task again is checked again when the agent reports again: the step is not given up on', () => {
+    const failed = play([BACK({ result: 'fail', output: 'expected 3, got 2' })], room(), verifying()).state
+    expect(failed.fleet).toMatchObject({ verified: 'fail' })
+    const again = { ...failed, wait: { id: 'w9', items: [{ kind: 'delegated', task: 't7', max: 600 }], any: false, cleared: {}, at: T }, phase: 'waiting' } as Run
+    const out = play([{ kind: 'wait.item', id: 'w9', index: 0, text: 'task t7 is in review: its result waits for you' }], room(), again)
+    expect(verifies(out.effects)).toEqual([{ kind: 'verify', plan: 'PLAN.md', id: 'build', check: 'tests', task: 't7' }])
+    expect(sent(out.effects)).toEqual([])
+    expect(out.state.fleet).toMatchObject({ verifying: true })
+    expect(out.state.fleet!.verified).toBeUndefined()
+    // and it ticks on a pass as it would have the first time
+    expect(tickOf(play([BACK()], room(), out.state).effects).length).toBe(1)
+  })
+
   test('a wait the session sets on the same task while the check runs, clearing, does not ask for the check again', () => {
     const run = { ...verifying(), wait: { id: 'w9', items: [{ kind: 'delegated', task: 't7', max: 60 }], any: false, cleared: {}, at: T } } as Run
     const out = play([{ kind: 'wait.item', id: 'w9', index: 0, text: 'task t7 is done' }], room(), run)
