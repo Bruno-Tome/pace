@@ -116,6 +116,35 @@ describe('carrying out an approved spawn', () => {
   })
 })
 
+describe('the agent is never looser than the harness that started it', () => {
+  test('under a harness that asks the window is held to asking, after the gear and before the prompt; under auto nothing is added', async () => {
+    const w = await world('review')
+    const ask = fakePort()
+    await startSpawn({ ...w.job(ask.port), mode: 'ask' })
+    expect(ask.asked.window!.argv.slice(0, 3)).toEqual(['claude', '--permission-mode', 'default'])
+    expect(ask.asked.window!.argv.at(-1)).toContain('pace: you were started')
+    const auto = await world('review')
+    const free = fakePort()
+    await startSpawn({ ...auto.job(free.port), mode: 'auto' })
+    expect(free.asked.window!.argv[1]).toContain('pace: you were started')
+    expect(free.asked.window!.argv.length).toBe(2)
+  })
+
+  test('a fleet argv that runs without asking is refused under a harness that asks, before a worktree or a window, and the spawn is failed; under auto it goes through', async () => {
+    const loose = fleet(f => { f.hosts.claude!.argv = ['claude', '--dangerously-skip-permissions'] })
+    const w = await world('impl')
+    const { port, calls } = fakePort()
+    const r = await startSpawn({ ...w.job(port, loose), mode: 'ask' })
+    expect(r).toEqual({ ok: false, why: 'the argv carries --dangerously-skip-permissions, which runs without asking: not under a harness that asks' })
+    expect(calls).toEqual([])
+    expect(w.read().spawns[w.spawn]!.state).toBe('failed')
+    const auto = await world('impl')
+    const free = fakePort()
+    expect((await startSpawn({ ...auto.job(free.port, loose), mode: 'auto' })).ok).toBe(true)
+    expect(free.asked.window!.argv.slice(0, 2)).toEqual(['claude', '--dangerously-skip-permissions'])
+  })
+})
+
 describe('what goes wrong', () => {
   test('a worktree that cannot be made fails the spawn, and no window opens', async () => {
     const w = await world('impl')
@@ -208,11 +237,14 @@ describe('the machine\'s port', () => {
 describe('the person answers a spawn that waits for them', () => {
   test('approving records the person, starts the agent in the mode the harness asked in, and the spawn is started', async () => {
     const w = await world('review', { state: 'pending' })
-    const { port, calls } = fakePort()
+    const { port, calls, asked } = fakePort()
     const { mode: _m, ...job } = w.job(port)
     const r = await answerSpawn({ ...job, approve: true })
     expect(r).toMatchObject({ ok: true, approved: true, folder: w.root })
     expect(calls).toEqual(['window'])
+    // in the mode the harness asked in: the agent is held to asking, whatever the fleet file's argv does not say
+    expect(asked.window!.argv.slice(0, 3)).toEqual(['claude', '--permission-mode', 'default'])
+    expect(asked.window!.argv.length).toBe(4)
     const s = w.read().spawns[w.spawn]!
     expect(s).toMatchObject({ state: 'started', approvedBy: 'user' })
     expect(w.read().agents[(r as { agent: string }).agent]).toMatchObject({ template: 'review', pane: '%31' })

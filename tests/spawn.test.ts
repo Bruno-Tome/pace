@@ -180,7 +180,43 @@ describe('carrying a spawn out', () => {
   })
 
   const host = (kind: Host['kind']): Host => ({ kind, argv: [kind, '--x'], provider: kind, models: ['m1', 'm2'], efforts: ['low', 'high'] })
-  const st = (model: string | null, effort: string | null): Started => ({ use: 'u', host: 'h', provider: 'p', model, effort, mode: 'ask' })
+  const st = (model: string | null, effort: string | null, mode: Started['mode'] = 'auto'): Started => ({ use: 'u', host: 'h', provider: 'p', model, effort, mode })
+  const withArgv = (kind: Host['kind'], ...argv: string[]): Host => ({ ...host(kind), argv: [kind, ...argv] })
+  const askMode = (kind: Host['kind'], ...argv: string[]) => startArgv(withArgv(kind, ...argv), st(null, null, 'ask'), 'go')
+  const errorOf = (r: string[] | { error: string }) => (Array.isArray(r) ? '' : r.error)
+
+  test('under a harness that asks, the agent is held to asking: Claude Code in its default permission mode, Codex on request; under auto no flag is added', () => {
+    expect(askMode('claude')).toEqual(['claude', '--permission-mode', 'default', 'go'])
+    expect(askMode('codex')).toEqual(['codex', '--ask-for-approval', 'on-request', 'go'])
+    expect(startArgv(host('claude'), st(null, null, 'auto'), 'go')).toEqual(['claude', '--x', 'go'])
+    expect(startArgv(host('codex'), st(null, null, 'auto'), 'go')).toEqual(['codex', '--x', 'go'])
+    // after the gear and before the prompt
+    expect(startArgv(host('claude'), st('m1', 'low', 'ask'), 'go')).toEqual(['claude', '--x', '--model', 'm1', '--effort', 'low', '--permission-mode', 'default', 'go'])
+  })
+
+  test('a mode the argv already holds that asks is left as it is; one that asks less is refused, naming the flag', () => {
+    expect(askMode('claude', '--permission-mode', 'plan')).toEqual(['claude', '--permission-mode', 'plan', 'go'])
+    expect(askMode('claude', '--permission-mode=dontAsk')).toEqual(['claude', '--permission-mode=dontAsk', 'go'])
+    expect(askMode('codex', '--ask-for-approval', 'untrusted')).toEqual(['codex', '--ask-for-approval', 'untrusted', 'go'])
+    expect(askMode('codex', '-a', 'on-failure')).toEqual(['codex', '-a', 'on-failure', 'go'])
+    for (const loose of [['--dangerously-skip-permissions'], ['--allow-dangerously-skip-permissions'], ['--permission-mode', 'bypassPermissions'], ['--permission-mode=auto'], ['--permission-mode', 'acceptEdits']]) {
+      expect(errorOf(askMode('claude', ...loose))).toBe('the argv carries ' + loose.join(' ') + ', which runs without asking: not under a harness that asks')
+    }
+    for (const loose of [['--dangerously-bypass-approvals-and-sandbox'], ['--yolo'], ['--full-auto'], ['-a', 'never'], ['--ask-for-approval', 'never'], ['--ask-for-approval=never'], ['-c', 'approval_policy="never"'], ['-c', 'approval_policy=never']]) {
+      expect(errorOf(askMode('codex', ...loose))).toBe('the argv carries ' + loose.join(' ') + ', which runs without asking: not under a harness that asks')
+    }
+  })
+
+  test('under auto, what the argv holds is the file\'s own: nothing is refused for being loose', () => {
+    expect(startArgv(withArgv('claude', '--dangerously-skip-permissions'), st(null, null, 'auto'), 'go')).toEqual(['claude', '--dangerously-skip-permissions', 'go'])
+    expect(startArgv(withArgv('codex', '--yolo'), st(null, null, 'auto'), 'go')).toEqual(['codex', '--yolo', 'go'])
+  })
+
+  test('a host with no way to be held to asking is refused under a harness that asks, and not under auto', () => {
+    expect(errorOf(askMode('pi'))).toBe('a pi agent cannot be held to a harness that asks: it has no way to ask')
+    expect(startArgv(host('pi'), st(null, null, 'auto'), 'go')).toEqual(['pi', '--x', 'go'])
+  })
+
   test('startArgv gives the host argv, the gear flags, then the prompt last', () => {
     expect(startArgv(host('claude'), st('m1', 'high'), 'go')).toEqual(['claude', '--x', '--model', 'm1', '--effort', 'high', 'go'])
     expect(startArgv(host('codex'), st('m2', 'low'), 'go')).toEqual(['codex', '--x', '-m', 'm2', '-c', 'model_reasoning_effort="low"', 'go'])

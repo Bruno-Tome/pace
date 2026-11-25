@@ -126,7 +126,52 @@ export const worktreeOf = (repoRoot: string, template: Template, spawnId: string
   return { path: root.slice(0, cut) + '/' + root.slice(cut + 1) + '.' + branch.replaceAll('/', '-'), branch, from: w.from }
 }
 
-/** The argv that starts the host with its gear and the first prompt as the last element: one element whatever it holds, never a shell string */
+/** The value a flag has in an argv, as `--flag value` or `--flag=value`, with the words it was written in */
+function flagValue(argv: readonly string[], names: readonly string[]): { text: string; value: string } | null {
+  for (const [i, a] of argv.entries()) {
+    for (const n of names) {
+      if (a === n && argv[i + 1] !== undefined) return { text: a + ' ' + argv[i + 1], value: argv[i + 1]! }
+      if (a.startsWith(n + '=')) return { text: a, value: a.slice(n.length + 1) }
+    }
+  }
+  return null
+}
+
+/** Codex's approval policy set as a config value: `-c approval_policy="never"` */
+function codexPolicy(argv: readonly string[]): { text: string; value: string } | null {
+  for (const [i, a] of argv.entries()) {
+    const v = a === '-c' || a === '--config' ? argv[i + 1] : undefined
+    const m = v === undefined ? null : /^approval_policy\s*=\s*"?([^"]*)"?$/.exec(v)
+    if (m) return { text: a + ' ' + v, value: m[1]! }
+  }
+  return null
+}
+
+/** What in a host's own argv runs the agent without asking: a flag that skips the prompts, or a mode that does. Settled against the hosts' documentation and the live trial (ADR 0031) */
+function loosening(kind: Host['kind'], argv: readonly string[]): string | null {
+  if (kind === 'claude') {
+    const skip = ['--dangerously-skip-permissions', '--allow-dangerously-skip-permissions'].find(f => argv.includes(f))
+    if (skip) return skip
+    const mode = flagValue(argv, ['--permission-mode'])
+    return mode && ['bypassPermissions', 'auto', 'acceptEdits'].includes(mode.value) ? mode.text : null
+  }
+  if (kind === 'codex') {
+    const skip = ['--dangerously-bypass-approvals-and-sandbox', '--yolo', '--full-auto'].find(f => argv.includes(f))
+    if (skip) return skip
+    const policy = flagValue(argv, ['-a', '--ask-for-approval']) ?? codexPolicy(argv)
+    return policy && policy.value === 'never' ? policy.text : null
+  }
+  return null
+}
+
+/** The flags that hold an agent to asking, when the argv does not already say how it asks; null for a host that has none */
+function askFlags(kind: Host['kind'], argv: readonly string[]): string[] | null {
+  if (kind === 'claude') return flagValue(argv, ['--permission-mode']) ? [] : ['--permission-mode', 'default']
+  if (kind === 'codex') return flagValue(argv, ['-a', '--ask-for-approval']) ?? codexPolicy(argv) ? [] : ['--ask-for-approval', 'on-request']
+  return null
+}
+
+/** The argv that starts the host with its gear, its mode and the first prompt as the last element: one element whatever it holds, never a shell string */
 export const startArgv = (host: Host, started: Started, prompt: string): string[] | { error: string } => {
   if (host.kind === 'acp' || host.kind === 'hermes') return { error: 'a ' + host.kind + ' agent cannot be given a first prompt' }
   if (prompt.trim() === '') return { error: 'the first prompt is empty' }
@@ -141,7 +186,16 @@ export const startArgv = (host: Host, started: Started, prompt: string): string[
     if (model !== null) gear.push('--model', model)
     if (effort !== null && host.kind === 'claude') gear.push('--effort', effort)
   }
-  return [...host.argv, ...gear, prompt]
+  // Never looser than whoever started it: under a harness that asks the agent is held to asking, and an argv that says otherwise is refused, not trusted
+  const mode: string[] = []
+  if (started.mode === 'ask') {
+    const loose = loosening(host.kind, host.argv)
+    if (loose) return { error: 'the argv carries ' + loose + ', which runs without asking: not under a harness that asks' }
+    const flags = askFlags(host.kind, host.argv)
+    if (flags === null) return { error: 'a ' + host.kind + ' agent cannot be held to a harness that asks: it has no way to ask' }
+    mode.push(...flags)
+  }
+  return [...host.argv, ...gear, ...mode, prompt]
 }
 
 const FIRST_MAX = 3900
