@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
-  MAX_MESSAGES, Board as BoardSchema, cancel, claim, delegate, emptyBoard, expire, heartbeat, inbox, invariants, read, readBoard, readBoardFile, report, requestSpawn, say,
+  MAX_MESSAGES, Board as BoardSchema, asks, cancel, claim, delegate, emptyBoard, expire, heartbeat, inbox, invariants, read, readBoard, readBoardFile, report, requestSpawn, say, userSay, userTask,
   type AgentInfo, type Board,
 } from '../core/board.ts'
 import { problemsText, validate, type Static } from '../core/schema.ts'
@@ -294,12 +294,14 @@ describe('the board holds its invariants on random sequences of calls', () => {
         const tasks = Object.keys(b.tasks)
         const task = r() < 0.9 && tasks.length ? pick(tasks) : 't99'
         const result = { summary: 's', evidence: 'e', commit: null, artifacts: [] }
-        const k = pick(['hb', 'hb', 'say', 'delegate', 'delegate', 'claim', 'claim', 'claim', 'report', 'report', 'cancel', 'spawn', 'expire', 'read'] as const)
+        const k = pick(['hb', 'hb', 'say', 'say', 'usay', 'utask', 'delegate', 'delegate', 'claim', 'claim', 'claim', 'report', 'report', 'cancel', 'spawn', 'expire', 'read'] as const)
         const before = b
         let out: { ok: boolean; board?: Board; error?: string }
         switch (k) {
           case 'hb': out = heartbeat(b, { at, agent: agent ?? AGENTS[0]!, info: r() < 0.7 ? info(pick(['planner', 'implementer']), { pane: r() < 0.3 ? '%1' : null }) : undefined, ...(r() < 0.3 ? { status: pick(['idle', 'blocked', 'gone'] as const) } : {}) }); break
-          case 'say': out = say(b, { at, from: agent, to: pick(['all', 'role:planner', pick(AGENTS)]), kind: 'note', body: 'x' + n }); break
+          case 'say': out = say(b, { at, from: agent, to: pick(['all', 'role:planner', 'user', pick(AGENTS)]), kind: pick(['note', 'question'] as const), body: 'x' + n }); break
+          case 'usay': out = userSay(b, { at, to: pick(['all', 'role:planner', pick(AGENTS)]), body: 'u' + n }); break
+          case 'utask': out = userTask(b, { at, to: pick([pick(AGENTS), 'planner', 'implementer']), body: 'do ' + n + '\nand then more' }); break
           case 'delegate': out = delegate(b, { at, from: agent, title: 't', brief: 'b', ...(r() < 0.5 ? { to: pick(AGENTS) } : { role: pick(['planner', 'implementer']) }), files: some(PATHS), needs: r() < 0.2 && tasks.length ? [pick(tasks)] : [] }); break
           case 'claim': out = claim(b, { at, agent: agent ?? AGENTS[0]!, task }); break
           case 'report': out = report(b, { at, agent, task, state: pick(['running', 'review', 'done', 'failed'] as const), result: r() < 0.8 ? result : undefined }); break
@@ -372,5 +374,64 @@ describe('the board file is pace\'s own write: the board and its seal', () => {
     }
     const r = readBoardFile('{')
     expect(r.ok ? '' : r.problems[0]!.message).toContain('is not JSON')
+  })
+})
+
+describe('the person on the board', () => {
+  const ask = (b: Board, body = 'which node?') => ok(say(b, { at: T0, from: 'a-codex-2', to: 'user', kind: 'question', body }))
+
+  test('an agent may ask the person, who is no agent: a message to nobody on the board from the person is refused', () => {
+    const b = ask(two())
+    expect(b.messages[0]).toMatchObject({ from: 'a-codex-2', to: 'user', kind: 'question' })
+    expect(say(two(), { at: T0, from: null, to: 'user', kind: 'note', body: 'to myself' })).toEqual({ ok: false, error: 'the user does not say to the user' })
+    expect(inbox(b, 'a-codex-2')).toEqual([])
+    expect(inbox(b, 'a-claude-1')).toEqual([])
+  })
+
+  test('what has been asked and not answered is the person\'s to answer, oldest first', () => {
+    let b = ask(two(), 'first?')
+    b = ok(say(b, { at: T0, from: 'a-claude-1', to: 'user', kind: 'question', body: 'second?' }))
+    b = ok(say(b, { at: T0, from: 'a-codex-2', to: 'a-claude-1', kind: 'note', body: 'not for the person' }))
+    expect(asks(b).map(m => m.body)).toEqual(['first?', 'second?'])
+    expect(asks(two())).toEqual([])
+  })
+
+  test('the person\'s words to an agent that asked are its answer, to its latest question; to one that did not, a note', () => {
+    let b = ask(two(), 'first?')
+    b = ok(say(b, { at: T0, from: 'a-codex-2', to: 'user', kind: 'question', body: 'second?', task: null }))
+    const second = b.messages[b.messages.length - 1]!
+    const answered = ok(userSay(b, { at: T0 + 1, to: 'a-codex-2', body: 'node 22' }))
+    const reply = answered.messages[answered.messages.length - 1]!
+    expect(reply).toMatchObject({ from: null, to: 'a-codex-2', kind: 'answer', replyTo: second.id, body: 'node 22' })
+    expect(asks(answered).map(m => m.body)).toEqual(['first?'])
+    expect(inbox(answered, 'a-codex-2').map(m => m.body)).toEqual(['node 22'])
+    const note = ok(userSay(two(), { at: T0, to: 'a-codex-2', body: 'carry on' })).messages[0]!
+    expect(note).toMatchObject({ from: null, kind: 'note', replyTo: null })
+    expect(ok(userSay(two(), { at: T0, to: 'all', body: 'stand by' })).messages[0]).toMatchObject({ to: 'all', from: null, kind: 'note' })
+    expect(ok(userSay(two(), { at: T0, to: 'role:implementer', body: 'hello' })).messages[0]).toMatchObject({ to: 'role:implementer', kind: 'note' })
+  })
+
+  test('the answer keeps the task its question was about', () => {
+    let b = ok(delegate(two(), { at: T0, from: 'a-claude-1', title: 't', brief: 'b', to: 'a-codex-2' }))
+    b = ok(say(b, { at: T0, from: 'a-codex-2', to: 'user', kind: 'question', body: 'which?', task: 't3' }))
+    const out = ok(userSay(b, { at: T0, to: 'a-codex-2', body: 'this one' }))
+    expect(out.messages[out.messages.length - 1]).toMatchObject({ kind: 'answer', task: 't3' })
+  })
+
+  test('is refused by the board\'s reasons: an agent that is not there, and a role that is no role name', () => {
+    expect(userSay(two(), { at: T0, to: 'a-codex-9', body: 'x' })).toEqual({ ok: false, error: 'a-codex-9 is not on the board' })
+    expect(userSay(two(), { at: T0, to: 'nobody', body: 'x' })).toEqual({ ok: false, error: 'to: not an agent, all or role:<role>' })
+    expect(userTask(two(), { at: T0, to: 'a-codex-9', body: 'x' })).toEqual({ ok: false, error: 'a-codex-9 is not on the board' })
+    expect(userTask(two(), { at: T0, to: 'Not A Role', body: 'x' })).toEqual({ ok: false, error: 'role: not a role name' })
+  })
+
+  test('a task of the person\'s is from nobody, for an agent or a role, titled by its first line', () => {
+    const forAgent = ok(userTask(two(), { at: T0, to: 'a-codex-2', body: 'Write the store\nwith its tests, and say when it is done' }))
+    expect(forAgent.tasks.t3).toMatchObject({ title: 'Write the store', brief: 'Write the store\nwith its tests, and say when it is done', from: null, to: 'a-codex-2', role: null, state: 'open' })
+    expect(inbox(forAgent, 'a-codex-2').map(m => m.kind)).toEqual(['handoff'])
+    const forRole = Object.values(ok(userTask(two(), { at: T0, to: 'implementer', body: 'x'.repeat(200) })).tasks)[0]!
+    expect(forRole).toMatchObject({ from: null, role: 'implementer' })
+    expect(forRole.title.length).toBe(80)
+    expect(forRole.title.endsWith('…')).toBe(true)
   })
 })

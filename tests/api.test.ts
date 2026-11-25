@@ -270,6 +270,13 @@ describe('a step\'s effects, carried out through the host\'s port', () => {
     expect([typeof board.say, typeof board.claim, typeof board.requestSpawn, typeof board.readBoard, typeof board.Board, typeof board.emptyBoard]).toEqual(['function', 'function', 'function', 'function', 'object', 'function'])
   })
 
+  test('a say and a task of the person\'s are the same action on every host: the words and who they are for', () => {
+    for (const h of [claude, codex, pi, agy]) {
+      expect(route({ kind: 'say', to: 'a-codex-2', body: 'hello' }, h)).toEqual({ kind: 'tell', to: 'a-codex-2', body: 'hello' })
+      expect(route({ kind: 'task', to: 'implementer', body: 'do it' }, h)).toEqual({ kind: 'assign', to: 'implementer', body: 'do it' })
+    }
+  })
+
   test('the API reaches the board\'s tools: their list, how a call is read, and what carries it out on a board', () => {
     expect([typeof boardtools.boardTool, typeof boardtools.secretIn, typeof boardtools.BOARD_PROTOCOL]).toEqual(['function', 'function', 'string'])
     expect([BOARD_TOOLS.length, typeof boardCallOf, typeof isBoardTool]).toEqual([6, 'function', 'function'])

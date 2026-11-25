@@ -189,7 +189,7 @@ const refuse = (error: string): Refused => ({ ok: false, error })
 
 /** the same board one revision on; every change goes through here, so rev only grows */
 const bump = (b: Board, patch: Partial<Board>): Board => ({ ...b, ...patch, rev: b.rev + 1 })
-const recipient = (to: string) => to === 'all' || AGENT_ID.test(to) || /^role:[a-z0-9-]+$/.test(to)
+const recipient = (to: string) => to === 'all' || to === 'user' || AGENT_ID.test(to) || /^role:[a-z0-9-]+$/.test(to)
 
 /** null if the caller is the user (null) or a live agent on the board; else why not */
 function speaker(b: Board, who: string | null): string | null {
@@ -245,6 +245,7 @@ export type SayCall = { at: number; from: string | null; to: string; kind: Messa
 export function say(b: Board, c: SayCall): Next | Refused {
   const bad = speaker(b, c.from)
   if (bad) return refuse(bad)
+  if (c.from === null && c.to === 'user') return refuse('the user does not say to the user')
   if (!recipient(c.to)) return refuse('to: not an agent, all or role:<role>')
   if (AGENT_ID.test(c.to) && !b.agents[c.to]) return refuse(c.to + ' is not on the board')
   if (!c.body) return refuse('body: empty')
@@ -255,6 +256,27 @@ export function say(b: Board, c: SayCall): Next | Refused {
   const all = [...b.messages, { id, at: c.at, from: c.from, to: c.to, kind: c.kind, body: c.body, replyTo: c.replyTo ?? null, task: c.task ?? null, readBy: [] }]
   const cut = Math.max(0, all.length - MAX_MESSAGES)
   return { ok: true, board: bump(b, { messages: all.slice(cut) }), id, archived: all.slice(0, cut) }
+}
+
+/** What agents have asked the person that the person has not answered: the messages to 'user' that no message of the person's is a reply to, oldest first */
+export function asks(b: Board): Message[] {
+  const answered = new Set(b.messages.filter(m => m.from === null && m.replyTo).map(m => m.replyTo))
+  return b.messages.filter(m => m.to === 'user' && !answered.has(m.id))
+}
+
+export type UserSayCall = { at: number; to: string; body: string }
+/** The person says something: to an agent, to all or to a role. To an agent that asked it something, it is the answer to its latest open question (a reply, on the question's task); to any other, a note */
+export function userSay(b: Board, c: UserSayCall): Next | Refused {
+  const last = AGENT_ID.test(c.to) ? asks(b).filter(m => m.from === c.to).at(-1) : undefined
+  return say(b, { at: c.at, from: null, to: c.to, kind: last ? 'answer' : 'note', body: c.body, ...(last ? { replyTo: last.id, ...(last.task ? { task: last.task } : {}) } : {}) })
+}
+
+export type UserTaskCall = { at: number; to: string; body: string }
+/** The person hands work to an agent (by id) or to any agent of a role: a task from nobody, titled by the first line of its brief */
+export function userTask(b: Board, c: UserTaskCall): Next | Refused {
+  const first = c.body.split('\n')[0]!.trim()
+  const title = first.length > 80 ? first.slice(0, 79) + '…' : first
+  return delegate(b, { at: c.at, from: null, title, brief: c.body, ...(AGENT_ID.test(c.to) ? { to: c.to } : { role: c.to }) })
 }
 
 /** What an agent has not read: addressed to it, to all (not its own) or to its role */

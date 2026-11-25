@@ -2,7 +2,7 @@
 // one transition of core/board.ts, and a read), so the same rules run on a Node host that writes the file under its lock and on one that goes through another process. A call is the caller's registration (a
 // heartbeat: found again by its host and session, or numbered after the highest on the board) and its transition in one write; a call that is refused changes nothing, not even the registration.
 
-import { claim, delegate, heartbeat, inbox, read, report, say, type AgentInfo, type Board, type Message, type Next, type Refused } from './board.ts'
+import { asks, claim, delegate, heartbeat, inbox, read, report, say, type AgentInfo, type Board, type Message, type Next, type Refused } from './board.ts'
 import type { Loaded } from './sealedfile.ts'
 import { problemsText, type Problem } from './schema.ts'
 import type { BoardToolCall, ToolResult } from './tools.ts'
@@ -132,7 +132,23 @@ export function readingOf(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane
     unread: me ? inbox(b, me).map(m => ({ id: m.id, from: m.from })) : [],
     delegated: Object.fromEntries(Object.entries(b.tasks).filter(([, t]) => me !== null && t.from === me).map(([id, t]) => [id, t.state])),
     agents: Object.fromEntries(Object.entries(b.agents).map(([id, a]) => [id, a.status])),
+    asks: asks(b).flatMap(m => (m.from === null ? [] : [{ id: m.id, from: m.from, body: clip(m.body, 300) }])),
   }
+}
+
+/**
+ * Whether the person is to be told that an agent asked them something, and how: once for the questions not yet answered, again only when they are not the same (`told` is the ids last told, empty once none is
+ * open). The text is for the person, a toast: it says who asked and, for one question, what, which is the person's to read and no prompt of a model's. A board that could not be read changes nothing.
+ */
+export function askOf(r: BoardReading | null, told: string): { text: string | null; told: string } {
+  if (r === null) return { text: null, told }
+  const signature = r.asks.map(a => a.id).join(',')
+  if (signature === '') return { text: null, told: '' }
+  if (signature === told) return { text: null, told }
+  const from = [...new Set(r.asks.map(a => a.from))]
+  if (r.asks.length === 1) return { text: 'pace: ' + from[0] + ' asks you: ' + clip(r.asks[0]!.body, 120) + ' (answer with /pace say ' + from[0] + ' <text>)', told: signature }
+  const names = from.length > 1 ? from.slice(0, -1).join(', ') + ' and ' + from.at(-1) : from[0]
+  return { text: 'pace: ' + r.asks.length + ' questions for you on the board, from ' + names + ': see /pace fleet', told: signature }
 }
 
 /**
@@ -198,7 +214,9 @@ export async function boardTool(call: BoardToolCall, who: Caller, port: BoardPor
   })
   if (!r.ok) return failure(r)
   switch (call.tool) {
-    case 'pace_say': return ok('Said to ' + call.to + ' (' + r.id + '): it is in ' + (call.to === 'all' ? "everyone's inbox" : call.to.startsWith('role:') ? "its role's inboxes" : 'its inbox') + ', and the answer comes to yours.')
+    case 'pace_say':
+      if (call.to === 'user') return ok('Said to the user (' + r.id + '): they see it in /pace fleet and as a toast, and their answer comes to your inbox.')
+      return ok('Said to ' + call.to + ' (' + r.id + '): it is in ' + (call.to === 'all' ? "everyone's inbox" : call.to.startsWith('role:') ? "its role's inboxes" : 'its inbox') + ', and the answer comes to yours.')
     case 'pace_inbox': return ok(inboxText(delivered, me))
     case 'pace_delegate': return ok('Delegated ' + r.id + ' to ' + (call.to ?? 'the role ' + call.role) + ': a handoff is in ' + (call.to ? 'its inbox' : "its role's inboxes") + '. It takes the task with pace_claim and reports with pace_report.')
     case 'pace_claim': {

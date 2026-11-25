@@ -1763,6 +1763,8 @@ async function paceCommand($: Engine, args: string, columns: number): Promise<st
     case 'burst': return burstCommand($, a.on)
     case 'ignore': return ignoreCommand($, a.model, a.on)
     case 'status': return statusCommand($)
+    // The person's say and task reach the board through the host's step that follows; until it lands Claude Code says so
+    case 'tell': case 'assign': return '/pace say and /pace task are not in Claude Code yet'
     case 'auto': return autoCommand($, a.plan, a.max, a.turnsGiven === true)
     case 'ultra': return ultraCommand($, a)
     case 'preview': return previewCommand($)

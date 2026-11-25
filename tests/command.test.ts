@@ -161,3 +161,25 @@ describe('a keyword is never a plan', () => {
     expect((commandOf('ultra on') as { text: string }).text).toContain('/pace ultra [plan file] [turns] [floor..ceiling]')
   })
 })
+
+test('/pace say and /pace task are the person\'s words to the board: to an agent, all or a role, and a brief for an agent or a role', () => {
+  expect(commandOf('say a-codex-2 how is it going?')).toEqual({ kind: 'say', to: 'a-codex-2', body: 'how is it going?' })
+  expect(commandOf('say all stand by, I am changing the plan')).toEqual({ kind: 'say', to: 'all', body: 'stand by, I am changing the plan' })
+  expect(commandOf('say role:reviewer look at t4 first')).toEqual({ kind: 'say', to: 'role:reviewer', body: 'look at t4 first' })
+  // what is said keeps its case and its words; only runs of blanks are one
+  expect(commandOf('  Say   a-claude-1   Use the Store,   not the Port  ')).toEqual({ kind: 'say', to: 'a-claude-1', body: 'Use the Store, not the Port' })
+  expect(commandOf('task a-codex-2 write the store and its test')).toEqual({ kind: 'task', to: 'a-codex-2', body: 'write the store and its test' })
+  expect(commandOf('task implementer Wire the MCP server')).toEqual({ kind: 'task', to: 'implementer', body: 'Wire the MCP server' })
+})
+
+test('/pace say and /pace task refuse what has no words or no one to say them to, saying what they take; who it is for is the board\'s to judge', () => {
+  const SAY = 'Use /pace say <agent|all|role:name> <text>'
+  const TASK = 'Use /pace task <agent|role> <brief>'
+  for (const args of ['say', 'say all']) expect(commandOf(args)).toEqual({ kind: 'error', text: SAY })
+  for (const args of ['task', 'task a-codex-2']) expect(commandOf(args)).toEqual({ kind: 'error', text: TASK })
+  // A recipient that is none is read as one and refused by the board, in its words ("to: not an agent, all or role:<role>")
+  expect(commandOf('say nobody hello')).toEqual({ kind: 'say', to: 'nobody', body: 'hello' })
+  expect(commandOf('task Implementer do it')).toEqual({ kind: 'task', to: 'Implementer', body: 'do it' })
+  expect(USAGE).toContain('say <agent|all> <text>')
+  expect(USAGE).toContain('task <agent|role> <brief>')
+})

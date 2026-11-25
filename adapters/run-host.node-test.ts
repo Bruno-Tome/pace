@@ -74,7 +74,7 @@ describe('the Node engine', () => {
   })
   test('hands the board\'s reading to a wait on it, and has none where the host gave none', async () => {
     expect(nodeEngine(options(scratch())).board).toBe(undefined)
-    const reading = { me: 'a-pi-1', unread: [], delegated: {}, agents: {} }
+    const reading = { me: 'a-pi-1', unread: [], delegated: {}, agents: {}, asks: [] }
     const e = nodeEngine({ ...options(scratch()), board: () => reading })
     expect(await e.board!()).toBe(reading)
   })

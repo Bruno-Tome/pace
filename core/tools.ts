@@ -138,7 +138,7 @@ export const INPUTS = closedInputs({
 /** Each board tool's input, as `INPUTS` is the run tools' */
 export const BOARD_INPUTS = closedInputs({
   pace_say: Type.Object({
-    to: Type.String({ pattern: '^(all|a-[a-z0-9]+-\\d+|role:[a-z0-9-]+)$', description: "Who it is for: an agent's id (a-codex-2), 'all', or 'role:<role>'" }),
+    to: Type.String({ pattern: '^(all|user|a-[a-z0-9]+-\\d+|role:[a-z0-9-]+)$', description: "Who it is for: an agent's id (a-codex-2), 'all', 'role:<role>', or 'user' to ask the person" }),
     body: text(8000, 'What you say'),
     kind: optional(Type.Union(['note', 'question', 'answer', 'handoff', 'alert'].map(k => Type.Literal(k)), { description: 'Optional: note (the default), question, answer, handoff or alert' })),
     replyTo: optional(id('Optional: the id of the message this answers')),
@@ -219,7 +219,7 @@ const boardDef = (name: BoardToolName, description: string): BoardToolDef => ({ 
 /** The six tools of the board, as a host registers them beside `TOOLS` */
 export const BOARD_TOOLS: readonly BoardToolDef[] = [
   boardDef('pace_say',
-    "Say something to another agent on the board: its id (a-codex-2), 'all', or 'role:<role>'. 'kind' says what it is: a note, a question, an answer, a handoff or an alert. It returns the message's id; the answer comes to your inbox. " + BOARD_PROTOCOL),
+    "Say something to another agent on the board: its id (a-codex-2), 'all', or 'role:<role>', or to 'user' to ask the person, who sees it in /pace fleet and as a toast. 'kind' says what it is: a note, a question, an answer, a handoff or an alert. It returns the message's id; the answer comes to your inbox. " + BOARD_PROTOCOL),
   boardDef('pace_inbox',
     'Read what has been said to you on the board and you have not read: up to twenty messages a call, and what you read is marked read. Read it between steps, and when pace tells you a message is waiting. ' + BOARD_PROTOCOL),
   boardDef('pace_delegate',

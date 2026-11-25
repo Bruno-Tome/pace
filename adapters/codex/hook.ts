@@ -358,6 +358,8 @@ async function command(home: string, feed: PaceFeed, args: string, cwd: string):
     case 'open': return block(show(home, feed, a))
     case 'close': return block('Close the pace split with q there')
     case 'ultra': case 'preview': return block('Ultra pace is not in Codex')
+    // The person's say and task reach the board through the host's step that follows; until it lands Codex says so
+    case 'tell': case 'assign': return block('/pace say and /pace task are not in Codex yet')
     default: {
       const d = await drive(a, {
         cwd, now: Date.now(), stored: feed.snapshot.auto ?? null,

@@ -252,6 +252,8 @@ export default function pace(pi: Pi): void {
         return say(action.text)
       case 'auto': case 'ultra': case 'resume': case 'stop': case 'burst': case 'ignore': case 'status': return void runCommand(action, ctx)
       case 'close': case 'preview': return say('Not in pi')
+      // The person's say and task reach the board through the host's step that follows; until it lands pi says so
+      case 'tell': case 'assign': return say('/pace say and /pace task are not in pi yet')
       case 'open': {
         if (action.note) say(action.note)
         if (action.surface === 'split') {

@@ -51,8 +51,10 @@ describe('the README\'s command table', () => {
 describe('the hint of Codex\'s /prompts:pace', () => {
   const codex: Host = { name: 'Codex', input: 'prompt', surfaces: ['split', 'answer', 'window'], drives: ['prompt'], cache: false }
   const carried = (command: string) => route(commandOf(plain(command)), codex).kind !== 'say'
+  /** A word that takes arguments (`say`, `task`) is no command alone, so its form decides; any other is carried when its first word is */
+  const headCarried = (c: string) => { const head = plain(c).split(' ')[0]!; return commandOf(head).kind === 'error' || carried(head) }
   /** What Codex carries: a command whose first word is carried, and itself carried (`ultra resume` is not: ultra pace is not in Codex) */
-  const forms = new Set(usage.filter(c => carried(plain(c).split(' ')[0]!) && carried(c)).map(formOf))
+  const forms = new Set(usage.filter(c => headCarried(c) && carried(c)).map(formOf))
   const text = readFileSync(join(ROOT, 'adapters/codex/pace.md'), 'utf8')
   const hint = new Set((/^description:.*\((.*)\)\s*$/m.exec(text)?.[1] ?? '').split(' | ').map(formOf).filter(Boolean))
 

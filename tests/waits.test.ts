@@ -129,7 +129,7 @@ describe('a wait on the board', () => {
   const fromAgent: WaitItem = { kind: 'message', from: 'a-codex-2', max: 600 }
   const delegated: WaitItem = { kind: 'delegated', task: 't4', max: 3600 }
   const agent: WaitItem = { kind: 'agent', agent: 'a-codex-2', max: 3600 }
-  const board = (over: Partial<BoardReading> = {}): { board: BoardReading } => ({ board: { me: 'a-claude-1', unread: [], delegated: {}, agents: {}, ...over } })
+  const board = (over: Partial<BoardReading> = {}): { board: BoardReading } => ({ board: { me: 'a-claude-1', unread: [], delegated: {}, agents: {}, asks: [], ...over } })
 
   test('is a read of the board, every 15 seconds, for each of the three kinds', () => {
     for (const item of [message, fromAgent, delegated, agent]) expect(probeOf(item)).toEqual({ kind: 'board', every: 15_000 })

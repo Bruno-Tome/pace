@@ -75,6 +75,8 @@ export type PaceAction =
   | { kind: 'stop'; ultra: boolean; text: string }
   | { kind: 'burst'; on: boolean }
   | { kind: 'ignore'; model: string; on: boolean }
+  /** The person says something to the board (to an agent, all or a role), and hands it a task (to an agent or a role): what the board makes of it is the host's to say */
+  | { kind: 'tell' | 'assign'; to: string; body: string }
   /** Say where the run is: `statusText` on the host's own run */
   | { kind: 'status' }
 
@@ -176,6 +178,8 @@ export function route(c: PaceCommand, h: Host): PaceAction {
     case 'burst': return can(h, 'prompt') ? { kind: 'burst', on: c.on } : noAuto(h)
     case 'status': return can(h, 'prompt') ? { kind: 'status' } : noAuto(h)
     case 'ignore': return can(h, 'prompt') ? { kind: 'ignore', model: c.model, on: c.on } : noAuto(h)
+    case 'say': return { kind: 'tell', to: c.to, body: c.body }
+    case 'task': return { kind: 'assign', to: c.to, body: c.body }
   }
 }
 

@@ -14,8 +14,15 @@ export type WaitItem = PaceWaitItem
 
 export const WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell', 'check', 'message', 'delegated', 'agent'] as const
 
-/** What a wait on the board looks at, as data: who the waiting session is on the board (none before its first board call), what it has not read and from whom, the tasks it delegated by their state, and every agent's status */
-export type BoardReading = { me: string | null; unread: { id: string; from: string | null }[]; delegated: Record<string, string>; agents: Record<string, string> }
+/** What a wait on the board looks at, as data: who the waiting session is on the board (none before its first board call), what it has not read and from whom, the tasks it delegated by their state, every agent's status, and what is asked of the person */
+export type BoardReading = {
+  me: string | null
+  unread: { id: string; from: string | null }[]
+  delegated: Record<string, string>
+  agents: Record<string, string>
+  /** What agents have asked the person and the person has not answered: who asked and what (cut), for the person's toast and their view of the fleet */
+  asks: { id: string; from: string; body: string }[]
+}
 
 /** How a host looks: run `command` with `args` (no shell) and read its exit code and output, look for `path`, or read the board; again after `every` ms */
 export type Probe =

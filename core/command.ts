@@ -9,7 +9,7 @@ export const DEFAULT_PLAN = 'ROADMAP.md'
 export const AUTO_TURNS = 40
 export const ULTRA_TURNS = 80
 
-export const USAGE = 'split | pane | window | band | fleet | activity | refresh | status | timeline | close | on | off | auto [plan] [turns] | auto off | auto resume | auto burst [off] | auto ignore <model> [off] | ultra [plan] [turns] [floor..ceiling] | ultra off | ultra resume | ultra preview | plan [file] [file] | hide | show | line on | line off | warm compact | warm ping | warm off'
+export const USAGE = 'split | pane | window | band | fleet | activity | refresh | status | timeline | close | on | off | auto [plan] [turns] | auto off | auto resume | auto burst [off] | auto ignore <model> [off] | ultra [plan] [turns] [floor..ceiling] | ultra off | ultra resume | ultra preview | plan [file] [file] | hide | show | line on | line off | warm compact | warm ping | warm off | say <agent|all> <text> | task <agent|role> <brief>'
 
 /** Where a view opens: '' for the host's own choice */
 export type ViewWhere = '' | 'split' | 'pane' | 'window' | 'band' | 'fleet' | 'activity'
@@ -29,6 +29,8 @@ export type PaceCommand =
   | { kind: 'stop'; ultra: boolean }
   | { kind: 'burst'; on: boolean }
   | { kind: 'ignore'; model: string; on: boolean }
+  /** The person's words to the board (ADR 0031): to an agent, all or a role; and a brief for an agent or a role */
+  | { kind: 'say' | 'task'; to: string; body: string }
   | { kind: 'error'; text: string }
 
 const VIEWS: readonly ViewWhere[] = ['', 'split', 'pane', 'window', 'band', 'fleet', 'activity']
@@ -60,6 +62,14 @@ const keywordIn = (mode: 'auto' | 'ultra', rest: string): string | undefined => 
 const AUTO_USAGE = 'Use /pace auto [plan file] [turns], /pace auto off or /pace auto resume'
 const ULTRA_USAGE = 'Use /pace ultra [plan file] [turns] [floor..ceiling], /pace ultra off or /pace ultra resume'
 const IGNORE_USAGE = 'Use /pace auto ignore <model> [off]'
+const SAY_USAGE = 'Use /pace say <agent|all|role:name> <text>'
+const TASK_USAGE = 'Use /pace task <agent|role> <brief>'
+
+/** `say <to> <words>` and `task <to> <brief>`: who it is for is the first word and the rest is what is said, which keeps its case and its words; whether `to` is an agent, all or a role the board says */
+function toBoard(kind: 'say' | 'task', rest: string): PaceCommand {
+  const m = /^(\S+) (.+)$/.exec(rest)
+  return m ? { kind, to: m[1]!, body: m[2]! } : { kind: 'error', text: kind === 'say' ? SAY_USAGE : TASK_USAGE }
+}
 
 const keywordError = (mode: 'auto' | 'ultra', word: string): PaceCommand => ({
   kind: 'error',
@@ -116,6 +126,8 @@ export function commandOf(args: string): PaceCommand {
   if (arg === 'plan' || arg.startsWith('plan ')) return { kind: 'plan', files: raw.split(' ').slice(1, 3) }
   if (arg === 'auto' || arg.startsWith('auto ')) return autoOf(raw.slice(4).trim())
   if (arg === 'ultra' || arg.startsWith('ultra ')) return ultraOf(raw.slice(5).trim())
+  if (arg === 'say' || arg.startsWith('say ')) return toBoard('say', raw.slice(4))
+  if (arg === 'task' || arg.startsWith('task ')) return toBoard('task', raw.slice(5))
   return { kind: 'error', text: `Unknown argument "${arg}": use ${USAGE}` }
 }
 

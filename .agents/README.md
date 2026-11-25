@@ -110,7 +110,7 @@ core/checkrun.ts   a Check run as data: the argv or shell line, the folder insid
 core/policy.ts     a plan file's policy read where the flags and defaults are: what a start takes (turns, models, who ends the run, burst, ignored weeks), what the run keeps to read as it goes, the gear held within it and the git note of a prompt (ADR 0030)
 core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (start, stop, a stale pass, a fail's tail, parked, done), pure
 core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused
-core/board.ts       the board agents talk and hand work through: its shape, a strict read, and the pure transitions (say, delegate, claim, report, cancel)
+core/board.ts       the board agents talk and hand work through: its shape, a strict read, and the pure transitions (say, delegate, claim, report, cancel), and the person on it (what agents asked them, their say and their task)
 core/boardtools.ts  the board's six tools as a session uses them: the caller registered on its first call, one call as one change of the board through a port a host gives, the answers, the protocol text, the lint for keys, what a waiting session reads of the board, and when a message wakes it
 core/alerts.ts      warnings, keyed so each is said once per window
 core/api.ts         the one surface hosts call, the driver and RunHost/runEffects too (ADRs 0018, 0022): a host declares its surfaces and what it can do

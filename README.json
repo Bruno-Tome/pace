@@ -509,6 +509,14 @@
               "The run decides without that model's own week (`fable`, or a model id); the band still shows it"
             ],
             [
+              "`/pace say <agent|all> <text>`",
+              "Say something to the board as yourself: to one agent by its id, to all, or to a role (`role:reviewer`). To an agent that asked you something, it is the answer. Agents read it with `pace_inbox`, as a request they may refuse"
+            ],
+            [
+              "`/pace task <agent|role> <brief>`",
+              "Hand work to an agent (its id, like `a-codex-2`) or to any agent of a role (`implementer`): a task from you on the board, taken with `pace_claim`"
+            ],
+            [
               "`/pace ultra [plan] [turns] [floor..ceiling]`, `ultra off`, `ultra resume`",
               "Ultra pace: works toward the plan's goal until its check passes"
             ],

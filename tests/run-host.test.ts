@@ -158,7 +158,7 @@ describe('Claude Code\'s run host: timers', () => {
 })
 
 describe('Claude Code\'s run host: a wait on the board', () => {
-  const reading = (unread: { id: string; from: string | null }[]): BoardReading => ({ me: 'a-claude-1', unread, delegated: {}, agents: {} })
+  const reading = (unread: { id: string; from: string | null }[]): BoardReading => ({ me: 'a-claude-1', unread, delegated: {}, agents: {}, asks: [] })
 
   test('is read through the engine every 15 seconds, and its item is cleared when the board says so', async () => {
     const s = setup()

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { BOARD_PROTOCOL, boardTool, readingOf, secretIn, wakeOf, type BoardPort, type Caller } from '../core/boardtools.ts'
+import { askOf, BOARD_PROTOCOL, boardTool, readingOf, secretIn, wakeOf, type BoardPort, type Caller } from '../core/boardtools.ts'
 import type { BoardReading } from '../core/waits.ts'
-import { emptyBoard, heartbeat, say, type AgentInfo, type Board } from '../core/board.ts'
+import { emptyBoard, heartbeat, say, userSay, type AgentInfo, type Board } from '../core/board.ts'
 import { BOARD_TOOLS, TOOLS, boardCallOf, isBoardTool, type BoardToolCall } from '../core/tools.ts'
 
 const T0 = Date.UTC(2026, 10, 24, 12)
@@ -60,7 +60,7 @@ describe('the six board tools are read from their name and input', () => {
     expect(boardCallOf('pace_delegate', { title: 'x', brief: 'y', to: 'a-codex-2', needs: ['t1'], files: ['core/'], budget: { turns: 5, minutes: 20 } })).toEqual({ call: { tool: 'pace_delegate', title: 'x', brief: 'y', to: 'a-codex-2', needs: ['t1'], files: ['core/'], budget: { turns: 5, minutes: 20 } } })
     expect(boardCallOf('pace_report', { task: 't3', state: 'done', summary: 's', evidence: 'e', commit: 'abc1234', artifacts: ['a.md'] })).toEqual({ call: { tool: 'pace_report', task: 't3', state: 'done', summary: 's', evidence: 'e', commit: 'abc1234', artifacts: ['a.md'] } })
     const bad = (name: string, input: unknown) => { const r = boardCallOf(name, input); return 'result' in r ? r.result : null }
-    expect(bad('pace_say', { to: 'nobody', body: 'hi' })?.text).toBe('pace_say: to must match ^(all|a-[a-z0-9]+-\\d+|role:[a-z0-9-]+)$. Nothing was changed.')
+    expect(bad('pace_say', { to: 'nobody', body: 'hi' })?.text).toBe('pace_say: to must match ^(all|user|a-[a-z0-9]+-\\d+|role:[a-z0-9-]+)$. Nothing was changed.')
     expect(bad('pace_say', { to: 'all' })?.text).toContain('body is required')
     expect(bad('pace_say', { to: 'all', body: 'hi', extra: 1 })?.text).toContain('extra is not a field of pace_say')
     expect(bad('pace_say', { to: 'all', body: '' })?.text).toContain('body must be at least 1 character')
@@ -377,9 +377,9 @@ describe('what the board says to a waiting session', () => {
     m.port.update(b => say(b, { at: T0, from: 'a-codex-2', to: 'a-claude-1', kind: 'note', body: 'hi' }))
     m.port.update(b => say(b, { at: T0, from: null, to: 'all', kind: 'note', body: 'to all' }))
     const r = readingOf(m.board(), who('s1'))
-    expect(r).toEqual({ me: 'a-claude-1', unread: [{ id: 'm5', from: 'a-codex-2' }, { id: 'm6', from: null }], delegated: { [id]: 'open' }, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' } })
+    expect(r).toEqual({ me: 'a-claude-1', unread: [{ id: 'm5', from: 'a-codex-2' }, { id: 'm6', from: null }], delegated: { [id]: 'open' }, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [] })
     const other = readingOf(m.board(), who('s-new'))
-    expect(other).toEqual({ me: null, unread: [], delegated: {}, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' } })
+    expect(other).toEqual({ me: null, unread: [], delegated: {}, agents: { 'a-claude-1': 'idle', 'a-codex-2': 'idle' }, asks: [] })
   })
 
   test('is only of the tasks the waiter handed out: another\'s are not its to wait on', async () => {
@@ -392,7 +392,7 @@ describe('what the board says to a waiting session', () => {
 })
 
 describe('a message wakes a session', () => {
-  const unread = (ids: string[], from: string | null = 'a-codex-2'): BoardReading => ({ me: 'a-claude-1', unread: ids.map(id => ({ id, from })), delegated: {}, agents: {} })
+  const unread = (ids: string[], from: string | null = 'a-codex-2'): BoardReading => ({ me: 'a-claude-1', unread: ids.map(id => ({ id, from })), delegated: {}, agents: {}, asks: [] })
 
   test('once for what is unread, and again only for what is new; the wake says who and never what', () => {
     const first = wakeOf(unread(['m4']), '')
@@ -406,6 +406,45 @@ describe('a message wakes a session', () => {
 
   test('is not woken again by the same messages after a read that fails, and tells nothing for a waiter that is not on the board', () => {
     expect(wakeOf(null, 'm4')).toEqual({ text: null, told: 'm4' })
-    expect(wakeOf({ me: null, unread: [], delegated: {}, agents: {} }, '')).toEqual({ text: null, told: '' })
+    expect(wakeOf({ me: null, unread: [], delegated: {}, agents: {}, asks: [] }, '')).toEqual({ text: null, told: '' })
+  })
+})
+
+describe('an agent asks the person', () => {
+  test('pace_say to the user puts the question where the person sees it, and the answer comes to the agent\'s inbox as an answer to it', async () => {
+    const m = two()
+    const asked = await run(m, 'pace_say', { to: 'user', body: 'which node version?', kind: 'question' }, who('s1'))
+    expect(asked.ok).toBe(true)
+    expect(asked.text).toBe('Said to the user (m4): they see it in /pace fleet and as a toast, and their answer comes to your inbox.')
+    m.port.update(b => userSay(b, { at: T0, to: 'a-claude-1', body: 'node 22' }))
+    const inbox = await run(m, 'pace_inbox', {}, who('s1'))
+    expect(inbox.text).toContain('the user → you (answer): node 22')
+  })
+
+  test('the tool says who it may be said to, the person included', () => {
+    expect(BOARD_TOOLS.find(t => t.name === 'pace_say')!.description).toContain("'user'")
+    expect(boardCallOf('pace_say', { to: 'user', body: 'x' })).toEqual({ call: { tool: 'pace_say', to: 'user', body: 'x', kind: 'note' } })
+  })
+
+  test('is in what a session reads of the board: each question not yet answered, who asked and what, the words cut', () => {
+    const m = two()
+    m.port.update(b => say(b, { at: T0, from: 'a-codex-2', to: 'user', kind: 'question', body: 'which node version?' }))
+    m.port.update(b => say(b, { at: T0, from: 'a-claude-1', to: 'user', kind: 'question', body: 'x'.repeat(500) }))
+    const r = readingOf(m.board(), who('s1'))
+    expect(r.asks.map(a => [a.id, a.from, a.body.length])).toEqual([['m3', 'a-codex-2', 19], ['m4', 'a-claude-1', 300]])
+    expect(r.asks[1]!.body.endsWith('…')).toBe(true)
+    m.port.update(b => userSay(b, { at: T0, to: 'a-codex-2', body: 'node 22' }))
+    expect(readingOf(m.board(), who('s1')).asks.map(a => a.from)).toEqual(['a-claude-1'])
+  })
+
+  test('is told to the person once, by who asked and what, and again only for a new question', () => {
+    const ask = (...from: string[]): BoardReading => ({ me: 'a-claude-1', unread: [], delegated: {}, agents: {}, asks: from.map((f, i) => ({ id: 'm' + (i + 3), from: f, body: 'which node version?' })) })
+    const first = askOf(ask('a-codex-2'), '')
+    expect(first).toEqual({ text: 'pace: a-codex-2 asks you: which node version? (answer with /pace say a-codex-2 <text>)', told: 'm3' })
+    expect(askOf(ask('a-codex-2'), first.told)).toEqual({ text: null, told: 'm3' })
+    const more = askOf(ask('a-codex-2', 'a-pi-3'), first.told)
+    expect(more).toEqual({ text: 'pace: 2 questions for you on the board, from a-codex-2 and a-pi-3: see /pace fleet', told: 'm3,m4' })
+    expect(askOf(ask(), more.told)).toEqual({ text: null, told: '' })
+    expect(askOf(null, 'm3')).toEqual({ text: null, told: 'm3' })
   })
 })
