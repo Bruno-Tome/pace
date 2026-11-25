@@ -1,11 +1,13 @@
 // The MCP server over stdio, as a client runs it: one process, JSON-RPC lines in and out, in a scratch folder. Run by Node: `node --test bin/pace-mcp.node-test.ts`.
 
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
+import { fakeTmux } from '../testing/fake-tmux.ts'
+import { fleetWith } from '../testing/spawn-waiting.ts'
 import { idle, step } from '../core/api.ts'
 import type { Room } from '../core/throttle.ts'
 
@@ -92,5 +94,42 @@ describe('pace-mcp over stdio', () => {
     expect(inbox.map(e => e.call.tool)).toEqual(['pace_step_done', 'pace_replan', 'pace_check'])
     expect(inbox[0].steps.map((s: { text: string }) => s.text)).toEqual(['Read the feed.', 'Draw the band.'])
     expect(inbox[1].call.patch).toEqual(patch)
+  })
+})
+
+describe('pace-mcp, for a Codex whose hook keeps the permission word in its feed', () => {
+  // Codex starts the server with no word of its policy, and the entry's PACE_PERMISSION is typed by a person: the feed of the Codex in the server's pane has the hook's
+  const spawnUnder = async (typed: string, told: string | null) => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-mcp-'))
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'pace-mcp-home-')))
+    const repo = join(home, 'repo')
+    mkdirSync(repo)
+    execFileSync('git', ['init', '-q', '-b', 'trunk'], { cwd: repo })
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', 'commit', '-q', '--allow-empty', '-m', 'x'], { cwd: repo })
+    fleetWith(home, 8)
+    if (told !== null) {
+      mkdirSync(join(home, '.local/state/pace/feeds'), { recursive: true })
+      writeFileSync(join(home, '.local/state/pace/feeds/codex-s-1.json'), JSON.stringify({ version: 1, host: 'codex', provider: 'codex', session: 's-1', terminal: '%7', cwd: repo, at: Date.now(), snapshot: { samples: [], prompts: [], cache: null }, permission: told }))
+    }
+    const tmux = fakeTmux()
+    const r = await client(dir, [...init, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'pace_spawn', arguments: { use: 'review', why: 'a second pair of eyes' } } }],
+      { HOME: home, PACE_CWD: repo, PACE_MCP_KEY: 'codex', PACE_PERMISSION: typed, TMUX_PANE: '%7', ...tmux.env, TMUX: 'fake,1,0' })
+    return { text: r.find(m => m.id === 2).result.content[0].text as string, started: tmux.calls().some(c => c[0] === 'new-window') }
+  }
+
+  test('a spawn follows the policy the hook told, not the word typed: typed never under default waits for the person, typed on-request under bypassPermissions starts', async () => {
+    const asks = await spawnUnder('never', 'default')
+    expect(asks.text).toContain('waits for the user')
+    expect(asks.started).toBe(false)
+    const auto = await spawnUnder('on-request', 'bypassPermissions')
+    expect(auto.text).toContain('Started')
+    expect(auto.started).toBe(true)
+  })
+
+  test('with no feed for its pane the typed word is what there is, as it was', async () => {
+    const auto = await spawnUnder('never', null)
+    expect(auto.started).toBe(true)
+    const asks = await spawnUnder('on-request', null)
+    expect(asks.started).toBe(false)
   })
 })

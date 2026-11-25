@@ -96,6 +96,14 @@ describe('what the host was told', () => {
     expect(meter(own, ev({ context: { tokens: 12_000, window: 100_000 } }), [], PLAIN).context).toEqual({ tokens: 12_000, window: 100_000 })
   })
 
+  test('the permission word a host told is carried, and kept through the events that tell none', () => {
+    const told = meter(null, ev({ permission: 'bypassPermissions' }), [], PLAIN)
+    expect(told.permission).toBe('bypassPermissions')
+    expect(meter(told, ev({}), [], PLAIN).permission).toBe('bypassPermissions')
+    expect(meter(told, ev({ permission: 'default' }), [], PLAIN).permission).toBe('default')
+    expect(meter(null, ev({}), [], PLAIN).permission).toBeUndefined()
+  })
+
   test('auto mode\'s run and the tmux pane are carried', () => {
     const auto = { plan: 'ROADMAP.md', turns: 3, max: 40 }
     const own = feed({ host: 'pi', session: 'p1', snapshot: { ...reading(NOW - MIN, 30), auto } })

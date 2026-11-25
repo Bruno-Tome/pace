@@ -87,6 +87,23 @@ describe('the environment of pace-mcp as a session', () => {
     expect(liveEnv({ TMUX: '${TMUX}', TMUX_PANE: '%4', A: 'a${B}', C: '${C}x', D: '' })).toEqual({ TMUX_PANE: '%4', A: 'a${B}', C: '${C}x', D: '' })
   })
 
+  test('the harness\'s mode of a Codex is what its hook told (its feed), over the word typed in the entry, and the entry\'s word where there is none', () => {
+    // Codex starts the server with no word of its policy: the entry\'s PACE_PERMISSION is typed by a person, and the hook\'s payload says what the policy is
+    const entry = (word: string) => ({ PACE_MCP_KEY: 'codex', PACE_PERMISSION: word })
+    expect(atOf(entry('never'), '/srv', { permission: 'default' }).mode).toBe('ask')
+    expect(atOf(entry('on-request'), '/srv', { permission: 'bypassPermissions' }).mode).toBe('auto')
+    expect(atOf(entry('never'), '/srv', null).mode).toBe('auto')
+    expect(atOf(entry('on-request'), '/srv', {}).mode).toBe('ask')
+    // A word pace does not know is not a mode, and is not the typed word either: the person is asked
+    expect('mode' in atOf(entry('never'), '/srv', { permission: 'something-new' })).toBe(false)
+    // Another host\'s feed says nothing of this one
+    expect(atOf({ PACE_MCP_KEY: 'hermes', PACE_PERMISSION: 'never' }, '/srv', { permission: 'bypassPermissions' }).mode).toBeUndefined()
+  })
+
+  test('the session is not taken from the feed: the board matches a caller by its session before its pane, and a Codex restarted in the same pane would be a second agent', () => {
+    expect(atOf({ PACE_MCP_KEY: 'codex', TMUX_PANE: '%3' }, '/srv', { permission: 'default' }).session).toEqual({ host: 'codex', provider: 'codex', session: null, pane: '%3' })
+  })
+
   test('defaults: the host from the key, the provider from the host, no session, no pane, the server\'s folder', () => {
     expect(atOf({ PACE_MCP_KEY: 'codex' }, '/srv')).toEqual({ session: { host: 'codex', provider: 'codex', session: null, pane: null }, cwd: '/srv' })
     expect(atOf({ PACE_MCP_KEY: 'hermes' }, '/srv').session.host).toBe('hermes')

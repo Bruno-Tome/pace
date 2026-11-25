@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { FEEDS_DIR, feedFile, type PaceFeed } from '../core/host.ts'
 import { LOG_DIR, logFile } from '../core/log.ts'
-import { appendLog, LogReader, pruneLog, readFeeds, sessionFeeds, writeFeed } from './log.ts'
+import { appendLog, feedOfPane, LogReader, pruneLog, readFeeds, sessionFeeds, writeFeed } from './log.ts'
 
 const NOW = Date.UTC(2026, 10, 6, 12)
 const MIN = 60_000
@@ -209,5 +209,30 @@ describe('activity read', () => {
     appendLog(home, 'codex', head, [{ at: NOW, usd: 1 }], NOW)
     const rows = new LogReader().activity(home, NOW).rows()
     expect(rows.map(r => r.usd)).toEqual([3, 1])
+  })
+})
+
+describe('the feed of the session in a tmux pane', () => {
+  const write = (home: string, f: PaceFeed) => { mkdirSync(join(home, FEEDS_DIR), { recursive: true }); writeFeed(join(home, feedFile(f.host, f.session)), f) }
+
+  test('is the newest live feed of that host whose terminal is the pane, read as written (no history from the log)', () => {
+    const home = scratch()
+    write(home, feed('old', { terminal: '%4', at: NOW - 20 * MIN }))
+    write(home, feed('new', { terminal: '%4', at: NOW - MIN, permission: 'bypassPermissions' }))
+    write(home, feed('else', { terminal: '%5', at: NOW }))
+    write(home, feed('stale', { terminal: '%6', at: NOW - 7 * 60 * MIN }))
+    write(home, { ...feed('other-host', { terminal: '%4', at: NOW }), host: 'claude', provider: 'claude' })
+    expect(feedOfPane(home, 'codex', '%4', NOW)!.session).toBe('new')
+    expect(feedOfPane(home, 'codex', '%4', NOW)!.permission).toBe('bypassPermissions')
+    expect(feedOfPane(home, 'claude', '%4', NOW)!.session).toBe('other-host')
+  })
+
+  test('is none for a pane no live feed names, and for a home with no feeds', () => {
+    const home = scratch()
+    expect(feedOfPane(home, 'codex', '%4', NOW)).toBeNull()
+    write(home, feed('stale', { terminal: '%6', at: NOW - 7 * 60 * MIN }))
+    write(home, feed('else', { terminal: '%5' }))
+    expect(feedOfPane(home, 'codex', '%6', NOW)).toBeNull()
+    expect(feedOfPane(home, 'codex', '%4', NOW)).toBeNull()
   })
 })

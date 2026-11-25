@@ -28,6 +28,8 @@ export type Metered = {
   now: number
   /** The tmux pane when the session runs in tmux */
   terminal?: string
+  /** The permission word the host's hook told at this event, where it tells one: the feed keeps the last told (core/host.ts) */
+  permission?: string
   /** The user sent a prompt that goes on to the model */
   prompted?: boolean
   /** Readings the host was told */
@@ -88,6 +90,7 @@ export function meter(prev: PaceFeed | null, e: Metered, others: readonly PaceFe
   return {
     version: 1, host: e.host, provider: e.provider, ...(e.account ? { account: e.account } : {}), session: e.session,
     ...(e.terminal ? { terminal: e.terminal } : {}),
+    ...((e.permission ?? own?.permission) ? { permission: (e.permission ?? own?.permission)! } : {}),
     ...((e.sessionModel ?? own?.model) ? { model: (e.sessionModel ?? own?.model)! } : {}),
     cwd: e.cwd, at: e.now,
     snapshot: {

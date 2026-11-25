@@ -19,7 +19,7 @@ export type HookEvent = 'SessionStart' | 'UserPromptSubmit' | 'PostToolUse' | 'S
  * What a hook needs of Codex's stdin: the event, the session, its rollout (null when Codex has none), folder, prompt,
  * and at a turn's end its last message, `answer`, which says how auto mode's turn ended
  */
-export type HookInput = { event: HookEvent; session: string; transcript: string | null; cwd: string; prompt?: string; answer?: string }
+export type HookInput = { event: HookEvent; session: string; transcript: string | null; cwd: string; prompt?: string; answer?: string; /** Codex's `permission_mode`: its approval policy in a word */ permission?: string }
 
 /** What a stretch of rollout says: its readings, and the context as of its last reply (null when it has none) */
 export type RolloutRead = { samples: PaceSample[]; context: PaceContext | null; usage: { at: number; tokens: Tokens; model?: string }[]; last: RolloutLast }
@@ -122,6 +122,7 @@ export function hookInputOf(text: string): HookInput | null {
     event: o.hook_event_name as HookEvent, session: o.session_id, transcript, cwd: o.cwd,
     ...(typeof o.prompt === 'string' ? { prompt: o.prompt } : {}),
     ...(typeof o.last_assistant_message === 'string' ? { answer: o.last_assistant_message } : {}),
+    ...(typeof o.permission_mode === 'string' && o.permission_mode ? { permission: o.permission_mode } : {}),
   }
 }
 
@@ -138,6 +139,7 @@ export function codexMetered(input: HookInput, read: RolloutRead, now: number, t
   return {
     host: 'codex', provider: 'codex', ...(account ? { account } : {}), session: input.session, cwd: input.cwd, now,
     ...(terminal ? { terminal } : {}),
+    ...(input.permission ? { permission: input.permission } : {}),
     prompted: input.event === 'UserPromptSubmit' && reachesModel(input.prompt ?? ''),
     samples: read.samples, context: read.context,
     ...(read.last.model ? { sessionModel: read.last.model } : {}),

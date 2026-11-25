@@ -34,6 +34,11 @@ export type PaceFeed = {
   model?: string
   /** The tmux pane the session runs in (`$TMUX_PANE`, `%12`). A feed an older pace wrote may hold another tool's terminal id: it parses and matches no pane, and ages out */
   terminal?: string
+  /**
+   * The permission word the host's hook last told of the session: Codex's `permission_mode` (`default` under approval policy on-request, `bypassPermissions` under never). The MCP server of that session
+   * reads it by its pane, where Codex gives it no word of its policy (adapters/mcp/session.ts). A feed from before has none
+   */
+  permission?: string
   cwd: string
   /** When the host last wrote it */
   at: number
@@ -121,6 +126,7 @@ export function feedOf(text: string): PaceFeed | null {
     snapshot,
     ...(typeof v.account === 'string' && v.account ? { account: v.account } : {}),
     ...(typeof v.terminal === 'string' ? { terminal: v.terminal } : {}),
+    ...(typeof v.permission === 'string' && v.permission ? { permission: v.permission } : {}),
     ...(typeof v.model === 'string' && v.model ? { model: v.model } : {}),
     ...(context ? { context } : {}),
     ...(run ? { run } : {}),

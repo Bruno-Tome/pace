@@ -18,6 +18,13 @@ export function hostModeOf(host: string, setting: string | undefined): HostMode 
   return 'unknown'
 }
 
+/**
+ * The mode of the harness as its host's hook says it of the session (a feed's `permission`), which is more than the word a person typed in a config: Codex's hook puts its policy in the
+ * payload as `permission_mode` in Claude Code's words (`default` under on-request, `bypassPermissions` under never, seen in a live trial), read through the same table. A host whose hook says
+ * nothing of it, and a word not known, is `unknown`, which asks.
+ */
+export const hookModeOf = (host: string, word: string | undefined): HostMode => (host === 'codex' ? hostModeOf('claude', word) : 'unknown')
+
 /** The mode a started agent runs in: never looser than the mode of whoever started it */
 export type ChildMode = 'auto' | 'ask'
 

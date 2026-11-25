@@ -10,6 +10,7 @@ import { createInterface } from 'node:readline'
 import { callBoard } from '../adapters/board-port.ts'
 import { nodeReapPort } from '../adapters/reap.ts'
 import { serve } from '../adapters/mcp/server.ts'
+import { feedOfPane } from '../adapters/log.ts'
 import { atOf, liveEnv } from '../adapters/mcp/session.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
 
@@ -19,9 +20,14 @@ for (const k of Object.keys(process.env)) if (!(k in live)) delete process.env[k
 
 const dir = process.env.PACE_MCP_DIR || join(homedir(), '.local/state/pace/mcp')
 const key = process.env.PACE_MCP_KEY || 'default'
-const at = atOf(process.env, process.cwd())
+// Who calls: the environment, and for a Codex what its hook keeps in the feed of its pane (the policy it runs under, which Codex does not hand the server), looked at each call: it changes with /approvals
+const atNow = () => {
+  const here = atOf(process.env, process.cwd())
+  const pane = here.session.host === 'codex' ? here.session.pane : null
+  return pane ? atOf(process.env, process.cwd(), feedOfPane(homedir(), 'codex', pane, Date.now())) : here
+}
 
 createInterface({ input: process.stdin }).on('line', line => {
   if (!line.trim()) return
-  void serve(files, dir, key, line, Date.now(), at, (call, who, cwd, now, mode) => callBoard(call, who, cwd, now, { ...(mode ? { mode } : {}), reap: nodeReapPort() })).then(out => { if (out) process.stdout.write(JSON.stringify(out) + '\n') })
+  void serve(files, dir, key, line, Date.now(), atNow(), (call, who, cwd, now, mode) => callBoard(call, who, cwd, now, { ...(mode ? { mode } : {}), reap: nodeReapPort() })).then(out => { if (out) process.stdout.write(JSON.stringify(out) + '\n') })
 })

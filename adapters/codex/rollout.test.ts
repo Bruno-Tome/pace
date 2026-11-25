@@ -42,9 +42,19 @@ describe('a Codex rollout', () => {
 })
 
 describe('a Codex hook', () => {
+  test('tells the permission word of the session in its feed, as Codex puts it in the payload (default under on-request, bypassPermissions under never), and keeps it', () => {
+    const none = { samples: [], context: null, usage: [], last: { total: null } }
+    const told = nextFeed(null, { ...hookInputOf(hookInput('UserPromptSubmit', null))!, permission: 'bypassPermissions' }, none, NOW)
+    expect(told.permission).toBe('bypassPermissions')
+    const { permission: _, ...bare } = hookInputOf(hookInput('Stop', null))!
+    expect(nextFeed(told, bare, none, NOW + MIN).permission).toBe('bypassPermissions')
+    expect(hookInputOf(hookInput('PostToolUse', null))!.permission).toBe('default')
+    expect(hookInputOf(JSON.stringify({ ...JSON.parse(hookInput('Stop', null)), permission_mode: 7 }))!.permission).toBeUndefined()
+  })
+
   test('reads what Codex 0.161 sends on stdin: the event, the session, its rollout and folder', () => {
     expect(hookInputOf(hookInput('UserPromptSubmit', '/r/rollout.jsonl'))).toEqual({
-      event: 'UserPromptSubmit', session: '01a1aa40-0781-75c2-a5ae-6367b424026e', transcript: '/r/rollout.jsonl', cwd: '/work/pace', prompt: 'p',
+      event: 'UserPromptSubmit', session: '01a1aa40-0781-75c2-a5ae-6367b424026e', transcript: '/r/rollout.jsonl', cwd: '/work/pace', prompt: 'p', permission: 'default',
     })
     expect(hookInputOf(hookInput('SessionStart', null))!.transcript).toBeNull()
     expect(hookInputOf('{}')).toBeNull()

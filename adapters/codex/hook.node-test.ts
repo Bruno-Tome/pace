@@ -39,6 +39,15 @@ const feedIn = (home: string) => readFeeds(home, Date.now()).find(f => f.host ==
 const onDisk = (home: string) => feedOf(readFileSync(join(home, feedFile('codex', SESSION)), 'utf8'))!
 
 describe('the Codex hook', () => {
+  test('keeps in the session\'s feed the permission word Codex tells (default under on-request, bypassPermissions under never), as it changes: the MCP server reads it there', () => {
+    const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
+    const told = (word: string) => JSON.stringify({ ...JSON.parse(hookInput('UserPromptSubmit', null)), permission_mode: word })
+    expect(run(home, told('bypassPermissions'), { TMUX_PANE: '%4' }).status).toBe(0)
+    expect(onDisk(home).permission).toBe('bypassPermissions')
+    expect(run(home, told('default'), { TMUX_PANE: '%4' }).status).toBe(0)
+    expect(onDisk(home).permission).toBe('default')
+  })
+
   test('writes the session\'s feed from the rollout and the prompt, and says nothing to Codex', () => {
     const home = mkdtempSync(join(tmpdir(), 'pace-codex-'))
     const rollout = join(home, 'rollout.jsonl')

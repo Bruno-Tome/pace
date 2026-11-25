@@ -39,6 +39,12 @@ describe('a feed', () => {
     }
   })
 
+  test('reads back the permission word a hook told (Codex\'s permission_mode), and an older feed with none; what is not a word is dropped', () => {
+    expect(feedOf(JSON.stringify(feed({ permission: 'bypassPermissions' })))!.permission).toBe('bypassPermissions')
+    expect(feedOf(JSON.stringify(feed({})))!.permission).toBeUndefined()
+    for (const bad of [7, '', null, ['x']]) expect(feedOf(JSON.stringify({ ...feed({}), permission: bad }))!.permission).toBeUndefined()
+  })
+
   test('reads back the model the session runs on, and an older feed with none; what is not a model is dropped', () => {
     const written = feed({ model: 'claude-opus-5-5' })
     expect(feedOf(JSON.stringify(written))!.model).toBe('claude-opus-5-5')

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { emptyBoard, type Agent, type Board, type Spawn, type Task } from '../core/board.ts'
 import { defaultFleet, type Fleet, type Host, type Template } from '../core/fleetfile.ts'
-import { canSpawn, firstPrompt, hostModeOf, safeName, startArgv, worktreeOf, type Started, type HostMode, type SpawnDecision, type SpawnRequest, type SpawnRoom } from '../core/spawn.ts'
+import { canSpawn, firstPrompt, hookModeOf, hostModeOf, safeName, startArgv, worktreeOf, type Started, type HostMode, type SpawnDecision, type SpawnRequest, type SpawnRoom } from '../core/spawn.ts'
 
 const NOW = Date.UTC(2026, 10, 25, 12)
 const HOUR = 3600_000
@@ -276,6 +276,13 @@ describe('hostModeOf: what a host says of its own harness', () => {
     for (const p of ['untrusted', 'on-request', 'on-failure']) expect(hostModeOf('codex', p)).toBe('ask')
     expect(hostModeOf('codex', undefined)).toBe('unknown')
     expect(hostModeOf('codex', 'granular')).toBe('unknown')
+  })
+
+  test('Codex, by what its hook says of its policy (its permission_mode): bypassPermissions is auto, default and the others that ask are ask', () => {
+    // The live trial: a Codex under on-request told default, one under never told bypassPermissions
+    expect(hookModeOf('codex', 'bypassPermissions')).toBe('auto')
+    for (const m of ['default', 'acceptEdits', 'plan', 'dontAsk']) expect(hookModeOf('codex', m)).toBe('ask')
+    expect(hookModeOf('codex', 'something-new')).toBe('unknown')
   })
 
   test('a host with no setting to read is unknown, whatever it says', () => {

@@ -181,6 +181,14 @@ function rawFeeds(home: string): PaceFeed[] {
   return readdirSync(dir).filter(n => n.endsWith('.json')).flatMap(n => feedAt(join(dir, n)) ?? [])
 }
 
+/**
+ * The newest live feed of `host` whose terminal is `pane`, as written: no history is read from the log, so a server that asks at each call of a tool pays for the small feed files and nothing more.
+ * A pane runs one session at a time, and a feed not written within FEED_STALE is of a session gone
+ */
+export function feedOfPane(home: string, host: PaceHost, pane: string, now: number): PaceFeed | null {
+  return rawFeeds(home).filter(f => f.host === host && f.terminal === pane && f.at >= now - FEED_STALE).sort((x, y) => y.at - x.at)[0] ?? null
+}
+
 /** Every feed in the feeds folder that parses, its quota's history filled in from the log */
 export function readFeeds(home: string, now: number, from: LogReader = readerOf(home)): PaceFeed[] {
   return from.read(home, now).hydrate(rawFeeds(home), now)
