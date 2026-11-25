@@ -1164,6 +1164,29 @@ describe('a plan step that goes to the fleet, in pi', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
+  test('/pace auto on a plan whose first step is the fleet\'s delegates it on the board at the start, with no turn of the model', async () => {
+    const h = home()
+    fleetWith(h, 8)
+    const root = repoWork()
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const mine = structuredClone(plan)
+    mine.steps[0]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
+    const text = planText(mine)
+    mkdirSync(join(root, '.pace'))
+    writeFileSync(join(root, '.pace/plan.json'), text)
+    writeFileSync(join(root, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    const { pi, fire, pace } = fakePi({ cwd: root })
+    extension(pi)
+    await pace('auto .pace/plan.json')
+    await new Promise(r => setTimeout(r, 200))
+    // The live trial: the start sent the first prompt and the model did the step itself, so nothing was delegated
+    const view = await callBoard(boardCall('pace_board', {}), { host: 'claude', provider: 'claude', session: 's-9', pane: '%2' }, root, Date.now(), { home: h })
+    expect(view.text).toContain('One.')
+    expect(view.text).toContain('review')
+    await pace('auto off')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+
   test('a fleet step whose agent reported and whose check passes in its worktree is ticked as that agent and the board\'s task is closed as done', async () => {
     const h = home()
     fleetWith(h, 8)

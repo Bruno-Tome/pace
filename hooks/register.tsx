@@ -1324,7 +1324,7 @@ async function startAuto($: Engine, plan: string, max: number, ultra?: PaceUltra
   inCommand = true
   // Last, with nothing awaited after it: a prompt sent while the command's hook still runs is refused and lost (the host sends it once the hook has returned)
   await r.dispatch({
-    at: await $.clock.now(), kind: 'start', plan, max, lacks: null, ...(working ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.ok && facts.facts.kind === 'json' ? { checks: facts.facts.checks } : {}), ...(extra ? { policy: extra.policy, ...(extra.burst ? { burst: true as const } : {}), ...(extra.ignore ? { ignore: extra.ignore } : {}) } : {}),
+    at: await $.clock.now(), kind: 'start', plan, max, lacks: null, ...(facts.ok ? { steps: facts.facts.steps } : {}), ...(working ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.ok && facts.facts.kind === 'json' ? { checks: facts.facts.checks } : {}), ...(extra ? { policy: extra.policy, ...(extra.burst ? { burst: true as const } : {}), ...(extra.ignore ? { ignore: extra.ignore } : {}) } : {}),
     ...(ultra ? { ultra: { goal: ultra.goal, check: ultra.check, models: ultra.models, gear: ultra.gear, phase: 'plan' as const, ...(ultra.reviewers ? { reviewers: ultra.reviewers } : {}), ...(ultra.checkTimeout ? { checkTimeout: ultra.checkTimeout } : {}), ...(ultra.finish ? { finish: ultra.finish } : {}) } } : {}),
   })
   inCommand = false

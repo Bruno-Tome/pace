@@ -226,3 +226,19 @@ describe('the policy of a plan file at a start', () => {
     expect('finish' in (start.ultra as object)).toBe(false)
   })
 })
+
+describe('a run command on a plan file whose first step is the fleet\'s', () => {
+  const first = structuredClone(JSON_PLAN)
+  first.steps[0]!.agent = { where: 'fleet', use: 'worker', type: null, model: null, effort: null, host: null }
+  const text = planText(first)
+  const files = { '.pace/plan.json': text, '.pace/run.json': JSON.stringify(seedRun(first, [], 1, 1, sha256Hex(text)), null, 2) + '\n' }
+
+  test('hands the start the plan\'s steps, so that the run asks the fleet before any prompt', async () => {
+    for (const kind of ['auto', 'ultra'] as const) {
+      const r = (await drive({ kind, plan: '.pace/plan.json', max: 40 }, nested(files)))!
+      const start = r.events[0] as { kind: string; steps?: { id?: string; agent?: unknown }[] }
+      expect(start.kind).toBe('start')
+      expect(start.steps?.[0]).toMatchObject({ id: first.steps[0]!.id, agent: { where: 'fleet', use: 'worker' } })
+    }
+  })
+})

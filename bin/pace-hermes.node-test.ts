@@ -403,6 +403,27 @@ describe('a plan file in Hermes, past its first read', () => {
     expect(view.text).toContain('Draw the band')
   })
 
+  test('/pace auto in Hermes on a plan whose first step is the fleet\'s delegates it on the board at the start, with no turn of the model', async () => {
+    const f = folder(0, false, true)
+    // The first step is the fleet's, not the second
+    const mine = structuredClone(f.plan)
+    mine.steps[0]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
+    mine.steps[1]!.agent = null as never
+    const text = planText(mine)
+    const { sum: _sum, ...seed } = seedRun(mine, [], 1, 1, sha256Hex(text))
+    writeFileSync(join(f.cwd, '.pace/plan.json'), text)
+    writeFileSync(join(f.cwd, '.pace/run.json'), JSON.stringify(sealed({ ...seed, ticks: 0 }), null, 2) + '\n')
+    await bridge(f.dir, [
+      startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json'),
+      async () => { await new Promise(r => setTimeout(r, 400)) },
+    ], {}, injected(2))
+    const asked = boardCallOf('pace_board', {})
+    if (!('call' in asked)) throw new Error(asked.result.text)
+    const view = await callBoard(asked.call, { host: 'claude', provider: 'claude', session: 's-9', pane: '%2' }, f.cwd, Date.now(), { home: f.dir })
+    expect(view.text).toContain('Read the feed.')
+    expect(view.text).toContain('review')
+  })
+
   test('a step for the fleet that comes back with its check passing in the agent\'s worktree is done as that agent, and its task is closed on the board', async () => {
     const f = folder(0, false, true, true)
     const stepOf = () => {

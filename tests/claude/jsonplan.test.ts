@@ -554,3 +554,25 @@ test('a task that failed is not checked: the session is told it could not be, wi
   expect(spawned.filter(e => JSON.stringify(e).includes('npm test'))).toEqual([])
   expect(w.submitted.at(-1)).toContain('its check tests could not be run: task t3 is failed, not back for review')
 })
+
+test('a first step that is the fleet\'s is asked for through the Node bin at the start, before the session is prompted', async ($, on) => {
+  const p = structuredClone(plan)
+  p.steps[0]!.agent = { where: 'fleet', use: 'impl', type: null, model: null, effort: null, host: null } as never
+  const text = planText(p)
+  const { starts, w } = worldWithBin(on, { ok: true, text: 'The plan step is the task t3.', assigned: { task: 't3' } })
+  w.stored.prefs = { band: true, line: true, onboarded: true }
+  w.files['/tmp/.pace/plan.json'] = text
+  w.files['/tmp/.pace/run.json'] = runText(ids.slice(0, 0), text)
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  // The live trial: the start sent the first prompt and the session did the step itself in its first turn
+  const asked = assignsOf(starts)
+  expect(asked.length).toBe(1)
+  expect(asked[0].assign).toMatchObject({ plan: '.pace/plan.json', id: ids[0], title: plan.steps[0]!.title, use: 'impl' })
+  // The first prompt is the one for a step that was handed over (this world cannot read the board, so the wait clears at once), not the start's
+  expect(w.submitted.length).toBe(1)
+  expect(w.submitted[0]).toContain('was handed to the fleet')
+  expect(w.submitted[0]).not.toContain('Start with its first unfinished step')
+  expect(runOf(w).run).toMatchObject({ fleet: { id: ids[0], asked: true, answered: true } })
+})

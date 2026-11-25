@@ -932,6 +932,29 @@ describe('a plan step that goes to the fleet, in Codex', () => {
     expect(kept.value.fleet).toMatchObject({ id: 'two', asked: true, answered: true, task: taskId })
     expect(kept.value.waits[0]!.items[0]).toMatchObject({ kind: 'delegated', task: taskId })
   })
+
+  test('a first step that is the fleet\'s is delegated on the board by the `/pace auto` that starts the run, which does not send the model on to it', async () => {
+    const home = homeWith()
+    fleetWith(home, 8)
+    const dir = repoWork()
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const mine = structuredClone(plan)
+    mine.steps[0]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
+    const text = planText(mine)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    const started = out(run(home, promptAt(dir, '/pace auto .pace/plan.json')))
+    // The live trial: the start sent the first prompt on to the model, which did the step itself in its first turn
+    expect(started.reason ?? '').not.toContain('Start with its first unfinished step')
+    const board = readBoardStore(dir)
+    if (board.state !== 'ok') throw new Error('the board is ' + board.state)
+    const [taskId, task] = Object.entries(board.value.tasks)[0]!
+    expect(task).toMatchObject({ title: 'One.', from: 'a-codex-1', role: 'reviewer', step: { plan: '.pace/plan.json', id: 'one' } })
+    const kept = readRunFile(readFileSync(join(dir, '.pace/run.json'), 'utf8'), mine)
+    if (!kept.ok) throw new Error('run.json is refused')
+    expect(kept.value.fleet).toMatchObject({ id: 'one', asked: true, answered: true, task: taskId })
+  })
 })
 
 describe('a step for the fleet that comes back, in Codex', () => {

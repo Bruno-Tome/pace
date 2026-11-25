@@ -299,14 +299,14 @@ describe('pace between an ACP client and an agent', () => {
 
 describe('a plan file in ACP, past its first read', () => {
   /** The proxy on a plan file (two steps) whose run file has its own count of ticks; the pace tools' server is started as the agent would, and a call on it answered */
-  async function planRun(ticks: number, agentEnv: (dir: string, text: string) => Record<string, string> = () => ({}), own = false, fleetStep = false, checked = false) {
+  async function planRun(ticks: number, agentEnv: (dir: string, text: string) => Record<string, string> = () => ({}), own = false, fleetStep: boolean | 'first' = false, checked = false) {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
     const { plan } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
     // The models the agent behind the proxy offers are its own ids, which a plan may name
     if (own) plan.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
     // The second step is the fleet's, in a repository whose home has a fleet with the template it names
     if (fleetStep) {
-      plan.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
+      plan.steps[fleetStep === 'first' ? 0 : 1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
       fleetWith(dir, 8)
       // A step that names a check, which the plan has: it is what a step's coming back is held to
       if (checked) {
@@ -432,6 +432,19 @@ describe('a plan file in ACP, past its first read', () => {
       let text = ''
       for (let t = 0; t < 100 && !text.includes('Draw the band'); t++) { text = (await board()).text; await new Promise(x => setTimeout(x, 50)) }
       expect(text).toContain('Draw the band')
+    } finally { r.stop() }
+  })
+
+  test('/pace auto on a plan whose first step is the fleet\'s delegates it on the board at the start, in ACP, with no turn of the model', async () => {
+    const r = await planRun(0, undefined, false, 'first')
+    try {
+      const board = () => callBoard((() => { const b = boardCallOf('pace_board', {}); if (!('call' in b)) throw new Error(b.result.text); return b.call })(), { host: 'claude', provider: 'claude', session: 's-9', pane: '%2' }, r.dir, Date.now(), { home: r.dir })
+      let text = ''
+      for (let t = 0; t < 100 && !text.includes('Read the feed'); t++) { text = (await board()).text; await new Promise(x => setTimeout(x, 50)) }
+      expect(text).toContain('Read the feed')
+      expect(text).toContain('review')
+      // The live trial: the start sent the first prompt on to the agent, which did the step itself
+      expect(agentLog(r.dir)).not.toContain('Work through the plan in .pace/plan.json')
     } finally { r.stop() }
   })
 

@@ -1510,6 +1510,31 @@ describe('a plan step that goes to the fleet', () => {
     }
   })
 
+  test('a plan whose first step is the fleet\'s is asked of the fleet at the start, before any prompt, as a later step is', () => {
+    // The live trial: the start sent the first prompt with no fleet, so a session that did the step in its first turn left the fleet nothing to do
+    const FIRST: Step[] = [{ text: 'Build it', state: 'now', section: null, id: 'build', agent: { where: 'fleet', use: 'impl' } }, { text: 'Ship it', state: 'next', section: null }]
+    const out = play([{ ...START, steps: FIRST }], room())
+    expect(assigns(out.effects)).toEqual([ASSIGN])
+    expect(sent(out.effects)).toEqual([])
+    expect(out.state.phase).toBe('waiting')
+    expect(out.state.fleet).toEqual({ step: 'Build it', id: 'build', use: 'impl', asked: true })
+  })
+
+  test('a start whose first step is the session\'s prompts it, and so does an ultra start that is to plan first, the fleet\'s step or not', () => {
+    const MINE: Step[] = [{ text: 'Read the feed', state: 'now', section: null }, { text: 'Build it', state: 'next', section: null, id: 'build', agent: { where: 'fleet', use: 'impl' } }]
+    const FIRST: Step[] = [{ text: 'Build it', state: 'now', section: null, id: 'build', agent: { where: 'fleet', use: 'impl' } }]
+    const mine = play([{ ...START, steps: MINE }], room())
+    expect(assigns(mine.effects)).toEqual([])
+    expect(sent(mine.effects).length).toBe(1)
+    const planning = play([{ ...START, ultra: { ...ULTRA, phase: 'plan' }, steps: FIRST }], room())
+    expect(assigns(planning.effects)).toEqual([])
+    expect(sent(planning.effects).length).toBe(1)
+    // Ultra pace on a plan it works as it stands asks the fleet at the start as auto mode does
+    const working = play([{ ...START, ultra: { ...ULTRA }, steps: FIRST }], room())
+    expect(assigns(working.effects)).toEqual([ASSIGN])
+    expect(sent(working.effects)).toEqual([])
+  })
+
   test('the session\'s own quota on hold does not hold a step that is not its: the room is asked where the agent is started', () => {
     const held = room({ headroom: 'hold', hold: { kind: 'gassedOut', until: T + 60 * MIN, why: 'the 5 hours are used' } })
     const out = play([START, PACE_TURN, { ...END, progressed: true, steps: FLEET }], held)

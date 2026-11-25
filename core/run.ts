@@ -127,7 +127,8 @@ export type TurnOwner = PaceTurnOwner
 export type RunEvent = { at: number } & (
   /** `lacks`: what the plan lacks (planLacks, resolvePlan), null when it has what the run needs */
   /** `turnUnderway`: a turn is running as the run starts (the user's, say): the run sends nothing on top of it */
-  | { kind: 'start'; plan: string; max: number; lacks: string | null; checks?: Check[]; policy?: PacePolicy; turnUnderway?: true; burst?: true; ignore?: string[]; neverAnswer?: string[]; ultra?: UltraStart }
+  /** `steps`: the plan's steps as the start read them: a first step that is the fleet's is asked of the fleet before any prompt */
+  | { kind: 'start'; plan: string; max: number; lacks: string | null; checks?: Check[]; policy?: PacePolicy; steps?: Step[]; turnUnderway?: true; burst?: true; ignore?: string[]; neverAnswer?: string[]; ultra?: UltraStart }
   | { kind: 'stop' }
   | { kind: 'resume'; lacks: string | null }
   /** A tool call that passed its schema, with the plan's steps as they are now and its revision (the count of lines under ## Revisions) */
@@ -715,6 +716,14 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
       const base: Run = { ...idle(), plan: e.plan, max: e.max, phase: 'running', turn: underway, mode: u ? 'ultra' : 'auto', ...(e.checks?.length ? { planChecks: e.checks } : {}), ...(e.policy ? { policy: e.policy } : {}),
         ...(u ? { ultra: { goal: u.goal, check: u.check, models: u.models, gear: u.gear, phase: u.phase, sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0, ...(u.checkTimeout ? { checkTimeout: u.checkTimeout } : {}), ...(u.reviewers ? { reviewers: u.reviewers } : {}), ...(u.finish ? { finish: u.finish } : {}) } } : {}), ...(e.burst ? { burst: true as const } : {}), ...(e.ignore ? { ignore: e.ignore } : {}), ...(e.neverAnswer ? { neverAnswer: e.neverAnswer } : {}) }
       fx.push(toast(startText(base.mode, e.plan, stoppedMode)))
+      // A first step that is the fleet's is asked for before any prompt, as a later one is: the session would otherwise do it in its first turn. An ultra start that is to plan first has no steps to ask for yet
+      const fleet = e.steps && !(u && u.phase === 'plan') ? fleetOf(e.steps, undefined) : undefined
+      if (fleet) {
+        const asking = { ...base, turns: 0, fleet: { ...fleet, ...(underway ? {} : { asked: true as const }) } }
+        if (underway) return asking
+        fx.push({ kind: 'assign', plan: e.plan, id: fleet.id, title: fleet.step, use: fleet.use })
+        return { ...asking, phase: 'waiting', why: 'Waiting on the fleet for ' + fleet.step }
+      }
       if (underway) return base
       const first = u ? (u.phase === 'plan' ? planPrompt(e.plan) : workPrompt(e.plan, u.reviewers) + gearNote(u.gear)) : startPrompt(e.plan)
       return send({ ...base, turns: 0 }, fx, first)

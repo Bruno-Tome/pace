@@ -85,7 +85,7 @@ export async function drive(a: PaceAction, c: DriverCtx): Promise<Driven | null>
       const stopped = was && !!was.ultra !== ultra ? (was.ultra ? 'Ultra pace stopped' : 'Auto mode stopped') : undefined
       // A plan file's policy drives the run, with what the command gave over it (said, and kept in the run); a Markdown plan has none, and the command's turns and the session's model stand
       const policy = facts.policy ? policyStart(facts.policy, { ...(a.turnsGiven ? { max: a.max } : {}), ...(a.kind === 'ultra' && a.floor && a.ceiling ? { floor: a.floor, ceiling: a.ceiling } : {}) }) : null
-      let start: Extract<RunEvent, { kind: 'start' }> = { at: c.now, kind: 'start', plan: found.plan, max: policy ? policy.max : a.max, lacks: null, ...(c.turnUnderway ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.kind === 'json' ? { checks: facts.checks } : {}), ...(policy ? { policy: policy.policy, ...(policy.burst ? { burst: true as const } : {}), ...(policy.ignore.length ? { ignore: policy.ignore } : {}) } : {}) }
+      let start: Extract<RunEvent, { kind: 'start' }> = { at: c.now, kind: 'start', plan: found.plan, max: policy ? policy.max : a.max, lacks: null, steps: facts.steps, ...(c.turnUnderway ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.kind === 'json' ? { checks: facts.checks } : {}), ...(policy ? { policy: policy.policy, ...(policy.burst ? { burst: true as const } : {}), ...(policy.ignore.length ? { ignore: policy.ignore } : {}) } : {}) }
       if (a.kind === 'ultra') {
         const goal = facts.goal!
         const models = policy ? policy.models : { floor: a.floor ?? FLOOR, ceiling: a.ceiling ?? c.model ?? FLOOR }
