@@ -33,7 +33,7 @@ export function secretIn(text: string): string | null {
 }
 
 /** Who is calling: the session on its host, where it is, and the time of the call */
-export type Caller = { host: string; session: string | null; pane: string | null; provider: string; worktree: string; branch: string | null; now: number; role?: string }
+export type Caller = { host: string; session: string | null; pane: string | null; provider: string; worktree: string; branch: string | null; now: number; role?: string; tmux?: string | null }
 
 /** What a host gives the tools: one update that takes a transition (and answers with the board it made, or why it could not be made), and a read of the board as it stands */
 export type BoardPort = {
@@ -73,15 +73,17 @@ const hostId = (host: string) => host.toLowerCase().replace(/[^a-z0-9]/g, '') ||
  * The agent a caller already is on the board: its host's, with its session, or with its pane when it has no session to name, or, with neither, with its folder (two such sessions of one host in one folder
  * are one agent; the other way, each call would register a new one)
  */
-function findAgent(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane' | 'worktree'>): string | null {
+function findAgent(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane' | 'worktree' | 'tmux'>): string | null {
   const host = hostId(who.host)
-  const same = (a: Board['agents'][string]) => (who.session !== null ? a.session === who.session : who.pane !== null ? a.session === null && a.pane === who.pane : a.session === null && a.pane === null && a.worktree === who.worktree)
+  // A pane id is one per tmux server: two servers' %3 are not one pane when both are known
+  const sameServer = (a: Board['agents'][string]) => !a.tmux || !who.tmux || a.tmux === who.tmux
+  const same = (a: Board['agents'][string]) => (who.session !== null ? a.session === who.session : who.pane !== null ? a.session === null && a.pane === who.pane && sameServer(a) : a.session === null && a.pane === null && a.worktree === who.worktree)
   const ofHost = Object.entries(b.agents).filter(([id]) => id.startsWith('a-' + host + '-'))
   const found = ofHost.find(([, a]) => same(a))
   if (found) return found[0]
   // An agent a spawn started was registered with its pane and no session: its first call with a session is that agent, unless the pane holds more than one such (not guessed) or it has left
   if (who.session !== null && who.pane !== null) {
-    const waiting = ofHost.filter(([, a]) => a.session === null && a.pane === who.pane && a.status !== 'gone')
+    const waiting = ofHost.filter(([, a]) => a.session === null && a.pane === who.pane && sameServer(a) && a.status !== 'gone')
     if (waiting.length === 1) return waiting[0]![0]
   }
   return null
@@ -90,7 +92,7 @@ function findAgent(b: Board, who: Pick<Caller, 'host' | 'session' | 'pane' | 'wo
 /** The caller's id on this board and what it says of itself: a known agent keeps its role, template and capabilities and renews where it is; a new one is the main thread of its host, numbered after the highest */
 function placeOf(b: Board, who: Caller): { id: string; info: AgentInfo } {
   const id = findAgent(b, who)
-  const here = { pane: who.pane, session: who.session, worktree: who.worktree, branch: who.branch }
+  const here = { pane: who.pane, session: who.session, worktree: who.worktree, branch: who.branch, ...(who.tmux ? { tmux: who.tmux } : {}) }
   if (id) {
     const a = b.agents[id]!
     return { id, info: { host: a.host, template: a.template, role: a.role, provider: a.provider, capabilities: a.capabilities, parent: a.parent, ...here, pane: who.pane ?? a.pane, session: who.session ?? a.session } }

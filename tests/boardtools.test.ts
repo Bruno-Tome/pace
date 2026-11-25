@@ -29,6 +29,18 @@ function memory(initial?: Board) {
 }
 
 const who = (session: string, over: Partial<Caller> = {}): Caller => ({ host: 'claude', session, pane: '%1', provider: 'claude', worktree: '/r', branch: 'main', now: T0, ...over })
+describe('one pane id on two tmux servers', () => {
+  test('two sessionless callers of one host on the same pane id of different servers are two agents; the same server is one', async () => {
+    const m = memory()
+    const as = (tmux: string | null) => who('', { session: null, pane: '%3', ...(tmux ? { tmux } : {}) })
+    await run(m, 'pace_say', { to: 'all', body: 'a' }, as('/tmp/x'))
+    await run(m, 'pace_say', { to: 'all', body: 'b' }, as('/tmp/y'))
+    await run(m, 'pace_say', { to: 'all', body: 'c' }, as('/tmp/x'))
+    expect(Object.keys(m.board().agents)).toEqual(['a-claude-1', 'a-claude-2'])
+    expect(Object.values(m.board().agents).map(a => a.tmux)).toEqual(['/tmp/x', '/tmp/y'])
+  })
+})
+
 const call = (name: string, input: unknown): BoardToolCall => {
   const r = boardCallOf(name, input)
   if (!('call' in r)) throw new Error(r.result.text)

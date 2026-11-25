@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process'
 
 import { board as boards, type boardtools, type fleetfile } from '../core/api.ts'
-import { agentOptionOf, killPaneCommand, listPanesCommand, parsePanes } from '../core/tmux.ts'
+import { agentOptionOf, killPaneCommand, listPanesCommand, parsePanes, serverOfEnv } from '../core/tmux.ts'
 
 type BoardPort = boardtools.BoardPort
 type Fleet = fleetfile.Fleet
@@ -34,6 +34,8 @@ export type ReapJob = {
   /** The repo's main checkout: a worktree that is not this one is an agent's own */
   repoRoot: string
   now: number
+  /** The tmux server `port` looks at (its `$TMUX` socket; null outside tmux): agents of another server are not judged by it. Not said: this process's own */
+  server?: string | null
 }
 export type ReapResult = { gone: string[]; closed: { agent: string; pane: string | null; worktree: 'removed' | 'left' | 'none' }[] }
 
@@ -53,7 +55,7 @@ export async function reapBoard(o: ReapJob): Promise<ReapResult> {
     // Looked at inside the update, as fresh as the board it is judged against: a pane a spawn opened while the lock was awaited is in it
     const listing = o.port.panes()
     const panes = listing === null ? null : statesOf(listing)
-    result = boards.reap(b, { now: o.now, panes, silentMs: SILENT_MS, idleMinutes: o.fleet.reap.idleMinutes, onDone: o.fleet.reap.onDone })
+    result = boards.reap(b, { now: o.now, panes, server: o.server !== undefined ? o.server : (serverOfEnv(process.env.TMUX) ?? null), silentMs: SILENT_MS, idleMinutes: o.fleet.reap.idleMinutes, onDone: o.fleet.reap.onDone })
     return { ok: true, board: result.board }
   })
   if (!updated.ok) return NOTHING

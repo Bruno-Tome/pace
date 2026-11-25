@@ -6,7 +6,7 @@
 import { execFileSync } from 'node:child_process'
 
 import { board as boards, canSpawn, type boardtools, firstPrompt, type fleetfile, safeName, startArgv, worktreeOf, type ChildMode } from '../core/api.ts'
-import { setOptionCommand, windowCommand } from '../core/tmux.ts'
+import { serverOfEnv, setOptionCommand, windowCommand } from '../core/tmux.ts'
 
 type Fleet = fleetfile.Fleet
 type BoardPort = boardtools.BoardPort
@@ -75,7 +75,7 @@ export async function startSpawn(o: SpawnJob): Promise<SpawnResult> {
     agent = boards.newAgentId(b, host.kind)
     const r = boards.spawned(b, {
       at: o.now, spawn: o.spawn, agent,
-      info: { host: host.kind, template: spawn.use, role: template.role, provider: host.provider, pane: opened.pane, session: null, worktree: folder, branch: tree?.branch ?? null, capabilities: template.capabilities, parent: spawn.by },
+      info: { host: host.kind, template: spawn.use, role: template.role, provider: host.provider, pane: opened.pane, tmux: serverOfEnv(process.env.TMUX) ?? null, session: null, worktree: folder, branch: tree?.branch ?? null, capabilities: template.capabilities, parent: spawn.by },
     })
     return r.ok ? { ...r, id: agent } : r
   })

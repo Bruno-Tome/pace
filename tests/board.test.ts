@@ -676,6 +676,23 @@ describe('agents end cleanly: reap', () => {
     return ok(report(next, { at: T0, agent: to, task: id, state: 'done', result: { summary: 's', evidence: 'e', commit: null, artifacts: [] } }))
   }
 
+  test('an agent of another tmux server is not judged by this one\'s panes: not gone for a pane this server does not list, not closed when idle; those of this server and those with no server are as before', () => {
+    let b = fleetBoard()
+    b = ok(heartbeat(b, { at: T0, agent: 'a-claude-1', info: info('planner', { pane: '%1', tmux: '/tmp/x' }) }))
+    b = ok(heartbeat(b, { at: T0, agent: 'a-claude-7', info: started('%7', { tmux: '/tmp/y' }) }))
+    const late = T0 + 31 * MIN
+    const here = reap(b, call({ now: late, panes: alive('%1'), server: '/tmp/x' }))
+    expect(here.gone).toEqual(['a-codex-8'])
+    expect(here.closing).toEqual([])
+    expect(here.board.agents['a-claude-7']!.status).toBe('idle')
+    const there = reap(b, call({ now: late, panes: alive('%7', '%8'), server: '/tmp/y' }))
+    expect(there.gone.sort()).toEqual(['a-claude-7', 'a-codex-8'])
+    expect(there.closing.map(c => c.agent).sort()).toEqual(['a-claude-7', 'a-codex-8'])
+    expect(there.board.agents['a-claude-1']!.status).toBe('idle')
+    // a caller that names no server judges as it always did
+    expect(reap(b, call({ now: late, panes: alive('%1') })).gone.sort()).toEqual(['a-claude-7', 'a-codex-8'])
+  })
+
   test('an agent whose pane has gone is gone and holds nothing; the others stay; with no answer from tmux nothing is concluded', () => {
     let b = fleetBoard()
     b = ok(delegate(b, { at: T0, from: 'a-claude-1', title: 't', brief: 'b', to: 'a-claude-7', files: ['core/x.ts'] }))

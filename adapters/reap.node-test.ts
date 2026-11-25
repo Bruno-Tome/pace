@@ -56,6 +56,20 @@ async function world() {
 }
 const all = listing(pane('%1'), pane('%7'))
 
+describe('a pane of another tmux server', () => {
+  test('is not this server\'s to judge: its agent stays, no pane is closed, whatever this server lists; one of this server is judged as before', async () => {
+    const w = await world()
+    await w.board.update(b => boards.heartbeat(b, { at: NOW - 60 * MIN, agent: 'a-claude-2', info: { ...(w.read().agents['a-claude-2'] as object), tmux: '/tmp/other' } as never }))
+    const { port, calls } = fakePort({ panes: listing(pane('%1')) })
+    const r = await reapBoard({ board: w.board, port, fleet: fleet(), repoRoot: w.root, now: NOW, server: '/tmp/mine' })
+    expect(r).toEqual({ gone: [], closed: [] })
+    expect(calls).toEqual([])
+    expect(w.read().agents['a-claude-2']!.status).not.toBe('gone')
+    const own = await reapBoard({ board: w.board, port: fakePort({ panes: listing(pane('%1')) }).port, fleet: fleet(), repoRoot: w.root, now: NOW, server: '/tmp/other' })
+    expect(own.gone).toEqual(['a-claude-2'])
+  })
+})
+
 describe('a pane that goes', () => {
   test('its agent is gone and holds nothing: the task it held is open again, and no pane is closed that is already gone', async () => {
     const w = await world()

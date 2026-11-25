@@ -8,6 +8,7 @@ import { dirname } from 'node:path'
 
 import { board, boardtools, type BoardReading, type BoardToolCall, type PaceAction, type ToolResult } from '../core/api.ts'
 import type { HostMode, SpawnRoom } from '../core/spawn.ts'
+import { serverOfEnv } from '../core/tmux.ts'
 import { boardFilesOf, readBoardAt, readBoardStore, updateBoard } from './board-store.ts'
 import { readFleetFiles } from './fleet-store.ts'
 import { reapBoard, type ReapPort } from './reap.ts'
@@ -130,13 +131,16 @@ export function nodeSpawning(who: { worktree: string; now: number }, port: board
   }
 }
 
+/** The tmux server the caller's pane is on: what the host said, else this process's own (a pane id is only one per server) */
+const tmuxOf = (who: Session): string | null => (who.tmux !== undefined ? who.tmux : (serverOfEnv(process.env.TMUX) ?? null))
+
 /** What a host knows of the session that calls: its host and provider, its session id (none for a host that names none) and its tmux pane (none outside tmux) */
-export type Session = { host: string; provider: string; session: string | null; pane: string | null }
+export type Session = { host: string; provider: string; session: string | null; pane: string | null; /** the tmux server of the pane (the socket of `$TMUX`); not said: this process's own */ tmux?: string | null }
 
 /** Answers a board call for the session in `cwd`: on the board of that folder's repo, as the caller its session and folder make; `now` is the time of the call */
 export async function callBoard(call: BoardToolCall, who: Session, cwd: string, now: number = Date.now(), host: SpawnHost = {}): Promise<ToolResult> {
   const at = whereIs(cwd)
-  const caller = { ...who, worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }
+  const caller = { ...who, tmux: tmuxOf(who), worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }
   const port = nodeBoardPort(cwd)
   const spawning = nodeSpawning(caller, port, host)
   if (host.reap) await reapOnce(caller, port, spawning, host.reap)
@@ -146,7 +150,7 @@ export async function callBoard(call: BoardToolCall, who: Session, cwd: string, 
 /** Asks the fleet for a step of a plan for the session in \`cwd\` (core/boardtools.ts's assignTool): on the board of that folder's repo, with the spawn side callBoard gives; what comes of it is the task, the spawn that waits for the person, or why it could not go */
 export async function assignBoard(step: { plan: string; id: string; title: string; brief: string; use: string }, who: Session, cwd: string, now: number = Date.now(), host: SpawnHost = {}): Promise<boardtools.Assigned> {
   const at = whereIs(cwd)
-  const caller = { ...who, worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }
+  const caller = { ...who, tmux: tmuxOf(who), worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }
   const port = nodeBoardPort(cwd)
   const spawning = nodeSpawning(caller, port, host)
   if (host.reap) await reapOnce(caller, port, spawning, host.reap)
@@ -156,7 +160,7 @@ export async function assignBoard(step: { plan: string; id: string; title: strin
 /** Closes the task a plan step went as, as the session in \`cwd\` that delegated it, once its check passed (core/boardtools.ts's closeTool): the task is done on the board of that folder's repo, and its agent is the reaping's to close */
 export async function closeBoard(task: string, who: Session, cwd: string, now: number = Date.now()): Promise<{ ok: true } | { ok: false; why: string }> {
   const at = whereIs(cwd)
-  const caller = { ...who, worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }
+  const caller = { ...who, tmux: tmuxOf(who), worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }
   return boardtools.closeTool(task, caller, nodeBoardPort(cwd))
 }
 

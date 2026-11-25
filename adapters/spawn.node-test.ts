@@ -62,6 +62,18 @@ async function world(use = 'impl', o: { state?: 'pending' | 'approved' | 'denied
 }
 
 describe('carrying out an approved spawn', () => {
+  test('the agent is registered with the tmux server its window was opened on: the socket of this process\'s $TMUX', async () => {
+    const w = await world('impl', { by: 'a-claude-1' })
+    const was = process.env.TMUX
+    process.env.TMUX = '/tmp/tmux-501/mine,123,0'
+    try {
+      const r = await startSpawn(w.job(fakePort().port))
+      expect(w.read().agents[(r as { agent: string }).agent]!.tmux).toBe('/tmp/tmux-501/mine')
+    } finally {
+      if (was === undefined) delete process.env.TMUX; else process.env.TMUX = was
+    }
+  })
+
   test('a worktree on a branch of its own, a window in it with the brief first, and the agent on the board with its pane', async () => {
     const w = await world('impl', { task: { title: 'Fix the build', brief: 'it breaks on "main"; look at ci' }, by: 'a-claude-1' })
     const { port, calls, asked } = fakePort()

@@ -6,6 +6,8 @@ import type { PaceFeed } from './host.ts'
 import type { AgentStatus } from './view.ts'
 
 /** The pane a session runs in, as tmux says it (`$TMUX_PANE`: `%` and a number); none outside tmux, and none for a value that is not a pane, which another tool's terminal id is not */
+/** The tmux server a process runs under: the socket path of `$TMUX` (`/tmp/tmux-501/default,1234,0`); undefined outside tmux, and for a value that is an unexpanded reference */
+export const serverOfEnv = (value: string | undefined): string | undefined => { const socket = value?.split(',')[0]; return socket && socket.startsWith('/') ? socket : undefined }
 export const paneOfEnv = (value: string | undefined): string | undefined => (value && /^%\d+$/.test(value) ? value : undefined)
 
 /** What `list-panes -F` is asked for, tab-separated: the pane, its folder and title, the options an agent and pace set on it, its window and session, and whether its program ended */

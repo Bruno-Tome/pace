@@ -38,6 +38,8 @@ const SpawnId = Type.String({ pattern: SPAWN_ID.source })
 
 const AgentS = Type.Object({
   host: text(1), template: nullable(Type.String()), role: text(1), provider: Type.String(), pane: nullable(Type.String()), session: nullable(Type.String()), worktree: Type.String(), branch: nullable(Type.String()),
+  /** The tmux server its pane belongs to (the socket of `$TMUX` where it was registered): a pane id is only one per server. None: an older board, or outside tmux */
+  tmux: Type.Optional(nullable(Type.String())),
   status: AgentStatusS, task: nullable(TaskId), parent: nullable(AgentId), capabilities: Type.Array(Type.String()), seen: Type.Number(),
 })
 const TaskS = Type.Object({
@@ -249,6 +251,8 @@ export type ReapCall = {
   now: number
   /** The panes tmux says are there, and what each one's agent says of itself (its `@brnt_agent` state); null when tmux could not be asked: nothing is then concluded from a pane */
   panes: ReadonlyMap<string, PaneState> | null
+  /** The tmux server `panes` is of (the reaper's own `$TMUX` socket, or null outside tmux); undefined: not said, every agent is judged by it */
+  server?: string | null
   /** How long an agent with no pane may be silent before it is gone */
   silentMs: number
   /** The fleet file's `reap.idleMinutes` and `reap.onDone` */
@@ -268,10 +272,12 @@ export function reap(b: Board, c: ReapCall): { board: Board; closing: Closing[];
   const gone: string[] = []
   const closing: Closing[] = []
   const live = () => Object.entries(next.agents).filter(([, a]) => a.status !== 'gone')
-  if (c.panes) for (const [id, a] of live()) if (a.pane !== null && !c.panes.has(a.pane)) { next = release(next, id); gone.push(id) }
+  // A pane id is one per tmux server: an agent of another server is not judged by this one's list, nor closed from here (a caller naming no server judges as it always did)
+  const own = (a: Board['agents'][string]) => c.server === undefined || !a.tmux || a.tmux === c.server
+  if (c.panes) for (const [id, a] of live()) if (a.pane !== null && own(a) && !c.panes.has(a.pane)) { next = release(next, id); gone.push(id) }
   for (const [id, a] of live()) if (a.pane === null && c.now - a.seen > c.silentMs) { next = release(next, id); gone.push(id) }
   for (const [id, a] of live()) {
-    if (a.template === null || a.status !== 'idle' || a.task !== null) continue
+    if (a.template === null || a.status !== 'idle' || a.task !== null || !own(a)) continue
     const mine = Object.values(next.tasks).filter(t => t.to === id)
     if (mine.some(t => t.state === 'review')) continue
     const ended = mine.some(t => t.state === 'done' || t.state === 'failed' || t.state === 'cancelled')
@@ -283,7 +289,7 @@ export function reap(b: Board, c: ReapCall): { board: Board; closing: Closing[];
   }
   if (c.panes) {
     for (const [id, a] of live()) {
-      if (a.pane !== null && c.panes.get(a.pane) === 'blocked' && a.status !== 'blocked') next = { ...next, agents: { ...next.agents, [id]: { ...a, status: 'blocked' } } }
+      if (a.pane !== null && own(a) && c.panes.get(a.pane) === 'blocked' && a.status !== 'blocked') next = { ...next, agents: { ...next.agents, [id]: { ...a, status: 'blocked' } } }
     }
   }
   if (next === b) return { board: b, closing, gone }

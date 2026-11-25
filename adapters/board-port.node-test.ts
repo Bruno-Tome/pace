@@ -2,7 +2,7 @@
 // `node --test adapters/board-port.node-test.ts`.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -41,6 +41,21 @@ describe('where a folder is', () => {
 })
 
 describe('a board tool called from a folder', () => {
+  test('registers the caller with its tmux server: what its host said, else the socket of this process\'s $TMUX', async () => {
+    const root = repo()
+    const was = process.env.TMUX
+    process.env.TMUX = '/tmp/tmux-501/mine,1,0'
+    try {
+      await callBoard(call('pace_say', { to: 'all', body: 'hi' }), WHO, root, 1000)
+      await callBoard(call('pace_say', { to: 'all', body: 'hi' }), { ...WHO, session: 's-9', tmux: '/tmp/said' }, root, 2000)
+    } finally {
+      if (was === undefined) delete process.env.TMUX; else process.env.TMUX = was
+    }
+    const b = JSON.parse(readFileSync(join(root, '.git', 'pace', 'board.json'), 'utf8'))
+    const agents = (b.board ?? b).agents ?? JSON.parse(b.text ?? '{}').agents
+    expect(Object.values(agents).map((a: any) => a.tmux)).toEqual(['/tmp/tmux-501/mine', '/tmp/said'])
+  })
+
   test('is answered on the board of its repo, as the caller its host, session, pane and folder make', async () => {
     const root = repo()
     const said = await callBoard(call('pace_say', { to: 'all', body: 'hello' }), WHO, root, 1000)
