@@ -653,3 +653,46 @@ describe('how a Check ended, in words', () => {
     expect(r.tail).toContain('could not start: spawn sh ENOENT')
   })
 })
+
+
+describe('Claude Code\'s run host: a plan step that goes to the fleet', () => {
+  const STEP = { plan: '.pace/plan.json', id: JSON_PLAN.steps[1]!.id, title: JSON_PLAN.steps[1]!.title, use: 'impl' }
+  const ask = (s: ReturnType<typeof setup>) => s.host.assign!(STEP.plan, STEP.id, STEP.title, STEP.use)
+
+  test('the engine is asked for the step with a brief made of the plan\'s step, and what it answers is told to the run as one event', async () => {
+    const s = setup({}, jsonFiles())
+    const asked: { id: string; title: string; brief: string; use: string; plan: string }[] = []
+    s.eng.assign = async o => { asked.push(o); return { task: 't4' } }
+    await ask(s)
+    await s.advance(0)
+    expect(asked.map(a => [a.plan, a.id, a.title, a.use])).toEqual([[STEP.plan, STEP.id, STEP.title, 'impl']])
+    expect(asked[0]!.brief).toContain(STEP.title)
+    expect(asked[0]!.brief).toContain('pace_report')
+    expect(s.events).toEqual([{ at: 1_000_000, kind: 'assigned', id: STEP.id, task: 't4' }])
+  })
+
+  test('a spawn that waits for the person, and a refusal, come back as they are', async () => {
+    const s = setup({}, jsonFiles())
+    s.eng.assign = async () => ({ spawn: 's2' })
+    await ask(s)
+    s.eng.assign = async () => ({ refused: 'the fleet is at its most: 4 agents' })
+    await ask(s)
+    await s.advance(0)
+    expect(s.events).toEqual([
+      { at: 1_000_000, kind: 'assigned', id: STEP.id, spawn: 's2' },
+      { at: 1_000_000, kind: 'assigned', id: STEP.id, refused: 'the fleet is at its most: 4 agents' },
+    ])
+  })
+
+  test('an engine that throws is a refusal with its words; an engine with no way to ask leaves the run to ask again', async () => {
+    const s = setup({}, jsonFiles())
+    s.eng.assign = async () => { throw new Error('the board is not there') }
+    await ask(s)
+    await s.advance(0)
+    expect(s.events).toEqual([{ at: 1_000_000, kind: 'assigned', id: STEP.id, refused: 'the board is not there' }])
+    const bare = setup({}, jsonFiles())
+    await ask(bare)
+    await bare.advance(0)
+    expect(bare.events).toEqual([])
+  })
+})

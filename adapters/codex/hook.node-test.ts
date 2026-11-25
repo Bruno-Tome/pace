@@ -10,6 +10,7 @@ import { describe, expect, test } from '../../testing/node.ts'
 import { boardCallOf, type BoardToolCall } from '../../core/api.ts'
 import { feedFile, feedOf } from '../../core/host.ts'
 import { callBoard } from '../board-port.ts'
+import { readBoardStore } from '../board-store.ts'
 import { fleetWith, waitingSpawn } from '../../testing/spawn-waiting.ts'
 import { logFile } from '../../core/log.ts'
 import { fakeTmux } from '../../testing/fake-tmux.ts'
@@ -895,5 +896,40 @@ describe('the person approves a spawn from Codex', () => {
     const id = await waitingSpawn(dir, home)
     fleetWith(home, 1)
     expect(out(run(home, promptAt(dir, `/pace approve ${id}`))).reason).toContain(`Denied ${id}: not started, the fleet is at its most: 1 agent.`)
+  })
+})
+
+describe('a plan step that goes to the fleet, in Codex', () => {
+  test('the Stop after the step before it delegates the step on the board and leaves the agent it needs waiting for the person; the run waits on the fleet and does not send the model on to the step', async () => {
+    const home = homeWith()
+    fleetWith(home, 8)
+    const dir = repoWork()
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const mine = structuredClone(plan)
+    mine.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
+    mine.steps[1]!.substeps = [{ id: 'bars', title: 'the bars' }, { id: 'legend', title: 'the legend' }]
+    const text = planText(mine)
+    mkdirSync(join(dir, '.pace'))
+    writeFileSync(join(dir, '.pace/plan.json'), text)
+    writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did it' })
+    // The run waits on the spawn for the person: the hook waits it out for its budget, then leaves it for the next hook
+    const stopped = out(run(home, stopAt(dir, 'Done with one.'), { PACE_HOOK_BUDGET_MS: '1500' }))
+    const view = await callBoard(boardCall('pace_board', {}), { host: 'claude', provider: 'claude', session: 's-9', pane: '%2' }, dir, Date.now(), { home })
+    expect(view.text).toContain('Two.')
+    expect(view.text).toContain('review')
+    expect(stopped.reason ?? '').not.toContain('Continue with the next unfinished step')
+    // The task is the step's, from Codex, for the role of the template, with what the agent is told; and the run, which the answer put on a wait for the spawn, keeps it
+    const board = readBoardStore(dir)
+    if (board.state !== 'ok') throw new Error('the board is ' + board.state)
+    const [task] = Object.values(board.value.tasks)
+    expect(task).toMatchObject({ title: 'Two.', from: 'a-codex-1', role: 'reviewer', step: { plan: '.pace/plan.json', id: 'two' } })
+    expect(task!.brief).toContain('- the bars\n- the legend')
+    expect(task!.brief).toContain('This is step two of the plan .pace/plan.json')
+    const kept = readRunFile(readFileSync(join(dir, '.pace/run.json'), 'utf8'), mine)
+    if (!kept.ok) throw new Error('run.json is refused')
+    expect(kept.value.fleet).toMatchObject({ id: 'two', asked: true, answered: true })
+    expect(kept.value.waits[0]!.items[0]).toMatchObject({ kind: 'spawn' })
   })
 })

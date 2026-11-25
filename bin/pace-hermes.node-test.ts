@@ -255,13 +255,19 @@ describe('a plan file in Hermes, past its first read', () => {
   const startIn = (cwd: string) => ({ method: 'session/new', params: { session: 'h1', cwd, mode: 'session' } })
   const cmd = (id: number, args: string) => ({ id, method: '_pace/command', params: { session: 'h1', args } })
   /** A folder with a plan file (two steps) whose run file has its own count of ticks */
-  function folder(ticks: number, own = false) {
+  function folder(ticks: number, own = false, fleet = false) {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
     const { plan } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
     // The models Hermes offers are its own ids, which a plan may name
     if (own) plan.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
+    // The second step is the fleet's, in a repository, with a home whose fleet has the template it names
+    if (fleet) plan.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
     const planned = planText(plan)
     const cwd = mkdtempSync(join(tmpdir(), 'pace-work-'))
+    if (fleet) {
+      fleetWith(dir, 8)
+      for (const a of [['init', '-q', '-b', 'trunk'], ['commit', '-q', '--allow-empty', '-m', 'x']]) execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...a], { cwd, stdio: 'ignore' })
+    }
     mkdirSync(join(cwd, '.pace'))
     writeFileSync(join(cwd, '.pace/plan.json'), planned)
     const { sum: _sum, ...seed } = seedRun(plan, [], 1, 1, sha256Hex(planned))
@@ -352,6 +358,24 @@ describe('a plan file in Hermes, past its first read', () => {
     ], {}, undefined)
     expect(plan(f)).toBe(theirs)
     expect(rejected(f)).toBe(false)
+  })
+
+  test('a step that is the fleet\'s is delegated on the board when the step before it is done, and the agent it needs waits for the person', async () => {
+    const f = folder(0, false, true)
+    await bridge(f.dir, [
+      startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json'),
+      async () => {
+        await f.until(() => f.runFile().rev > 1)
+        for (let t = 0; t < 100; t++) { if (f.mcp('pace_step_done', { step: 1, evidence: 'did it' }).includes('Ticked step 1')) break; await new Promise(r => setTimeout(r, 50)) }
+        await f.until(() => f.runFile().steps['read-the-feed'].state === 'done')
+      },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Done with one.' } },
+      async () => { await new Promise(r => setTimeout(r, 400)) },
+    ], {}, injected(2))
+    const asked = boardCallOf('pace_board', {})
+    if (!('call' in asked)) throw new Error(asked.result.text)
+    const view = await callBoard(asked.call, { host: 'claude', provider: 'claude', session: 's-9', pane: '%2' }, f.cwd, Date.now(), { home: f.dir })
+    expect(view.text).toContain('Draw the band')
   })
 
   test('the plan state\'s ticks are what the run counts from: the run file\'s own count, which is not the steps done once a step was reopened or dropped', async () => {

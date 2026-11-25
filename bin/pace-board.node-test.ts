@@ -7,6 +7,7 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { fakeTmux } from '../testing/fake-tmux.ts'
+import { fleetWith } from '../testing/spawn-waiting.ts'
 
 const BIN = join(import.meta.dirname, 'pace-board.ts')
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
@@ -186,5 +187,61 @@ describe('pace-board', () => {
       expect(b.code).toBe(1)
       expect(JSON.parse(b.out).text).toContain('Nothing was changed')
     }
+  })
+})
+
+
+describe('pace-board asks the fleet for a plan step', () => {
+  const step = { plan: '.pace/plan.json', id: 'draw', title: 'Draw the band', brief: 'Draw it.', use: 'review' }
+  const asked = async (cwd: string, home: string, assign: object, more: object = {}, env: Record<string, string> = {}) => {
+    const r = await run(JSON.stringify({ assign, who: who('sess-a'), cwd, ...more }), { HOME: home, ...env })
+    return { code: r.code, answer: JSON.parse(r.out.trim()) as { ok: boolean; text: string; assigned?: Record<string, string> } }
+  }
+
+  test('a harness that cannot say its mode asks the person: the step is a task on the board, the spawn is the answer, and nothing is started', async () => {
+    const root = repo()
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'pace-board-home-')))
+    fleetWith(home, 8)
+    const r = await asked(root, home, step)
+    expect(r.code).toBe(0)
+    expect(r.answer.ok).toBe(true)
+    expect(Object.keys(r.answer.assigned!)).toEqual(['spawn'])
+    expect((await ask(root, 'sess-a', 'pace_board', {}, {}, { HOME: home })).answer.text).toContain('Draw the band')
+  })
+
+  test('a template the fleet does not have is refused in the answer, with the reason, and nothing is left on the board', async () => {
+    const root = repo()
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'pace-board-home-')))
+    fleetWith(home, 8)
+    const r = await asked(root, home, { ...step, use: 'nope' })
+    expect(r.answer.ok).toBe(false)
+    expect(r.answer.assigned!.refused).toContain('nope')
+    expect((await ask(root, 'sess-a', 'pace_board', {}, {}, { HOME: home })).answer.text).not.toContain('Draw the band')
+  })
+
+  test('a harness whose mode the engine gives is asked as it says: under auto the agent is started (in a window) and the answer is the task; an unknown mode is refused with nothing changed', async () => {
+    const root = repo()
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'pace-board-home-')))
+    fleetWith(home, 8)
+    const tmux = fakeTmux()
+    const auto = await asked(root, home, step, { mode: 'auto' }, tmux.env)
+    expect(auto.answer.ok).toBe(true)
+    expect(Object.keys(auto.answer.assigned!)).toEqual(['task'])
+    expect(tmux.calls().some(c => c[0] === 'new-window')).toBe(true)
+    const bad = await run(JSON.stringify({ assign: step, who: who('sess-a'), cwd: repo(), mode: 'yolo' }), { HOME: home })
+    expect(bad.code).toBe(1)
+    expect(JSON.parse(bad.out).text).toContain('mode')
+  })
+
+  test('a step that lacks its parts, or a caller who is not named, is refused with exit 1 and nothing changed', async () => {
+    const root = repo()
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'pace-board-home-')))
+    for (const bad of [{ ...step, brief: 3 }, { plan: 'p', id: 'x' }, 'no']) {
+      const b = await run(JSON.stringify({ assign: bad, who: who('sess-a'), cwd: root }), { HOME: home })
+      expect(b.code).toBe(1)
+      expect(JSON.parse(b.out).text).toContain('Nothing was changed')
+    }
+    const c = await run(JSON.stringify({ assign: step, cwd: root }), { HOME: home })
+    expect(c.code).toBe(1)
   })
 })

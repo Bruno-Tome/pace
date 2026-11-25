@@ -21,6 +21,8 @@ export type NodeHostOptions = {
   board?(): Promise<BoardReading | null> | BoardReading | null
   /** Told each file the engine wrote, by its full path, once it is written: a host that guards the plan file moves its baseline when pace writes it */
   wrote?(path: string, text: string): void
+  /** Asks the fleet for a step of the plan, for the host's session (adapters/board-port.ts's assignBoard); a host that gives none leaves the run to ask again after a while */
+  assign?: RunEngine['assign']
 }
 
 export function nodeEngine(o: NodeHostOptions): RunEngine {
@@ -42,6 +44,7 @@ export function nodeEngine(o: NodeHostOptions): RunEngine {
       })
     }),
     ...(o.board ? { board: async () => o.board!() } : {}),
+    ...(o.assign ? { assign: o.assign } : {}),
     // A host with no way to start a subagent denies it: a fan-out starts none, and the run goes on
     spawnAgent: o.spawnAgent ?? (async () => ({ deny: 'this host cannot start a subagent' })),
   }

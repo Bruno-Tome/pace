@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 
 import { boardCallOf, type ToolResult } from '../core/api.ts'
 import type { HostMode } from '../core/spawn.ts'
-import { answerBoardSpawn, callBoard, tellBoard, type Session } from '../adapters/board-port.ts'
+import { answerBoardSpawn, assignBoard, callBoard, tellBoard, type Session } from '../adapters/board-port.ts'
 import { nodeReapPort } from '../adapters/reap.ts'
 
 const refuse = (why: string): never => {
@@ -39,6 +39,19 @@ if (user !== undefined) {
   process.exit(0)
 }
 const who = given.who as Record<string, unknown> | undefined
+const assign = given.assign as Record<string, unknown> | undefined
+if (assign !== undefined) {
+  // A plan step for the fleet, from the run of a host that cannot lock the board (adapters/board-port.ts's assignBoard): the answer says what came of it, in assigned
+  if (!isText(given.cwd) || !who || typeof who !== 'object' || !isText(who.host) || !isText(who.provider) || !isText(who.session, true) || !isText(who.pane, true)) refuse('The plan step lacks its folder or who asks.')
+  if (!assign || typeof assign !== 'object' || !['plan', 'id', 'title', 'brief', 'use'].every(k => isText(assign[k]))) refuse('The plan step lacks its plan, id, title, brief or template.')
+  const mode = given.mode
+  if (mode !== undefined && mode !== 'auto' && mode !== 'ask' && mode !== 'unknown') refuse('The mode of the harness is auto, ask or unknown.')
+  const step = assign as { plan: string; id: string; title: string; brief: string; use: string }
+  const assigned = await assignBoard(step, who as Session, given.cwd as string, Date.now(), { ...(mode ? { mode: mode as HostMode } : {}), reap: nodeReapPort() })
+  const text = 'refused' in assigned ? 'The plan step could not go to the fleet: ' + assigned.refused + '. Nothing was changed.' : 'task' in assigned ? 'The plan step is the task ' + assigned.task + '.' : 'The plan step waits for the person to approve ' + assigned.spawn + '.'
+  process.stdout.write(JSON.stringify({ ok: !('refused' in assigned), text, assigned }) + '\n')
+  process.exit(0)
+}
 if (!isText(given.name) || !isText(given.cwd) || !who || typeof who !== 'object' || !isText(who.host) || !isText(who.provider) || !isText(who.session, true) || !isText(who.pane, true)) {
   refuse('The board call lacks its name, its folder or who calls.')
 }

@@ -1018,6 +1018,14 @@ function engineOf($: Engine): RunEngine {
     exists: path => $.fs.exists(absPath(path)),
     run: async argv => { const r = await $.process.run(argv); return { exitCode: r.exitCode, stdout: r.stdout } },
     spawnAgent: o => $.agent.spawn(o).catch(() => null),
+    // A step of the plan for the fleet: asked of the board by the Node bin (the engine cannot lock the board), as the one identity the board's tools register this session under
+    assign: async o => {
+      if (!cwd) return { refused: "the session's folder is not known, and the board is the repo's" }
+      const who = { host: 'claude', provider: 'claude', session: await $.session.id().catch(() => null), pane: (await terminalOf($)) ?? null }
+      const r = await viaBoardBin($, { assign: o, who, cwd })
+      const a = r.assigned
+      return a && typeof a === 'object' && ('task' in a || 'spawn' in a || 'refused' in a) ? a : { refused: r.text }
+    },
   }
 }
 
@@ -1265,13 +1273,13 @@ async function answerViaBin($: Engine, a: { kind: 'approve' | 'deny'; spawn: str
   return (await viaBoardBin($, { user: { kind: a.kind, spawn: a.spawn }, cwd })).text
 }
 
-async function viaBoardBin($: Engine, payload: Record<string, unknown>): Promise<{ ok: boolean; text: string }> {
+async function viaBoardBin($: Engine, payload: Record<string, unknown>): Promise<{ ok: boolean; text: string; assigned?: boardtools.Assigned }> {
   const node = await nodeOf($)
   if (!node) return refusedBoard('The board needs Node on the PATH to write, and none was found.')
   const ran = await $.process.run([node, `${$.plugin.root}/bin/pace-board.ts`], { cwd, stdin: JSON.stringify(payload), timeoutMs: 15_000 }).catch((err: unknown) => ({ exitCode: null, stdout: '', stderr: err instanceof Error ? err.message : String(err) }))
   try {
     const out = JSON.parse(ran.stdout.trim().split('\n').at(-1) ?? '')
-    if (typeof out?.ok === 'boolean' && typeof out.text === 'string') return { ok: out.ok, text: out.text }
+    if (typeof out?.ok === 'boolean' && typeof out.text === 'string') return { ok: out.ok, text: out.text, ...(out.assigned ? { assigned: out.assigned as boardtools.Assigned } : {}) }
   } catch {}
   const why = ran.stderr.trim().split('\n').at(-1)
   return refusedBoard(`The board's Node tool did not answer (exit ${ran.exitCode ?? 'none'}${why ? ': ' + why.slice(0, 200) : ''}).`)

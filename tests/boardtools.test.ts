@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { askOf, BOARD_PROTOCOL, boardTool, readingOf, secretIn, wakeOf, type BoardPort, type Caller, type SpawnSide } from '../core/boardtools.ts'
+import { askOf, assignBrief, assignTool, BOARD_PROTOCOL, boardTool, readingOf, secretIn, wakeOf, type BoardPort, type Caller, type SpawnSide } from '../core/boardtools.ts'
 import type { BoardReading } from '../core/waits.ts'
 import { decideSpawn, emptyBoard, heartbeat, requestSpawn, say, userSay, type AgentInfo, type Board } from '../core/board.ts'
 import { defaultFleet, type Fleet } from '../core/fleetfile.ts'
@@ -716,5 +716,104 @@ describe('an agent started by a spawn is the one that speaks from its pane', () 
     await run(bare, 'pace_say', { to: 'all', body: 'here' }, who('s-x', { pane: null, worktree: '/r9' }))
     expect(bare.board().agents['a-claude-5']!.session).toBe(null)
     expect(Object.keys(bare.board().agents).length).toBe(4)
+  })
+})
+
+
+// ---- assignTool: a plan step goes to the fleet (the run's driver asks; the board and the spawn side answer) ----
+
+describe('assignTool', () => {
+  const fleet = (over: (f: Fleet) => void = () => {}): Fleet => {
+    const f = defaultFleet()
+    f.templates.impl = { host: 'claude', role: 'implementer', model: 'sonnet', effort: 'medium', instructions: '', cwd: 'repo', worktree: null, capabilities: [], maxTurns: 40 }
+    over(f)
+    return f
+  }
+  const side = (o: { fleet?: Fleet; mode?: HostMode } = {}) => {
+    const carried: string[] = []
+    const s: SpawnSide = {
+      fleet: () => o.fleet ?? fleet(),
+      room: () => null,
+      hostMode: () => o.mode ?? 'auto',
+      carryOut: async (spawn, mode) => { carried.push(spawn + ' ' + mode); return { ok: true, agent: 'a-claude-3', pane: '%31' } },
+    }
+    return { s, carried }
+  }
+  const step = { plan: '.pace/plan.json', id: 'draw', title: 'Draw the band', brief: 'Draw the band.\nSub-steps: a, b', use: 'impl' }
+  const on = (m: ReturnType<typeof memory>, s: SpawnSide | undefined) => assignTool(step, who('s1'), { ...m.port, ...(s ? { spawning: s } : {}) })
+
+  test('under a harness on auto: a task is delegated to the template\'s role for the step, an agent is started for it, and the answer is the task', async () => {
+    const m = memory()
+    const { s, carried } = side({ mode: 'auto' })
+    const r = await on(m, s)
+    const t1 = Object.keys(m.board().tasks)[0]!
+    expect(r).toEqual({ task: t1 })
+    expect(m.board().tasks[t1]).toMatchObject({ title: 'Draw the band', brief: step.brief, role: 'implementer', step: { plan: '.pace/plan.json', id: 'draw' }, state: 'open' })
+    expect(Object.values(m.board().spawns)).toMatchObject([{ use: 'impl', task: t1, state: 'approved' }])
+    expect(carried.length).toBe(1)
+  })
+
+  test('under a harness that asks: the task is on the board, the spawn waits for the person, and the answer is the spawn', async () => {
+    const m = memory()
+    const { s, carried } = side({ mode: 'ask' })
+    const r = await on(m, s)
+    const t1 = Object.keys(m.board().tasks)[0]!
+    const s1 = Object.keys(m.board().spawns)[0]!
+    expect(r).toEqual({ spawn: s1 })
+    expect(m.board().tasks[t1]!.state).toBe('open')
+    expect(m.board().spawns[s1]).toMatchObject({ state: 'pending', task: t1 })
+    expect(carried).toEqual([])
+  })
+
+  test('an idle agent of the role takes the task and none is started', async () => {
+    const m = two()
+    m.port.update(b => heartbeat(b, { at: T0, agent: 'a-claude-4', info: info('implementer', { host: 'claude', provider: 'claude', session: 's4' }) }))
+    const { s, carried } = side({ mode: 'auto' })
+    const r = await on(m, s)
+    expect(r).toEqual({ task: Object.keys(m.board().tasks)[0] })
+    expect(Object.keys(m.board().spawns)).toEqual([])
+    expect(carried).toEqual([])
+  })
+
+  test('a refusal of canSpawn is the answer, and the task made for it is cancelled, not left open', async () => {
+    const m = memory()
+    const { s, carried } = side({ fleet: fleet(f => { f.limits.agents = 0 }), mode: 'auto' })
+    const r = await on(m, s)
+    expect('refused' in r).toBe(true)
+    expect(Object.values(m.board().tasks).filter(t => ['open', 'claimed', 'running', 'review'].includes(t.state))).toEqual([])
+    expect(carried).toEqual([])
+  })
+
+  test('a host with no spawn side, and a template the fleet does not have, are refused with nothing left on the board', async () => {
+    for (const s of [undefined, side({ fleet: fleet(f => { delete f.templates.impl }) }).s]) {
+      const m = memory()
+      const r = await on(m, s)
+      expect('refused' in r).toBe(true)
+      expect(Object.keys(m.board().tasks)).toEqual([])
+    }
+  })
+
+  test('an agent that was approved and could not be started is a refusal, and its task is cancelled', async () => {
+    const m = memory()
+    const s: SpawnSide = { ...side({ mode: 'auto' }).s, carryOut: async () => ({ ok: false, why: 'tmux is not running' }) }
+    const r = await on(m, s)
+    expect(JSON.stringify(r)).toContain('tmux is not running')
+    expect(Object.values(m.board().tasks).map(t => t.state)).toEqual(['cancelled'])
+  })
+})
+
+describe('assignBrief', () => {
+  test('is the plan step\'s text, its sub-steps one by one, and where to report it: the plan, the step and the tool', () => {
+    const brief = assignBrief('.pace/plan.json', 'draw', 'Draw the band', { text: 'Draw the band in the pane.', substeps: [{ title: 'the bars' }, { title: 'the legend' }] })
+    expect(brief).toContain('Draw the band in the pane.')
+    expect(brief).toContain('- the bars\n- the legend')
+    expect(brief).toContain('step draw of the plan .pace/plan.json')
+    expect(brief).toContain('pace_report')
+  })
+
+  test('is the title when the plan has no such step to read, and says nothing of sub-steps a step does not have', () => {
+    const brief = assignBrief('.pace/plan.json', 'draw', 'Draw the band', undefined)
+    expect(brief.startsWith('Draw the band\n')).toBe(true)
+    expect(brief).not.toContain('Sub-steps')
   })
 })

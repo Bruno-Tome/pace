@@ -111,6 +111,16 @@ export async function callBoard(call: BoardToolCall, who: Session, cwd: string, 
   return boardtools.boardTool(call, caller, { ...port, spawning })
 }
 
+/** Asks the fleet for a step of a plan for the session in \`cwd\` (core/boardtools.ts's assignTool): on the board of that folder's repo, with the spawn side callBoard gives; what comes of it is the task, the spawn that waits for the person, or why it could not go */
+export async function assignBoard(step: { plan: string; id: string; title: string; brief: string; use: string }, who: Session, cwd: string, now: number = Date.now(), host: SpawnHost = {}): Promise<boardtools.Assigned> {
+  const at = whereIs(cwd)
+  const caller = { ...who, worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }
+  const port = nodeBoardPort(cwd)
+  const spawning = nodeSpawning(caller, port, host)
+  if (host.reap) await reapOnce(caller, port, spawning, host.reap)
+  return boardtools.assignTool(step, caller, { ...port, spawning })
+}
+
 /** Looks at the machine for the repo's board, at most every 15 seconds, and never at the cost of the call: what fails here is not the caller's */
 async function reapOnce(caller: { worktree: string; now: number }, port: boardtools.BoardPort, spawning: boardtools.SpawnSide, reap: ReapPort): Promise<void> {
   const key = repoRootOf(caller.worktree)

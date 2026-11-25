@@ -79,6 +79,13 @@ describe('the Node engine', () => {
     expect(await e.board!()).toBe(reading)
   })
 
+  test('hands the step the run asks the fleet for to the host that can, and has none where the host gave none', async () => {
+    const asked: string[] = []
+    const e = nodeEngine({ ...options(scratch()), assign: async o => { asked.push(o.plan + ' ' + o.id + ' ' + o.use); return { task: 't3' } } })
+    expect(await e.assign!({ plan: '.pace/plan.json', id: 'draw', title: 'Draw', brief: 'b', use: 'impl' })).toEqual({ task: 't3' })
+    expect(asked).toEqual(['.pace/plan.json draw impl'])
+    expect(nodeEngine(options(scratch())).assign).toBe(undefined)
+  })
   test('a host that cannot spawn a subagent denies it, so a fan-out starts none and goes on', async () => {
     const r = await nodeEngine(options(scratch())).spawnAgent({ prompt: 'p', description: 'd', model: 'm' })
     expect(typeof r?.deny).toBe('string')

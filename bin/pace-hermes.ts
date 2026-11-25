@@ -26,7 +26,8 @@ import { appendLog, pruneLog, readFeeds, writeFeed } from '../adapters/log.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
 import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
-import { answerBoardSpawn, boardReading, tellBoard } from '../adapters/board-port.ts'
+import { answerBoardSpawn, assignBoard, boardReading, tellBoard } from '../adapters/board-port.ts'
+import { nodeReapPort } from '../adapters/reap.ts'
 import { startBoardWake } from '../adapters/board-wake.ts'
 import { keepSteps, readSteps } from '../adapters/plan-steps.ts'
 import { planGuard, type PlanGuard } from '../adapters/plan-guard.ts'
@@ -157,6 +158,7 @@ function runOf(id: string, from?: Run): NonNullable<Session['run']> {
   const inner = nodeRunHost({
     cwd: s.cwd || process.cwd(),
     board: () => boardReading(who, s.cwd || process.cwd()),
+    assign: step => assignBoard(step, who, s.cwd || process.cwd(), Date.now(), { reap: nodeReapPort() }),
     // A prompt goes after the command's answer
     send: async text => { setTimeout(() => { const first = entry.protocol; entry.protocol = false; beginTurn(id); inject(id, first ? `${protocol()}\n\n${text}` : text); void entry.runner.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' }).catch(() => {}) }, 0) },
     say: () => {},

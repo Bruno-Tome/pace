@@ -1136,3 +1136,31 @@ describe('the person approves a spawn from pi', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 })
+
+
+describe('a plan step that goes to the fleet, in pi', () => {
+  test('/pace auto on a plan whose step is the fleet\'s: the step is delegated on the board and the agent it needs waits for the person, who is not asked by the model', async () => {
+    const h = home()
+    fleetWith(h, 8)
+    const root = repoWork()
+    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const mine = structuredClone(plan)
+    mine.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
+    const text = planText(mine)
+    mkdirSync(join(root, '.pace'))
+    writeFileSync(join(root, '.pace/plan.json'), text)
+    writeFileSync(join(root, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
+    const { pi, fire, pace, tools } = fakePi({ cwd: root })
+    extension(pi)
+    await pace('auto .pace/plan.json')
+    await fire('input', { source: 'extension' })
+    await tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'did it' })
+    await settle(fire, reply({ text: 'Done with one.' }))
+    await new Promise(r => setTimeout(r, 100))
+    const view = await callBoard(boardCall('pace_board', {}), { host: 'claude', provider: 'claude', session: 's-9', pane: '%2' }, root, Date.now(), { home: h })
+    expect(view.text).toContain('Two.')
+    expect(view.text).toContain('review')
+    await pace('auto off')
+    await fire('session_shutdown', { reason: 'quit' })
+  })
+})

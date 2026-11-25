@@ -392,3 +392,66 @@ test('the turns of the command override the plan\'s, the answer says so, and the
   const file = JSON.parse(w.files['/tmp/.pace/run.json']!)
   expect(file.log.map((l: { event: string; detail: string }) => [l.event, l.detail])).toContainEqual(['override', 'max turns: the plan says 300, the command 50'])
 })
+
+
+// A step of the plan that goes to the fleet is asked for through the Node bin, which can lock the board (bin/pace-board.ts): the answer is what the run waits on
+
+/** The Node bin as the engine runs it: what each start was given, and what it answers */
+function worldWithBin(on: any, answer: object) {
+  const starts: { argv: string[]; cwd?: string; stdin?: string }[] = []
+  const around = (event: string, ...rest: any[]) => {
+    const handler = rest.pop()
+    if (event !== 'process.run') return on(event, ...rest, handler)
+    return on(event, ...rest, async (_$: unknown, e: any) => {
+      if (e.argv[0] !== '/opt/node/bin/node') return handler(_$, e)
+      starts.push({ argv: e.argv, cwd: e.init?.cwd, stdin: e.init?.stdin })
+      return { value: { exitCode: 0, stdout: JSON.stringify(answer) + '\n', stderr: '' } }
+    })
+  }
+  return { starts, w: world(around) }
+}
+const fleetPlan = (() => {
+  const p = structuredClone(plan)
+  p.steps[1]!.agent = { where: 'fleet', use: 'impl', type: null, model: null, effort: null, host: null } as never
+  return planText(p)
+})()
+const fleetWorld = (on: any, answer: object) => {
+  const { starts, w } = worldWithBin(on, answer)
+  w.stored.prefs = { band: true, line: true, onboarded: true }
+  w.files['/tmp/.pace/plan.json'] = fleetPlan
+  w.files['/tmp/.pace/run.json'] = runText(ids.slice(0, 0), fleetPlan)
+  return { starts, w }
+}
+const assignsOf = (starts: { argv: string[]; stdin?: string }[]) => starts.filter(s => s.argv.some(a => a.endsWith('pace-board.ts'))).map(s => JSON.parse(s.stdin ?? '{}')).filter(p => p.assign)
+
+test('a step that is the fleet\'s is asked for through the Node bin once the step before it is done, and the run waits on the task the bin answers with', async ($, on) => {
+  const { starts, w } = fleetWorld(on, { ok: true, text: 'The plan step is the task t3.', assigned: { task: 't3' } })
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  const r: any = await call($, 'pace_step_done', { step: 1, evidence: 'wrote it' })
+  expect(String(r.result ?? r.deny)).toContain('Ticked step 1')
+  await turnEnds($, 'Done with one.')
+  await w.clock.advance(1)
+  const asked = assignsOf(starts)
+  expect(asked.length).toBe(1)
+  expect(asked[0].assign).toMatchObject({ plan: '.pace/plan.json', id: ids[1], title: plan.steps[1]!.title, use: 'impl' })
+  expect(asked[0].assign.brief).toContain('pace_report')
+  expect(asked[0].who).toMatchObject({ host: 'claude', provider: 'claude', session: 'session-a' })
+  expect(asked[0].cwd).toBe('/tmp')
+  // The run waited on the task t3 (a wait on the board, which this world cannot read: it is cleared, and the run goes on with the step handed over)
+  expect(runOf(w).run).toMatchObject({ waitSeq: 1, fleet: { id: ids[1], asked: true, answered: true } })
+  expect(runOf(w).run.last.prompt).toContain('was handed to the fleet')
+})
+
+test('a refusal the bin answers with parks the step with its reason', async ($, on) => {
+  const { starts, w } = fleetWorld(on, { ok: false, text: 'The plan step could not go to the fleet: the fleet is at its most: 4 agents. Nothing was changed.', assigned: { refused: 'the fleet is at its most: 4 agents' } })
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await w.clock.advance(1)
+  await call($, 'pace_step_done', { step: 1, evidence: 'wrote it' })
+  await turnEnds($, 'Done with one.')
+  await w.clock.advance(1)
+  expect(assignsOf(starts).length).toBe(1)
+  expect(runOf(w).run).toMatchObject({ phase: 'parked', block: { why: 'the fleet is at its most: 4 agents' } })
+})

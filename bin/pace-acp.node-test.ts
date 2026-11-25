@@ -297,11 +297,17 @@ describe('pace between an ACP client and an agent', () => {
 
 describe('a plan file in ACP, past its first read', () => {
   /** The proxy on a plan file (two steps) whose run file has its own count of ticks; the pace tools' server is started as the agent would, and a call on it answered */
-  async function planRun(ticks: number, agentEnv: (dir: string, text: string) => Record<string, string> = () => ({}), own = false) {
+  async function planRun(ticks: number, agentEnv: (dir: string, text: string) => Record<string, string> = () => ({}), own = false, fleetStep = false) {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
     const { plan } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
     // The models the agent behind the proxy offers are its own ids, which a plan may name
     if (own) plan.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
+    // The second step is the fleet's, in a repository whose home has a fleet with the template it names
+    if (fleetStep) {
+      plan.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
+      fleetWith(dir, 8)
+      for (const a of [['init', '-q', '-b', 'trunk'], ['add', '.'], ['commit', '-q', '--allow-empty', '-m', 'x']]) execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...a], { cwd: dir, stdio: 'ignore' })
+    }
     const text = planText(plan)
     mkdirSync(join(dir, '.pace'))
     writeFileSync(join(dir, '.pace/plan.json'), text)
@@ -404,6 +410,21 @@ describe('a plan file in ACP, past its first read', () => {
       await new Promise(res => setTimeout(res, 1200))
       expect(readFileSync(join(r.dir, '.pace/plan.json'), 'utf8')).toBe(theirs)
       expect(exists(r.dir, '.pace/plan.json.rejected')).toBe(false)
+    } finally { r.stop() }
+  })
+
+  test('a step that is the fleet\'s is delegated on the board when the step before it is done, and the agent it needs waits for the person', async () => {
+    const r = await planRun(0, undefined, false, true)
+    try {
+      await r.until(() => r.runFile().rev > 1)
+      expect(await r.call('pace_step_done', { step: 1, evidence: 'did it' })).toContain('Ticked step 1')
+      await r.until(() => r.runFile().steps['read-the-feed'].state === 'done')
+      // A turn ends, and the driver looks at the next step
+      r.send(ask(4, 'carry on'))
+      const board = () => callBoard((() => { const b = boardCallOf('pace_board', {}); if (!('call' in b)) throw new Error(b.result.text); return b.call })(), { host: 'claude', provider: 'claude', session: 's-9', pane: '%2' }, r.dir, Date.now(), { home: r.dir })
+      let text = ''
+      for (let t = 0; t < 100 && !text.includes('Draw the band'); t++) { text = (await board()).text; await new Promise(x => setTimeout(x, 50)) }
+      expect(text).toContain('Draw the band')
     } finally { r.stop() }
   })
 

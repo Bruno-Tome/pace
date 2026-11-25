@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { boardCallOf, type BoardToolCall } from '../core/api.ts'
-import { answerBoardSpawn, boardReading, callBoard, tellBoard, whereIs } from './board-port.ts'
+import { answerBoardSpawn, assignBoard, boardReading, callBoard, tellBoard, whereIs } from './board-port.ts'
 import type { ReapPort } from './reap.ts'
 import type { SpawnPort } from './spawn.ts'
 import { defaultFleet } from '../core/fleetfile.ts'
@@ -253,6 +253,15 @@ describe('a board call looks at the machine first, when the host asks for it', (
     expect(status(root, 'a-claude-1')).toBe('gone')
   })
 
+  test('a plan step asked for looks at the machine as a call does, before the fleet is asked', async () => {
+    const root = repo()
+    await callBoard(call('pace_say', { to: 'all', body: 'register me' }), OTHER, root, 1000)
+    const { port } = tmuxPort(() => listing('%4'))
+    const h = realpathSync(mkdtempSync(join(tmpdir(), 'pace-home-')))
+    await assignBoard({ plan: '.pace/plan.json', id: 'x', title: 'X', brief: 'b', use: 'review' }, WHO, root, 2000, { home: h, reap: port })
+    expect(status(root, 'a-claude-1')).toBe('gone')
+  })
+
   test('only every fifteen seconds for a repo, and never without the host\'s port', async () => {
     const root = repo()
     const { port, asked } = tmuxPort(() => listing('%4'))
@@ -274,5 +283,54 @@ describe('a board call looks at the machine first, when the host asks for it', (
     await callBoard(call('pace_say', { to: 'all', body: 'first' }), WHO, root, 500)
     const r = await callBoard(call('pace_say', { to: 'all', body: 'hello' }), WHO, root, 1000, { reap: port })
     expect(r.ok).toBe(true)
+  })
+})
+
+
+describe('a plan step goes to the fleet on a Node host', () => {
+  const CLAUDE = { host: 'claude', provider: 'claude', session: 's-9', pane: '%2' }
+  function home(): string {
+    const h = realpathSync(mkdtempSync(join(tmpdir(), 'pace-home-')))
+    const f = defaultFleet()
+    f.templates.review = { host: 'claude', role: 'reviewer', model: null, effort: null, instructions: '', cwd: 'repo', worktree: null, capabilities: [], maxTurns: 20 }
+    mkdirSync(dirname(join(h, MACHINE_FLEET_FILE)), { recursive: true })
+    writeFileSync(join(h, MACHINE_FLEET_FILE), JSON.stringify(f))
+    return h
+  }
+  const fakePort = () => {
+    const calls: string[] = []
+    const port: SpawnPort = {
+      addWorktree: () => { calls.push('worktree'); return { ok: true } },
+      openWindow: o => { calls.push('window ' + o.cwd); return { ok: true, pane: '%31' } },
+      closePane: p => { calls.push('close ' + p) },
+    }
+    return { port, calls }
+  }
+  const step = (use: string) => ({ plan: '.pace/plan.json', id: 'review-it', title: 'Review it', brief: 'Review the band.', use })
+
+  test('under an auto harness the step is a task on the board for the role, an agent is started through the port, and the answer is the task', async () => {
+    const root = repo(), h = home(), { port, calls } = fakePort()
+    const r = await assignBoard(step('review'), CLAUDE, root, 1000, { home: h, port, mode: 'auto' })
+    expect('task' in r).toBe(true)
+    expect(calls).toEqual(['window ' + root])
+    const view = await callBoard(call('pace_board', {}), CLAUDE, root, 2000, { home: h, port })
+    expect(view.text).toContain('Review it')
+    expect(view.text).toContain('a-claude-2')
+  })
+
+  test('a host that cannot say its mode asks: the spawn is the answer, the task is on the board, and nothing is started', async () => {
+    const root = repo(), h = home(), { port, calls } = fakePort()
+    const r = await assignBoard(step('review'), CLAUDE, root, 1000, { home: h, port })
+    expect('spawn' in r).toBe(true)
+    expect(calls).toEqual([])
+    const view = await callBoard(call('pace_board', {}), CLAUDE, root, 2000, { home: h, port })
+    expect(view.text).toContain('Review it')
+  })
+
+  test('a template the fleet does not have is refused, and nothing is started or left on the board', async () => {
+    const root = repo(), h = home(), { port, calls } = fakePort()
+    const r = await assignBoard(step('nope'), CLAUDE, root, 1000, { home: h, port, mode: 'auto' })
+    expect('refused' in r && r.refused.includes('nope')).toBe(true)
+    expect(calls).toEqual([])
   })
 })

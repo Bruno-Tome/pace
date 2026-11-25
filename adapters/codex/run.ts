@@ -8,9 +8,10 @@ import { existsSync } from 'node:fs'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 
-import { patchPlan, tickPlan, type PlanIO, type Ticker, idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem } from '../../core/api.ts'
+import { boardtools, patchPlan, planState, tickPlan, type PlanIO, type Ticker, idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem } from '../../core/api.ts'
 import { isJsonPlan } from '../../core/paths.ts'
-import { boardReading, type Session } from '../board-port.ts'
+import { assignBoard, boardReading, type Session } from '../board-port.ts'
+import { nodeReapPort } from '../reap.ts'
 import type { PaceFeed } from '../../core/host.ts'
 import { snapshotOf } from '../../core/model.ts'
 import { roomOf, type Room } from '../../core/throttle.ts'
@@ -73,6 +74,14 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
         case 'tick': {
           const r = await tickPlan(io, run.plan, fx.index, { at: Date.now(), evidence: fx.evidence ?? 'ticked by pace', by: who }, fx.substep).catch(e => ({ ok: false as const, why: String(e) }))
           if (!r.ok && isJsonPlan(run.plan)) refused.push(`pace: step ${fx.index + 1} was not ticked: ${r.why}`)
+          break
+        }
+        case 'assign': {
+          // A plan step for the fleet: the board is asked in this hook, and what comes of it is the run's next event (the task it waits on, the spawn that waits for the person, or a refusal that parks the step)
+          const planned = (await planState(io, fx.plan).catch(() => null))?.steps.find(x => x.id === fx.id)
+          const brief = boardtools.assignBrief(fx.plan, fx.id, fx.title, planned)
+          const answer: boardtools.Assigned = await assignBoard({ plan: fx.plan, id: fx.id, title: fx.title, brief, use: fx.use }, codexWho(), cwd, Date.now(), { reap: nodeReapPort() }).catch((err: unknown) => ({ refused: err instanceof Error ? err.message : String(err) }))
+          queue.unshift({ at: Date.now(), kind: 'assigned', id: fx.id, ...answer })
           break
         }
         default: break

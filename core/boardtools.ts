@@ -2,7 +2,7 @@
 // one transition of core/board.ts, and a read), so the same rules run on a Node host that writes the file under its lock and on one that goes through another process. A call is the caller's registration (a
 // heartbeat: found again by its host and session, or numbered after the highest on the board) and its transition in one write; a call that is refused changes nothing, not even the registration.
 
-import { asks, claim, decideSpawn, delegate, heartbeat, inbox, read, report, requestSpawn, say, type AgentInfo, type Board, type Message, type Next, type Refused } from './board.ts'
+import { asks, cancel, claim, decideSpawn, delegate, heartbeat, inbox, read, report, requestSpawn, say, type AgentInfo, type Board, type Message, type Next, type Refused } from './board.ts'
 import type { Fleet } from './fleetfile.ts'
 import { canSpawn, type ChildMode, type HostMode, type SpawnDecision, type SpawnRoom } from './spawn.ts'
 import type { Loaded } from './sealedfile.ts'
@@ -268,8 +268,28 @@ const waitOn = (item: object) => 'pace_wait ' + JSON.stringify({ items: [{ ...it
  * nothing, not even the caller's registration; the other two record the request: approved by policy and carried out where the harness approves, left pending for the user where it asks.
  */
 async function spawnTool(call: Extract<BoardToolCall, { tool: 'pace_spawn' }>, who: Caller, port: BoardPort): Promise<ToolResult> {
+  const r = await spawnCore(call, who, port)
+  switch (r.kind) {
+    case 'said': return r.result
+    case 'reuse': return ok(r.agent + ' is idle in the role ' + r.role + ': hand it the work with pace_delegate (to: ' + r.agent + ') instead of starting another.')
+    case 'ask': return ok(r.spawn + ' waits for the user: the harness asks, so they are asked and it starts once they approve. Wait for it with ' + waitOn({ kind: 'spawn', spawn: r.spawn }) + '.')
+    case 'started':
+      return ok('Started ' + r.agent + ' (' + r.role + ') in pane ' + r.pane + ' for ' + r.spawn + '. ' +
+        (call.task ? 'It takes ' + call.task + ' with pace_claim' + (r.mine ? '; wait for it with ' + waitOn({ kind: 'delegated', task: call.task }) + '.' : '.') : 'Give it work with pace_delegate (to: ' + r.agent + ') or pace_say.'))
+  }
+}
+
+/** What a request for an agent came to: a refusal or a failure in the words the tool says it, an idle agent to use instead, a spawn left for the person, or an agent started */
+type Spawned =
+  | { kind: 'said'; result: ToolResult }
+  | { kind: 'reuse'; agent: string; role: string }
+  | { kind: 'ask'; spawn: string }
+  | { kind: 'started'; spawn: string; agent: string; pane: string; role: string; mine: boolean }
+
+async function spawnCore(call: Extract<BoardToolCall, { tool: 'pace_spawn' }>, who: Caller, port: BoardPort): Promise<Spawned> {
+  const said = (result: ToolResult): Spawned => ({ kind: 'said', result })
   const side = port.spawning
-  if (!side) return refused('This host cannot start agents')
+  if (!side) return said(refused('This host cannot start agents'))
   const fleet = await side.fleet()
   const template = fleet.templates[call.use]
   const provider = template ? fleet.hosts[template.host]?.provider : undefined
@@ -296,18 +316,53 @@ async function spawnTool(call: Extract<BoardToolCall, { tool: 'pace_spawn' }>, w
   })
   const decision = got.decision
   if (!r.ok) {
-    if (decision.kind === 'reuse') return ok(decision.agent + ' is idle in the role ' + template!.role + ': hand it the work with pace_delegate (to: ' + decision.agent + ') instead of starting another.')
-    return failure(r)
+    if (decision.kind === 'reuse') return { kind: 'reuse', agent: decision.agent, role: template!.role }
+    return said(failure(r))
   }
-  if (decision.kind === 'ask') {
-    return ok(got.id + ' waits for the user: the harness asks, so they are asked and it starts once they approve. Wait for it with ' + waitOn({ kind: 'spawn', spawn: got.id }) + '.')
-  }
-  if (decision.kind !== 'spawn') return refused('pace_spawn decided nothing')
+  if (decision.kind === 'ask') return { kind: 'ask', spawn: got.id }
+  if (decision.kind !== 'spawn') return said(refused('pace_spawn decided nothing'))
   const done = await side.carryOut(got.id, decision.mode)
-  if (!done.ok) return { ok: false, text: sentence(got.id + ' was approved and could not be carried out: ' + done.why) }
-  const mine = call.task !== undefined && r.board.tasks[call.task]?.from === got.me
-  return ok('Started ' + done.agent + ' (' + template!.role + ') in pane ' + done.pane + ' for ' + got.id + '. ' +
-    (call.task ? 'It takes ' + call.task + ' with pace_claim' + (mine ? '; wait for it with ' + waitOn({ kind: 'delegated', task: call.task }) + '.' : '.') : 'Give it work with pace_delegate (to: ' + done.agent + ') or pace_say.'))
+  if (!done.ok) return said({ ok: false, text: sentence(got.id + ' was approved and could not be carried out: ' + done.why) })
+  return { kind: 'started', spawn: got.id, agent: done.agent, pane: done.pane, role: template!.role, mine: call.task !== undefined && r.board.tasks[call.task]?.from === got.me }
+}
+
+/** What an agent is told of a plan step it is delegated */
+export function assignBrief(plan: string, id: string, title: string, step: { text: string; substeps?: readonly { title: string }[] } | undefined): string {
+  const subs = step?.substeps?.length ? '\nSub-steps, each one done when its work is:\n' + step.substeps.map(x => '- ' + x.title).join('\n') : ''
+  return (step?.text ?? title) + subs + '\n\nThis is step ' + id + ' of the plan ' + plan + '. Claim the task, do the work in your own worktree, and say what you did with pace_report (state review when it is ready for the run to check, failed when you cannot).'
+}
+
+/** What asking the fleet for a step of a plan came to: the task it was delegated as, the spawn that waits for the person (the task is on the board and the agent takes it once started), or why it could not go */
+export type Assigned = { task: string } | { spawn: string } | { refused: string }
+
+/**
+ * A plan step goes to the fleet: it is delegated to the role of the template it is started as (a task for the step, so that what comes back is the task's), and an agent is asked for it as pace_spawn
+ * does (canSpawn decides, the harness's mode says whether the person is asked). An idle agent of the role takes the task and none is started. A refusal, and an agent that could not be started, cancel the
+ * task made for them: no task is left open for an agent that will not come.
+ */
+export async function assignTool(a: { plan: string; id: string; title: string; brief: string; use: string }, who: Caller, port: BoardPort): Promise<Assigned> {
+  const side = port.spawning
+  if (!side) return { refused: 'this host cannot start agents' }
+  const template = (await side.fleet()).templates[a.use]
+  if (!template) return { refused: 'the fleet has no template ' + a.use }
+  const made = await port.update(b => {
+    const place = placeOf(b, who)
+    const hb = heartbeat(b, { at: who.now, agent: place.id, info: place.info })
+    if (!hb.ok) return hb
+    return delegate(hb.board, { at: who.now, from: place.id, title: a.title, brief: a.brief, role: template.role, step: { plan: a.plan, id: a.id } })
+  })
+  if (!made.ok || made.id === undefined) return { refused: made.ok ? 'the board made no task' : made.error }
+  const task = made.id
+  const undo = async (why: string): Promise<Assigned> => {
+    await port.update(b => cancel(b, { at: who.now, by: null, task }))
+    return { refused: why }
+  }
+  const s = await spawnCore({ tool: 'pace_spawn', use: a.use, why: 'for the plan step ' + a.title, task }, who, port)
+  switch (s.kind) {
+    case 'said': return undo(s.result.text.replace(NOTHING, '').replace(/[.\s]+$/, ''))
+    case 'ask': return { spawn: s.spawn }
+    default: return { task }
+  }
 }
 
 /** What an inbox call answers: the protocol first, so that it is read before the words it is about, then each message, and how many are left */

@@ -3,7 +3,7 @@
 // and a recall takes it back); a timer, a probe or the Check that finishes comes back as an event through `dispatch`. No Node here: the engine's clock does the timing.
 
 import type { BoardReading, Effect, Run, RunEvent, RunHost, Timer, ToolResult, WaitItem } from '../core/api.ts'
-import { checkOfRun, describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
+import { boardtools, checkOfRun, describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
 import type { Check } from '../core/checks.ts'
 import { isJsonPlan } from '../core/paths.ts'
 import { patchPlan, planState, runFileOf, tickPlan, type PlanIO, type Ticker } from '../core/planread.ts'
@@ -46,6 +46,8 @@ export type RunEngine = {
   /** The board as a wait on it reads it, for the session that waits (adapters/board-port.ts's readingOf over the store, or the same through the engine's files); none: the host cannot read the board, and a wait on it is cleared, saying so */
   board?(): Promise<BoardReading | null>
   spawnAgent(o: { prompt: string; description: string; model: string }): Promise<{ agentId?: string; deny?: unknown } | null>
+  /** Asks the fleet for a step of the plan (the brief is what the agent is told): the task it was delegated as, the spawn that waits for the person, or why it could not go (adapters/board-port.ts's assignBoard on Node, bin/pace-board.ts for Claude Code); none: the host cannot, and the run asks again after a while */
+  assign?(o: { plan: string; id: string; title: string; brief: string; use: string }): Promise<boardtools.Assigned>
 }
 
 /** What the host needs of the hooks around it */
@@ -197,6 +199,14 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       }
       // Not awaited: the event comes back through the run's queue, which is waiting on this effect
       void emit(at => ({ at, kind: 'agents', ids, started }))
+    },
+    async assign(plan, id, title, use) {
+      if (!eng.assign) return
+      const step = (await planState(io, plan).catch(() => null))?.steps.find(x => x.id === id)
+      const brief = boardtools.assignBrief(plan, id, title, step)
+      const answer: boardtools.Assigned = await eng.assign({ plan, id, title, brief, use }).catch((e: unknown) => ({ refused: e instanceof Error ? e.message : String(e) }))
+      // Not awaited: the event comes back through the run's queue, which is waiting on this effect
+      void emit((at): RunEvent => ({ at, kind: 'assigned', id, ...answer }))
     },
     toast: text => eng.toast(text),
   }

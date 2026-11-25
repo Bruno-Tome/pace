@@ -24,7 +24,7 @@ import { isJsonPlan } from '../../core/paths.ts'
 import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line } from '../../core/view.ts'
 import { showInSplit } from '../tmux.ts'
 import { stepsOf, planState, type PlanState, HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
-import { answerBoardSpawn, boardReading, callBoard, tellBoard, type Session } from '../board-port.ts'
+import { answerBoardSpawn, assignBoard, boardReading, callBoard, tellBoard, type Session } from '../board-port.ts'
 import { nodeReapPort } from '../reap.ts'
 import { startBoardWake } from '../board-wake.ts'
 import { nodeRunHost } from '../run-host.ts'
@@ -355,6 +355,7 @@ export default function pace(pi: Pi): void {
       say: text => { if (!muted) (last ?? ctx).ui.notify(`pace: ${text}`, 'info') },
       wrote: (path, text) => g.wrote(path, text),
       board: () => boardReading(boardWho(), (last ?? ctx).cwd),
+      assign: step => assignBoard(step, boardWho(), (last ?? ctx).cwd, Date.now(), { reap: nodeReapPort() }),
     }, {
       run: () => rn!.state(),
       save: async r => { setAuto(last ?? ctx, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
