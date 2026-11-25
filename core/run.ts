@@ -93,6 +93,8 @@ const otherGoalsPass = (s: Run, revision: number, ticks: number, allDone: boolea
 /** The ids of the checks other than the goal's that are running now */
 const extrasRunning = (s: Run): string[] => { const goal = goalCheck(s)?.id; return Object.entries(s.checks ?? {}).filter(([id, st]) => st.running && id !== goal).map(([id]) => id) }
 /** Whether any Check is out: the goal's, with its marker, or another's, in its state */
+/** Whether a check other than the goal's that gates the goal is running: the run waits for it as it does for the goal's own, and the pass of the one that ended first wakes nobody */
+const goalExtraOut = (s: Run): boolean => extrasRunning(s).some(id => (s.planChecks ?? []).find(c => c.id === id)?.gate === 'goal')
 const checkOut = (s: Run): boolean => !!s.check || extrasRunning(s).length > 0
 /** The plan's revision and ticks as the run last saw them, for a check that starts where no event carries them */
 const seenOf = (s: Run): { revision: number; ticks: number } => s.seen ?? { revision: 0, ticks: s.done }
@@ -316,7 +318,7 @@ function proceed(s: Run, room: Room, at: number, fx: Effect[], t?: { running: bo
     fx.push({ kind: 'arm', timer: 'hold', at: room.hold.until }, toast('Auto mode holding until ' + clockAt(room.hold.until, room.hold.until - at >= 86400_000) + '. ' + room.hold.why))
     return { ...s, phase: 'held', hold: { until: room.hold.until, why: room.hold.why } }
   }
-  if (s.wait || s.check) return { ...s, phase: 'waiting' }
+  if (s.wait || s.check || goalExtraOut(s)) return { ...s, phase: 'waiting' }
   if (t?.running) {
     // Work still running reports by starting a turn of its own; pace checks in after a while, in case it hung without reporting
     const until = at + WAIT_CHECK
@@ -873,7 +875,7 @@ function advance(s: Run, e: RunEvent, room: Room, fx: Effect[], stoppedMode?: Ru
         return startCheck(ran, fx, check, e.current, e.ticks ?? ran.done, at)
       }
       // On a plan file a pass with a step reopened while it ran is no failure and not the goal reached: the work goes on, and the last tick starts the Check again
-      if (e.result === 'pass') return wakeWith(ran, detail)
+      if (e.result === 'pass') return wakeWith(ran, goalExtraOut(ran) ? undefined : detail)
       const streak = checks[check.id]!.streak
       if (owed.parked) {
         const why = 'The goal\'s check ' + streakText(e.result, streak) + ': ' + (e.output?.trim().split('\n').pop() ?? e.result)

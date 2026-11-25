@@ -315,6 +315,18 @@ describe('the goal is reached when every check gated on the goal has passed on t
     expect(fileProblems({ ...last.state, mode: 'ultra' }, [G1, G2]).problems).toEqual([])
   })
 
+  test('while another goal check is still out the run waits for it: the pass of one wakes nobody and sends nothing, in either order, and the run goes on waiting for the last', () => {
+    const idle = play([{ ...ULTRA_START, checks: [G1, G2] }, PACE_TURN, TICK(3, NEARLY, 2), END]).state
+    for (const id of [undefined, 'g2']) {
+      const first = end(idle, id)
+      expect(first.state.phase).toBe('waiting')
+      expect(sent(first.effects)).toEqual([])
+      expect(first.state.wake ?? []).toEqual([])
+      const last = end(first.state, id === undefined ? 'g2' : undefined)
+      expect(last.state.phase).toBe('done')
+    }
+  })
+
   test('a goal check that failed keeps the run from ending, in either order', () => {
     const failedFirst = end(end(setup().state, 'g2', 'fail').state, undefined)
     expect(failedFirst.state.phase).not.toBe('done')
