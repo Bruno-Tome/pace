@@ -26,6 +26,8 @@ import { answerPrompt, fromAgent, fromClient, PROXY_START, sendPrompt, setOption
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
 import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
+import { boardReading } from '../adapters/board-port.ts'
+import { startBoardWake } from '../adapters/board-wake.ts'
 import { keepSteps, readSteps } from '../adapters/plan-steps.ts'
 import { planGuard, type PlanGuard } from '../adapters/plan-guard.ts'
 import { readingNow } from '../adapters/antigravity/server.ts'
@@ -147,6 +149,15 @@ const MCP_KEY = `acp-${process.pid}`
 const mcp: McpServer = { name: 'pace', command: process.execPath, args: [join(import.meta.dirname, 'pace-mcp.ts')], env: [{ name: 'PACE_MCP_DIR', value: MCP_DIR }, { name: 'PACE_MCP_KEY', value: MCP_KEY }, { name: 'PACE_HOST', value: host }, { name: 'PACE_PROVIDER', value: provider }, ...(process.env.TMUX_PANE ? [{ name: 'TMUX_PANE', value: process.env.TMUX_PANE }] : [])] }
 let runSession: string | null = null
 
+/** Who the board knows this proxy's agent as: the same host, provider and pane as the tools' server above registers under (adapters/mcp/session.ts atOf: no session here) */
+const who = { host, provider, session: null, pane: process.env.TMUX_PANE || null }
+/** The session a board message wakes: the run's, or else the one that began last (the board knows one agent for all the sessions here) */
+let latest: string | null = null
+const wakeTarget = () => runSession ?? latest
+const wakes = new Map<string, ReturnType<typeof startBoardWake>>()
+/** A session is idle when no prompt of it, the person's or pace's, waits for its end */
+const idleSession = (session: string) => !Object.values(state.pending).includes(session)
+
 const textOf = (path: string): string => { try { return readFileSync(path, 'utf8') } catch { return '' } }
 const absolute = (session: string, p: string) => (p.startsWith('/') ? p : join(sessions.get(session)?.cwd ?? '', p))
 const modelOf = (session: string) => state.options[session]?.model?.current
@@ -172,6 +183,7 @@ function runnerOf(session: string, from?: Run): { runner: Runner; applied: { n: 
   }
   const inner = nodeRunHost({
     cwd: sessions.get(session)?.cwd ?? process.cwd(),
+    board: () => boardReading(who, sessions.get(session)?.cwd ?? process.cwd()),
     // A prompt goes after the command's answer: the client's `/pace` turn ends first
     send: async text => { setTimeout(() => { const first = entry.protocol; entry.protocol = false; beginTurn(session); prompt(session, first ? `${entry.runner.state().ultra ? ultraProtocol() : protocol()}\n\n${text}` : text); void entry.runner.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' }).catch(() => {}) }, 0) },
     say: () => {},
@@ -286,7 +298,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     const c = out.command
     void paceCommand(c.session, c.args).then(text => answerPrompt(c.session, c.id, text).forEach(toClient))
   }
-}).on('close', () => agent.stdin.end())
+}).on('close', () => { wakes.forEach(w => w.stop()); agent.stdin.end() })
 
 createInterface({ input: agent.stdout }).on('line', line => {
   let m: Rpc
@@ -297,11 +309,16 @@ createInterface({ input: agent.stdout }).on('line', line => {
   for (const e of out.meter) {
     if (e.kind === 'session') {
       sessions.set(e.session, { cwd: e.cwd, feed: null })
+      latest = e.session
+      const s = e.session
+      wakes.get(s)?.stop()
+      wakes.set(s, startBoardWake({ who, cwd: e.cwd, idle: () => wakeTarget() === s && idleSession(s), wake: text => prompt(s, text), ...(Number(process.env.PACE_BOARD_WAKE_MS) ? { every: Number(process.env.PACE_BOARD_WAKE_MS) } : {}) }))
       void record(e.session, {})
     }
     if (e.kind === 'usage') void record(e.session, { spent: e.spent, context: e.context })
   }
-  if (out.turnEnd) void afterTurn(out.turnEnd.session, out.turnEnd.answer, out.turnEnd.stopReason).catch(() => {})
+  // A message that came in the turn wakes the session as the turn ends, not at the next poll
+  if (out.turnEnd) void afterTurn(out.turnEnd.session, out.turnEnd.answer, out.turnEnd.stopReason).catch(() => {}).then(() => { const t = wakeTarget(); if (t) void wakes.get(t)?.check() })
 })
 
 agent.on('exit', code => process.exit(code ?? 0))

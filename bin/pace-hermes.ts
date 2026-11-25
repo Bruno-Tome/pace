@@ -26,13 +26,15 @@ import { appendLog, pruneLog, readFeeds, writeFeed } from '../adapters/log.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
 import { fileHost, pump } from '../adapters/mcp/state.ts'
 import { nodeRunHost } from '../adapters/run-host.ts'
+import { boardReading } from '../adapters/board-port.ts'
+import { startBoardWake } from '../adapters/board-wake.ts'
 import { keepSteps, readSteps } from '../adapters/plan-steps.ts'
 import { planGuard, type PlanGuard } from '../adapters/plan-guard.ts'
 import { liveFeeds, openView } from '../adapters/views.ts'
 
 type Mode = 'session' | 'bot'
 /** A Hermes session: where it runs, the quota it spends now, and its feed on each quota it has spent, so a move between Claude and ChatGPT keeps both */
-type Session = { cwd: string; mode: Mode; key?: string; provider?: PaceProvider; feed: PaceFeed | null; feeds: Map<PaceProvider, PaceFeed>; prompted: number; run?: { runner: Runner; applied: { n: number }; protocol: boolean; kept: ReturnType<typeof keepSteps>; filed: ReturnType<typeof fileHost>; guard: PlanGuard } }
+type Session = { cwd: string; mode: Mode; key?: string; provider?: PaceProvider; feed: PaceFeed | null; feeds: Map<PaceProvider, PaceFeed>; prompted: number; busy?: boolean; run?: { runner: Runner; applied: { n: number }; protocol: boolean; kept: ReturnType<typeof keepSteps>; filed: ReturnType<typeof fileHost>; guard: PlanGuard } }
 
 const home = homedir()
 const sessions = new Map<string, Session>()
@@ -113,7 +115,19 @@ function setAuto(id: string, auto: PaceFeed['snapshot']['auto'] | null): void {
 }
 
 /** A prompt for the plugin to send into the session, or the bot's chat */
-const inject = (id: string, text: string) => say({ method: '_pace/inject', params: { session: id, ...(sessionOf(id).key ? { key: sessionOf(id).key } : {}), text } })
+const inject = (id: string, text: string) => { sessionOf(id).busy = true; say({ method: '_pace/inject', params: { session: id, ...(sessionOf(id).key ? { key: sessionOf(id).key } : {}), text } }) }
+
+/** Who the board knows this bridge's agent as: the same host, provider and pane as the tools' server (key hermes) registers under (adapters/mcp/session.ts atOf: no session here) */
+const who = { host: 'hermes', provider: 'hermes', session: null, pane: process.env.TMUX_PANE || null }
+/** The session a board message wakes: the run's, or else the one last begun or prompted (the board knows one agent for all the sessions here) */
+let latest: string | null = null
+const wakes = new Map<string, ReturnType<typeof startBoardWake>>()
+
+/** A session's wake: idle once its turn (the person's, or one pace injected) has ended */
+function watch(id: string): void {
+  wakes.get(id)?.stop()
+  wakes.set(id, startBoardWake({ who, cwd: sessionOf(id).cwd || process.cwd(), idle: () => (runSession ?? latest) === id && !sessionOf(id).busy, wake: text => inject(id, text), ...(Number(process.env.PACE_BOARD_WAKE_MS) ? { every: Number(process.env.PACE_BOARD_WAKE_MS) } : {}) }))
+}
 
 /** pace's tools' server (bin/pace-mcp.ts) shares the run through this folder and key, which Hermes's config names: one run at a time is served */
 const MCP_DIR = join(home, '.local/state/pace/mcp')
@@ -139,6 +153,7 @@ function runOf(id: string, from?: Run): NonNullable<Session['run']> {
   const room = () => roomOf(snapshotOf(s.feed?.snapshot ?? ({} as PaceFeed['snapshot']), Date.now()), undefined, s.feed?.snapshot.auto ? roomRunOf(s.feed.snapshot.auto) : {})
   const inner = nodeRunHost({
     cwd: s.cwd || process.cwd(),
+    board: () => boardReading(who, s.cwd || process.cwd()),
     // A prompt goes after the command's answer
     send: async text => { setTimeout(() => { const first = entry.protocol; entry.protocol = false; beginTurn(id); inject(id, first ? `${protocol()}\n\n${text}` : text); void entry.runner.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' }).catch(() => {}) }, 0) },
     say: () => {},
@@ -234,11 +249,16 @@ createInterface({ input: process.stdin }).on('line', line => {
         s.cwd = String(p.cwd ?? s.cwd)
         s.mode = p.mode === 'bot' ? 'bot' : 'session'
         if (typeof p.key === 'string' && p.key) s.key = p.key
+        latest = id
+        watch(id)
         break
       }
       case 'session/prompt': {
         const s = sessionOf(id)
         s.prompted += 1
+        s.busy = true
+        latest = id
+        if (!wakes.has(id)) watch(id)
         // Before the agent's turn on it begins
         beginTurn(id)
         if (s.provider) record(id)
@@ -281,10 +301,15 @@ createInterface({ input: process.stdin }).on('line', line => {
         for (const [sid, s] of sessions) if (s.provider === q) record(sid)
         break
       }
-      case 'turn_end': void afterTurn(id, String(p.answer ?? '')).catch(() => {}); break
+      case 'turn_end': {
+        sessionOf(id).busy = false
+        // A message that came in the turn wakes the session as the turn ends, not at the next poll
+        void afterTurn(id, String(p.answer ?? '')).catch(() => {}).then(() => { const t = runSession ?? latest; if (t) void wakes.get(t)?.check() })
+        break
+      }
       case '_pace/command': { const reply = m.id; void command(id, String(p.args ?? '')).then(t => say({ id: reply, result: { text: t } }), e => say({ id: reply, result: { text: `pace: ${(e as Error).message}` } })); break }
     }
   } catch (e) {
     if (m.id != null) say({ id: m.id, result: { text: `pace: ${(e as Error).message}` } })
   }
-}).on('close', () => process.exit(0))
+}).on('close', () => { wakes.forEach(w => w.stop()); process.exit(0) })

@@ -1,8 +1,8 @@
 // The ACP proxy end to end: a client's JSON-RPC in, a fake agent behind it, the feed and the answers out, in a scratch
 // home. Run by Node: `node --test bin/pace-acp.node-test.ts`.
 
-import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -15,6 +15,8 @@ import { sha256Hex } from '../core/account.ts'
 import { logFile } from '../core/log.ts'
 import { fakeTmux } from '../testing/fake-tmux.ts'
 import { readFeeds } from '../adapters/log.ts'
+import { boardCallOf, type BoardToolCall } from '../core/api.ts'
+import { callBoard } from '../adapters/board-port.ts'
 
 const BIN = join(import.meta.dirname, 'pace-acp.ts')
 
@@ -431,5 +433,78 @@ describe('a plan file in ACP, past its first read', () => {
       expect(JSON.parse(before).steps['read-the-feed'].state).toBe('todo')
       expect(r.runFile().steps['read-the-feed'].state).toBe('todo')
     } finally { r.stop() }
+  })
+})
+
+describe('a message on the board wakes the ACP session', () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
+  const call = (name: string, input: unknown): BoardToolCall => {
+    const r = boardCallOf(name, input)
+    if (!('call' in r)) throw new Error(r.result.text)
+    return r.call
+  }
+  // The identity the proxy's tools' server registers under: host and provider from the proxy's flags, no session, the pane
+  const ME = { host: 'codex', provider: 'codex', session: null, pane: null }
+  const OTHER = { host: 'pi', provider: 'pi', session: 'p-1', pane: null }
+  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+  const WAKE = 'pace: a message for you is on the board, from a-pi-2: read it with pace_inbox.'
+
+  async function live(env: Record<string, string> = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'pace-acp-repo-')))
+    git(root, 'init', '-q')
+    git(root, 'commit', '-q', '--allow-empty', '-m', 'x')
+    await callBoard(call('pace_say', { to: 'all', body: 'register me' }), ME, root, 1)
+    const child = spawn(process.execPath, [BIN, '--host', 'codex', '--provider', 'codex', '--', process.execPath, fakeAgent(dir)], { env: { ...process.env, HOME: dir, PACE_BOARD_WAKE_MS: '40', ...env } })
+    let out = ''
+    child.stdout.on('data', d => { out += d })
+    const send = (m: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
+    const got = async (id: number) => { for (let t = 0; t < 100 && !out.includes(`"id":${id},`); t++) await sleep(50) }
+    send({ id: 1, method: 'initialize', params: { protocolVersion: 1 } })
+    await got(1)
+    send({ id: 2, method: 'session/new', params: { cwd: root, mcpServers: [] } })
+    await got(2)
+    const prompts = () => { try { return readFileSync(join(dir, 'agent.log'), 'utf8').split('\n').filter(l => l.startsWith('session/prompt')) } catch { return [] } }
+    return { dir, root, send, got, prompts, stop: () => { child.stdin.end(); child.kill() } }
+  }
+  const tell = (root: string, body: string, at: number) => callBoard(call('pace_say', { to: 'a-codex-1', body }), OTHER, root, at)
+
+  test('an idle session is woken once with the wake text, and not told what the message says', async () => {
+    const s = await live()
+    try {
+      await tell(s.root, 'the secret words', 2)
+      for (let t = 0; t < 60 && !s.prompts().length; t++) await sleep(50)
+      expect(s.prompts().length).toBe(1)
+      expect(s.prompts()[0]).toContain(WAKE)
+      expect(s.prompts()[0]).not.toContain('secret')
+      await sleep(400)
+      expect(s.prompts().length).toBe(1)
+    } finally { s.stop() }
+  })
+
+  test('a turn under way is not spoken over: the wake comes as the turn ends, once', async () => {
+    const hold = join(tmpdir(), 'pace-acp-hold-' + Math.random().toString(36).slice(2))
+    const s = await live({ FAKE_HOLD: hold })
+    try {
+      s.send({ id: 3, method: 'session/prompt', params: { sessionId: 's1', prompt: [{ type: 'text', text: 'work' }] } })
+      for (let t = 0; t < 60 && !s.prompts().length; t++) await sleep(50)
+      await tell(s.root, 'hello', 2)
+      await sleep(400)
+      expect(s.prompts().length).toBe(1)
+      writeFileSync(hold, '')
+      for (let t = 0; t < 60 && s.prompts().length < 2; t++) await sleep(50)
+      expect(s.prompts().length).toBe(2)
+      expect(s.prompts()[1]).toContain(WAKE)
+      await sleep(400)
+      expect(s.prompts().length).toBe(2)
+    } finally { s.stop() }
+  })
+
+  test('a board with nothing on it wakes nothing', async () => {
+    const s = await live()
+    try {
+      await sleep(400)
+      expect(s.prompts()).toEqual([])
+    } finally { s.stop() }
   })
 })

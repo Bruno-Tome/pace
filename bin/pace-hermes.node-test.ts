@@ -1,8 +1,8 @@
 // The Hermes bridge end to end: the plugin's events in as JSON lines, the feed and the answers out, in a scratch home.
 // Run by Node: `node --test bin/pace-hermes.node-test.ts`.
 
-import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -14,6 +14,8 @@ import { readRunFile } from '../core/runfile.ts'
 import { sealed } from '../core/seal.ts'
 import { logFile } from '../core/log.ts'
 import { readFeeds } from '../adapters/log.ts'
+import { boardCallOf, type BoardToolCall } from '../core/api.ts'
+import { callBoard } from '../adapters/board-port.ts'
 import { accountId, sha256Hex } from '../core/account.ts'
 
 const KEY = '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff'
@@ -382,5 +384,63 @@ describe('a plan file in Hermes, past its first read', () => {
     expect(reply).toContain('$.v')
     expect(reply).not.toContain('Ticked')
     expect(f.runFile().steps['read-the-feed'].state).toBe('todo')
+  })
+})
+
+describe('a message on the board wakes the Hermes session', () => {
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
+  const call = (name: string, input: unknown): BoardToolCall => {
+    const r = boardCallOf(name, input)
+    if (!('call' in r)) throw new Error(r.result.text)
+    return r.call
+  }
+  // The identity the bridge's tools' server registers under (its key is hermes): host and provider hermes, no session, the pane
+  const ME = { host: 'hermes', provider: 'hermes', session: null, pane: null }
+  const OTHER = { host: 'pi', provider: 'pi', session: 'p-1', pane: null }
+  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+  const WAKE = 'pace: a message for you is on the board, from a-pi-2: read it with pace_inbox.'
+  const injects = (out: any[]) => out.filter(m => m.method === '_pace/inject')
+  const tell = (root: string, body: string, at: number) => callBoard(call('pace_say', { to: 'a-hermes-1', body }), OTHER, root, at)
+
+  async function repo(): Promise<string> {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'pace-hermes-repo-')))
+    git(root, 'init', '-q')
+    git(root, 'commit', '-q', '--allow-empty', '-m', 'x')
+    await callBoard(call('pace_say', { to: 'all', body: 'register me' }), ME, root, 1)
+    return root
+  }
+  const opened = (root: string) => ({ method: 'session/new', params: { session: 'h1', cwd: root, mode: 'session' } })
+  const env = { PACE_BOARD_WAKE_MS: '40' }
+
+  test('an idle session is woken once with the wake text, and not told what the message says', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const root = await repo()
+    const out = await bridge(dir, [opened(root), async ctx => { await tell(root, 'the secret words', 2); await ctx.until(injected(1)); await sleep(400) }], env, injected(1))
+    expect(injects(out).length).toBe(1)
+    expect(injects(out)[0].params).toMatchObject({ session: 'h1', text: WAKE })
+    expect(JSON.stringify(out)).not.toContain('secret')
+  })
+
+  test('a turn under way is not spoken over: the wake comes as the turn ends, once', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const root = await repo()
+    let during = -1
+    const out = await bridge(dir, [
+      opened(root),
+      { method: 'session/prompt', params: { session: 'h1' } },
+      async ctx => { await tell(root, 'hello', 2); await sleep(400); during = injects(ctx.out()).length },
+      { method: 'turn_end', params: { session: 'h1', answer: '' } },
+      async ctx => { await ctx.until(injected(1)); await sleep(400) },
+    ], env, injected(1))
+    expect(during).toBe(0)
+    expect(injects(out).length).toBe(1)
+    expect(injects(out)[0].params.text).toBe(WAKE)
+  })
+
+  test('a board with nothing on it wakes nothing', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
+    const root = await repo()
+    const out = await bridge(dir, [opened(root), async () => { await sleep(400) }], env)
+    expect(injects(out)).toEqual([])
   })
 })
