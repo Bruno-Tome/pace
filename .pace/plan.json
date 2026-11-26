@@ -1,0 +1,462 @@
+{
+  "v": 1,
+  "title": "Clean core, clean surfaces: the audit's refactor",
+  "goal": {
+    "text": "pace keeps its behavior and gets cleaner: the core stays harness agnostic and every adapter reaches it through one narrow API and one Host port, the Claude mod is split by concern and runs on the shared run host and command bus, helpers live once, and no error is swallowed silently.",
+    "doneWhen": [
+      "a boundary test fails on any import of core internals from adapters, hooks or bin outside core/api.ts, and passes with an empty baseline",
+      "atomic write, lock, json read, feed write and the formatters each live in one module, with no copies",
+      "the Claude run host and command path run on core's shared run host and command bus; hooks/register.tsx is split by concern and no file of core, hooks or adapters/claude is over 600 lines",
+      "hosts are described by a registry, with no kind-or-host comparison chains outside it",
+      "core/run.ts's advance and tool are transition tables, each transition tested",
+      "every empty catch is gone or justified in a comment; dead policy fields are used or removed",
+      "the other adapters compile and their suites pass unchanged, behind the same port",
+      "scripts/goal-check.sh, npm run check and the boundary test all pass"
+    ],
+    "reviewers": []
+  },
+  "checks": [
+    {
+      "id": "types",
+      "command": {
+        "shell": "npm run check"
+      },
+      "cwd": null,
+      "timeoutMinutes": 10,
+      "env": [],
+      "pass": {
+        "exit": 0,
+        "contains": null
+      },
+      "gate": "step",
+      "when": "each-step",
+      "retries": 1
+    },
+    {
+      "id": "suite",
+      "command": {
+        "shell": "sh scripts/goal-check.sh"
+      },
+      "cwd": null,
+      "timeoutMinutes": 30,
+      "env": [],
+      "pass": {
+        "exit": 0,
+        "contains": "PASS"
+      },
+      "gate": "none",
+      "when": "review",
+      "retries": 1
+    },
+    {
+      "id": "boundary",
+      "command": {
+        "shell": "node --test adapters/boundary.node-test.ts"
+      },
+      "cwd": null,
+      "timeoutMinutes": 5,
+      "env": [],
+      "pass": {
+        "exit": 0,
+        "contains": null
+      },
+      "gate": "none",
+      "when": "manual",
+      "retries": 0
+    },
+    {
+      "id": "goal",
+      "command": {
+        "shell": "sh scripts/goal-check.sh && npm run check && node --test adapters/boundary.node-test.ts"
+      },
+      "cwd": null,
+      "timeoutMinutes": 45,
+      "env": [],
+      "pass": {
+        "exit": 0,
+        "contains": null
+      },
+      "gate": "goal",
+      "when": "last-step",
+      "retries": 1
+    }
+  ],
+  "run": {
+    "mode": "ultra",
+    "maxTurns": 150,
+    "finish": "pace",
+    "subagents": {
+      "allowed": true,
+      "max": 2,
+      "model": "sonnet"
+    },
+    "models": {
+      "floor": "haiku",
+      "main": "sonnet",
+      "ceiling": "opus"
+    },
+    "effort": {
+      "floor": "low",
+      "ceiling": "high"
+    },
+    "reviewEvery": 4,
+    "checkFailLimit": 3,
+    "burst": false,
+    "ignoreWeeks": [],
+    "git": {
+      "commit": "per-step",
+      "push": "never"
+    },
+    "hosts": [
+      "claude"
+    ]
+  },
+  "rules": [
+    "Red before green: each step starts with a test that fails for the reason the step fixes, and the commit message says so.",
+    "Behavior does not change: every existing suite stays green after every step; a step that must change behavior says so in its title and the CHANGELOG.",
+    "PACE_API stays 3 unless a step says otherwise; a change to it is a new ADR.",
+    "Other hosts (Codex, pi, ACP, Hermes, Antigravity) get no new features; they only keep compiling and green behind the new port.",
+    "One commit per step, never pushed.",
+    "Prefer deleting code to adding it; a new module must remove at least as much as it adds."
+  ],
+  "neverAnswer": [],
+  "steps": [
+    {
+      "id": "boundary-test",
+      "title": "A boundary test lists every import of core internals from adapters, hooks and bin",
+      "detail": "Red first: adapters/boundary.node-test.ts fails on any import of core/* other than core/api.ts, with a baseline file of today's violations that may only shrink. The baseline is the audit's first measurement.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "red-first",
+        "boundary"
+      ]
+    },
+    {
+      "id": "shared-fs",
+      "title": "Atomic write, lock, json read and feed write live once",
+      "detail": "Today writeAtomically is defined 4 times, withLock and readJson twice, writeFeed twice, feed code in six places. Move them to one adapters/fsutil.ts (the Claude mod and the others import it), with a test for each; delete the copies.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "boundary-test"
+      ],
+      "parallel": null,
+      "substeps": [
+        {
+          "id": "fs-test",
+          "title": "a test per helper, red"
+        },
+        {
+          "id": "fs-move",
+          "title": "one module, copies deleted"
+        },
+        {
+          "id": "fs-feeds",
+          "title": "every feed writer uses it"
+        }
+      ],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "dedupe"
+      ]
+    },
+    {
+      "id": "shared-format",
+      "title": "Duration, usd, clock and token formatters live once in core/format.ts",
+      "detail": "formatDuration, usd and formatUsd, clockAt and clockOf are repeated in quota, cache, alerts, rate and status. One module, one test table, the others import it.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "boundary-test"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "dedupe"
+      ]
+    },
+    {
+      "id": "catch-audit",
+      "title": "No empty catch hides a failure",
+      "detail": "Red first: a test counts empty catch blocks per file against a baseline that may only shrink (57 today, 35 in hooks/register.tsx). Replace each with a handled, logged or justified one; leave a comment where ignoring is right.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "shared-fs"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "errors"
+      ]
+    },
+    {
+      "id": "review-a",
+      "title": "Review after the cheap cleanups",
+      "detail": "Re-read the goal against the plan and the audit; reorder or split what the numbers say. Log it under Revisions.",
+      "owner": "model",
+      "kind": "review",
+      "needs": [
+        "shared-format",
+        "catch-audit"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
+    },
+    {
+      "id": "host-port",
+      "title": "The Host port: what an adapter supplies, as one interface in core",
+      "detail": "Write ADR 0032 and core/hostport.ts: prompt, tick, probe, runCheck, toast, readUsage, guardPlan, each optional, a missing one meaning the feature is off. A contract test any host must pass, red first against the Claude mod. No host is moved yet.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "review-a"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "port",
+        "adr"
+      ]
+    },
+    {
+      "id": "claude-run-host",
+      "title": "The Claude mod runs core's shared run host",
+      "detail": "Move the Claude run host out of hooks/register.tsx onto engineRunHost and the Host port; delete its private carry-out. The unattended-finish and plan-file tests stay green.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "host-port"
+      ],
+      "parallel": null,
+      "substeps": [
+        {
+          "id": "crh-test",
+          "title": "the contract test passes for the Claude host, red"
+        },
+        {
+          "id": "crh-move",
+          "title": "carry-out moved"
+        },
+        {
+          "id": "crh-delete",
+          "title": "private copy deleted"
+        }
+      ],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "port"
+      ]
+    },
+    {
+      "id": "command-bus",
+      "title": "One command bus: core/driver.ts parses and dispatches every /pace command",
+      "detail": "The Claude hook forwards the raw string and renders the result; the second parser goes. Red: a table test of every command against both paths showing today's drift.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "host-port"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "commands"
+      ]
+    },
+    {
+      "id": "split-register",
+      "title": "hooks/register.tsx is split by concern",
+      "detail": "usage, run host glue, panes, commands, tools, notifications, each a module with its own test; the file keeps only registration. Under 600 lines each.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "claude-run-host",
+        "command-bus"
+      ],
+      "parallel": "splits",
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "split"
+      ]
+    },
+    {
+      "id": "split-view",
+      "title": "core/view.ts is split by view behind a registry",
+      "detail": "band, fleet, activity and plan each their own module and a view registry; under 600 lines each. The snapshot tests do not change.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "review-a"
+      ],
+      "parallel": "splits",
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "split"
+      ]
+    },
+    {
+      "id": "host-registry",
+      "title": "A host registry replaces the kind-or-host comparison chains",
+      "detail": "Descriptors as data: spawn mode map (merging hostModeOf and hookModeOf), effort support, quota source, capabilities. Red: a test that no file outside the registry compares a host kind to a string. Other hosts get descriptors only.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "host-port"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "registry"
+      ]
+    },
+    {
+      "id": "run-table",
+      "title": "core/run.ts: advance and tool become transition tables",
+      "detail": "A table of phase and event to next, each row tested; the 237-line advance and 105-line tool shrink to a lookup. Red: a test per row written before the move.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "claude-run-host"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "state-machine"
+      ]
+    },
+    {
+      "id": "dead-fields",
+      "title": "Dead fields are used or removed",
+      "detail": "policy.subagents.max and .model cap fan-out (red: a test that three parallel steps under max 2 start two), git.push either gains a second value or goes (ADR), feed retention in the README and in adapters/log.ts say the same thing.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "review-a"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "cleanup"
+      ]
+    },
+    {
+      "id": "narrow-api",
+      "title": "core/api.ts is the only way in",
+      "detail": "Move what adapters still import from core internals behind core/api.ts, or into the port; the boundary baseline reaches empty and its test drops the baseline file. Bump PACE_API only with an ADR.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "split-register",
+        "split-view",
+        "host-registry",
+        "run-table"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "boundary"
+      ]
+    },
+    {
+      "id": "other-hosts",
+      "title": "The other adapters still compile and pass behind the port",
+      "detail": "Codex, pi, ACP, Hermes and Antigravity: no features, only their suites and typecheck green, and a stub per missing capability saying so. Anything that needed more than an import change is logged under Revisions as deferred.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "narrow-api"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "deferred"
+      ]
+    },
+    {
+      "id": "review-b",
+      "title": "Review after the structural work",
+      "detail": "Check every Done when line against the code and the boundary test; add steps for what is left.",
+      "owner": "model",
+      "kind": "review",
+      "needs": [
+        "other-hosts",
+        "dead-fields"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
+    },
+    {
+      "id": "docs",
+      "title": "ADRs, README, CHANGELOG and the two skills say the new shape",
+      "detail": "ADR 0032 (the Host port) and 0033 (the command bus, the registry), the README's How it is built, CHANGELOG Unreleased, the pace-modes and pace-plans skills, then node scripts/readme.ts.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "review-b"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "docs"
+      ]
+    }
+  ],
+  "later": [
+    "Bring on pace and warm mode to every host that reports cache tokens.",
+    "Spawn support for ACP and Hermes.",
+    "A doctor and uninstall script per host.",
+    "A board wake for Codex.",
+    "A version probe for each third-party format."
+  ],
+  "decisions": [
+    {
+      "at": "2026-11-26",
+      "text": "Order: measure first (boundary test), cheap dedupe, then the port, then the moves, then the narrowing; the other hosts are deferred and only kept green."
+    }
+  ],
+  "revisions": [
+    {
+      "at": "2026-11-26",
+      "by": "user",
+      "text": "Plan written from the code audit of 2026-11-26 (.agents/feature-inventory.md and the smells list)."
+    }
+  ]
+}
