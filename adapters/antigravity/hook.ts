@@ -16,9 +16,9 @@
 // `ANTIGRAVITY_CSRF_TOKEN` set, `agy` takes that one, and its hooks inherit it (.agents/decisions/0020-antigravity-cli.md).
 
 import { execFileSync } from 'node:child_process'
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 import { plainText, route, viewLines, type Host, type PaceAction, type PaceView, liveOf } from '../../core/api.ts'
 import { commandOf } from '../../core/command.ts'
@@ -29,6 +29,7 @@ import { commandLine, paneOfEnv } from '../../core/tmux.ts'
 import { accountFor } from '../account.ts'
 import { readFeeds } from '../log.ts'
 import { openView } from '../views.ts'
+import { withLock, writeAtomically } from '../fsutil.ts'
 
 /** Where Antigravity's conversations keep their history, its lock, and the script a terminal window runs, relative to the home directory */
 const STATE_DIR = '.local/state/pace/antigravity'
@@ -44,37 +45,8 @@ const TEXT_COLS = 90
 /** How often the language server is asked for the readings */
 const ASK_EVERY_MS = 60_000
 /** How long one question to the language server may take: the agent waits for the hook */
-const LOCK_WAIT_MS = 2000
-const LOCK_STALE_MS = 10_000
 
 const answer = (o: object) => process.stdout.write(JSON.stringify(o))
-
-function writeAtomically(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(`${path}.tmp`, text)
-  renameSync(`${path}.tmp`, path)
-}
-
-/** Runs `body` holding the lock; gives up on a lock it cannot get, rather than hold Antigravity up */
-function withLock(path: string, body: () => void): void {
-  mkdirSync(dirname(path), { recursive: true })
-  const until = Date.now() + LOCK_WAIT_MS
-  for (;;) {
-    try {
-      closeSync(openSync(path, 'wx'))
-      break
-    } catch {
-      if (existsSync(path) && Date.now() - statSync(path).mtimeMs > LOCK_STALE_MS) rmSync(path, { force: true })
-      else if (Date.now() > until) return
-      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
-    }
-  }
-  try {
-    body()
-  } finally {
-    rmSync(path, { force: true })
-  }
-}
 
 /** Antigravity as pace's host: no surface a hook draws in but its answer, a tmux split or a window beside it; pace cannot drive it yet */
 function agyHost(): Host {

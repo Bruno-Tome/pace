@@ -3,8 +3,8 @@
 // the core for a host (bin/pace-acp.ts, bin/pace-hermes.ts); the live feeds the fleet reads, too.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { liveOf, plainText, plansFor, viewLines, type PaceAction } from '../core/api.ts'
 import { FEED_STALE, harnessIdOf, type PaceFeed } from '../core/host.ts'
@@ -12,14 +12,9 @@ import { commandLine } from '../core/tmux.ts'
 import { hostKeyOf } from '../core/viewspec.ts'
 import { readFeeds } from './log.ts'
 import { showInSplit } from './tmux.ts'
+import { writeAtomically } from './fsutil.ts'
 
 const TEXT_COLS = 90
-
-export function writeAtomically(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(`${path}.tmp`, text)
-  renameSync(`${path}.tmp`, path)
-}
 
 /** Every live feed but those `except` picks out, each with its quota's history from the log */
 export function liveFeeds(home: string, now: number, except: (f: PaceFeed) => boolean = () => false): PaceFeed[] {

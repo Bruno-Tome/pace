@@ -10,6 +10,7 @@ import { FEED_STALE, FEEDS_DIR, feedOf, type PaceFeed, type PaceHost } from '../
 import { Activity, activityOf } from '../core/activity.ts'
 import { repoOfGitDir } from '../core/dims.ts'
 import { checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, History, LOG_DIR, logDay, logDays, logFile, logText, parseLog, slim, type Checkpoint, type LogEntry, type LogEvent, type LogHead } from '../core/log.ts'
+import { writeAtomically } from './fsutil.ts'
 
 /** A finished day's checkpoint, in its folder (core/log.ts) */
 const CHECKPOINT = 'checkpoint.json'
@@ -205,9 +206,7 @@ export function sessionFeeds(home: string, now: number, own: (f: PaceFeed) => bo
 
 /** Writes a feed slim to `path`, whole, by a rename so no reader sees it half written */
 export function writeFeed(path: string, feed: PaceFeed): void {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(`${path}.tmp`, JSON.stringify(slim(feed)))
-  renameSync(`${path}.tmp`, path)
+  writeAtomically(path, JSON.stringify(slim(feed)))
 }
 
 /** Deletes the day folders past keeping, and the feeds not written for eight days; at most once a day */

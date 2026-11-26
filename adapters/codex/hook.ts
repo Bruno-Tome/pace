@@ -14,9 +14,9 @@
 // MCP server (bin/pace-mcp.ts) through a file this hook is the one writer of. In tmux a view opens in a split (adapters/tmux.ts).
 
 import { execFileSync } from 'node:child_process'
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 import type { PaceAuto } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
@@ -40,6 +40,7 @@ import { showInSplit } from '../tmux.ts'
 import { answerBoardSpawn, boardReading, tellBoard } from '../board-port.ts'
 import { carry, codexWho, dueEvents, fileIO, live, lookAtWait, roomFor, runOfFeed } from './run.ts'
 import { codexMetered, hookInputOf, nextFeed, rolloutOf, type HookInput, type RolloutLast } from './rollout.ts'
+import { readJson, withLock, writeAtomically } from '../fsutil.ts'
 
 /** Where the hook keeps how far into a session's rollout it has read, relative to the home directory */
 const cursorFile = (session: string) => `.local/state/pace/codex/${session.replace(/[^A-Za-z0-9_-]/g, '_')}.json`
@@ -69,8 +70,6 @@ const root = join(import.meta.dirname, '../..')
 type Output = { decision?: 'block'; reason?: string; systemMessage?: string; hookSpecificOutput?: { hookEventName: string; additionalContext: string } }
 
 /** How long to wait for another hook's lock, and when a lock left behind counts as abandoned */
-const LOCK_WAIT_MS = 2000
-const LOCK_STALE_MS = 10_000
 
 type Cursor = { path: string; offset: number; last?: RolloutLast }
 
@@ -101,33 +100,6 @@ function readFrom(path: string, offset: number): { text: string; offset: number 
   }
 }
 
-function writeAtomically(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(`${path}.tmp`, text)
-  renameSync(`${path}.tmp`, path)
-}
-
-/** Runs `body` holding the session's lock; gives up on a lock it cannot get, rather than hold Codex up */
-function withLock(path: string, body: () => void): void {
-  mkdirSync(dirname(path), { recursive: true })
-  const until = Date.now() + LOCK_WAIT_MS
-  for (;;) {
-    try {
-      closeSync(openSync(path, 'wx'))
-      break
-    } catch {
-      if (existsSync(path) && Date.now() - statSync(path).mtimeMs > LOCK_STALE_MS) rmSync(path, { force: true })
-      else if (Date.now() > until) return
-      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20)
-    }
-  }
-  try {
-    body()
-  } finally {
-    rmSync(path, { force: true })
-  }
-}
-
 /** The email Codex is signed in with: its id token's claim; null signed out or on an API key */
 function codexEmail(home: string): string | null {
   const auth = readJson(join(home, '.codex/auth.json')) as { tokens?: { id_token?: unknown } } | null
@@ -136,14 +108,6 @@ function codexEmail(home: string): string | null {
 
 /** The session's own feed and the other live ones, each with its quota's history (Codex's, and pi's signed in with ChatGPT) */
 const feedsOf = (home: string, session: string, now: number) => sessionFeeds(home, now, f => f.host === 'codex' && f.session === session)
-
-function readJson(path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8'))
-  } catch {
-    return null
-  }
-}
 
 /** The session's feed after the event; written, and returned */
 function update(home: string, input: HookInput): PaceFeed {

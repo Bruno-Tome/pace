@@ -8,9 +8,9 @@
 // session in ~/.local/state/pace/pi/<provider>.json. It never gets in pi's way: an error writing or drawing is
 // dropped, and the next event tries again.
 
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 import type { PaceAuto } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
@@ -37,6 +37,7 @@ import { emailOfJwt, soleAccount } from '../../core/account.ts'
 import { accountFor } from '../account.ts'
 import { appendLog, pruneLog, readFeeds, sessionFeeds, writeFeed } from '../log.ts'
 import { isLimit, nextFeed, piMetered, providerOf } from './feed.ts'
+import { readJson, writeAtomically } from '../fsutil.ts'
 
 /** What the extension uses of pi's extension context */
 type Ctx = {
@@ -83,20 +84,6 @@ const capacityFile = (provider: PaceProvider) => `.local/state/pace/pi/${provide
 /** pi's preferences, and the warnings already said, shared by its sessions */
 const PREFS_FILE = '.local/state/pace/pi/prefs.json'
 const ALERTED_FILE = '.local/state/pace/pi/alerted.json'
-
-function writeAtomically(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(`${path}.tmp`, text)
-  renameSync(`${path}.tmp`, path)
-}
-
-function readJson(path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8'))
-  } catch {
-    return null
-  }
-}
 
 /** The capacities kept, those that parse */
 function capacitiesIn(path: string): Capacities {
