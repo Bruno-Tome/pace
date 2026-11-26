@@ -19,6 +19,7 @@ sessions, and modes that keep a long run on pace with no one at the keyboard.
 ## Contents
 
 - [Quick start](#quick-start)
+- [Features](#features)
 - [What it shows](#what-it-shows)
 - [Statuses and rates](#statuses-and-rates)
 - [Pacing across parallel sessions](#pacing-across-parallel-sessions)
@@ -74,6 +75,26 @@ The band appears above the prompt after the first reply. Then:
 Outside tmux, `/pace` opens the pane instead; in the Claude desktop app that pane is the split itself.
 
 The same core paces Codex CLI, pi, Hermes and ACP agents too, and draws every agent side by side in [tmux](#codex-pi-acp-and-tmux).
+
+## Features
+
+What pace does, in one place. The sections after this say how; [the feature inventory](.agents/feature-inventory.md) lists every feature in the code, with what overlaps and what is missing.
+
+- **Quota pacing:** the 5-hour and weekly quotas of every model set against the clock, with a status (under, on, over pace, gassed out), where the rate lands at reset or when it runs out, and burst and too-fast marks. Many sessions share one budget in dollars an hour.
+- **A band, a status line and `/pace`:** the band above the prompt, a status-line entry, and burn-up charts, modes and plan timelines in a tmux split, a pane, a desktop split or a terminal window. `/pace fleet` shows every harness's quotas, `/pace activity` what was spent over any range.
+- **Warnings:** once per window, at 80% and 95%, on a run-out forecast, and when gassed out.
+- **The prompt cache:** its countdown and what the next prompt costs, and warm mode to keep it from lapsing (compact or ping).
+- **On pace mode (`/pace on`):** compacts heavy context while the cache is warm, thinks one effort level lighter while a quota runs hot, and warns before you are gassed out.
+- **Auto mode (`/pace auto`):** works through a plan unattended: next prompt after each turn, stops when it needs you, waits instead of polling, backs off when nothing moves, ends with a report. `burst` and `ignore <model>` change how it spends.
+- **Ultra pace (`/pace ultra`):** given a goal, it writes and revises its own plan, spends a stronger model and subagents under pace and a lighter one over it, and stops only when the goal's checks pass.
+- **Checks as data:** a tool, `pace_check`, runs each check; with `run.finish: 'pace'` pace ends the run on its own pass. `pace_goal` runs every goal check now.
+- **The plan as a strict file:** `.pace/plan.json` (policy, steps, sub-steps, parallel groups) beside `run.json`, the fleet file and `board.json`, all checked by one schema library, every error naming its path. A Markdown plan converts to JSON and back, and a roadmap is rendered from the files.
+- **Guarded plan changes:** the plan changes only through `pace_replan` with a validated patch; a direct edit is refused or put back on every host.
+- **The fleet and the board:** one board shared by every worktree of a repo; agents say, delegate, claim, report and ask for agents through tools, and a message wakes its session. A fleet file sets the roster and limits, `pace_spawn` starts agents with an approval policy, and a plan step can go to the fleet.
+- **You in the loop:** `/pace say`, `/pace task`, `/pace approve` and `deny` talk to and direct agents.
+- **Seven hosts and surfaces:** Claude Code, Codex, pi, ACP (including Antigravity), Hermes, an MCP server and tmux, each with the features its host allows; see *Where each host stands*.
+- **Skills for the model:** `pace-modes` teaches auto and ultra and when to call each tool; `pace-plans` teaches how to write a plan and how to format every data file.
+- **Local only and no install step:** nothing leaves the machine, and the one library, TypeBox, is vendored.
 
 ## What it shows
 
