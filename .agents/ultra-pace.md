@@ -1,6 +1,6 @@
 # Ultra pace
 
-The design behind *6. Ultra pace* in [`ROADMAP.md`](../ROADMAP.md). Read [`README.md`](README.md) first: every rule
+The design behind *6. Ultra pace* in [`roadmap-1.0.md`](roadmap-1.0.md). Read [`README.md`](README.md) first: every rule
 there applies here, above all the pure core, decisions not actions, and one rule with one owner.
 
 ## What it is

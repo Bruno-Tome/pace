@@ -202,6 +202,21 @@
       ]
     },
     {
+      "id": "a-size-test-caps-every-file-of-core-hooks-and-ad",
+      "title": "A size test caps every file of core, hooks and adapters/claude at 600 lines",
+      "detail": "Red first: a test lists each non-test file over 600 lines in core, hooks and adapters/claude against a baseline that may only shrink (hooks/register.tsx 2189, core/view.ts 1320, core/run.ts 961 today). The splits lower the baseline as they land; the last step drops the file.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "boundary-test"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
+    },
+    {
       "id": "review-a",
       "title": "Review after the cheap cleanups",
       "detail": "Re-read the goal against the plan and the audit; reorder or split what the numbers say. Log it under Revisions.",
@@ -209,7 +224,8 @@
       "kind": "review",
       "needs": [
         "shared-format",
-        "catch-audit"
+        "catch-audit",
+        "a-size-test-caps-every-file-of-core-hooks-and-ad"
       ],
       "parallel": null,
       "substeps": [],
@@ -352,6 +368,22 @@
       ]
     },
     {
+      "id": "core-run-ts-is-split-by-concern-and-ends-under-6",
+      "title": "core/run.ts is split by concern and ends under 600 lines",
+      "detail": "The tables shrink advance and tool, but the file is 961 lines and the goal caps it at 600. Split what is left (phases, checks and goal, tools, persistence) into modules with their own tests, behavior unchanged, and lower the size baseline.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "run-table",
+        "a-size-test-caps-every-file-of-core-hooks-and-ad"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
+    },
+    {
       "id": "dead-fields",
       "title": "Dead fields are used or removed",
       "detail": "policy.subagents.max and .model cap fan-out (red: a test that three parallel steps under max 2 start two), git.push either gains a second value or goes (ADR), feed retention in the README and in adapters/log.ts say the same thing.",
@@ -378,7 +410,8 @@
         "split-register",
         "split-view",
         "host-registry",
-        "run-table"
+        "run-table",
+        "core-run-ts-is-split-by-concern-and-ends-under-6"
       ],
       "parallel": null,
       "substeps": [],
@@ -406,6 +439,21 @@
       ]
     },
     {
+      "id": "scripts-goal-check-sh-proves-this-goal-size-catc",
+      "title": "scripts/goal-check.sh proves this goal: size, catches, copies, boundary and registry",
+      "detail": "The script still checks the previous roadmap (Herdr left, ROADMAP.md, decide outside run). Red first: seed a violation of each new line and see it fail. Keep the suites, plugin validate and README check; drop the Herdr and roadmap lines that are history; add: no file over 600 lines with an empty size baseline, no empty-catch baseline left, one definition each of writeAtomically, withLock, readJson, writeFeed and the formatters, the boundary test with no baseline file, and no host-kind comparison outside the registry.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "other-hosts"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
+    },
+    {
       "id": "review-b",
       "title": "Review after the structural work",
       "detail": "Check every Done when line against the code and the boundary test; add steps for what is left.",
@@ -413,7 +461,8 @@
       "kind": "review",
       "needs": [
         "other-hosts",
-        "dead-fields"
+        "dead-fields",
+        "scripts-goal-check-sh-proves-this-goal-size-catc"
       ],
       "parallel": null,
       "substeps": [],
@@ -457,6 +506,16 @@
       "at": "2026-11-26",
       "by": "user",
       "text": "Plan written from the code audit of 2026-11-26 (.agents/feature-inventory.md and the smells list)."
+    },
+    {
+      "at": "2026-11-26",
+      "by": "model",
+      "text": "Review against the goal found gaps: no step measures the 600-line cap (core/run.ts 961 lines, view.ts 1320, register.tsx 2189; the table step alone will not bring run.ts under 600) and scripts/goal-check.sh still checks the previous roadmap (Herdr, ROADMAP.md) without proving this goal's Done when lines. Adding the steps first; their dependencies follow in a second patch once they have ids. (added a-size-test-caps-every-file-of-core-hooks-and-ad, added core-run-ts-is-split-by-concern-and-ends-under-6, added scripts-goal-check-sh-proves-this-goal-size-catc)"
+    },
+    {
+      "at": "2026-11-26",
+      "by": "model",
+      "text": "Wire the three new steps in: review-a waits on the size test, narrow-api on the run.ts split, review-b on the goal script, so nothing is reviewed or narrowed before the 600-line cap and the goal check are in place. (edited run-table, edited core-run-ts-is-split-by-concern-and-ends-under-6, edited review-a, edited narrow-api, edited review-b)"
     }
   ]
 }
