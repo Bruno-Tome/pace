@@ -51,7 +51,7 @@ export async function refreshLine($: Engine, at?: number, force = false): Promis
   const text = prefs.line ? lineText(s, now) : undefined
   try { await refreshRow($, s, prefs, now) } catch { /* the status row is redrawn at the next refresh */ }
   try { await writeState($, s, now) } catch { /* the state file is rewritten at the next refresh */ }
-  try { await writeFeed($, s, now) } catch { /* the feed file is rewritten at the next refresh */ }
+  try { await publishFeed($, s, now) } catch { /* the feed file is rewritten at the next refresh */ }
   if (text === feedSt.lastLine) return
   feedSt.lastLine = text
   $.ui.status(text)
@@ -125,7 +125,11 @@ export async function readAccount($: Engine, home: string): Promise<string | und
   return id
 }
 
-export async function writeFeed($: Engine, s: Snapshot, now: number): Promise<void> {
+/**
+ * Composes the Claude feed from a snapshot and writes it through the engine's $. It is not adapters/log.ts's writeFeed: the engine
+ * cannot import Node's fs, so the write goes by $.fs and a rename, and the name says it publishes rather than writes.
+ */
+export async function publishFeed($: Engine, s: Snapshot, now: number): Promise<void> {
   const terminal = await terminalOf($)
   const home = await homeOf($)
   if (!home) return
