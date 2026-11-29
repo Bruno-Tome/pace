@@ -24,7 +24,7 @@ export const SIDEBAR_COLUMNS = 46
 export const ULTRA_FLOOR = 'sonnet'
 
 /** A plan waiting on the onboarding pane's Start, and ultra pace's run on it */
-/** What a plan file's policy adds to a start: the policy the run keeps, and its burst and ignored weeks (core/policy.ts) */
+/** What a plan file's policy adds to a start: the policy the run keeps, and its burst and ignored weeks (core/plan/policy.ts) */
 export type StartExtra = { policy: PacePolicy; burst?: true; ignore?: string[] }
 
 export const extraOf = (p: PolicyStart | null): StartExtra | undefined => (p ? { policy: p.policy, ...(p.burst ? { burst: true as const } : {}), ...(p.ignore.length ? { ignore: p.ignore } : {}) } : undefined)
@@ -65,7 +65,7 @@ export async function fileText($: Engine, path: string): Promise<string> {
   return (await $.fs.exists(at)) ? String(await $.fs.read(at)) : ''
 }
 
-/** The plan files through the engine, as core/planread.ts reads them: a file that is not there reads as empty */
+/** The plan files through the engine, as core/plan/planread.ts reads them: a file that is not there reads as empty */
 export function planIO($: Engine) {
   return { read: (path: string) => fileText($, path).catch(() => ''), exists: (path: string) => Promise.resolve($.fs.exists(inCwd(path))) }
 }

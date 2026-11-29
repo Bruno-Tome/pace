@@ -914,7 +914,7 @@ core/plan.ts           the plan's checklist as steps: done, under way, next
 core/readme.ts         the README as a typed document: validate and render (README.json to README.md, scripts/readme.ts)
 core/pacing/alerts.ts         the once-per-window warnings
 core/schema.ts         the one strict validator (TypeBox, vendored) behind every file below; core/paths.ts names the files
-core/planfile.ts       .pace/plan.json and its rules; core/runfile.ts .pace/run.json; core/sealedfile.ts the rules for a file only pace writes
+core/plan/planfile.ts       .pace/plan.json and its rules; core/plan/runfile.ts .pace/run.json; core/plan/sealedfile.ts the rules for a file only pace writes
 core/fleetfile.ts      the fleet file's two layers and their merge; adapters/fleet-store.ts reads them
 core/board.ts          the board as pure transitions (agents, tasks, messages, spawns, claims, reaping); core/boardtools.ts, the board's tools
 core/spawn.ts          whether an agent may be started and how; adapters/spawn.ts and adapters/reap.ts carry it out and end it, on git and tmux

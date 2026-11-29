@@ -1,4 +1,4 @@
-// The steps and revision of a plan as the persistent Node hosts (ACP, Hermes) need them where a call cannot wait: the plan read by its kind (core/planread.ts), the Markdown
+// The steps and revision of a plan as the persistent Node hosts (ACP, Hermes) need them where a call cannot wait: the plan read by its kind (core/plan/planread.ts), the Markdown
 // as it was, a plan file with the run file's ticks laid over it. `keepSteps` holds the last reading and says it again until `refresh` reads a new one.
 
 import { existsSync, readFileSync } from 'node:fs'

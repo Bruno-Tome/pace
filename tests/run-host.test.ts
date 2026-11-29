@@ -7,9 +7,9 @@ import { lineCheck, type Check } from '../core/checks.ts'
 import { checkEnd, engineRunHost, newHostState, type RunEngine, type RunPorts } from '../core/run-host.ts'
 import { runContract, tee } from '../testing/run-contract.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
-import { readPlan } from '../core/planfile.ts'
-import { readRunFile } from '../core/runfile.ts'
+import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { readPlan } from '../core/plan/planfile.ts'
+import { readRunFile } from '../core/plan/runfile.ts'
 
 const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }
 const PLAN = '- [x] a\n- [ ] b\n- [ ] c'

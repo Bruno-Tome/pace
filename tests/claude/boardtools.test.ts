@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { emptyBoard } from '../../core/board.ts'
-import { sealed } from '../../core/seal.ts'
+import { sealed } from '../../core/plan/seal.ts'
 import { NOW, world } from './world.ts'
 
 const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)

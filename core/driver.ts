@@ -1,6 +1,6 @@
 // A run's commands for a host that has none of its own (ACP, pi, Hermes, Codex): `/pace auto`, `ultra`, `resume`, `off`, `burst`, `ignore` and `status`
 // read into what to say and which events to give the run (core/run.ts), the way Claude Code's commands do. A plan the user named goes through `resolvePlan`,
-// so a missing one is refused and a name is kept as it is on disk; what the plan lacks is said before anything starts, and a plan is read by its kind (core/planread.ts: Markdown, or a plan file
+// so a missing one is refused and a name is kept as it is on disk; what the plan lacks is said before anything starts, and a plan is read by its kind (core/plan/planread.ts: Markdown, or a plan file
 // with its run file). Pure over the ports it is given.
 
 import type { PaceAuto, PaceUltra } from '../types'
@@ -8,10 +8,10 @@ import type { PaceAction } from './api.ts'
 import { ignoreText } from './auto.ts'
 import { startingGear } from './pacing/gearing.ts'
 import type { Ladder } from './pacing/gears.ts'
-import { clampGear, policyStart, type PolicyStart } from './policy.ts'
+import { clampGear, policyStart, type PolicyStart } from './plan/policy.ts'
 import { namedChecks } from './checks.ts'
 import { resolvePlan } from './plan.ts'
-import { lacksOf, planFacts, planState, type PlanFacts } from './planread.ts'
+import { lacksOf, planFacts, planState, type PlanFacts } from './plan/planread.ts'
 import type { RunEvent } from './run.ts'
 import { statusText } from './status.ts'
 

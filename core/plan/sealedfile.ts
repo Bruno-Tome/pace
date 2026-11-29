@@ -2,8 +2,8 @@
 // store (adapters/filestore.ts, sync) and a host with no Node (through a port of three calls, below) carry out the same ones. A file that fails its reader (its shape, the plan, its sum) is refused:
 // answered from the `.prev` when that one holds, and never written over when there is none. Pure.
 
-import { PREV_SUFFIX } from './paths.ts'
-import type { Checked, Problem } from './schema.ts'
+import { PREV_SUFFIX } from '../paths.ts'
+import type { Checked, Problem } from '../schema.ts'
 
 /** What a sealed file holds now: none, the file itself, the `.prev` that stands in for a refused file (with why it was refused), or a refused file with nothing to stand in for it */
 export type Loaded<T> =

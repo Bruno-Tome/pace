@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto'
 
 import { sha256Hex } from '../core/pacing/account.ts'
-import { canonicalJson, sealProblem, sealed, sumOf } from '../core/seal.ts'
+import { canonicalJson, sealProblem, sealed, sumOf } from '../core/plan/seal.ts'
 import { describe, expect, test } from './node.ts'
 
 const oracle = (text: string) => createHash('sha256').update(text).digest('hex')

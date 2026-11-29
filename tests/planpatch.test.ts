@@ -3,8 +3,8 @@
 
 import { describe, expect, test } from 'claude-code/testing'
 
-import { convertMarkdown, seedRun } from '../core/planconvert.ts'
-import { applyPatch, type Patched } from '../core/planpatch.ts'
+import { convertMarkdown, seedRun } from '../core/plan/planconvert.ts'
+import { applyPatch, type Patched } from '../core/plan/planpatch.ts'
 import type { PlanPatch } from '../core/tools.ts'
 
 const AT = Date.UTC(2026, 10, 24, 12)

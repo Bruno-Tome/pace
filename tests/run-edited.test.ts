@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { Step } from '../core/plan.ts'
-import { planEditDenied, planPutBack } from '../core/planread.ts'
+import { planEditDenied, planPutBack } from '../core/plan/planread.ts'
 import { idle, markerEvents, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
 import type { Room } from '../core/pacing/throttle.ts'
 

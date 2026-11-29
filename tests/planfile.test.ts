@@ -3,7 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import type { Check } from '../core/checks.ts'
 import { CLAUDE_LADDER } from '../core/pacing/gears.ts'
 import { lineCheck } from '../core/checks.ts'
-import { Plan, planProblems, readPlan, type Plan as PlanFile, type PlanContext } from '../core/planfile.ts'
+import { Plan, planProblems, readPlan, type Plan as PlanFile, type PlanContext } from '../core/plan/planfile.ts'
 import { openObjects, validate, type Problem } from '../core/schema.ts'
 
 // The plan as data: what a schema says of its shape (strict, each fault by its path), and the rules a schema cannot say, one test each with the path it names.

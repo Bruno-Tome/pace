@@ -3,7 +3,7 @@
 // kept in the run as `PacePolicy`, captured like the checks, so an edit of the plan changes nothing of a run that began. A flag of the command that started the run overrides the plan's value, and the
 // override is said in words, for the answer and the log. A Markdown plan has no policy, and every default stands. Pure.
 
-import type { PaceGear, PacePolicy } from '../types'
+import type { PaceGear, PacePolicy } from '../../types'
 import type { Plan } from './planfile.ts'
 
 /** What the command that started the run gave: each present key overrides the plan's */

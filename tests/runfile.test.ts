@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import type { Plan as PlanFile } from '../core/planfile.ts'
-import { fromRunFile, readRunFile, runProblems, toRunFile, RunFile, type RunContext, type RunFile as RunFileT } from '../core/runfile.ts'
+import type { Plan as PlanFile } from '../core/plan/planfile.ts'
+import { fromRunFile, readRunFile, runProblems, toRunFile, RunFile, type RunContext, type RunFile as RunFileT } from '../core/plan/runfile.ts'
 import { autoOfRun, idle, step, type Run } from '../core/run.ts'
 import { lineCheck } from '../core/checks.ts'
 import { openObjects, validate, type Problem } from '../core/schema.ts'
-import { sumOf } from '../core/seal.ts'
+import { sumOf } from '../core/plan/seal.ts'
 import { SEEDS, events } from '../testing/run-sequences.ts'
 
 // The run's memory: what must survive a restart or be read by another session. Its shape is strict, the durable part of a run maps onto it and back, and the file says

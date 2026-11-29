@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { emptyBoard } from '../../core/board.ts'
-import { sealed } from '../../core/seal.ts'
+import { sealed } from '../../core/plan/seal.ts'
 import { NOW, world } from './world.ts'
 
 // The person's words on the board from Claude Code (/pace say, /pace task: the Node bin writes them as the person) and the questions agents ask the person, told as a toast

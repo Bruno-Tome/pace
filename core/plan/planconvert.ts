@@ -2,12 +2,12 @@
 // detail, `*(you)*` for a step the user does, `*(review)*` for a review, consecutive `(parallel)` steps as one group, the heading it sits under as its tag, and what is ticked as the steps done. What the
 // plan file has no place for is listed, never dropped, and converting what was rendered gives the same plan. Pure; times in ms.
 
-import { sha256Hex } from './pacing/account.ts'
-import { AUTO_TURNS, ULTRA_TURNS } from './command.ts'
-import { checksOf, goalOf, neverAutoAnswerOf } from './plan.ts'
-import { PLAN_FILE, RUN_FILE } from './paths.ts'
+import { sha256Hex } from '../pacing/account.ts'
+import { AUTO_TURNS, ULTRA_TURNS } from '../command.ts'
+import { checksOf, goalOf, neverAutoAnswerOf } from '../plan.ts'
+import { PLAN_FILE, RUN_FILE } from '../paths.ts'
 import { planProblems, readPlan, type Plan, type PlanStep } from './planfile.ts'
-import { idle } from './run.ts'
+import { idle } from '../run.ts'
 import { toRunFile, type RunFile } from './runfile.ts'
 
 /** A line of the Markdown the plan file has no place for: its line (1-based, null when it is about the whole plan), its text and why it was left out */

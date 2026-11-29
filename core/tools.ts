@@ -12,7 +12,7 @@ import type { Room } from './pacing/throttle.ts'
 import { Type, strict, type Schema as TypeSchema, type Static } from './schema.ts'
 import { describeItem, spanText, WAIT_MAX_S, WAIT_MIN_S, type WaitItem } from './waits.ts'
 
-/** The id of a step in a plan file (core/planfile.ts's `Id`) */
+/** The id of a step in a plan file (core/plan/planfile.ts's `Id`) */
 const STEP_ID = '^[a-z0-9][a-z0-9-]{0,47}$'
 
 /** The part of JSON Schema the tools use; `oneOf` is a union told apart by its `kind` constant */

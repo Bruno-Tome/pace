@@ -4,7 +4,7 @@
 // is then untouched). Time comes in as a call's "at"; ids come from the board's own rev, so they are unique and need no clock.
 
 import { Type, strict, validate, type Checked, type Problem, type Schema, type Static } from './schema.ts'
-import { sealProblem } from './seal.ts'
+import { sealProblem } from './plan/seal.ts'
 
 export const MAX_MESSAGES = 1000
 /** an agent with no pane that has not been heard from for this long is gone */

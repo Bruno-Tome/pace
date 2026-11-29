@@ -7,8 +7,8 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
 import type { Step } from '../core/plan.ts'
-import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
-import { sealed } from '../core/seal.ts'
+import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { sealed } from '../core/plan/seal.ts'
 import { keepSteps, readSteps, type Reading } from './plan-steps.ts'
 
 const reading = (revision: number, ticks?: number): Reading => ({ steps: [{ id: `s${revision}` }] as unknown as Step[], revision, ...(ticks !== undefined ? { ticks } : {}), error: null })

@@ -1,5 +1,5 @@
 // The plan's timeline as a sidebar: drawn in a narrow tmux split beside Claude from the feed the mod writes and
-// the plan file itself (a Markdown plan, or a plan file with its run file: core/planread.ts), animated with the pane's frames. Run by Node, which strips the types:
+// the plan file itself (a Markdown plan, or a plan file with its run file: core/plan/planread.ts), animated with the pane's frames. Run by Node, which strips the types:
 // `node bin/plan-viewer.ts ~/.claude/pace-plan-<session>.json`.
 // Reads the feed and the plan every second, draws a frame every 80ms and on resize. It follows the step under way
 // until you scroll: arrows or j/k, PgUp/PgDn or space, Home/End or g/G, the mouse wheel; f follows again. q or Ctrl-C quits.

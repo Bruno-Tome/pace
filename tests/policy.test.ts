@@ -4,8 +4,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { lineCheck } from '../core/checks.ts'
-import { clampGear, gitNote, policyStart } from '../core/policy.ts'
-import type { Plan } from '../core/planfile.ts'
+import { clampGear, gitNote, policyStart } from '../core/plan/policy.ts'
+import type { Plan } from '../core/plan/planfile.ts'
 import type { Step } from '../core/plan.ts'
 import { idle, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
 import type { Room } from '../core/pacing/throttle.ts'

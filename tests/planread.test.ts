@@ -4,12 +4,12 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
-import { patchPlan, guardPlanText, isJsonPlan, planFacts, lacksOf, planMoved, planPutBack, planState, runFileOf, tickPlan, goalOfPlan, stepsOfPlan, underway, type PlanIO } from '../core/planread.ts'
-import { readRunFile } from '../core/runfile.ts'
+import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { patchPlan, guardPlanText, isJsonPlan, planFacts, lacksOf, planMoved, planPutBack, planState, runFileOf, tickPlan, goalOfPlan, stepsOfPlan, underway, type PlanIO } from '../core/plan/planread.ts'
+import { readRunFile } from '../core/plan/runfile.ts'
 import { stepsOf } from '../core/plan.ts'
-import { readPlan } from '../core/planfile.ts'
-import { sealed } from '../core/seal.ts'
+import { readPlan } from '../core/plan/planfile.ts'
+import { sealed } from '../core/plan/seal.ts'
 import { planLines } from '../core/view.ts'
 
 const TOY = `# Toy roadmap

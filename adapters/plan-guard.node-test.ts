@@ -1,5 +1,5 @@
 // What the persistent Node hosts (pi, ACP, Hermes) use to guard the plan file (adapters/plan-guard.ts), on real files in a scratch folder: the text of the plan as a turn begins, moved when pace writes it itself,
-// compared when the turn ends, and the refusal of a call that names it. The rule is core/planread.ts's (`guardPlanText`); what is checked here is the baseline and the files.
+// compared when the turn ends, and the refusal of a call that names it. The rule is core/plan/planread.ts's (`guardPlanText`); what is checked here is the baseline and the files.
 // Run by Node: `node --test adapters/plan-guard.node-test.ts`.
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
-import { planEditDenied, planPutBack } from '../core/planread.ts'
+import { planEditDenied, planPutBack } from '../core/plan/planread.ts'
 import { planGuard } from './plan-guard.ts'
 
 const PLAN = '.pace/plan.json'

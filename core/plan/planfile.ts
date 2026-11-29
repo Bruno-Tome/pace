@@ -1,9 +1,9 @@
 // The plan file (.pace/plan.json): what to do and how the run may do it, as data, read strictly (ADR 0029, 0030). A schema says its shape; `planProblems` says what a
 // schema cannot: ids that repeat, a step that needs one not before it, a parallel group that needs itself, a step for the user with an agent, and the rest. Pure.
 
-import { MAX_RETRIES, MAX_TIMEOUT_MINUTES, type Check } from './checks.ts'
-import { CLAUDE_LADDER, rankIn, type Ladder } from './pacing/gears.ts'
-import { Type, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from './schema.ts'
+import { MAX_RETRIES, MAX_TIMEOUT_MINUTES, type Check } from '../checks.ts'
+import { CLAUDE_LADDER, rankIn, type Ladder } from '../pacing/gears.ts'
+import { Type, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from '../schema.ts'
 
 /** A step's, a sub-step's or a check's id: a short name, lower case, digits and dashes */
 export const Id = Type.String({ pattern: '^[a-z0-9][a-z0-9-]{0,47}$' })
@@ -27,7 +27,7 @@ const CheckObject = Type.Object({
   retries: Type.Integer({ minimum: 0, maximum: MAX_RETRIES }),
 })
 
-/** A check of a plan as a run keeps its own copy of it (core/runfile.ts): the same shape, every object closed */
+/** A check of a plan as a run keeps its own copy of it (core/plan/runfile.ts): the same shape, every object closed */
 export const CheckFile = strict(CheckObject)
 
 const StepFile = Type.Object({

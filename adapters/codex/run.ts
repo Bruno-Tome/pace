@@ -41,7 +41,7 @@ export const fileIO = (cwd: string): PlanIO => {
 }
 
 /**
- * Steps the run on `events` in order and carries out what each asks for; a plan tick goes through the shared ticker (core/planread.ts): a Markdown plan has its line ticked, and a plan file
+ * Steps the run on `events` in order and carries out what each asks for; a plan tick goes through the shared ticker (core/plan/planread.ts): a Markdown plan has its line ticked, and a plan file
  * has the step done in its run file, by `who`. A tick of a plan file that is refused is said.
  */
 export async function carry(from: Run, events: readonly RunEvent[], room: Room, cwd: string, who: Ticker['by'], mode?: HostMode, baseline?: string): Promise<Carried> {

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { Type, readStrict, strict, type Checked, type Static } from '../core/schema.ts'
-import { sealProblem, sealed } from '../core/seal.ts'
+import { sealProblem, sealed } from '../core/plan/seal.ts'
 import { loadSealed, saveSealed, writeAtomic } from './filestore.ts'
 
 const Tiny = strict(Type.Object({ v: Type.Literal(1), rev: Type.Integer({ minimum: 1 }), n: Type.Integer(), sum: Type.String({ pattern: '^[0-9a-f]{64}$' }) }))

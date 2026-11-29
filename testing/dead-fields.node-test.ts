@@ -11,9 +11,9 @@ const read = (f: string) => readFileSync(join(ROOT, f), 'utf8')
 
 describe('the policy and the feeds', () => {
   test('git.push has the one value there is, and the prompt has no branch for another', () => {
-    expect(read('core/policy.ts')).not.toContain('push as the plan says')
-    expect(read('core/runfile.ts')).toContain("push: Type.Literal('never')")
-    expect(read('core/planfile.ts')).toContain("push: Type.Literal('never')")
+    expect(read('core/plan/policy.ts')).not.toContain('push as the plan says')
+    expect(read('core/plan/runfile.ts')).toContain("push: Type.Literal('never')")
+    expect(read('core/plan/planfile.ts')).toContain("push: Type.Literal('never')")
   })
 
   test('the README says how long a feed is kept, as the log\'s pruning keeps it', () => {

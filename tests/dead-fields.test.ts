@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { CLAUDE_LADDER, gearOf } from '../core/pacing/gears.ts'
-import type { Plan } from '../core/planfile.ts'
-import { policyStart } from '../core/policy.ts'
+import type { Plan } from '../core/plan/planfile.ts'
+import { policyStart } from '../core/plan/policy.ts'
 import type { Step } from '../core/plan.ts'
 import { idle, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
 import type { Room } from '../core/pacing/throttle.ts'

@@ -6,7 +6,7 @@ import type { BoardReading, Effect, Run, RunEvent, RunHost, Timer, ToolResult, W
 import { boardtools, checkOfRun, describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
 import type { Check } from '../core/checks.ts'
 import { isJsonPlan } from '../core/paths.ts'
-import { patchPlan, planState, runFileOf, tickPlan, type PlanIO, type PlanState, type Ticker } from '../core/planread.ts'
+import { patchPlan, planState, runFileOf, tickPlan, type PlanIO, type PlanState, type Ticker } from './plan/planread.ts'
 import { keepRun } from '../core/runstore.ts'
 
 /** How many lines of a Check's output a review is handed, and how many characters of it are kept while it runs */

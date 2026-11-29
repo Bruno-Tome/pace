@@ -1,4 +1,4 @@
-// A file only pace writes, on disk (ADR 0030), the Node side: written whole and in one step (a temp file beside it, then a rename), and read and saved by the rules in core/sealedfile.ts, which a host
+// A file only pace writes, on disk (ADR 0030), the Node side: written whole and in one step (a temp file beside it, then a rename), and read and saved by the rules in core/plan/sealedfile.ts, which a host
 // with no Node carries out through a port. The reader is the caller's, so one store serves run.json and, in time, board.json.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'

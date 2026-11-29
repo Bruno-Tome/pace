@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../core/pacing/account.ts'
-import { canonicalJson, sealProblem, sealed, sumOf } from '../core/seal.ts'
+import { canonicalJson, sealProblem, sealed, sumOf } from '../core/plan/seal.ts'
 
 describe('sha256Hex', () => {
   test('is the SHA-256 of the text, as 64 lowercase hex digits', () => {

@@ -3,9 +3,9 @@
 
 import { describe, expect, test } from 'claude-code/testing'
 
-import { loadSealedVia, saveSealedVia, sealedSave, sealedState, type SealedIO } from '../core/sealedfile.ts'
+import { loadSealedVia, saveSealedVia, sealedSave, sealedState, type SealedIO } from '../core/plan/sealedfile.ts'
 import { Type, readStrict, strict, type Checked, type Static } from '../core/schema.ts'
-import { sealProblem, sealed } from '../core/seal.ts'
+import { sealProblem, sealed } from '../core/plan/seal.ts'
 
 const Tiny = strict(Type.Object({ v: Type.Literal(1), rev: Type.Integer({ minimum: 1 }), n: Type.Integer(), sum: Type.String({ pattern: '^[0-9a-f]{64}$' }) }))
 type Tiny = Static<typeof Tiny>

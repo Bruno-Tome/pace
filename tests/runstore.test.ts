@@ -1,15 +1,15 @@
 // A run kept in run.json (ADR 0030): the durable part of the run is saved beside its plan file after each change, and read back whole from the file alone; the steps in it are the file's, which a tick
-// (core/planread.ts) writes. A save of a run that has not changed writes nothing, a file that is refused is never written over, and the plan's own check is kept under the plan's name for it.
+// (core/plan/planread.ts) writes. A save of a run that has not changed writes nothing, a file that is refused is never written over, and the plan's own check is kept under the plan's name for it.
 
 import { describe, expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
-import { tickPlan, type PlanIO } from '../core/planread.ts'
-import { readPlan } from '../core/planfile.ts'
+import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { tickPlan, type PlanIO } from '../core/plan/planread.ts'
+import { readPlan } from '../core/plan/planfile.ts'
 import { keepRun, recallRun } from '../core/runstore.ts'
 import { idle, step, type Run } from '../core/run.ts'
-import { readRunFile } from '../core/runfile.ts'
+import { readRunFile } from '../core/plan/runfile.ts'
 import { SEEDS, events } from '../testing/run-sequences.ts'
 
 const MARKDOWN = '# T\n\n## Goal\nShip it.\n\nDone when:\n- it builds\n\nCheck: true\n\n## Steps\n- [x] **Write the ADR.**\n- [ ] **Add the test.**\n- [ ] **Ship it.**\n'

@@ -1,15 +1,15 @@
 // A run kept in its run file (ADR 0030): the durable part of a run on a plan file is saved beside the plan after each change, and read back whole from the file alone. The steps in the file are the file's,
-// which a tick (core/planread.ts) writes; a save keeps them, the count of ticks as it is. A save of a run that has not changed writes nothing (no rev goes up), and a file that is refused
+// which a tick (core/plan/planread.ts) writes; a save keeps them, the count of ticks as it is. A save of a run that has not changed writes nothing (no rev goes up), and a file that is refused
 // (edited by hand, cut short, or one the plan contradicts) is never written over: the save says so and the run goes on in memory. Pure over the port it is given.
 
 import type { PaceRun } from '../types'
 import { sha256Hex } from './pacing/account.ts'
 import { isJsonPlan } from './paths.ts'
-import { seedRun } from './planconvert.ts'
-import { readPlan, type Plan } from './planfile.ts'
-import { refusal, runFileOf, said, type PlanIO } from './planread.ts'
-import { fromRunFile, readRunFile, readRunFileOn, toRunFile, type RunFile } from './runfile.ts'
-import { loadSealedVia, saveSealedVia, sealedText } from './sealedfile.ts'
+import { seedRun } from './plan/planconvert.ts'
+import { readPlan, type Plan } from './plan/planfile.ts'
+import { refusal, runFileOf, said, type PlanIO } from './plan/planread.ts'
+import { fromRunFile, readRunFile, readRunFileOn, toRunFile, type RunFile } from './plan/runfile.ts'
+import { loadSealedVia, saveSealedVia, sealedText } from './plan/sealedfile.ts'
 
 /** The name the run gives the plan's goal check (core/checks.ts `lineCheck`): a plan may call its own check anything */
 const RUN_GOAL = 'goal'

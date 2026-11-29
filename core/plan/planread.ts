@@ -3,10 +3,10 @@
 // revision at each event, its facts at a start (goal, checks, what is never answered, what it lacks), whether a turn moved it, and the tick, which edits a Markdown plan and leaves a JSON plan as it is,
 // saying in run.json that the step is done. Pure over the port it is given.
 
-import { sha256Hex } from './pacing/account.ts'
-import type { Check } from './checks.ts'
-import { isJsonPlan, PREV_SUFFIX } from './paths.ts'
-import { checksOf, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, revisionsOf, stepsOf, tickStep, type Goal, type Step } from './plan.ts'
+import { sha256Hex } from '../pacing/account.ts'
+import type { Check } from '../checks.ts'
+import { isJsonPlan, PREV_SUFFIX } from '../paths.ts'
+import { checksOf, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, revisionsOf, stepsOf, tickStep, type Goal, type Step } from '../plan.ts'
 import { planText, seedRun } from './planconvert.ts'
 import { applyPatch } from './planpatch.ts'
 import { planProblems, readPlan, type Plan, type PlanContext } from './planfile.ts'
@@ -16,9 +16,9 @@ const NO_LADDER: PlanContext = { ladder: null }
 import { readRunFile, readRunFileOn, reseedRun, type RunFile } from './runfile.ts'
 import { sealed } from './seal.ts'
 import { loadSealedVia, saveSealedVia, sealedState, sealedText, type Loaded, type SealedIO } from './sealedfile.ts'
-import type { Problem } from './schema.ts'
-import { shellWord } from './tmux.ts'
-import type { PlanPatch } from './tools.ts'
+import type { Problem } from '../schema.ts'
+import { shellWord } from '../tmux.ts'
+import type { PlanPatch } from '../tools.ts'
 
 /** What a run asks of files: a path's text ('' when it is not there), a whole-file write, and, when the host can, a removal and whether a path is there (see SealedIO) */
 export type PlanIO = SealedIO

@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { emptyBoard } from '../../core/board.ts'
-import { sealed } from '../../core/seal.ts'
+import { sealed } from '../../core/plan/seal.ts'
 import { BAND, NOW, reply, world } from './world.ts'
 
 // An idle session still does work every minute (the band's clock, its feed) and, with a warm cache, every 15 seconds.

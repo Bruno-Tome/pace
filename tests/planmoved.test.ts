@@ -5,11 +5,11 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
-import { readPlan } from '../core/planfile.ts'
-import { planMoved, planState, runFileOf, tickPlan, type PlanIO } from '../core/planread.ts'
+import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { readPlan } from '../core/plan/planfile.ts'
+import { planMoved, planState, runFileOf, tickPlan, type PlanIO } from '../core/plan/planread.ts'
 import { idle } from '../core/run.ts'
-import { readRunFile } from '../core/runfile.ts'
+import { readRunFile } from '../core/plan/runfile.ts'
 import { keepRun, recallRun } from '../core/runstore.ts'
 
 const AT = Date.UTC(2026, 10, 24, 12)

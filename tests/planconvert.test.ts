@@ -4,9 +4,9 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { lineCheck } from '../core/checks.ts'
-import { convertMarkdown, convertProblems, doneSteps, planText, renderMarkdown, renderRoadmap, roadmapIsCurrent, seedRun } from '../core/planconvert.ts'
-import { planProblems, readPlan } from '../core/planfile.ts'
-import { readRunFile } from '../core/runfile.ts'
+import { convertMarkdown, convertProblems, doneSteps, planText, renderMarkdown, renderRoadmap, roadmapIsCurrent, seedRun } from '../core/plan/planconvert.ts'
+import { planProblems, readPlan } from '../core/plan/planfile.ts'
+import { readRunFile } from '../core/plan/runfile.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
 
 const TOY = `# Toy roadmap

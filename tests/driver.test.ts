@@ -4,7 +4,7 @@ import type { PaceAuto } from '../types'
 import { drive, type DriverCtx } from '../core/driver.ts'
 import { idle } from '../core/run.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
+import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
 
 const GOAL = ['## Goal', 'pace ships.', 'Done when:', '- CI runs', 'Check: `npm test`', 'Check timeout: 20m', 'Reviewers: code-reviewer', 'Never auto-answer: pricing', '## Steps', '- [ ] one'].join('\n')
 const PLAIN = '- [ ] one\n- [ ] two'

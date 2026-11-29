@@ -1,7 +1,7 @@
 // What a run does between events: send a prompt, proceed to the next turn, climb or ease ultra pace's gear, tick a step, end a wait, finish. Split from core/run.ts (the audit's refactor); core/run.ts re-exports it.
 
 import type { PaceUltra } from '../../types'
-import { clampGear, gitNote } from '../policy.ts'
+import { clampGear, gitNote } from '../plan/policy.ts'
 import { clockAt } from '../format.ts'
 import { continueWith, HANDOFF_FILE, handoffWith, needsHandoff, stallWait, STALL_LIMIT } from '../auto.ts'
 import { gearFor } from '../pacing/gearing.ts'

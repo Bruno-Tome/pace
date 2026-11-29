@@ -5,7 +5,7 @@ import {
   type AgentInfo, type Board, type PaneState, type ReapCall,
 } from '../core/board.ts'
 import { problemsText, validate, type Static } from '../core/schema.ts'
-import { sealed } from '../core/seal.ts'
+import { sealed } from '../core/plan/seal.ts'
 
 const T0 = Date.UTC(2026, 10, 24, 12)
 const MIN = 60_000

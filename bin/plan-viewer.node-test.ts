@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { live } from '../testing/live.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
+import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const MARKDOWN = '# Contract\n\n## Goal\nship\n\nDone when:\n- shipped\n\nCheck: npm test\n\n## Steps\n- [x] **Read the feed.**\n- [ ] **Draw the band.**\n- [ ] **Ship it.**\n'

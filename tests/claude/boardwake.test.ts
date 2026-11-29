@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { emptyBoard } from '../../core/board.ts'
-import { sealed } from '../../core/seal.ts'
+import { sealed } from '../../core/plan/seal.ts'
 import { NOW, world } from './world.ts'
 
 // A message on the board wakes this session, once, when no turn is under way (core/boardtools.ts wakeOf); a wait on the board reads the same board as this session

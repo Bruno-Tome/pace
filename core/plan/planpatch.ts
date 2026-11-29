@@ -3,9 +3,9 @@
 
 import { idFor } from './planconvert.ts'
 import { readPlan, type Plan, type PlanContext, type PlanStep } from './planfile.ts'
-import { sortProblems, type Problem } from './schema.ts'
+import { sortProblems, type Problem } from '../schema.ts'
 import type { RunFile } from './runfile.ts'
-import type { PlanPatch } from './tools.ts'
+import type { PlanPatch } from '../tools.ts'
 
 /** What a patch came to: the next plan, with the revision it appended and what it did in a line, or every problem it has by its path in the patch */
 export type Patched = { ok: true; plan: Plan; summary: string } | { ok: false; problems: Problem[] }

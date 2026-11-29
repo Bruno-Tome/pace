@@ -432,7 +432,7 @@ The fleet's four joins (§6) are the board's consumers: the row's run, the `agen
 
 0. `core/checks.ts` first, because it is useful before the rest: the `Check` schema, a pure `checkOf(plan, run, now)` returning what is owed ("start `ci`", "stale", "done"), `pace_check`, and `run.finish: 'pace'` on today's Markdown plan (a `Check:` line converts to one shell check): red first on the existing run scenarios.
 1. Probe: Zod 4 vendored loads in Claude Code's engine and Node. ADR amending "no new dependencies".
-2. `core/planfile.ts`: the plan and run schemas, cross-field rules, strict read (red: one test per rule, naming its path).
+2. `core/plan/planfile.ts`: the plan and run schemas, cross-field rules, strict read (red: one test per rule, naming its path).
 3. A converter from today's Markdown plan to `pace.plan.json`, round-trip tested on `ROADMAP.md` (87 steps) and `PLAN-1.0.md`.
 4. `ROADMAP.md` rendered from the two files; a check like `readme.ts --check`.
 5. `core/run.ts` reads steps from the plan and ticks into `run.json`; `pace_replan` carries a patch (additive in `PACE_API`).

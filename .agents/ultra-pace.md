@@ -50,23 +50,23 @@ Check timeout: 20m (the Check runs in about 12 minutes on this machine)
 
 ### The plan as a file
 
-A plan can also be a plan file, `.pace/plan.json`, strict and validated (core/planfile.ts, [ADR 0029](decisions/0029-typebox.md),
+A plan can also be a plan file, `.pace/plan.json`, strict and validated (core/plan/planfile.ts, [ADR 0029](decisions/0029-typebox.md),
 [ADR 0030](decisions/0030-pace-files.md)). It holds what to do and how the run may do it: the goal, the
 checks as data, the run's policy, and the steps with their sub-steps and parallel groups. Where the run stands is in
-`.pace/run.json` (core/runfile.ts): sealed with a `rev` and a sum, one record per step with who ticked it and with what
+`.pace/run.json` (core/plan/runfile.ts): sealed with a `rev` and a sum, one record per step with who ticked it and with what
 evidence. A tick goes to run.json and never into plan.json.
 
 - **A Check is data.** An argv or a shell line, a timeout (60 minutes at most), what counts as a pass (an exit, and
   optionally a word in the output), what it gates (`goal`, `step`, `none`), when it runs (`last-step`, `each-step`,
   `review`, `manual`) and how many times it is run again at once after a fail (3 at most). A `Check:` line is the same
   Check with the goal gate, run at the last step, with no retries.
-- **The policy sets the numbers** (core/policy.ts): `maxTurns`, `reviewEvery`, `checkFailLimit`, the models and effort the
+- **The policy sets the numbers** (core/plan/policy.ts): `maxTurns`, `reviewEvery`, `checkFailLimit`, the models and effort the
   run may use, `subagents`, `burst`, `ignoreWeeks` and the git commit policy. `run.finish` says who ends the run: with
   `'pace'`, pace starts the goal checks at the last tick and a pass at the current revision ends it; with `'model'` it
   waits for `pace_goal`. A Markdown plan has fixed defaults: a review every 5 steps, 3 failed checks in a row, 3 reviews
   in a row with no new step done.
 - **The plan changes only through `pace_replan`** with a patch of ops (`add`, `remove`, `move`, `edit`) over the steps that
-  are not done (core/planpatch.ts). pace validates it, applies it to a copy and either takes it whole or refuses it
+  are not done (core/plan/planpatch.ts). pace validates it, applies it to a copy and either takes it whole or refuses it
   whole, and logs it as a revision. A model's Edit of the plan file is refused in Claude Code and pi. Where a host cannot
   refuse (ACP, Hermes, Codex), the change is seen when the turn ends, the plan is put back and the edit is kept in
   `plan.json.rejected` (adapters/plan-guard.ts). A person's edit of plan.json between turns is followed; an edit of

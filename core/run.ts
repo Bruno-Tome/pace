@@ -23,7 +23,7 @@ export type RunEvent = { at: number } & (
   | { kind: 'stop' }
   | { kind: 'resume'; lacks: string | null }
   /** A tool call that passed its schema, with the plan's steps as they are now and its revision (the count of lines under ## Revisions) */
-  /** `refused`: why the plan file or its run file is refused, when it is (core/planread.ts `PlanState.refused`): a step cannot be ticked in a plan that is not there to tick */
+  /** `refused`: why the plan file or its run file is refused, when it is (core/plan/planread.ts `PlanState.refused`): a step cannot be ticked in a plan that is not there to tick */
   | { kind: 'tool'; call: ToolCall; steps: readonly Step[]; revision?: number; ticks?: number; refused?: string }
   | { kind: 'turn.start'; owner: TurnOwner }
   /** `running`: a script, a shell, a subagent or a monitor still running; `progressed`: the plan or the handoff file changed */
@@ -75,7 +75,7 @@ export type Effect =
   | { kind: 'recall' }
   /** Tick the step at `index`; `evidence`: how the model knows it is done, for a host that keeps it; `by`: the agent that did the step, when it was not the session */
   | { kind: 'tick'; index: number; evidence?: string; substep?: string; by?: { agent: string; host: string } }
-  /** Apply the model's patch to the plan file (core/planread.ts `patchPlan`); what came of it returns as a `plan.patched` event */
+  /** Apply the model's patch to the plan file (core/plan/planread.ts `patchPlan`); what came of it returns as a `plan.patched` event */
   | { kind: 'replan'; why: string; patch: PlanPatch }
   /** What a tool call answers the model */
   | { kind: 'answer'; result: ToolResult }

@@ -8,9 +8,9 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { saveSealed } from '../adapters/filestore.ts'
-import { seedRun } from '../core/planconvert.ts'
-import { readPlan } from '../core/planfile.ts'
-import { readRunFile } from '../core/runfile.ts'
+import { seedRun } from '../core/plan/planconvert.ts'
+import { readPlan } from '../core/plan/planfile.ts'
+import { readRunFile } from '../core/plan/runfile.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 const MARKDOWN = `# Toy roadmap

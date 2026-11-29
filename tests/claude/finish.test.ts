@@ -2,8 +2,8 @@ import { expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../../core/pacing/account.ts'
 import { lineCheck } from '../../core/checks.ts'
-import { convertMarkdown, planText, seedRun } from '../../core/planconvert.ts'
-import { readRunFile } from '../../core/runfile.ts'
+import { convertMarkdown, planText, seedRun } from '../../core/plan/planconvert.ts'
+import { readRunFile } from '../../core/plan/runfile.ts'
 import { world } from './world.ts'
 
 // The unattended finish on a plan file (Done-when 1): with run.finish 'pace' (the default) the last tick starts the goal checks, and the run ends on a pass at the plan's current

@@ -1,14 +1,14 @@
-// The three real Markdown plans of the repo through the converter (core/planconvert.ts): each becomes a plan the plan file accepts with the steps the Markdown run sees, comes back
+// The three real Markdown plans of the repo through the converter (core/plan/planconvert.ts): each becomes a plan the plan file accepts with the steps the Markdown run sees, comes back
 // from its own Markdown rendering as the same plan, starts a run file the plan accepts, and loses no line without saying so. Run by Node: `node --test testing/planconvert.node-test.ts`.
 
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { describe, expect, test } from './node.ts'
-import { convertMarkdown, planText, renderMarkdown, seedRun } from '../core/planconvert.ts'
+import { convertMarkdown, planText, renderMarkdown, seedRun } from '../core/plan/planconvert.ts'
 import { stepsOf } from '../core/plan.ts'
-import { planProblems, readPlan } from '../core/planfile.ts'
-import { readRunFile } from '../core/runfile.ts'
+import { planProblems, readPlan } from '../core/plan/planfile.ts'
+import { readRunFile } from '../core/plan/runfile.ts'
 
 const ROOT = join(import.meta.dirname, '..')
 /** The plans of the repo: ROADMAP.md and this run's plan are tracked; PLAN-1.0.md is the release plan, which may not be in a copy of the repo */

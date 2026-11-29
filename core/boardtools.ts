@@ -5,7 +5,7 @@
 import { asks, cancel, claim, decideSpawn, delegate, heartbeat, inbox, read, report, requestSpawn, say, type AgentInfo, type Board, type Message, type Next, type Refused } from './board.ts'
 import type { Fleet } from './fleetfile.ts'
 import { canSpawn, type ChildMode, type HostMode, type SpawnDecision, type SpawnRoom } from './spawn.ts'
-import type { Loaded } from './sealedfile.ts'
+import type { Loaded } from './plan/sealedfile.ts'
 import { problemsText, type Problem } from './schema.ts'
 import type { BoardToolCall, ToolResult } from './tools.ts'
 import { spanText, type BoardReading } from './waits.ts'

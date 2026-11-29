@@ -2,9 +2,9 @@
 // back; what is volatile, a turn under way, a prompt sent and the last one, stays in memory and is rebuilt as `rearm` does. Which steps are done is the file's, by the plan's
 // ids: the count the views read is worked out from them. A schema says its shape; `runProblems` says what the plan contradicts. Pure; times in ms.
 
-import type { PaceRun } from '../types'
+import type { PaceRun } from '../../types'
 import { CheckFile, Id, type Plan } from './planfile.ts'
-import { Type, childPath, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from './schema.ts'
+import { Type, childPath, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from '../schema.ts'
 import { sealProblem, sealed } from './seal.ts'
 
 const nullable = <T extends Schema>(schema: T) => Type.Union([schema, Type.Null()])
@@ -124,7 +124,7 @@ export const RunFile = strict(Type.Object({
   sessions: Type.Optional(Type.Array(Type.Object({ id: Name, host: Name, worktree: Name, branch: nullable(Name), startedAt: Type.Number() }))),
   /** bounded: the newest last */
   log: Type.Array(Type.Object({ at: Type.Number(), event: Name, step: nullable(Id), detail: Text }), { maxItems: 500 }),
-  /** the sha256 of the rest of the file, as canonical JSON: pace writes it, so a file edited by hand, even into a valid one, does not match (core/seal.ts, ADR 0030) */
+  /** the sha256 of the rest of the file, as canonical JSON: pace writes it, so a file edited by hand, even into a valid one, does not match (core/plan/seal.ts, ADR 0030) */
   sum: Type.String({ pattern: '^[0-9a-f]{64}$' }),
 }))
 /** The records of a file are keyed by ids: TypeBox types a record with a pattern for its keys as unknown, so they are said here */

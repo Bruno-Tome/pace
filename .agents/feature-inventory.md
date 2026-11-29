@@ -44,17 +44,17 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - **Burst and ignore** — run harder at the end of a week; ignore a model's quota — core/command.ts, core/pacing/quota.ts (withoutIgnored), core/auto.ts (withIgnore) — all
 - **Waits** — typed wait items (process, pr, file, time, task, subagent, shell, check, message, delegated, agent, spawn), probes built from fields, 10s..24h — core/waits.ts, core/prefs.ts STORED_WAIT_KINDS — all
 - **Checks as data** — argv/shell, cwd confined to worktree, env allow-list, pass rule (exit/contains), gate, when, retries, tail, streaks — core/checks.ts, core/checkrun.ts, core/run-host.ts (checkEnd, verifiedOf) — claude host runs them; others via api
-- **Policy block** — reviewEvery, checkFailLimit, subagents, effort floor/ceiling, git commit policy captured at start, overridden by flags — core/policy.ts — all
+- **Policy block** — reviewEvery, checkFailLimit, subagents, effort floor/ceiling, git commit policy captured at start, overridden by flags — core/plan/policy.ts — all
 - **Fleet-assigned steps** — a step handed to the fleet by template, verified with the plan's check in the task's worktree — core/run.ts (assign, verify effects), core/boardtools.ts assignTool — all with a board
 
 ### Plans
 - **Plan reading (Markdown)** — steps, substeps, Check lines, goal, never-auto-answer, similar names, revisions, tick — core/plan.ts — all
-- **Plan file (.pace/plan.json)** — strict schema, id/dependency/parallel-group rules — core/planfile.ts, core/schema.ts — all (ADR 0029/0030)
-- **Plan <-> Markdown conversion and ROADMAP rendering** — core/planconvert.ts — all
-- **Run file (.pace/run.json)** — durable run state beside the plan, reseed — core/runfile.ts, core/runstore.ts — all
-- **Unified plan reader** — Markdown or JSON, guard against manual edits, put-back, patch, tick — core/planread.ts — all
-- **pace_replan patch** — ops over not-done steps, whole-or-nothing — core/planpatch.ts — all
-- **Sealed files** — rev + sha256 sum, .prev fallback, never overwrite a refused file — core/seal.ts, core/sealedfile.ts — all (Node store in adapters/filestore.ts, Claude via port in hooks)
+- **Plan file (.pace/plan.json)** — strict schema, id/dependency/parallel-group rules — core/plan/planfile.ts, core/schema.ts — all (ADR 0029/0030)
+- **Plan <-> Markdown conversion and ROADMAP rendering** — core/plan/planconvert.ts — all
+- **Run file (.pace/run.json)** — durable run state beside the plan, reseed — core/plan/runfile.ts, core/runstore.ts — all
+- **Unified plan reader** — Markdown or JSON, guard against manual edits, put-back, patch, tick — core/plan/planread.ts — all
+- **pace_replan patch** — ops over not-done steps, whole-or-nothing — core/plan/planpatch.ts — all
+- **Sealed files** — rev + sha256 sum, .prev fallback, never overwrite a refused file — core/plan/seal.ts, core/plan/sealedfile.ts — all (Node store in adapters/filestore.ts, Claude via port in hooks)
 - **README as data** — README.json -> README.md validate/render — core/readme.ts — repo tooling only
 
 ### Tools given to the model
@@ -87,7 +87,7 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - STORED_WAIT_KINDS (prefs.ts) repeats WAIT_KINDS (waits.ts) literally.
 - Auto-answer logic split: core/auto.ts, core/plan.ts neverAutoAnswerOf, and the hook in register.tsx.
 - Run commands split: hooks/register.tsx handles them for Claude, core/driver.ts for others.
-- Hand-rolled sha256 in core/pacing/account.ts and core/seal.ts sumOf (check whether seal reuses it).
+- Hand-rolled sha256 in core/pacing/account.ts and core/plan/seal.ts sumOf (check whether seal reuses it).
 - Spawn mode tables: hostModeOf and hookModeOf in core/spawn.ts translate the same permission words.
 
 ### Gaps
@@ -165,7 +165,7 @@ Host key: claude = Claude Code plugin (hooks/register.tsx), codex, pi, acp (bin/
 
 ### 5. Fleet, board, spawn, reap
 
-- **Board store** — per-repo board.json in the git common dir (shared by worktrees), O_EXCL lock (30 s stale), rev recheck, sealed with sum, .prev kept, bad file put aside as .rejected, messages past 1000 archived — adapters/board-store.ts, filestore.ts (core/sealedfile.ts, seal.ts) — all.
+- **Board store** — per-repo board.json in the git common dir (shared by worktrees), O_EXCL lock (30 s stale), rev recheck, sealed with sum, .prev kept, bad file put aside as .rejected, messages past 1000 archived — adapters/board-store.ts, filestore.ts (core/plan/sealedfile.ts, seal.ts) — all.
 - **Board port** — one answer rule for tool calls, /pace say|task|approve|deny, wake reads, plan-step assignment, close — adapters/board-port.ts — all.
 - **Spawn** — approved spawn becomes git worktree (own branch) + tmux window running host argv with the task as first prompt, registered on the board; never removes a worktree; model/effort never heavier, mode never looser than the harness — adapters/spawn.ts, core/spawn.ts — hosts claude, codex, pi startable; acp and hermes refused ("cannot be given a first prompt").
 - **Reap** — notes ended agents from tmux and git, closes panes, removes the worktree only if clean, else raises a task for the person; silent > 30 min — adapters/reap.ts — all (nodeReapPort).

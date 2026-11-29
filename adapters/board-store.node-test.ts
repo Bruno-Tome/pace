@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { board } from '../core/api.ts'
-import { sealed } from '../core/seal.ts'
+import { sealed } from '../core/plan/seal.ts'
 import { boardFilesOf, readBoardStore, updateBoard } from './board-store.ts'
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })

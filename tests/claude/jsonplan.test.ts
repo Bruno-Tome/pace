@@ -3,8 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import { sha256Hex } from '../../core/pacing/account.ts'
 import { emptyBoard } from '../../core/board.ts'
 import { lineCheck } from '../../core/checks.ts'
-import { convertMarkdown, planText, seedRun } from '../../core/planconvert.ts'
-import { sealed } from '../../core/seal.ts'
+import { convertMarkdown, planText, seedRun } from '../../core/plan/planconvert.ts'
+import { sealed } from '../../core/plan/seal.ts'
 import { NOW, textOf, world } from './world.ts'
 
 // A plan file, JSON, works where a Markdown plan does (ADR 0030): .pace/plan.json says what the steps are and .pace/run.json beside it which are done

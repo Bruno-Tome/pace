@@ -1,6 +1,6 @@
 // The board on disk, the Node side (ADR 0031): one file per repo, in its git common directory, so every worktree of a repo shares it and two repos never do. Pace is its only writer, several processes at once
 // (a Claude session, Codex, an ACP proxy), so an update takes a lock (a file made with O_EXCL), reads the board as it stands, applies one pure transition (core/board.ts), and writes the board sealed by the
-// rules of core/sealedfile.ts: whole and in one step, the file it replaces kept as .prev, a file that fails its shape or its sum refused (answered from the .prev when that holds, put aside as .rejected when it
+// rules of core/plan/sealedfile.ts: whole and in one step, the file it replaces kept as .prev, a file that fails its shape or its sum refused (answered from the .prev when that holds, put aside as .rejected when it
 // is written over, and never written over when there is no .prev). The rev is compared once more as the file is written, so a writer that broke the lock does not lose another's write: the transition is made
 // again on what is there. Synchronous, like adapters/filestore.ts.
 
