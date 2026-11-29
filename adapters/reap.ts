@@ -94,7 +94,7 @@ export function nodeReapPort(run: (argv: readonly string[]) => string = argv => 
   const said = (e: unknown): string => String((e as { stderr?: string | Buffer }).stderr || (e as Error).message || e).trim().split('\n')[0]!.slice(0, 300)
   return {
     panes: () => { if (!inTmux()) return null; try { return run(listPanesCommand()) } catch { return null } },
-    closePane: pane => { try { run(killPaneCommand(pane)) } catch {} },
+    closePane: pane => { try { run(killPaneCommand(pane)) } catch { /* the pane may already have closed */ } },
     dirty: path => { try { return run(['git', '-C', path, 'status', '--porcelain']).trim() !== '' } catch { return null } },
     removeWorktree: (repo, path) => { try { run(['git', '-C', repo, 'worktree', 'remove', path]); return { ok: true } } catch (e) { return { ok: false, why: said(e) } } },
   }

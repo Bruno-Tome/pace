@@ -58,7 +58,7 @@ function accountOfIdentity(q: PaceProvider, identity: string): string | undefine
         const email = accountFor(home, q, emailOfJwt(auth.tokens.id_token))
         if (email) return email
       }
-    } catch {}
+    } catch { /* no codex auth file or not JSON: no account name is shown */ }
   }
   return accountForIdentity(home, q, identity)
 }

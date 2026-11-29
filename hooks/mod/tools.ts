@@ -106,7 +106,7 @@ export async function wakeCheck($: Engine): Promise<void> {
     const was = toolsSt.wakeTold
     toolsSt.wakeTold = w.told
     try { await $.prompt.submit({ text: w.text }) } catch { toolsSt.wakeTold = was }
-  } catch {} finally { toolsSt.waking = false }
+  } catch { /* the board may be unreadable or the wake unsent; the next poll asks again */ } finally { toolsSt.waking = false }
 }
 
 /** The poll that wakes, one for the session: started where the session starts (or at its first turn, after a reload), ended with it */
@@ -157,7 +157,7 @@ export async function viaBoardBin($: Engine, payload: Record<string, unknown>): 
   try {
     const out = JSON.parse(ran.stdout.trim().split('\n').at(-1) ?? '')
     if (typeof out?.ok === 'boolean' && typeof out.text === 'string') return { ok: out.ok, text: out.text, ...(out.assigned ? { assigned: out.assigned as boardtools.Assigned } : {}) }
-  } catch {}
+  } catch { /* the bin may have printed no JSON; the failure is reported below from its stderr */ }
   const why = ran.stderr.trim().split('\n').at(-1)
   return refusedBoard(`The board's Node tool did not answer (exit ${ran.exitCode ?? 'none'}${why ? ': ' + why.slice(0, 200) : ''}).`)
 }

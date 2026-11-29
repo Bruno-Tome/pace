@@ -47,7 +47,7 @@ function draw(): void {
 /** A command for the session: it polls the file every 2 seconds and answers through the state file */
 function send(cmd: string): void {
   if (!keysPath) return
-  try { writeFileSync(keysPath, JSON.stringify({ id: Date.now(), cmd })) } catch {}
+  try { writeFileSync(keysPath, JSON.stringify({ id: Date.now(), cmd })) } catch { /* the session may have gone; the next key is sent again */ }
 }
 
 /** A key, pressed or clicked */

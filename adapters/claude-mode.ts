@@ -21,7 +21,7 @@ export function permissionModeOf(tail: string): string | undefined {
     try {
       const entry = JSON.parse(line) as { permissionMode?: unknown; isSidechain?: unknown } | null
       if (entry && typeof entry === 'object' && !entry.isSidechain && typeof entry.permissionMode === 'string' && entry.permissionMode) found = entry.permissionMode
-    } catch {}
+    } catch { /* a line cut off or not JSON is skipped */ }
   }
   return found
 }
@@ -56,7 +56,7 @@ export function transcriptModeOf(o: { claudeDir: string; cwd: string; session: s
   if (!path) {
     try {
       path = readdirSync(projects).map(d => join(projects, d, o.session + '.jsonl')).find(p => existsSync(p))
-    } catch {}
+    } catch { /* no projects folder: no mode is found */ }
   }
   const tail = path ? tailOf(path, o.maxBytes ?? TAIL_BYTES) : undefined
   return tail === undefined ? undefined : permissionModeOf(tail)

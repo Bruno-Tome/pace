@@ -116,7 +116,7 @@ if (once) {
     watching = dir
     try {
       watch(dir, draw)
-    } catch {}
+    } catch { /* the log folder may not be watchable; the minute tick redraws */ }
   }
   follow()
   setInterval(() => { follow(); draw() }, 30_000)

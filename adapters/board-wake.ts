@@ -36,7 +36,7 @@ export function startBoardWake(o: BoardWake): { check(): Promise<boolean>; stop(
         try {
           if (a.text !== null) await o.ask(a.text)
           toldAsk = a.told
-        } catch {}
+        } catch { /* the toast is given again at the next check */ }
       }
       const r = boardtools.wakeOf(board, told)
       if (r.text === null) { told = r.told; return false }

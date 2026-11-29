@@ -15,7 +15,7 @@ import { feedSt, panesSt, planpaneSt } from './state.ts'
 export async function killPanes($: Engine, panes: readonly (string | undefined)[]): Promise<void> {
   for (const pane of panes) {
     if (!pane) continue
-    try { await $.process.run(killPaneCommand(pane)) } catch {}
+    try { await $.process.run(killPaneCommand(pane)) } catch { /* the pane may already have gone */ }
     if (pane === panesSt.splitPane) panesSt.splitPane = undefined
     if (pane === planpaneSt.planSplit) planpaneSt.planSplit = undefined
   }
@@ -69,6 +69,6 @@ export async function openPlan($: Engine, focus = false): Promise<'split' | 'pan
     const steps = underway((await planState(planIO($), plan)).steps, auto != null && !auto.paused)
     const row = nowRow(planLines(steps, { plan, auto, cols: 70, now: await $.clock.now(), rows: Infinity }))
     await $.ui.scroll({ in: PLAN_PANE, to: { key: `pace-plan-${row}` }, block: 'center' })
-  } catch {}
+  } catch { /* the scroll is a nicety: the plan is open at the top */ }
   return 'pane'
 }

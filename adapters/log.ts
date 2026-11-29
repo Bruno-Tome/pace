@@ -37,7 +37,7 @@ function repoAt(cwd: string): string | null {
     let repo: string | null = null
     try {
       repo = repoOfGitDir(execFileSync('git', ['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }))
-    } catch {}
+    } catch { /* no git repo here: the repo stays null */ }
     repos.set(cwd, repo)
   }
   return repos.get(cwd)!

@@ -70,7 +70,7 @@ function quit(): void {
 function openSend(): void {
   try {
     showInSplit(SEND_VIEW, [process.execPath, join(import.meta.dirname, 'send.ts')])
-  } catch {}
+  } catch { /* a tmux that will not split leaves the fleet as it was */ }
 }
 
 /** A chip pressed: a tab shows its view, Send work opens its form, an agent's goes to its pane */

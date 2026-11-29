@@ -229,14 +229,14 @@ export async function openAt($: Engine, a: Extract<PaceAction, { kind: 'open' }>
   switch (a.surface) {
     case 'split': {
       let split: 'opened' | 'open' | false = false
-      try { split = await openSplit($) } catch {}
+      try { split = await openSplit($) } catch { /* a failed split falls through to the pane below, which says why */ }
       if (split === 'opened') return 'Pace opened in a tmux split; q there closes it'
       if (split === 'open') return 'Pace is already open in a tmux split'
       return openPane($, columns, 'Not inside tmux; ')
     }
     case 'window': {
       let opened = false
-      try { opened = await openWindow($) } catch {}
+      try { opened = await openWindow($) } catch { /* a failed window falls through to the pane below, which says why */ }
       return opened ? 'Pace window opened; q closes it' : openPane($, columns, 'Could not open a terminal window; ')
     }
     default: return openPane($, columns, a.note ? `${a.note}; ` : '')

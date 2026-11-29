@@ -60,7 +60,7 @@ export const register: Register = (on, options) => {
     await $.command.register({ name: 'pace', description: 'Rate-limit pace, prompting rate and the prompt cache, charted', argumentHint: USAGE, immediate: true })
     // The tools a run is driven by, listed from the first prompt in every session, refused while no run is on
     for (const t of [...TOOLS, ...BOARD_TOOLS]) {
-      try { await $.tool.register({ name: t.name, description: t.description, inputSchema: t.input as unknown as Record<string, unknown>, isDeferred: false }) } catch {}
+      try { await $.tool.register({ name: t.name, description: t.description, inputSchema: t.input as unknown as Record<string, unknown>, isDeferred: false }) } catch { /* a tool that fails to register is only missing from the list; the run refuses it anyway */ }
     }
     // A fresh set of timers before `load`, which re-arms a resumed run's hold among them
     for (const t of feedSt.timers) t.cancel()
@@ -79,7 +79,7 @@ export const register: Register = (on, options) => {
     feedSt.accountSeen = undefined
     // A new session knows its own model (or none yet): the band's weeks follow it
     runhostSt.seenModel = '\0'
-    try { await setModel($, await modelOf($)) } catch {}
+    try { await setModel($, await modelOf($)) } catch { /* the model is read again at the next switch */ }
     feedSt.timers = [
       $.clock.every(MIN, () => { void tick($).catch(() => {}) }),
       $.clock.every(15_000, () => { void cacheTick($).catch(() => {}) }),
@@ -98,14 +98,14 @@ export const register: Register = (on, options) => {
         })().catch(() => {})
       }),
     ]
-    try { await load($) } catch {}
+    try { await load($) } catch { /* stored settings may be missing or unreadable; the defaults stand */ }
     try {
       const usage = await $.session.usage()
       feedSt.lastUsd = usage.cost?.usd ?? null
       await recordRateLimits($, usage.rateLimits)
-    } catch {}
-    try { await sampleCache($) } catch {}
-    try { await sampleUsageApi($) } catch {}
+    } catch { /* the limits are sampled again on the next measure */ }
+    try { await sampleCache($) } catch { /* the cache is sampled again on the next measure */ }
+    try { await sampleUsageApi($) } catch { /* the usage endpoint is sampled again on the next prompt */ }
     // The log and the feeds are pruned once a day, from here and in the background: never in a drawing
     void (async () => {
       const home = await homeOf($)
@@ -115,18 +115,18 @@ export const register: Register = (on, options) => {
   })
 
   on('session.measure', async ($, e, next) => {
-    try { await recordRateLimits($, e.rateLimits) } catch {}
+    try { await recordRateLimits($, e.rateLimits) } catch { /* the limits arrive again with the next measure */ }
     // A reply's cost is what the ledger grew by since the last measurement, when the context moved with it
     const usd = e.cost && feedSt.lastUsd != null && e.changed.includes('cost') ? e.cost.usd - feedSt.lastUsd : undefined
     if (e.cost) {
       // Every reply counts toward the shared spend, a subagent's too; only the main thread's price the cache
       if (feedSt.lastUsd != null && e.cost.usd > feedSt.lastUsd) {
-        try { await recordSpend($, e.cost.usd - feedSt.lastUsd) } catch {}
+        try { await recordSpend($, e.cost.usd - feedSt.lastUsd) } catch { /* the spend is added again at the next measure */ }
       }
       feedSt.lastUsd = e.cost.usd
     }
     if (e.changed.includes('context')) {
-      try { await recordContext($, e.context.tokens, e.context.window, usd) } catch {}
+      try { await recordContext($, e.context.tokens, e.context.window, usd) } catch { /* the context is recorded again at the next measure */ }
     }
     return next(e)
   })
@@ -137,9 +137,9 @@ export const register: Register = (on, options) => {
       const ttl = e.cache_ttl === '5m' ? '5m' : '1h'
       await update($, ttlA, () => ttl)
       await $.store.set('ttl', ttl)
-    } catch {}
+    } catch { /* the cache TTL is said again at the next model switch */ }
     // The weeks the band shows are the new model's
-    try { await setModel($, e.to_model); await refreshLine($) } catch {}
+    try { await setModel($, e.to_model); await refreshLine($) } catch { /* the model and the band are read again at the next turn */ }
     return next(e)
   })
 
@@ -148,7 +148,7 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined) return next(e)
     feedSt.working = true
     if (!toolsSt.wakeTimer) startWake($)
-    try { await turnStarted($) } catch {}
+    try { await turnStarted($) } catch { /* the turn mark is a nicety, the turn runs without it */ }
     return next(e)
   })
 
@@ -162,19 +162,19 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     // The turn's tokens, a subagent's too: what it spent on the account (core/log.ts)
-    try { await recordTokens($, e.usage) } catch {}
+    try { await recordTokens($, e.usage) } catch { /* the tokens are counted again with the next usage */ }
     if (e.agentId !== undefined) {
       active.delete(e.agentId)
       const r = await next(e)
-      try { await fanoutReported($, e.agentId) } catch {}
-      try { await subagentReported($, e.agentId, e.reason) } catch {}
+      try { await fanoutReported($, e.agentId) } catch { /* the fan-out may already be closed or never have been opened */ }
+      try { await subagentReported($, e.agentId, e.reason) } catch { /* the subagent may already be reported */ }
       return r
     }
     feedSt.working = false
     const r = await next(e)
     const waitingOn = feedSt.inFlight
     feedSt.inFlight = undefined
-    try { await afterTurn($, e.answer, e.isAborted, waitingOn) } catch {}
+    try { await afterTurn($, e.answer, e.isAborted, waitingOn) } catch { /* the turn-end bookkeeping is redone at the next turn */ }
     // A message that came during the turn is told as it ends
     void wakeCheck($).catch(() => {})
     return r
@@ -186,7 +186,7 @@ export const register: Register = (on, options) => {
     const prefs = (await read($, prefsA)) ?? DEFAULT_PREFS
     if (e.agentId === undefined && typeof e.effort === 'string') runhostSt.lastEffort = e.effort
     // The model, where the session did not say it: the first main-thread request does
-    if (e.agentId === undefined && !runhostSt.seenModel && e.model) { try { await setModel($, e.model) } catch {} }
+    if (e.agentId === undefined && !runhostSt.seenModel && e.model) { try { await setModel($, e.model) } catch { /* the model is read again at the next switch */ } }
     const ultra = prefs.auto && !prefs.auto.paused ? prefs.auto.ultra : undefined
     let step = e
     if (e.agentId === undefined && ultra) {
@@ -258,13 +258,13 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: PLAN_PANE }, async ($, e) => drawPlan($, e))
 
   on('prompt.submit', async ($, e, next) => {
-    if (e.origin?.kind === 'task-notification') { try { await notified($) } catch {} }
+    if (e.origin?.kind === 'task-notification') { try { await notified($) } catch { /* a notification only refreshes the line; the next one does again */ } }
     if (!e.command && !e.isMeta) {
       feedSt.warmActions = 0
       try {
         await recordPrompt($)
         await refreshLine($)
-      } catch {}
+      } catch { /* the prompt count and the line are refreshed at the next prompt */ }
     }
     return next(e)
   })

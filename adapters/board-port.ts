@@ -63,7 +63,7 @@ export function boardWatch(who: Session, cwd: string, now: () => number = Date.n
     try {
       const s = statSync(where.board)
       stamp = `${s.ino}:${s.size}:${s.mtimeMs}`
-    } catch {}
+    } catch { /* a board file that is gone keeps the stamp none */ }
     if (stamp === seen) return reading
     const loaded = readBoardAt(where)
     seen = stamp
@@ -172,5 +172,5 @@ async function reapOnce(caller: { worktree: string; now: number }, port: boardto
   lastReap.set(key, caller.now)
   try {
     await reapBoard({ board: port, port: reap, fleet: await spawning.fleet(), repoRoot: key, now: caller.now })
-  } catch {}
+  } catch { /* a reap that fails is not the caller's, and is tried again later */ }
 }

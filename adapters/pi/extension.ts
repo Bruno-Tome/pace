@@ -500,7 +500,7 @@ export default function pace(pi: Pi): void {
     timer = setInterval(() => {
       if (!last) return
       safely(last)
-      try { keepWarm(last) } catch {}
+      try { keepWarm(last) } catch { /* keeping warm is best effort and the next tick tries again */ }
     }, TICK_MS)
     timer.unref?.()
   })
@@ -544,7 +544,7 @@ export default function pace(pi: Pi): void {
     try {
       if (prev?.snapshot.auto) void turnEnded(ctx, answer, aborted).catch(() => {})
       else upkeepAfter(ctx)
-    } catch {}
+    } catch { /* upkeep after a turn is best effort and must not break the event */ }
   })
   pi.on('session_shutdown', (_e, ctx) => {
     wake?.stop()

@@ -33,7 +33,7 @@ let total = 0
 let shown = 40
 
 async function load(): Promise<void> {
-  try { feed = JSON.parse(readFileSync(feedPath!, 'utf8')) as PlanFeed } catch {}
+  try { feed = JSON.parse(readFileSync(feedPath!, 'utf8')) as PlanFeed } catch { /* the feed may be half-written; the last good one stays */ }
   if (!feed) return
   planSteps = (await planState(io, feed.path)).steps
   alsoSteps = feed.also ? (await planState(io, feed.also.path)).steps : []

@@ -34,7 +34,7 @@ export function startWork(work: SendRequest): void {
 /** A pane brought to the front: its window, the pane and the client, each tried and none required */
 export function focusPane(pane: string): void {
   for (const argv of focusCommands(pane)) {
-    try { tmux(argv) } catch {}
+    try { tmux(argv) } catch { /* each focus step is tried and none required */ }
   }
 }
 
@@ -50,7 +50,7 @@ export function showInSplit(key: string, argv: readonly string[], view: PaceView
   }
   const pane = tmux(splitCommand({ ...splitOf(view), detached: true, print: true, run: commandLine(argv) })).trim()
   if (pane) {
-    try { tmux(setOptionCommand(pane, VIEW_OPTION, key)) } catch {}
+    try { tmux(setOptionCommand(pane, VIEW_OPTION, key)) } catch { /* the pane works without its view tag, which only finds it again */ }
   }
   return 'opened'
 }

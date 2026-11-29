@@ -47,11 +47,11 @@ export async function refreshLine($: Engine, at?: number, force = false): Promis
   await refreshShared($, now, force)
   const s = await snapshot($, now)
   feedSt.published = snapshotOf(s, now)
-  try { await announce($, feedSt.published) } catch {}
+  try { await announce($, feedSt.published) } catch { /* the announcement is best-effort; the next refresh says it again */ }
   const text = prefs.line ? lineText(s, now) : undefined
-  try { await refreshRow($, s, prefs, now) } catch {}
-  try { await writeState($, s, now) } catch {}
-  try { await writeFeed($, s, now) } catch {}
+  try { await refreshRow($, s, prefs, now) } catch { /* the status row is redrawn at the next refresh */ }
+  try { await writeState($, s, now) } catch { /* the state file is rewritten at the next refresh */ }
+  try { await writeFeed($, s, now) } catch { /* the feed file is rewritten at the next refresh */ }
   if (text === feedSt.lastLine) return
   feedSt.lastLine = text
   $.ui.status(text)

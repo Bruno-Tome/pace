@@ -52,10 +52,10 @@ export async function readKeys($: Engine): Promise<void> {
 
 /** Every source read again: the session's limits, Claude Code's usage cache and the usage endpoint */
 export async function refreshAll($: Engine): Promise<boolean> {
-  try { await recordRateLimits($, (await $.session.usage()).rateLimits) } catch {}
-  try { await sampleCache($) } catch {}
+  try { await recordRateLimits($, (await $.session.usage()).rateLimits) } catch { /* the limits are sampled again on the next tick */ }
+  try { await sampleCache($) } catch { /* the cache is sampled again on the next tick */ }
   let ok = false
-  try { ok = await sampleUsageApi($) } catch {}
+  try { ok = await sampleUsageApi($) } catch { /* a failed usage fetch counts as not ok */ }
   await tick($)
   return ok
 }
@@ -238,7 +238,7 @@ export async function load($: Engine): Promise<void> {
   // The shared prefs, and this session's own modes: never another session's
   const prefs = prefsFrom(await $.store.get('prefs'), await $.store.get(sessionKey(feedSt.spendId)))
   await update($, prefsA, () => prefs)
-  try { await forgetOldSessions($) } catch {}
+  try { await forgetOldSessions($) } catch { /* old sessions are forgotten at the next load */ }
   const ttl = await $.store.get('ttl')
   if (ttl === '5m' || ttl === '1h') await update($, ttlA, () => ttl)
   const prices = await $.store.get('prices')
@@ -288,5 +288,5 @@ export async function announce($: Engine, snap: PaceSnapshot): Promise<void> {
 /** Something the person should hear though they may be away: a toast, and a notification */
 export async function tell($: Engine, text: string): Promise<void> {
   $.ui.toast(`pace: ${text}`)
-  try { await $.ui.notify(text, { title: 'pace' }) } catch {}
+  try { await $.ui.notify(text, { title: 'pace' }) } catch { /* the toast above already told the person; the system notification is extra */ }
 }

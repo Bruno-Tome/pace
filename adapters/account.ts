@@ -32,7 +32,7 @@ function keyIn(home: string): string {
     const fd = openSync(path, 'wx', 0o600)
     writeSync(fd, randomBytes(32).toString('hex'))
     closeSync(fd)
-  } catch {}
+  } catch { /* another session made the key first; the loop below reads it */ }
   for (let tries = 0; tries < 50; tries++) {
     const made = readFileSync(path, 'utf8').trim()
     if (/^[0-9a-f]{64}$/.test(made)) return made

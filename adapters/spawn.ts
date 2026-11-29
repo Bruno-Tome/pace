@@ -134,10 +134,10 @@ export function nodeSpawnPort(run: (argv: readonly string[]) => string = argv =>
       try {
         const pane = run(windowCommand({ name, cwd, argv, detached: true, print: true, ...(session ? { session } : {}) })).trim()
         if (!/^%\d+$/.test(pane)) return { ok: false, why: 'tmux did not name the pane' }
-        if (keepOnExit) { try { run(setOptionCommand(pane, 'remain-on-exit', 'on')) } catch {} }
+        if (keepOnExit) { try { run(setOptionCommand(pane, 'remain-on-exit', 'on')) } catch { /* remain-on-exit only keeps a dead pane to read; the window is open without it */ } }
         return { ok: true, pane }
       } catch (e) { return { ok: false, why: said(e) } }
     },
-    closePane: pane => { try { run(['tmux', 'kill-pane', '-t', pane]) } catch {} },
+    closePane: pane => { try { run(['tmux', 'kill-pane', '-t', pane]) } catch { /* the pane may already have closed */ } },
   }
 }

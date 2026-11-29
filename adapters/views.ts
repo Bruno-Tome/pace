@@ -41,7 +41,7 @@ export function openView(c: ViewContext, a: Extract<PaceAction, { kind: 'open' }
       execFileSync('open', ['-a', 'Terminal', script], { stdio: 'ignore', timeout: 5000 })
       return `${note}Pace opened in a terminal window; q closes it`
     }
-  } catch {}
+  } catch { /* a split or window that will not open falls back to the text view below */ }
   const now = Date.now()
   const plans = a.view === 'plan' ? plansFor(feed, a.files ?? []).map(plan => ({ plan, text: existsSync(join(feed.cwd, plan)) ? readFileSync(join(feed.cwd, plan), 'utf8') : '' })) : []
   return note + plainText(viewLines(a.view, { feed, others: a.view === 'fleet' ? c.others() : [], plans, now, cols: TEXT_COLS }))

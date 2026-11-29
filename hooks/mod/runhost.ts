@@ -245,7 +245,7 @@ export async function startAuto($: Engine, plan: string, max: number, ultra?: Pa
   runhostSt.progressMark = await progressText($, plan).catch(() => null)
   runhostSt.mainModel = null
   runhostSt.planShown = null
-  try { await openPlan($) } catch {}
+  try { await openPlan($) } catch { /* the plan pane is a view: the run starts without it */ }
   // A turn under way ends by deciding: a prompt now would queue on top of it, and the turn's end sends the next one
   const r = await runnerOf($, null)
   runhostSt.inCommand = true

@@ -179,7 +179,7 @@ export class FleetReader {
       try {
         const s = statSync(path)
         sig = `${s.size}:${s.mtimeMs}`
-      } catch {}
+      } catch { /* a board file that is gone has no signature */ }
       let kept = this.boards.get(path)
       if (!kept || kept.sig !== sig) {
         const loaded = sig ? loadSealed(path, boards.readBoardFile) : { state: 'none' as const }
