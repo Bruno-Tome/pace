@@ -1,10 +1,10 @@
 // What every host's port must do (ADR 0032), written once: a host's test calls `hostPortContract` with a way to build its own `HostPort` in a
-// world it can observe. A member a host does not supply is a feature that is off (core/hostport.ts says which), so the suite holds only
+// world it can observe. A member a host does not supply is a feature that is off (core/run/hostport.ts says which), so the suite holds only
 // what is there. Like run-contract.ts it runs under the engine's test API and under Node's alias, so a host's test passes its arguments through.
 
 import { describe, expect, test } from 'claude-code/testing'
 
-import { FEATURES, featuresOf, type HostPort } from '../core/hostport.ts'
+import { FEATURES, featuresOf, type HostPort } from '../core/run/hostport.ts'
 import { lineCheck } from '../core/checks.ts'
 
 /** What a host's test gives the suite: the port, and the ways to look at the world behind it */

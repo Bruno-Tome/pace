@@ -5,7 +5,7 @@ import type { Step } from '../core/plan.ts'
 import { CLAUDE_LADDER, gearOf } from '../core/pacing/gears.ts'
 import type { RunEvent } from '../core/run.ts'
 import type { Room } from '../core/pacing/throttle.ts'
-import { WAIT_MAX_S, WAIT_MIN_S, type WaitItem } from '../core/waits.ts'
+import { WAIT_MAX_S, WAIT_MIN_S, type WaitItem } from '../core/run/waits.ts'
 
 export const SEEDS = 150
 export const LENGTH = 70

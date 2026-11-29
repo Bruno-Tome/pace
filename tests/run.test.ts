@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { Step } from '../core/plan.ts'
-import { HANDOFF_FILE, startPrompt } from '../core/auto.ts'
+import { HANDOFF_FILE, startPrompt } from '../core/run/auto.ts'
 import { idle, markerEvents, ownerOf, rearm, step, turnEndOf, type Effect, type Run, type RunEvent } from '../core/run.ts'
 import { CLAUDE_LADDER, gearOf } from '../core/pacing/gears.ts'
 import type { Room } from '../core/pacing/throttle.ts'

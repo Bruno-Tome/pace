@@ -5,9 +5,9 @@
 // The agent owns the plan: it writes the steps, works them, reviews them against the goal, and stops only once the
 // goal's check passes (or, with no check, once each *Done when* line is verified).
 
-import type { PaceGear } from '../types'
+import type { PaceGear } from '../../types'
 import { HANDOFF_FILE } from './auto.ts'
-import { isJsonPlan } from './paths.ts'
+import { isJsonPlan } from '../paths.ts'
 
 /** Work turns between reviews of the plan against the goal */
 export const REVIEW_EVERY = 5

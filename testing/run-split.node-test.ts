@@ -1,5 +1,5 @@
 // core/run.ts is split by concern (the audit's refactor): the entry keeps the types and step(), and core/run/ holds the rest: base (constants and the smallest moves), goal
-// (the Checks), moves (what a run does between events), tools and events (the two tables), persist (a run as the host keeps it). Each is under 600 lines and none imports
+// (the Checks), moves (what a run does between events), toolrows and eventrows (the two tables), persist (a run as the host keeps it). Each is under 600 lines and none imports
 // another in a circle, so each can be read, and tested, alone. Node-only: it reads the source. Run by Node: `node --test testing/run-split.node-test.ts`.
 
 import { existsSync, readFileSync } from 'node:fs'
@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { describe, expect, test } from './node.ts'
 
 const ROOT = join(import.meta.dirname, '..')
-const MODULES = ['base', 'goal', 'moves', 'tools', 'events', 'persist']
+const MODULES = ['base', 'goal', 'moves', 'toolrows', 'eventrows', 'persist']
 const read = (f: string) => readFileSync(join(ROOT, f), 'utf8')
 
 describe('core/run.ts split by concern', () => {

@@ -3,17 +3,17 @@
 // so a missing one is refused and a name is kept as it is on disk; what the plan lacks is said before anything starts, and a plan is read by its kind (core/plan/planread.ts: Markdown, or a plan file
 // with its run file). Pure over the ports it is given.
 
-import type { PaceAuto, PaceUltra } from '../types'
-import type { PaceAction } from './api.ts'
+import type { PaceAuto, PaceUltra } from '../../types'
+import type { PaceAction } from '../api.ts'
 import { ignoreText } from './auto.ts'
-import { startingGear } from './pacing/gearing.ts'
-import type { Ladder } from './pacing/gears.ts'
-import { clampGear, policyStart, type PolicyStart } from './plan/policy.ts'
-import { namedChecks } from './checks.ts'
-import { resolvePlan } from './plan.ts'
-import { lacksOf, planFacts, planState, type PlanFacts } from './plan/planread.ts'
-import type { RunEvent } from './run.ts'
-import { statusText } from './status.ts'
+import { startingGear } from '../pacing/gearing.ts'
+import type { Ladder } from '../pacing/gears.ts'
+import { clampGear, policyStart, type PolicyStart } from '../plan/policy.ts'
+import { namedChecks } from '../checks.ts'
+import { resolvePlan } from '../plan.ts'
+import { lacksOf, planFacts, planState, type PlanFacts } from '../plan/planread.ts'
+import type { RunEvent } from '../run.ts'
+import { statusText } from '../status.ts'
 
 /** The lower bound of ultra pace's models when the command names none */
 const FLOOR = 'sonnet'

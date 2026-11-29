@@ -1,6 +1,6 @@
 // The Host port: what an adapter supplies to run pace on its harness, as one interface (ADR 0032). Every member is optional, and a member a
 // host lacks is a feature that is off, said in FEATURES, never an error: Codex has no prompt it can send between turns, a Node hook has no timer
-// that outlives its call. The shapes are the ones the run's host already takes (core/run-host.ts's RunEngine and RunPorts), named once here;
+// that outlives its call. The shapes are the ones the run's host already takes (core/run/run-host.ts's RunEngine and RunPorts), named once here;
 // testing/host-port-contract.ts is what every host's port must pass. Pure; no host is moved onto it by this file.
 
 import type { RunPorts } from './run-host.ts'
@@ -14,7 +14,7 @@ export type HostPort = {
   prompt?(text: string): Promise<unknown>
   /** A timer on the host's own clock: it fires once after `ms`, and never after `cancel` */
   tick?(ms: number, fn: () => void): { cancel(): void }
-  /** Reads one wait's probe (a file, a command, the board) and hands the reading back; what it means is read in core/waits.ts */
+  /** Reads one wait's probe (a file, a command, the board) and hands the reading back; what it means is read in core/run/waits.ts */
   probe?(p: Probe): Promise<Reading>
   /** Runs a Check as data: how it ended, and the end of its output */
   runCheck?: RunPorts['runCheck']

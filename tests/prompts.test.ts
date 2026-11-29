@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceGear } from '../types'
-import { HANDOFF_FILE, neverAnswerMessage, protocol } from '../core/auto.ts'
-import { TOOLS } from '../core/tools.ts'
+import { HANDOFF_FILE, neverAnswerMessage, protocol } from '../core/run/auto.ts'
+import { TOOLS } from '../core/run/tools.ts'
 import {
   closingPrompt,
   FANOUT_DIR,
@@ -14,7 +14,7 @@ import {
   ultraProtocol,
   verifyPrompt,
   workPrompt,
-} from '../core/ultra.ts'
+} from '../core/run/ultra.ts'
 
 const PLAN = 'PLAN.md'
 const GEAR: PaceGear = { model: 'opus', effort: 'high', subagents: 2, subagentModel: 'sonnet', fanout: false }

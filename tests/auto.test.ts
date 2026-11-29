@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceAuto, PaceQuota, PaceSnapshot } from '../types'
-import { answerQuestions, handoffWith, markerOf, needsHandoff, protocol, roomRunOf, withIgnore } from '../core/auto.ts'
+import { answerQuestions, handoffWith, markerOf, needsHandoff, protocol, roomRunOf, withIgnore } from '../core/run/auto.ts'
 import { roomOf } from '../core/pacing/throttle.ts'
 import { upkeep } from '../core/pacing/onpace.ts'
 import { forModel, withoutIgnored } from '../core/pacing/quota.ts'

@@ -282,7 +282,7 @@ export type PaceRun = {
 }
 
 
-/** What a run can wait on (core/waits.ts): each kind with its typed fields and a maximum in seconds, after which it is given up */
+/** What a run can wait on (core/run/waits.ts): each kind with its typed fields and a maximum in seconds, after which it is given up */
 export type PaceWaitItem =
   | { kind: 'process'; pid: number; max: number }
   | { kind: 'pr'; pr: number; repo?: string; max: number }

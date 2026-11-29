@@ -94,23 +94,23 @@ core/pacing/quota.ts       readings and windows, statuses, names
 core/pacing/rate.ts        the prompting rate; bar and sparkline primitives
 core/pacing/spend.ts       the shared spend; pacing in dollars an hour
 core/pacing/cache.ts       the prompt cache's timer and the next prompt's cost
-core/auto.ts        auto mode's prompts, protocol and questions (the decisions are core/run.ts's)
+core/run/auto.ts        auto mode's prompts, protocol and questions (the decisions are core/run.ts's)
 core/pacing/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold context and a rate that runs a quota out
 core/status.ts      what /pace status says about a run, in one line
-core/markers.ts     the deprecated `PACE:` markers of a turn's answer, read as the events the tools would have made
-core/run/           core/run.ts split by concern, which re-exports it: base.ts (constants, the idle run), goal.ts (the Checks), moves.ts (what a run does between events), tools.ts and events.ts (the two transition tables), persist.ts (a run as the host keeps it)
+core/run/markers.ts     the deprecated `PACE:` markers of a turn's answer, read as the events the tools would have made
+core/run/           core/run.ts split by concern, which re-exports it: base.ts (constants, the idle run), goal.ts (the Checks), moves.ts (what a run does between events), toolrows.ts and eventrows.ts (the two transition tables), persist.ts (a run as the host keeps it)
 core/format.ts      durations, dollars, token counts and clock times in words, once
-core/hostport.ts    the Host port: what an adapter supplies (prompt, tick, probe, runCheck, toast, readUsage, guardPlan), each optional, and the features a missing one turns off (ADR 0032)
+core/run/hostport.ts    the Host port: what an adapter supplies (prompt, tick, probe, runCheck, toast, readUsage, guardPlan), each optional, and the features a missing one turns off (ADR 0032)
 core/pacing/hosts.ts       the hosts as data: a row per host (how its permission setting reads, the argv that loosens or holds to asking, whether it takes a first prompt, its gear flags, a few facts adapters tested by name); no file outside it compares a host to a word
 core/prefs.ts       preferences by reach: what the person sets for every session, what a session's own modes keep, and a mirror of the run for the views (the run itself is in run.json on a plan file: core/plan/runfile.ts)
-core/driver.ts      a run's commands (`/pace auto`, `ultra`, `resume`, `off`, `burst`, `ignore`, `status`) for a host with none of its own: what to say, which events to give the run
+core/run/driver.ts      a run's commands (`/pace auto`, `ultra`, `resume`, `off`, `burst`, `ignore`, `status`) for a host with none of its own: what to say, which events to give the run
 core/pacing/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds
 core/pacing/gearing.ts     ultra pace's gear policy, the driver's: the climb after two decisions, subagent and model rules, reviewers
-core/ultra.ts       ultra pace's words: its prompts, the gear note, the subagent's brief and its instructions (its decisions are core/run.ts's)
-core/run-host.ts     the RunHost over a narrow engine: Claude Code's, and the Node hosts' by adapters/run-host.ts (its check runs in the folder it is given); verifiedOf reads a fleet task off the board and runs the step's check in its worktree
+core/run/ultra.ts       ultra pace's words: its prompts, the gear note, the subagent's brief and its instructions (its decisions are core/run.ts's)
+core/run/run-host.ts     the RunHost over a narrow engine: Claude Code's, and the Node hosts' by adapters/run-host.ts (its check runs in the folder it is given); verifiedOf reads a fleet task off the board and runs the step's check in its worktree
 core/run.ts         the run as a state machine, step(state, event, room) → { state, effects }: auto mode's and ultra pace's rules, and a step for the fleet (effects assign, verify), pure
-core/tools.ts       the seven tools a run is driven by, and beside them the seven of the board (the seventh, pace_spawn, asks for another agent): names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
-core/waits.ts       what a run can wait on, as data: each kind's probe, its reading parsed, what clears it by an event; a wait on the board (a message, a task delegated, an agent) is read off a BoardReading (it carries each delegated task, for the check)
+core/run/tools.ts       the seven tools a run is driven by, and beside them the seven of the board (the seventh, pace_spawn, asks for another agent): names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
+core/run/waits.ts       what a run can wait on, as data: each kind's probe, its reading parsed, what clears it by an event; a wait on the board (a message, a task delegated, an agent) is read off a BoardReading (it carries each delegated task, for the check)
 core/spawn.ts       whether an agent may be started, as a rule (canSpawn: the template, the approval and the harness's mode, the gear, an idle agent to reuse, the limits, the room, the child's mode; hostModeOf reads the harness's), and the pure builders of carrying one out: safe names, the worktree's folder and branch, the host's argv with the first prompt
 core/schema.ts      strict validation of the JSON pace reads on the vendored TypeBox: every object closed, every fault named by its path, no coercion (ADR 0029)
 core/plan/runfile.ts     the run file's schema (the plan it follows, each step by its id, the waits, the checks, a log of 500) and how a run maps onto it and back: the durable part, not a turn under way, and how the file follows a plan a person edited (`reseedRun`, `readRunFileOn`)
@@ -121,8 +121,8 @@ core/plan/seal.ts        the seal on the files only pace writes: canonical JSON,
 core/plan/sealedfile.ts  a sealed file loaded and saved through a port (a read, a write, a remove): what a refused file keeps as .prev, and the rev that goes up by one with each save; the Node store and every host's run file are this (ADR 0030)
 core/plan/planread.ts    a plan read by its kind, for every host: the steps, the revision, the facts (goal, checks, what it lacks) and the ticks of a Markdown plan, or of a plan file with the run file beside it, the tick that writes either, a patch applied to a plan file and its run file, both or neither, and a plan file put back as a turn began when anything but pace changed it (`guardPlanText`) (ADR 0030)
 core/plan/planpatch.ts   pace_replan's patch to a plan file: ops over the steps that are not done, by their ids, applied to a copy and read as a plan file is, taken or refused entire, with the revision it appends; pure (ADR 0030)
-core/runstore.ts   a run kept in its run file and read back from it: what a save keeps of the file (the steps and their ticks), nothing written when nothing changed, a file that is refused never written over (ADR 0030)
-core/checkrun.ts   a Check run as data: the argv or shell line, the folder inside the worktree, the environment it sees (the basics and the names it lists), the argv for a host that cannot clear its environment (ADR 0028)
+core/run/runstore.ts   a run kept in its run file and read back from it: what a save keeps of the file (the steps and their ticks), nothing written when nothing changed, a file that is refused never written over (ADR 0030)
+core/run/checkrun.ts   a Check run as data: the argv or shell line, the folder inside the worktree, the environment it sees (the basics and the names it lists), the argv for a host that cannot clear its environment (ADR 0028)
 core/plan/policy.ts     a plan file's policy read where the flags and defaults are: what a start takes (turns, models, who ends the run, burst, ignored weeks), what the run keeps to read as it goes, the gear held within it and the git note of a prompt (ADR 0030)
 core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (start, stop, a stale pass, a fail's tail, parked, done), pure
 core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused

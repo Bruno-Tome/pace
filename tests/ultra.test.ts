@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import * as planCore from '../core/plan.ts'
 import { goalOf } from '../core/plan.ts'
-import { fanoutPrompt, ultraProtocol } from '../core/ultra.ts'
+import { fanoutPrompt, ultraProtocol } from '../core/run/ultra.ts'
 
 // What ultra pace decides is in tests/run.test.ts, through the machine; this holds its prompts' fixed text and what a plan's goal says of its Check and its reviewers.
 

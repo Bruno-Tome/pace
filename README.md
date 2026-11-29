@@ -909,7 +909,7 @@ core/history/log.ts            the history as an append-only log, a file a day a
 core/history/activity.ts       activity: the log as hourly rows, a question asked of them, the chips that ask it
 core/history/dims.ts           what views slice by (provider, account, harness, repo, model) and how each is named
 core/chips.ts          chips: rows of choices to click, shared by the views that filter
-core/auto.ts           auto mode's prompts, protocol and questions; core/run.ts is the run's machine
+core/run/auto.ts           auto mode's prompts, protocol and questions; core/run.ts is the run's machine
 core/plan.ts           the plan's checklist as steps: done, under way, next
 core/readme.ts         the README as a typed document: validate and render (README.json to README.md, scripts/readme.ts)
 core/pacing/alerts.ts         the once-per-window warnings
@@ -919,7 +919,7 @@ core/fleetfile.ts      the fleet file's two layers and their merge; adapters/fle
 core/board.ts          the board as pure transitions (agents, tasks, messages, spawns, claims, reaping); core/boardtools.ts, the board's tools
 core/spawn.ts          whether an agent may be started and how; adapters/spawn.ts and adapters/reap.ts carry it out and end it, on git and tmux
 adapters/board-store.ts the board on disk, under a lock; adapters/board-port.ts and board-wake.ts reach it for the Node hosts
-core/run-host.ts       Claude Code as a run's host; adapters/run-host.ts the same for pi, ACP and Hermes
+core/run/run-host.ts       Claude Code as a run's host; adapters/run-host.ts the same for pi, ACP and Hermes
 hooks/usage.ts         Claude Code's usage readings: the usage endpoint and ~/.claude.json
 hooks/files.ts         the files pace writes in ~/.claude, shared with the viewer
 adapters/codex/        the Codex adapter: rollout.ts reads the rollout and hook input, hook.ts writes the feed

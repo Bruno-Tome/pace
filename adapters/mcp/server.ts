@@ -1,5 +1,5 @@
 // The MCP server's protocol (bin/pace-mcp.ts runs it on stdio): JSON-RPC 2.0 lines, `initialize`, `tools/list` and `tools/call` over the seven tools of
-// core/tools.ts and the board's seven (a board call goes through `serve`), written out here rather than taken from an SDK, as adapters/acp/ writes ACP. A call is read by `callOf`, answered by stepping the run the
+// core/run/tools.ts and the board's seven (a board call goes through `serve`), written out here rather than taken from an SDK, as adapters/acp/ writes ACP. A call is read by `callOf`, answered by stepping the run the
 // host last stored (adapters/mcp/state.ts) and queued for the host's runner, which carries out what the step asks. Pure over its ports: it runs everywhere.
 
 import { BOARD_TOOLS, boardCallOf, callOf, isBoardTool, NO_RUN, step, TOOLS, type BoardToolCall, type RunEvent, type ToolResult, type HostMode } from '../../core/api.ts'

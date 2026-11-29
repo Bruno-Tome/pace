@@ -23,7 +23,7 @@ export async function stopCommand($: Engine, ultra: boolean): Promise<string> {
   return ultra ? 'Ultra pace off' : 'Auto mode off'
 }
 
-/** What the bus reads a plan through (core/driver.ts): the session's folder, its names and its files */
+/** What the bus reads a plan through (core/run/driver.ts): the session's folder, its names and its files */
 function readerOf($: Engine) {
   return { cwd: runhostSt.cwd, list: async (dir: string) => (await $.fs.list(dir)).map(e => e.name), read: (path: string) => fileText($, path).catch(() => '') }
 }

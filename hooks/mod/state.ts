@@ -113,7 +113,7 @@ export const runhostSt = {
   /** The plan the timeline shows; null for auto mode's, else ROADMAP.md */
   planShown: null as string | null,
   /**
-  * The run: core/run.ts's machine, carried out by Claude Code's host (core/run-host.ts). The commands are its events; the turn hooks still decide through
+  * The run: core/run.ts's machine, carried out by Claude Code's host (core/run/run-host.ts). The commands are its events; the turn hooks still decide through
   * the legacy path until their own step, and a run they save without the machine's state is lifted onto it again (`runOfAuto`) at the next command.
   */
   hostState: newHostState(),

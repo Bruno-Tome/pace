@@ -68,7 +68,7 @@ function ultraOf(v: unknown): PaceUltra | null {
 }
 
 const RUN_PHASES: readonly PaceRun['phase'][] = ['idle', 'running', 'waiting', 'held', 'parked', 'paused', 'done']
-/** The kinds of a wait's items (core/waits.ts), which this module may not import: tests/prefs.test.ts holds the two lists equal */
+/** The kinds of a wait's items (core/run/waits.ts), which this module may not import: tests/prefs.test.ts holds the two lists equal */
 export const STORED_WAIT_KINDS = ['process', 'pr', 'file', 'time', 'task', 'subagent', 'shell', 'check', 'message', 'delegated', 'agent', 'spawn'] as const
 
 const isId = (x: unknown): x is string => typeof x === 'string' && x !== ''

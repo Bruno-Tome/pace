@@ -1,4 +1,4 @@
-// A run's host for the persistent Node processes (pi, ACP, Hermes): core/run-host.ts's host on Node. `nodeEngine` is the narrow engine over real timers, files
+// A run's host for the persistent Node processes (pi, ACP, Hermes): core/run/run-host.ts's host on Node. `nodeEngine` is the narrow engine over real timers, files
 // and `child_process`; `nodeRunCheck` runs the goal's Check spawned, killed at the plan's limit; each host supplies only how it sends a prompt and how it says
 // things (`NodeHostOptions`). Codex, whose hook lives one turn at a time, keeps its own.
 

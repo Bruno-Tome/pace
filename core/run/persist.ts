@@ -1,7 +1,7 @@
 // A run as the host keeps it: re-armed after a reload, and read to and from what the views and the prefs hold. Split from core/run.ts (the audit's refactor); core/run.ts re-exports it.
 
 import type { PaceAuto } from '../../types'
-import { describeItem, endsAtMax, type WaitItem } from '../waits.ts'
+import { describeItem, endsAtMax, type WaitItem } from './waits.ts'
 import { extrasRunning } from './goal.ts'
 import type { Run, RunEvent, Effect } from '../run.ts'
 import { idle, live } from './base.ts'

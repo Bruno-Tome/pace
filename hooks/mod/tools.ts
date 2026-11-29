@@ -7,7 +7,7 @@ import { MIN } from './state.ts'
 import { nodeOf } from './panes.ts'
 import { feedSt, runhostSt, toolsSt } from './state.ts'
 
-/** What one of the seven tools answers the model: the contract's refusals, the run's own, or the machine's answer to the call (core/tools.ts, core/run.ts) */
+/** What one of the seven tools answers the model: the contract's refusals, the run's own, or the machine's answer to the call (core/run/tools.ts, core/run.ts) */
 export async function paceTool($: Engine, name: string, e: Record<string, unknown>): Promise<{ result: string } | { deny: string }> {
   // The board is the repo's: a board call works with no run on
   if (isBoardTool(name)) return boardTool($, name, e)

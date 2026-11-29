@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { askOf, assignBrief, assignTool, BOARD_PROTOCOL, boardTool, closeTool, readingOf, secretIn, taskBack, wakeOf, type BoardPort, type Caller, type SpawnSide } from '../core/boardtools.ts'
-import type { BoardReading } from '../core/waits.ts'
+import type { BoardReading } from '../core/run/waits.ts'
 import { decideSpawn, emptyBoard, heartbeat, requestSpawn, say, userSay, type AgentInfo, type Board } from '../core/board.ts'
 import { defaultFleet, type Fleet } from '../core/fleetfile.ts'
 import type { HostMode, SpawnRoom } from '../core/spawn.ts'
-import { BOARD_TOOLS, TOOLS, boardCallOf, isBoardTool, type BoardToolCall } from '../core/tools.ts'
+import { BOARD_TOOLS, TOOLS, boardCallOf, isBoardTool, type BoardToolCall } from '../core/run/tools.ts'
 
 const T0 = Date.UTC(2026, 10, 24, 12)
 const REPO = { root: '/r', commonDir: '/r/.git' }

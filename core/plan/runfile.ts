@@ -25,7 +25,7 @@ const StepRun = Type.Object({
 })
 
 const Max = Type.Integer({ minimum: 1 })
-/** What a run can wait on (core/waits.ts), each kind with its typed fields and a maximum in seconds */
+/** What a run can wait on (core/run/waits.ts), each kind with its typed fields and a maximum in seconds */
 const WaitItem = Type.Union([
   Type.Object({ kind: Type.Literal('process'), pid: Type.Integer({ minimum: 1 }), max: Max }),
   Type.Object({ kind: Type.Literal('pr'), pr: Type.Integer({ minimum: 1 }), repo: Type.Optional(Name), max: Max }),

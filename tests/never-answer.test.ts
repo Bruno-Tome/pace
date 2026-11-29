@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import * as auto from '../core/auto.ts'
+import * as auto from '../core/run/auto.ts'
 import * as plan from '../core/plan.ts'
 
 // pace answered "who merges a PR that creates a database" and "accept the change to a protected file" with the

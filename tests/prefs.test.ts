@@ -4,7 +4,7 @@ import type { PaceUltra } from '../types'
 import type { PaceAuto, PaceRun } from '../types'
 import type { Room } from '../core/pacing/throttle.ts'
 import { autoOf, prefsFrom, STORED_WAIT_KINDS } from '../core/prefs.ts'
-import { WAIT_KINDS } from '../core/waits.ts'
+import { WAIT_KINDS } from '../core/run/waits.ts'
 import { idle, step, type RunEvent } from '../core/run.ts'
 
 const ULTRA: PaceUltra = {

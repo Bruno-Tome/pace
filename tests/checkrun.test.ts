@@ -5,8 +5,8 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { Check } from '../core/checks.ts'
 import { lineCheck } from '../core/checks.ts'
-import { BASE_ENV, checkArgv, checkStart, confinedArgv } from '../core/checkrun.ts'
-import { checkEnd } from '../core/run-host.ts'
+import { BASE_ENV, checkArgv, checkStart, confinedArgv } from '../core/run/checkrun.ts'
+import { checkEnd } from '../core/run/run-host.ts'
 
 const check = (over: Partial<Check> = {}): Check => ({ ...lineCheck('npm test', 10), ...over })
 const WT = '/work/tree'

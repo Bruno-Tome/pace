@@ -2,14 +2,14 @@
 // which a tick (core/plan/planread.ts) writes; a save keeps them, the count of ticks as it is. A save of a run that has not changed writes nothing (no rev goes up), and a file that is refused
 // (edited by hand, cut short, or one the plan contradicts) is never written over: the save says so and the run goes on in memory. Pure over the port it is given.
 
-import type { PaceRun } from '../types'
-import { sha256Hex } from './pacing/account.ts'
-import { isJsonPlan } from './paths.ts'
-import { seedRun } from './plan/planconvert.ts'
-import { readPlan, type Plan } from './plan/planfile.ts'
-import { refusal, runFileOf, said, type PlanIO } from './plan/planread.ts'
-import { fromRunFile, readRunFile, readRunFileOn, toRunFile, type RunFile } from './plan/runfile.ts'
-import { loadSealedVia, saveSealedVia, sealedText } from './plan/sealedfile.ts'
+import type { PaceRun } from '../../types'
+import { sha256Hex } from '../pacing/account.ts'
+import { isJsonPlan } from '../paths.ts'
+import { seedRun } from '../plan/planconvert.ts'
+import { readPlan, type Plan } from '../plan/planfile.ts'
+import { refusal, runFileOf, said, type PlanIO } from '../plan/planread.ts'
+import { fromRunFile, readRunFile, readRunFileOn, toRunFile, type RunFile } from '../plan/runfile.ts'
+import { loadSealedVia, saveSealedVia, sealedText } from '../plan/sealedfile.ts'
 
 /** The name the run gives the plan's goal check (core/checks.ts `lineCheck`): a plan may call its own check anything */
 const RUN_GOAL = 'goal'

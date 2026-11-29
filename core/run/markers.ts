@@ -1,9 +1,9 @@
 // The `PACE:` markers, deprecated like them: what a turn's answer stands for, for a host with no tools yet and as the fallback after them, as the events the tools
 // would have made (core/run.ts re-exports it). Pure.
 
-import type { Step } from './plan.ts'
+import type { Step } from '../plan.ts'
 import { markerOf } from './auto.ts'
-import type { Run, RunEvent } from './run.ts'
+import type { Run, RunEvent } from '../run.ts'
 import type { ToolCall } from './tools.ts'
 
 const MARKED = /^PACE: (NEXT|DONE|BLOCKED|WAITING|GOAL|REPLAN)\b/m

@@ -10,7 +10,7 @@ import { readPlan } from '../core/plan/planfile.ts'
 import { planMoved, planState, runFileOf, tickPlan, type PlanIO } from '../core/plan/planread.ts'
 import { idle } from '../core/run.ts'
 import { readRunFile } from '../core/plan/runfile.ts'
-import { keepRun, recallRun } from '../core/runstore.ts'
+import { keepRun, recallRun } from '../core/run/runstore.ts'
 
 const AT = Date.UTC(2026, 10, 24, 12)
 const MD = '# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [x] **One.**\n- [ ] **Two.**\n- [ ] **Three.**\n- [ ] **Four.**\n'

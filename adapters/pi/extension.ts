@@ -1,7 +1,7 @@
 // The pi extension: pi loads it in its own process (`~/.pi/agent/extensions/`, TypeScript through jiti). It listens to
 // pi's events, writes the session's feed, ~/.local/state/pace/feeds/pi-<session>.json, draws the band above pi's
 // editor and the quotas in its footer, says each warning once per window, answers `/pace` (adapters/pi/commands.ts)
-// in a notification, never in the transcript, and runs auto mode: after each run, core/auto.ts's decision.
+// in a notification, never in the transcript, and runs auto mode: after each run, core/run/auto.ts's decision.
 //
 // pi is told no readings, so the session estimates them from what it spends (adapters/pi/feed.ts, core/pacing/estimate.ts).
 // What a window holds is learned from a usage limit reached or a live feed's real readings, and kept for every pi
@@ -343,7 +343,7 @@ export default function pace(pi: Pi): void {
     return rn
   }
 
-  /** `/pace auto`, `ultra`, `resume`, `off`, `burst`, `ignore` and `status`: read once in core/driver.ts, carried out as events on the run */
+  /** `/pace auto`, `ultra`, `resume`, `off`, `burst`, `ignore` and `status`: read once in core/run/driver.ts, carried out as events on the run */
   async function runCommand(action: PaceAction, ctx: Ctx): Promise<void> {
     if (!prev) update(ctx)
     const say = (text: string) => ctx.ui.notify(text, 'info')
@@ -397,7 +397,7 @@ export default function pace(pi: Pi): void {
     applyGear(ctx)
   }
 
-  /** pi's thirteen tools, built from core/tools.ts: a refusal is an error, an answer is the machine's; a board tool is answered on the repo's board with no run on */
+  /** pi's thirteen tools, built from core/run/tools.ts: a refusal is an error, an answer is the machine's; a board tool is answered on the repo's board with no run on */
   for (const t of [...TOOLS, ...BOARD_TOOLS]) {
     pi.registerTool?.({
       name: t.name, label: t.name, description: t.description, parameters: t.input,

@@ -37,7 +37,7 @@ describe('the MCP server', () => {
     expect((rpc(memory(), 'initialize', {})!.result as any).protocolVersion).toBe(MCP_VERSION)
   })
 
-  test('tools/list is the seven tools of core/tools.ts and the board\'s seven, schemas and descriptions as they are', () => {
+  test('tools/list is the seven tools of core/run/tools.ts and the board\'s seven, schemas and descriptions as they are', () => {
     const r: any = rpc(memory(), 'tools/list')!.result
     const all = [...TOOLS, ...BOARD_TOOLS]
     expect(r.tools.map((t: any) => t.name)).toEqual(all.map(t => t.name))

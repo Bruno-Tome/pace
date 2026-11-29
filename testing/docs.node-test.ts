@@ -45,7 +45,7 @@ describe('the contributor docs', () => {
 
 describe('the docs of the checks and the tools say what the code does', () => {
   test('the README counts the tools, names each of them, and does not say the model claims the goal for the Check to run', async () => {
-    const { TOOLS } = await import('../core/tools.ts')
+    const { TOOLS } = await import('../core/run/tools.ts')
     const readme = read('README.md')
     expect(readme).toContain('driven by ' + ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][TOOLS.length]! + ' tools')
     for (const t of TOOLS) expect(readme).toContain('`' + t.name + '`')

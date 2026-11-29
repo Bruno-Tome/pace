@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceAuto } from '../types'
-import { drive, type DriverCtx } from '../core/driver.ts'
+import { drive, type DriverCtx } from '../core/run/driver.ts'
 import { idle } from '../core/run.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
 import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'

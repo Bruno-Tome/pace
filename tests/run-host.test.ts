@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { idle, runner, type Run, type RunEvent, type ToolResult } from '../core/api.ts'
-import type { BoardReading } from '../core/waits.ts'
+import type { BoardReading } from '../core/run/waits.ts'
 import type { Room } from '../core/pacing/throttle.ts'
 import { lineCheck, type Check } from '../core/checks.ts'
-import { checkEnd, engineRunHost, newHostState, type RunEngine, type RunPorts } from '../core/run-host.ts'
+import { checkEnd, engineRunHost, newHostState, type RunEngine, type RunPorts } from '../core/run/run-host.ts'
 import { runContract, tee } from '../testing/run-contract.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
 import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'

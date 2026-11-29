@@ -19,7 +19,7 @@ function kindsIn(text: string, from: string, key: string): string[] {
 
 describe('the run\'s transition tables', () => {
   test('advance and tool switch on nothing: they look their row up', () => {
-    const text = ['core/run.ts', 'core/run/events.ts', 'core/run/tools.ts'].map(f => read(f)).join('\n')
+    const text = ['core/run.ts', 'core/run/eventrows.ts', 'core/run/toolrows.ts'].map(f => read(f)).join('\n')
     expect(text).not.toMatch(/switch \(e\.kind\)/)
     expect(text).not.toMatch(/switch \(call\.tool\)/)
   })
@@ -31,7 +31,7 @@ describe('the run\'s transition tables', () => {
 
   test('there is a row for every run tool, and no other', async () => {
     const { TOOL_ROWS } = await import('../core/run.ts')
-    expect(Object.keys(TOOL_ROWS).sort()).toEqual(kindsIn(read('core/tools.ts'), 'export type ToolCall', 'tool'))
+    expect(Object.keys(TOOL_ROWS).sort()).toEqual(kindsIn(read('core/run/tools.ts'), 'export type ToolCall', 'tool'))
   })
 
   test('every row is exercised by a test that names it: an event by its kind, a tool by its name', async () => {

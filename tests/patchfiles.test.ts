@@ -8,7 +8,7 @@ import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
 import { applyPatch } from '../core/plan/planpatch.ts'
 import { patchPlan, planState, runFileOf, type PlanIO } from '../core/plan/planread.ts'
 import { readRunFile, reseedRun } from '../core/plan/runfile.ts'
-import type { PlanPatch } from '../core/tools.ts'
+import type { PlanPatch } from '../core/run/tools.ts'
 
 const AT = Date.UTC(2026, 10, 24, 12)
 const MD = '# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [x] **One.**\n- [ ] **Two.**\n- [ ] **Three.**\n- [ ] **Four.**\n'

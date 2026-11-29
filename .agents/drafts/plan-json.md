@@ -56,7 +56,7 @@ Wanted: strict, TypeScript-first, one schema for the type and the check, a JSON 
 **Recommendation: Zod 4, vendored** as one bundled file in `vendor/` (MIT, no `npm install` for a user, so
 the README's "no dependencies, no install" stays true in effect), recorded as an ADR that amends the "no new
 dependencies" rule. `z.strictObject` everywhere, no coercion, no defaults at read (a missing key is an error, so what
-is on disk is what runs), `z.toJSONSchema` feeds `core/tools.ts` so the tools' inputs and the plan share one source.
+is on disk is what runs), `z.toJSONSchema` feeds `core/run/tools.ts` so the tools' inputs and the plan share one source.
 Not yet tried: that Claude Code's engine loads the vendored file (it uses no Node API, but nothing has proved it here);
 the first step of the plan is that probe. Fallback if it fails: the same schemas on a ~150-line strict combinator in
 `core/schema.ts`, which is what `core/readme.ts`'s `validate` already is in spirit.
@@ -389,7 +389,7 @@ export const Board = z.strictObject({
 })
 ```
 
-**The tools** (additive to `PACE_API`, built from `core/tools.ts` like the other six, so every host has them):
+**The tools** (additive to `PACE_API`, built from `core/run/tools.ts` like the other six, so every host has them):
 `pace_say(to, kind, body, replyTo?)`, `pace_inbox()`, `pace_delegate(brief, to | role, step?, needs?, files?)`,
 `pace_claim(task)`, `pace_report(task, state, result)`, `pace_spawn(use, task?, why, overrides?)`, `pace_board()` (a trimmed read:
 who is idle, what is open, what is mine). `pace_wait` gains the item kinds `message` (an answer to what I asked), `task` (until a task is
@@ -440,7 +440,7 @@ The fleet's four joins (§6) are the board's consumers: the row's run, the `agen
 7. `core/fleetfile.ts`: the fleet schema, the two layers merged with "the repo may only tighten", the limits as pure functions (`canSpawn`), red first.
 8. `core/board.ts`: the schema, the pure transitions (`say`, `delegate`, `claim`, `report`, `spawn`) as `step`-style functions returning the next board, and invariants on seeded random sequences like the run's (an agent holds at most one task; a path is claimed by at most one live task; a spawn never exceeds a limit; `rev` only grows; every message has a sender or is yours).
 9. `adapters/board-store.ts`: the lock, compare-and-swap and recovery from a stale lock and a crashed writer; tested with two real processes writing at once.
-10. The six board tools in `core/tools.ts`, the three new wait kinds, the contract suite on every host.
+10. The six board tools in `core/run/tools.ts`, the three new wait kinds, the contract suite on every host.
 11. Spawn: `core/tmux.ts` builds the pane, `adapters/spawn.ts` carries it out through a narrow port, with a fake in tests; approvals as a task for the user.
 12. The fleet view reads the board and the run (rows, tasks, who waits on whom); the four joins in order, each red first.
 13. A live trial with two real agents (yours: it needs two hosts and quota).

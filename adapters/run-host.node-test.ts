@@ -1,4 +1,4 @@
-// The Node host of a run (adapters/run-host.ts) on a real clock, real files and real processes, in a scratch folder. The host's logic is core/run-host.ts's
+// The Node host of a run (adapters/run-host.ts) on a real clock, real files and real processes, in a scratch folder. The host's logic is core/run/run-host.ts's
 // (the contract suite runs it in tests/run-host.test.ts); what is checked here is what Node supplies: timers, files, probes, the Check and what a host hands in.
 // Run by Node: `node --test adapters/run-host.node-test.ts`.
 
@@ -11,11 +11,11 @@ import { describe, expect, test } from '../testing/node.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
 import { board, idle, runner, type Run, type RunEvent } from '../core/api.ts'
 import { lineCheck, type Check } from '../core/checks.ts'
-import { checkStart, confinedArgv } from '../core/checkrun.ts'
+import { checkStart, confinedArgv } from '../core/run/checkrun.ts'
 import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
 import { readRunFile } from '../core/plan/runfile.ts'
 import type { Room } from '../core/pacing/throttle.ts'
-import { newHostState } from '../core/run-host.ts'
+import { newHostState } from '../core/run/run-host.ts'
 import { boardReading, closeBoard, nodeBoardPort } from './board-port.ts'
 import { reapBoard } from './reap.ts'
 import { defaultFleet } from '../core/fleetfile.ts'

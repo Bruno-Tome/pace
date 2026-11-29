@@ -2,10 +2,10 @@ import { expect, test } from 'claude-code/testing'
 
 import { commandOf } from '../../core/command.ts'
 import { route, type Host } from '../../core/api.ts'
-import { drive, type DriverCtx } from '../../core/driver.ts'
+import { drive, type DriverCtx } from '../../core/run/driver.ts'
 import { world } from './world.ts'
 
-// One command bus (ADR 0033): a /pace command says and does the same on the Claude Code mod as on the bus every other host calls (core/driver.ts's drive).
+// One command bus (ADR 0033): a /pace command says and does the same on the Claude Code mod as on the bus every other host calls (core/run/driver.ts's drive).
 // This is the table of what each says to the same command in the same state; a row where they differ is the drift the Claude mod's own handlers (hooks/mod/commands.ts)
 // have grown. The first-run onboarding is Claude's own and is skipped here (prefs say onboarded).
 

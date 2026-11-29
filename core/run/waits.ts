@@ -3,7 +3,7 @@
 // the permission prompts and cannot be quoted wrong. A host only runs a probe (a command, or a file to look for) and hands the
 // reading back; what it means is read here. Pure; a maximum is in seconds as the model gives it, a probe's interval in ms.
 
-import type { PaceWaitItem } from '../types'
+import type { PaceWaitItem } from '../../types'
 
 /** The shortest and longest a wait item's maximum can be, in seconds: ten seconds to a day. A wait with no way out is not one */
 export const WAIT_MIN_S = 10

@@ -6,8 +6,8 @@
 import type { PaceCacheInfo, PaceSnapshot, PaceWarmMode } from '../types'
 import { idle, step, type Effect, type Run, type RunEvent } from './run.ts'
 import type { Room } from './pacing/throttle.ts'
-import type { PlanPatch } from './tools.ts'
-import type { WaitItem } from './waits.ts'
+import type { PlanPatch } from './run/tools.ts'
+import type { WaitItem } from './run/waits.ts'
 import { warmModeFor } from './pacing/onpace.ts'
 import { warmAction } from './pacing/cache.ts'
 import { commandOf, DEFAULT_PLAN, type PaceCommand, type ViewWhere } from './command.ts'
@@ -19,7 +19,7 @@ import type { PaceView } from './viewspec.ts'
 /**
  * The version of this surface; it only grows, and a change to it is additive.
  * 1: the commands, the surfaces and what a host can do (the routes below).
- * 2: the six tools a run is driven by (core/tools.ts), their schemas pinned by tests/tools.test.ts.
+ * 2: the six tools a run is driven by (core/run/tools.ts), their schemas pinned by tests/tools.test.ts.
  * 3: what the data-as-JSON goal adds, one version for all of it (additive over 2): the seventh tool, `pace_check`, and the wait item kind `check`; the board (ADR 0031): its
  *    seven tools (`BOARD_TOOLS`, `pace_spawn` among them), the wait item kinds `message`, `delegated`, `agent` and `spawn`, the actions `tell` and `assign`, `canSpawn` with its builders, and the
  *    exports `board`, `boardtools` and `fleetfile`; and for a plan step that goes to the fleet, the run's effects `assign` and `verify` and its events `assigned` and `verified`, the optional
@@ -221,7 +221,7 @@ export type WarmStepInput = {
 }
 
 /**
- * What keeps the host's cache warm now: warm mode's decision (core/pacing/cache.ts) on the mode in force (core/auto.ts), as
+ * What keeps the host's cache warm now: warm mode's decision (core/pacing/cache.ts) on the mode in force (core/run/auto.ts), as
  * far as the host can carry it out; null for nothing
  */
 export function warmStep(i: WarmStepInput, h: Host): 'ping' | 'compact' | null {
@@ -257,21 +257,21 @@ export const plansFor = (feed: PaceFeed, files: readonly string[]): string[] => 
 
 // The driver, for every host: auto mode, ultra pace, the gear policy, on pace mode, the run and its tools. A host imports none of
 // these modules but through here (testing/seams.node-test.ts holds it).
-export * from './auto.ts'
-export * from './driver.ts'
-export type { HostPort, UsageLimit } from './hostport.ts'
+export * from './run/auto.ts'
+export * from './run/driver.ts'
+export type { HostPort, UsageLimit } from './run/hostport.ts'
 export { agentNameOf, feedHasPane, modeOfSession, needsCsrfToken, ownsFeed, readsTranscriptMode } from './pacing/hosts.ts'
-export { FEATURES, featuresOf } from './hostport.ts'
-export * from './ultra.ts'
+export { FEATURES, featuresOf } from './run/hostport.ts'
+export * from './run/ultra.ts'
 export * from './pacing/gearing.ts'
 export * from './pacing/onpace.ts'
 export * from './run.ts'
-export * from './tools.ts'
-export * from './waits.ts'
+export * from './run/tools.ts'
+export * from './run/waits.ts'
 // The plan, as a host reads and ticks it, and the run's store and host over a narrow engine (ADR 0030): a host reaches them here and in no other way
 export * from './plan/planread.ts'
-export * from './runstore.ts'
-export { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, verifiedOf, type HostState, type RunEngine, type RunPorts } from './run-host.ts'
+export * from './run/runstore.ts'
+export { CHECK_TAIL_CHARS, checkEnd, engineRunHost, newHostState, verifiedOf, type HostState, type RunEngine, type RunPorts } from './run/run-host.ts'
 export { stepsOf, resolvePlan, type Step } from './plan.ts'
 // The fleet file and the board (ADR 0031): the schemas, the strict readers, the merge and the pure transitions, by module, since a name like `say` or `claim` is no name for the whole surface
 export * as fleetfile from './fleetfile.ts'
@@ -362,7 +362,7 @@ export { accountId, numbered } from './pacing/account.ts'
 export type { Accounts } from './pacing/account.ts'
 export { alertsOf } from './pacing/alerts.ts'
 export { priceOf, replyEquivalents, addPrice, ttlSeconds, warmAction } from './pacing/cache.ts'
-export { checkStart, confinedArgv, checkArgv } from './checkrun.ts'
+export { checkStart, confinedArgv, checkArgv } from './run/checkrun.ts'
 export { namedChecks } from './checks.ts'
 export type { Check } from './checks.ts'
 export { ULTRA_TURNS, AUTO_TURNS, DEFAULT_PLAN, USAGE } from './command.ts'

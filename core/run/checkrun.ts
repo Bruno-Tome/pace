@@ -1,9 +1,9 @@
 // A Check run as data (ADR 0028): the argv or shell line it runs, the folder it runs in (inside the worktree), the environment it may see (the names it lists, with the basics a command
-// needs) and, in core/run-host.ts, the rule that judges how it ended. What is decided here is pure; the hosts start the process, Claude Code through `$.process.spawn` and Node through
+// needs) and, in core/run/run-host.ts, the rule that judges how it ended. What is decided here is pure; the hosts start the process, Claude Code through `$.process.spawn` and Node through
 // `child_process`. A Check on a Markdown plan, the `Check:` line, is the legacy shape and keeps the whole environment: the hosts confine only a Check that came from a plan file.
 
-import type { Check } from './checks.ts'
-import { inside, resolveFrom } from './paths.ts'
+import type { Check } from '../checks.ts'
+import { inside, resolveFrom } from '../paths.ts'
 
 /** What every Check sees of the environment, so a command is found and behaves: the names a shell and its tools read first. Anything else a Check needs, it lists */
 export const BASE_ENV: readonly string[] = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'TERM', 'TMPDIR', 'SHELL']

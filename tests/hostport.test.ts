@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { FEATURES, featuresOf, type HostPort } from '../core/hostport.ts'
+import { FEATURES, featuresOf, type HostPort } from '../core/run/hostport.ts'
 
 describe('the Host port', () => {
   test('a port with nothing has every feature off, each with what stops', () => {

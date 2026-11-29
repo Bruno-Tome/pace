@@ -24,7 +24,7 @@ for n in 0028 0029 0030 0031; do ls .agents/decisions/$n-*.md >/dev/null 2>&1 ||
 
 # The tools
 for t in pace_check pace_say pace_inbox pace_delegate pace_claim pace_report pace_board pace_spawn pace_replan; do
-  grep -q "$t" core/tools.ts || fail "$t is not in core/tools.ts"
+  grep -q "$t" core/run/tools.ts || fail "$t is not in core/run/tools.ts"
 done
 
 # The Markdown roadmap is what plan.json and run.json render, and the plan is valid

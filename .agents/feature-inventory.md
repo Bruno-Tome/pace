@@ -12,7 +12,7 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - **/pace command parser** — one grammar read once for all hosts: split|pane|window|band|fleet|activity|refresh|status|timeline|close|on|off|auto|ultra|plan|hide|show|line|warm|say|task|approve|deny — core/command.ts (USAGE, commandOf, paceArgsOf) — all — notes: each host may answer "cannot"
 - **Host API / surfaces** — host declares surfaces (split, window, pane, overlay, band, status, toast, answer) and drives (prompt, compact, clear, effort, model, ping); core decides, host carries out — core/api.ts (PACE_API, route, viewLines, runner, runEffects) — all (ADR 0018/0022)
 - **Host prefs** — band, line, onPace, warm per host — core/api.ts HOST_PREFS — acp/pi/hermes/codex (Claude keeps its own in prefs.ts)
-- **Driver for hosts without own commands** — /pace auto, ultra, resume, off, burst, ignore, status read into run events — core/driver.ts — acp/pi/hermes/codex (Claude Code uses hooks/register.tsx)
+- **Driver for hosts without own commands** — /pace auto, ultra, resume, off, burst, ignore, status read into run events — core/run/driver.ts — acp/pi/hermes/codex (Claude Code uses hooks/register.tsx)
 - **Feeds** — each session writes a feed (provider, account, quotas, run phase, terminal) that the fleet and band read; stale after 6h — core/pacing/host.ts (feedOf, feedFor, fleetOf, snapshotFor) — all
 - **Paths** — names of .pace/plan.json, run.json, fleet.json, handoff note, ROADMAP, board in git common dir, machine fleet.json — core/paths.ts — all
 - **Per-session prefs by reach** — shared prefs (band, line, onboarding) vs session-keyed modes (warm, on pace, auto run) that survive claude --resume — core/prefs.ts — claude (mainly), others via feed
@@ -33,17 +33,17 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - **Prompt cache timer and next-prompt cost** — core/pacing/cache.ts (cacheLeft, nextCost, replyEquivalents, priceOf) — claude (cache info is Claude-shaped; types PaceCacheInfo)
 - **Suggestions** — token-use advice from context/cache — core/pacing/cache.ts suggestions, core/pacing/model.ts adviceOf — all via snapshot
 - **Warm mode** (compact | ping | off) — acts before an idle cache lapses, capped per mode — core/pacing/cache.ts warmAction, core/pacing/onpace.ts warmModeFor, core/api.ts warmStep — claude (hooks), api hosts via drive 'ping'/'compact'
-- **On pace mode** — compacts a heavy context while cache is warm, keeps cache alive, lowers effort one level while rate runs a quota out — core/pacing/onpace.ts (HEAVY, effortFor, upkeep), core/auto.ts — claude; api hosts if they declare drives
+- **On pace mode** — compacts a heavy context while cache is warm, keeps cache alive, lowers effort one level while rate runs a quota out — core/pacing/onpace.ts (HEAVY, effortFor, upkeep), core/run/auto.ts — claude; api hosts if they declare drives
 
 ### Run engine (auto, ultra)
-- **Run state machine** — step(state,event,room) -> state + effects (store, send, fanout, assign, verify, recall, tick, replan, answer, arm/disarm, poll/unpoll, check, killCheck, toast); turn ownership; stall handling; JSON round-trip — core/run.ts, core/run-host.ts (Claude Code RunHost over the engine), core/runstore.ts — all (run-host is claude-only; others via core/api.ts runner)
-- **Auto mode** — continues plan steps with no one at the keyboard, handoff to fresh context, hold while gassed, wait on background work, stop when done/blocked — core/auto.ts, core/run.ts, core/status.ts — all
-- **Auto-answer guard** — answers AskUserQuestion except for NEVER_AUTO_ANSWER topics — core/auto.ts (answerQuestions, askedAbout) , hooks/register.tsx on('tool.call', AskUserQuestion) — claude hook; other hosts through run events
-- **Ultra pace** — auto given a goal; plan/work/review/integrate/verify/close phases, fan-out to subagents, reviewers as gates — core/ultra.ts, core/run.ts, core/pacing/gearing.ts — all
+- **Run state machine** — step(state,event,room) -> state + effects (store, send, fanout, assign, verify, recall, tick, replan, answer, arm/disarm, poll/unpoll, check, killCheck, toast); turn ownership; stall handling; JSON round-trip — core/run.ts, core/run/run-host.ts (Claude Code RunHost over the engine), core/run/runstore.ts — all (run-host is claude-only; others via core/api.ts runner)
+- **Auto mode** — continues plan steps with no one at the keyboard, handoff to fresh context, hold while gassed, wait on background work, stop when done/blocked — core/run/auto.ts, core/run.ts, core/status.ts — all
+- **Auto-answer guard** — answers AskUserQuestion except for NEVER_AUTO_ANSWER topics — core/run/auto.ts (answerQuestions, askedAbout) , hooks/register.tsx on('tool.call', AskUserQuestion) — claude hook; other hosts through run events
+- **Ultra pace** — auto given a goal; plan/work/review/integrate/verify/close phases, fan-out to subagents, reviewers as gates — core/run/ultra.ts, core/run.ts, core/pacing/gearing.ts — all
 - **Gears / throttle** — ladder of models+effort per provider, climb one notch after two decisions, subagent count/model per gear, room from quotas — core/pacing/gears.ts, core/pacing/gearing.ts, core/pacing/throttle.ts — all (ADR 0021)
-- **Burst and ignore** — run harder at the end of a week; ignore a model's quota — core/command.ts, core/pacing/quota.ts (withoutIgnored), core/auto.ts (withIgnore) — all
-- **Waits** — typed wait items (process, pr, file, time, task, subagent, shell, check, message, delegated, agent, spawn), probes built from fields, 10s..24h — core/waits.ts, core/prefs.ts STORED_WAIT_KINDS — all
-- **Checks as data** — argv/shell, cwd confined to worktree, env allow-list, pass rule (exit/contains), gate, when, retries, tail, streaks — core/checks.ts, core/checkrun.ts, core/run-host.ts (checkEnd, verifiedOf) — claude host runs them; others via api
+- **Burst and ignore** — run harder at the end of a week; ignore a model's quota — core/command.ts, core/pacing/quota.ts (withoutIgnored), core/run/auto.ts (withIgnore) — all
+- **Waits** — typed wait items (process, pr, file, time, task, subagent, shell, check, message, delegated, agent, spawn), probes built from fields, 10s..24h — core/run/waits.ts, core/prefs.ts STORED_WAIT_KINDS — all
+- **Checks as data** — argv/shell, cwd confined to worktree, env allow-list, pass rule (exit/contains), gate, when, retries, tail, streaks — core/checks.ts, core/run/checkrun.ts, core/run/run-host.ts (checkEnd, verifiedOf) — claude host runs them; others via api
 - **Policy block** — reviewEvery, checkFailLimit, subagents, effort floor/ceiling, git commit policy captured at start, overridden by flags — core/plan/policy.ts — all
 - **Fleet-assigned steps** — a step handed to the fleet by template, verified with the plan's check in the task's worktree — core/run.ts (assign, verify effects), core/boardtools.ts assignTool — all with a board
 
@@ -51,15 +51,15 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - **Plan reading (Markdown)** — steps, substeps, Check lines, goal, never-auto-answer, similar names, revisions, tick — core/plan.ts — all
 - **Plan file (.pace/plan.json)** — strict schema, id/dependency/parallel-group rules — core/plan/planfile.ts, core/schema.ts — all (ADR 0029/0030)
 - **Plan <-> Markdown conversion and ROADMAP rendering** — core/plan/planconvert.ts — all
-- **Run file (.pace/run.json)** — durable run state beside the plan, reseed — core/plan/runfile.ts, core/runstore.ts — all
+- **Run file (.pace/run.json)** — durable run state beside the plan, reseed — core/plan/runfile.ts, core/run/runstore.ts — all
 - **Unified plan reader** — Markdown or JSON, guard against manual edits, put-back, patch, tick — core/plan/planread.ts — all
 - **pace_replan patch** — ops over not-done steps, whole-or-nothing — core/plan/planpatch.ts — all
 - **Sealed files** — rev + sha256 sum, .prev fallback, never overwrite a refused file — core/plan/seal.ts, core/plan/sealedfile.ts — all (Node store in adapters/filestore.ts, Claude via port in hooks)
 - **README as data** — README.json -> README.md validate/render — core/readme.ts — repo tooling only
 
 ### Tools given to the model
-- **Run tools** — pace_step_done, pace_replan, pace_room, pace_wait, pace_block, pace_goal, pace_check — core/tools.ts (TOOLS, callOf, results) — claude native, pi, others via MCP
-- **Board tools** — pace_say, pace_inbox, pace_delegate, pace_claim, pace_report, pace_board, pace_spawn — core/tools.ts (BOARD_TOOLS), core/boardtools.ts — claude, pi, mcp, tmux
+- **Run tools** — pace_step_done, pace_replan, pace_room, pace_wait, pace_block, pace_goal, pace_check — core/run/tools.ts (TOOLS, callOf, results) — claude native, pi, others via MCP
+- **Board tools** — pace_say, pace_inbox, pace_delegate, pace_claim, pace_report, pace_board, pace_spawn — core/run/tools.ts (BOARD_TOOLS), core/boardtools.ts — claude, pi, mcp, tmux
 
 ### Fleet, board, spawn, send
 - **Fleet model** — tmux panes joined to feeds and ql feeds; grouped by provider/repo/urgency; recommend lines "who has room"; fleet screen — core/fleet.ts, core/tmux.ts — tmux (all hosts' agents)
@@ -85,8 +85,8 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - usd formatter appears in core/pacing/alerts.ts, core/pacing/rate.ts (identical) and formatUsd in core/pacing/cache.ts.
 - clockAt (quota.ts) vs clockOf (status.ts) both format times.
 - STORED_WAIT_KINDS (prefs.ts) repeats WAIT_KINDS (waits.ts) literally.
-- Auto-answer logic split: core/auto.ts, core/plan.ts neverAutoAnswerOf, and the hook in register.tsx.
-- Run commands split: hooks/register.tsx handles them for Claude, core/driver.ts for others.
+- Auto-answer logic split: core/run/auto.ts, core/plan.ts neverAutoAnswerOf, and the hook in register.tsx.
+- Run commands split: hooks/register.tsx handles them for Claude, core/run/driver.ts for others.
 - Hand-rolled sha256 in core/pacing/account.ts and core/plan/seal.ts sumOf (check whether seal reuses it).
 - Spawn mode tables: hostModeOf and hookModeOf in core/spawn.ts translate the same permission words.
 
@@ -96,7 +96,7 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - HOSTS lists antigravity but hostModeOf knows only claude and codex; antigravity and pi/hermes/acp spawns always ask ("unknown").
 - Cache timer, warm mode and cost are Claude-shaped (PaceCacheInfo); no equivalent for codex/pi/hermes unless a host fills it.
 - Inferred quotas (core/pacing/estimate.ts) exist for pi only; hermes has no quota source (not in PROVIDERS).
-- Run host with Check execution (core/run-host.ts) is Claude Code only; other hosts need their own RunHost.
+- Run host with Check execution (core/run/run-host.ts) is Claude Code only; other hosts need their own RunHost.
 - Plan timeline animation exists only for the Claude pane and tmux sidebar.
 - Not verified: whether every PACE_API drive (clear, effort, model) is implemented by every non-Claude host.
 
@@ -107,7 +107,7 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 4. Add hostModeOf entries for pi, hermes, antigravity so spawn can auto-approve where safe.
 5. Generalize the cache/warm model so Codex and others get a timer and warm mode.
 6. Split core/view.ts (1320 lines) by view (band, fleet, activity, plan) and hooks/register.tsx (2189 lines) by concern (usage, run host, panes, commands).
-7. Move the Claude command handler onto core/driver.ts so there is one command path.
+7. Move the Claude command handler onto core/run/driver.ts so there is one command path.
 8. Surface alerts (core/pacing/alerts.ts) on non-Claude hosts as toasts via the host API.
 
 
@@ -126,8 +126,8 @@ Host key: claude = Claude Code plugin (hooks/register.tsx), codex, pi, acp (bin/
 
 ### 2. Agent tools (the 14 tools)
 
-- **Run tools (7)** — pace_step_done, pace_replan (with optional patch ops), pace_room, pace_wait, pace_block, pace_goal, pace_check — core/tools.ts:202-222 — claude (registered each session.start in hooks/register.tsx:1951), pi (pi.registerTool, extension.ts:428), codex/acp/hermes through MCP — refused with NO_RUN while no run is on.
-- **Board tools (7)** — pace_say, pace_inbox, pace_delegate, pace_claim, pace_report, pace_board, pace_spawn — core/tools.ts:231-247 — same hosts — claude writes via bin/pace-board.ts; others via adapters/board-port.ts callBoard.
+- **Run tools (7)** — pace_step_done, pace_replan (with optional patch ops), pace_room, pace_wait, pace_block, pace_goal, pace_check — core/run/tools.ts:202-222 — claude (registered each session.start in hooks/register.tsx:1951), pi (pi.registerTool, extension.ts:428), codex/acp/hermes through MCP — refused with NO_RUN while no run is on.
+- **Board tools (7)** — pace_say, pace_inbox, pace_delegate, pace_claim, pace_report, pace_board, pace_spawn — core/run/tools.ts:231-247 — same hosts — claude writes via bin/pace-board.ts; others via adapters/board-port.ts callBoard.
 - **pace-mcp server** — pace's 14 tools as a stdio JSON-RPC MCP server (hand-written, no SDK) for hosts that cannot register tools — bin/pace-mcp.ts, adapters/mcp/server.ts, session.ts, state.ts, disk.ts — codex, hermes, acp, any mcp client — codex and hermes need a hand-added config block (scripts print it, never write it); ACP gets it injected into session/new (proxy.ts:61).
 - **MCP run file + inbox bridge** — the host process is the single writer of `<key>.run.json`; the server only appends tool calls to `<key>.inbox.jsonl` and answers by stepping the stored run — adapters/mcp/state.ts, disk.ts — codex, acp, hermes — dir PACE_MCP_DIR (~/.local/state/pace/mcp).
 - **Env-reference scrub** — drops unexpanded `${VAR}` values (Hermes) so a fake TMUX does not count — adapters/mcp/session.ts liveEnv — hermes, mcp.
@@ -156,7 +156,7 @@ Host key: claude = Claude Code plugin (hooks/register.tsx), codex, pi, acp (bin/
 ### 4. Auto/ultra runtime shared by Node hosts
 
 - **Node run host** — real timers, files, child_process for the shared run machine; each host gives send/clear/say/spawnAgent/board — adapters/run-host.ts — pi, acp, hermes (Codex has its own run.ts).
-- **Goal Check runner** — runs the plan's Check spawned, killed at the plan limit — adapters/run-host.ts nodeRunCheck, core/checkrun.ts — pi, acp, hermes, codex (via codex/run.ts), claude (own).
+- **Goal Check runner** — runs the plan's Check spawned, killed at the plan limit — adapters/run-host.ts nodeRunCheck, core/run/checkrun.ts — pi, acp, hermes, codex (via codex/run.ts), claude (own).
 - **Plan guard** — remembers the plan file as a turn begins, puts back any edit not made by pace_replan at turn end (kept in <plan>.rejected), denies a call whose target is the plan file — adapters/plan-guard.ts, core/api guardPlanText/planEditDenied — pi, acp, hermes; codex keeps baseline in its own file; claude has its own.
 - **Plan steps reader** — plan by kind (JSON with run file ticks, or Markdown) -> steps, revision, ticks, error — adapters/plan-steps.ts — acp, hermes.
 - **Plan CLI** — convert Markdown to .pace/plan.json + seed run.json, render roadmap.md, --check — scripts/plan.ts — any.
@@ -226,8 +226,8 @@ Host key: claude = Claude Code plugin (hooks/register.tsx), codex, pi, acp (bin/
 - **Caller identity limits** — Codex and Hermes carry no session id on board calls; pi gives its tool no agent id (README) so subagent attribution is lost.
 - **ACP has no pane and no toast** — asks go as session messages; `close` unsupported.
 - **Feed retention mismatch** — README says feeds drop after 6 h; adapters/log.ts keeps a feed file for 8 days (FEED_KEPT) and hides stale ones at read; docs and code describe different layers.
-- **Docs pointing to missing code** — the fan-out report .pace/fanout/1.md mentions hooks/ultra.ts, which no longer exists in hooks/ (ultra code lives in core/ultra.ts).
-- **.pace/fanout** — the directory is a convention only (core/ultra.ts FANOUT_DIR); nothing cleans it up, and two stale reports remain in this repo.
+- **Docs pointing to missing code** — the fan-out report .pace/fanout/1.md mentions hooks/ultra.ts, which no longer exists in hooks/ (ultra code lives in core/run/ultra.ts).
+- **.pace/fanout** — the directory is a convention only (core/run/ultra.ts FANOUT_DIR); nothing cleans it up, and two stale reports remain in this repo.
 - **Fallback fragility** — claude-mode.ts, codex rollout, Antigravity language-server RPC and Hermes plugin arguments are all unversioned third-party formats; each has tests of shapes only (no version probe or "unsupported version" warning shown).
 - **Config dir missing** — ~/.config/pace does not exist, so every machine default (the fleet) is the built-in one: Claude only; nothing creates an example file.
 - **Codex pace.md** hint line lacks ultra/warm/hide/show/line/on/off while hook answers some of them.

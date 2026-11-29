@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { clearedBy, describeItem, endsAtMax, probeOf, readProbe, type BoardReading, type WaitItem } from '../core/waits.ts'
+import { clearedBy, describeItem, endsAtMax, probeOf, readProbe, type BoardReading, type WaitItem } from '../core/run/waits.ts'
 
 const proc: WaitItem = { kind: 'process', pid: 4242, max: 600 }
 const file: WaitItem = { kind: 'file', path: 'out/build.done', max: 120 }

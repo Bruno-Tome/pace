@@ -2,12 +2,12 @@
 // uses, so it is tested with fakes and the hooks pass the real one. A prompt goes out once the hook that asked has returned, one at a time (a newer one replaces it
 // and a recall takes it back); a timer, a probe or the Check that finishes comes back as an event through `dispatch`. No Node here: the engine's clock does the timing.
 
-import type { BoardReading, Effect, Run, RunEvent, RunHost, Timer, ToolResult, WaitItem } from '../core/api.ts'
-import { boardtools, checkOfRun, describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../core/api.ts'
-import type { Check } from '../core/checks.ts'
-import { isJsonPlan } from '../core/paths.ts'
-import { patchPlan, planState, runFileOf, tickPlan, type PlanIO, type PlanState, type Ticker } from './plan/planread.ts'
-import { keepRun } from '../core/runstore.ts'
+import type { BoardReading, Effect, Run, RunEvent, RunHost, Timer, ToolResult, WaitItem } from '../api.ts'
+import { boardtools, checkOfRun, describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../api.ts'
+import type { Check } from '../checks.ts'
+import { isJsonPlan } from '../paths.ts'
+import { patchPlan, planState, runFileOf, tickPlan, type PlanIO, type PlanState, type Ticker } from '../plan/planread.ts'
+import { keepRun } from './runstore.ts'
 
 /** How many lines of a Check's output a review is handed, and how many characters of it are kept while it runs */
 export const CHECK_TAIL = 40
@@ -92,7 +92,7 @@ export type RunPorts = {
   who?(): Ticker['by']
   /** The plan file as the turn began or as pace last wrote it, for a host that guards it: a patch is refused when the file on disk is anything else (changed outside pace_replan) */
   baseline?(plan: string): string | undefined
-  /** Runs a Check as data, the goal's as captured at the start (core/checkrun.ts says what it runs, where and with what environment; `plan` says which kind of plan it came from): how it ended, and the end of its output */
+  /** Runs a Check as data, the goal's as captured at the start (core/run/checkrun.ts says what it runs, where and with what environment; `plan` says which kind of plan it came from): how it ended, and the end of its output */
   runCheck(check: Check, plan: string, cwd?: string): Promise<{ tail: string; ended: 'pass' | 'fail' | 'timeout' | 'unstarted'; exit?: number | null }>
   /** The prompt for a subagent out on a fan-out, for its step */
   fanoutPrompt(goal: string, step: string, n: number): string
@@ -119,7 +119,7 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
   const io: PlanIO = { read: path => eng.readFile(path).catch(() => ''), write: (path, text) => eng.writeFile(path, text), exists: path => eng.exists(path) }
   const emit = async (make: (at: number) => RunEvent) => { await p.dispatch(make(await eng.now())) }
 
-  /** The run on a plan file is kept in its run file (core/runstore.ts); what cannot be kept is said once, until it can, and the run goes on in memory */
+  /** The run on a plan file is kept in its run file (core/run/runstore.ts); what cannot be kept is said once, until it can, and the run goes on in memory */
   const keep = async (run: Run, plan: string, quiet: boolean): Promise<void> => {
     const kept = await keepRun(io, plan, { ...run, plan }, await eng.now())
     if (kept.ok) { st.told = null; return }

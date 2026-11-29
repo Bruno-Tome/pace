@@ -7,10 +7,10 @@
 // in shape: it compacts a heavy context while the cache is warm, keeps an idle cache from lapsing, and thinks one
 // effort level lighter while the rate would run a quota out.
 
-import type { PaceAuto } from '../types'
-import { HEAVY } from './pacing/onpace.ts'
-import { HANDOFF_FILE } from './paths.ts'
-import type { Room, RoomRun } from './pacing/throttle.ts'
+import type { PaceAuto } from '../../types'
+import { HEAVY } from '../pacing/onpace.ts'
+import { HANDOFF_FILE } from '../paths.ts'
+import type { Room, RoomRun } from '../pacing/throttle.ts'
 
 export { HANDOFF_FILE }
 

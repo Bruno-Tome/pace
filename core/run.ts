@@ -7,9 +7,9 @@ import type { PaceGear, PacePolicy, PaceRun, PaceTurnOwner, PaceUltra } from '..
 import type { Step } from './plan.ts'
 import type { Check } from './checks.ts'
 import type { Room } from './pacing/throttle.ts'
-import type { PlanPatch, ToolCall, ToolResult } from './tools.ts'
-import type { WaitItem } from './waits.ts'
-import { advance } from './run/events.ts'
+import type { PlanPatch, ToolCall, ToolResult } from './run/tools.ts'
+import type { WaitItem } from './run/waits.ts'
+import { advance } from './run/eventrows.ts'
 
 export type Run = PaceRun
 
@@ -101,10 +101,10 @@ export function step(state: Run, e: RunEvent, room: Room): { state: Run; effects
   return { state: next, effects: changed ? [{ kind: 'store' }, ...fx] : fx }
 }
 
-export { markerEvents } from './markers.ts'
+export { markerEvents } from './run/markers.ts'
 export * from './run/base.ts'
 export * from './run/goal.ts'
 export * from './run/moves.ts'
-export * from './run/tools.ts'
-export * from './run/events.ts'
+export * from './run/toolrows.ts'
+export * from './run/eventrows.ts'
 export * from './run/persist.ts'

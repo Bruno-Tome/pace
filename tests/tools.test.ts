@@ -6,8 +6,8 @@ import type { Step } from '../core/plan.ts'
 import type { Room } from '../core/pacing/throttle.ts'
 import {
   BOARD_TOOLS, blockResult, callOf, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, resolveSubstep, roomResult, stepDoneResult, substepDoneResult, TOOLS, waitResult, type Schema,
-} from '../core/tools.ts'
-import { WAIT_KINDS, WAIT_MAX_S, WAIT_MIN_S } from '../core/waits.ts'
+} from '../core/run/tools.ts'
+import { WAIT_KINDS, WAIT_MAX_S, WAIT_MIN_S } from '../core/run/waits.ts'
 
 const NOW = Date.UTC(2026, 10, 23, 12)
 
@@ -194,7 +194,7 @@ describe('a call, read from its name and input', () => {
 describe('naming a step', () => {
   const steps: Step[] = [
     { text: 'Read the feed', state: 'done', section: 'A' },
-    { text: "The tools' contract. core/tools.ts: the six tools", state: 'now', section: 'A' },
+    { text: "The tools' contract. core/run/tools.ts: the six tools", state: 'now', section: 'A' },
     { text: 'The run as a state machine: auto mode', state: 'next', section: 'B' },
     { text: 'The run as a state machine: ultra pace', state: 'next', section: 'B' },
     { text: 'Docs', state: 'next', section: 'B' },
