@@ -248,6 +248,8 @@ export const plansFor = (feed: PaceFeed, files: readonly string[]): string[] => 
 // these modules but through here (testing/seams.node-test.ts holds it).
 export * from './auto.ts'
 export * from './driver.ts'
+export type { HostPort, UsageLimit } from './hostport.ts'
+export { FEATURES, featuresOf } from './hostport.ts'
 export * from './ultra.ts'
 export * from './gearing.ts'
 export * from './onpace.ts'

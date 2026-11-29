@@ -1,16 +1,14 @@
 // The /pace commands
 import { type EngineInterface as Engine, read, update, atom } from 'claude-code'
-import { resolvePlan, planFacts, lacksOf, type Run, recallRun, autoOfRun, ignoreText, planState, startingGear, route, type Host, type Surface, type PaceAction, ACTIVITY_WHERE, liveOf } from '../../core/api.ts'
-import { policyStart, clampGear } from '../../core/policy.ts'
+import { startOf, resumeOf, NOT_RUNNING, burstText, type Run, recallRun, autoOfRun, ignoreText, planState, route, type Host, type Surface, type PaceAction, ACTIVITY_WHERE, liveOf } from '../../core/api.ts'
 import { isJsonPlan, PLAN_FILE } from '../../core/paths.ts'
 import { statusText } from '../../core/status.ts'
 import { type PaceCommand, commandOf } from '../../core/command.ts'
-import type { PaceUltra } from '../../types'
 import { namedChecks } from '../../core/checks.ts'
 import { paneExistsCommand, commandLine } from '../../core/tmux.ts'
 import { splitKeyOf } from '../../core/viewspec.ts'
 import { paneLines, paneLayout } from '../../core/view.ts'
-import { AUTO_PANE, PREVIEW_MS, ULTRA_FLOOR, autoOf, dropPending, extraOf, inCwd, modelOf, overriddenText, planIO, runCommand, setAuto, shownPlans, startAuto } from './runhost.ts'
+import { AUTO_PANE, PREVIEW_MS, autoOf, fileText, dropPending, extraOf, inCwd, modelOf, overriddenText, planIO, runCommand, setAuto, shownPlans, startAuto } from './runhost.ts'
 import { DEFAULT_PREFS, PANE } from './state.ts'
 import { refreshAll, setPrefs, tick } from './samples.ts'
 import { answerViaBin, tellViaBin } from './tools.ts'
@@ -32,23 +30,16 @@ export async function stopCommand($: Engine, ultra: boolean): Promise<string> {
   return ultra ? 'Ultra pace off' : 'Auto mode off'
 }
 
-/** A plan file as a run keeps it, by its name on disk (`resolvePlan`, core/plan.ts), or why there is none */
-export function planOnDisk($: Engine, typed: string) {
-  return resolvePlan(async dir => (await $.fs.list(dir)).map(e => e.name), runhostSt.cwd, typed)
+/** What the bus reads a plan through (core/driver.ts): the session's folder, its names and its files */
+function readerOf($: Engine) {
+  return { cwd: runhostSt.cwd, list: async (dir: string) => (await $.fs.list(dir)).map(e => e.name), read: (path: string) => fileText($, path).catch(() => '') }
 }
 
 /** `/pace auto [plan] [turns]`: the first run of all shows what auto mode does before it starts */
 export async function autoCommand($: Engine, typed: string, given: number, turnsGiven: boolean): Promise<string> {
-  const found = await planOnDisk($, typed)
-  if ('error' in found) return found.error
-  const plan = found.plan
-  const facts = await planFacts(planIO($), plan)
-  if (!facts.ok) return facts.error
-  const lacks = lacksOf('auto', facts.facts, plan)
-  if (lacks) return lacks
-  // A plan file's policy drives the run, with the turns the command gave over it
-  const policy = facts.facts.policy ? policyStart(facts.facts.policy, turnsGiven ? { max: given } : {}) : null
-  const max = policy ? policy.max : given
+  const s = await startOf({ kind: 'auto', plan: typed, max: given, ...(turnsGiven ? { turnsGiven: true as const } : {}) }, readerOf($))
+  if ('say' in s) return s.say
+  const { plan, policy, max } = s
   const extra = extraOf(policy)
   if (!((await read($, prefsA)) ?? DEFAULT_PREFS).onboarded) {
     runhostSt.pendingPlan = { plan, max, ...(extra ? { extra } : {}) }
@@ -74,18 +65,13 @@ export async function resumeAuto($: Engine): Promise<string> {
   const kept = await keptRun($, held?.plan ?? PLAN_FILE)
   if (typeof kept === 'string') return `${kept}. Restore it from its .prev, or /pace auto <plan file> starts a run on the plan with the steps it has done`
   const stored = kept ? autoOfRun({ ...kept, turn: held?.run?.turn ?? null, sent: held?.run?.sent ?? false }) : held
-  if (!stored) return 'Auto mode is not running: /pace auto <plan file> starts it'
+  if (!stored) return NOT_RUNNING
   // The prefs mirror the run the file holds, for the views and the hooks that read them
   if (kept) await setAuto($, stored)
-  // The plan may have gone, or lost what the run needs, while it was paused: it resumes on the plan as it is on disk
-  const mode = stored.ultra ? 'ultra' : 'auto'
-  const found = await planOnDisk($, stored.plan)
-  if ('error' in found) return `${found.error}. /pace ${mode} <plan file> starts a run on another file, /pace ${mode} off ends this one`
-  const facts = await planFacts(planIO($), found.plan)
-  const lacks = facts.ok ? lacksOf(mode, facts.facts, found.plan) : facts.error
-  if (lacks) return `${lacks}. Fix the plan and /pace ${mode} resume, or /pace ${mode} off ends this run`
-  // Named as it is on disk from here on
-  const auto = { ...stored, plan: found.plan }
+  // The plan may have gone, or lost what the run needs, while it was paused: it resumes on the plan as it is on disk, named as it is from here on
+  const r = await resumeOf(stored, readerOf($))
+  if ('say' in r) return r.say
+  const auto = { ...stored, plan: r.plan }
   await runCommand($, at => ({ at, kind: 'resume', lacks: null }), auto)
   return `${auto.ultra ? 'Ultra pace' : 'Auto mode'} resumed: ${auto.plan}`
 }
@@ -93,18 +79,16 @@ export async function resumeAuto($: Engine): Promise<string> {
 /** `/pace auto burst [off]`: the run stops holding for pacing; a pacing hold under way ends at once */
 export async function burstCommand($: Engine, on: boolean): Promise<string> {
   const auto = await autoOf($)
-  if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
+  if (!auto) return NOT_RUNNING
   runhostSt.holdTimer?.cancel()
   await runCommand($, at => ({ at, kind: 'burst', on }))
-  return on
-    ? 'Burst on: auto mode no longer holds for pacing, only for a quota gassed out. /pace auto burst off brings the holds back'
-    : 'Burst off: auto mode holds again while the rate would gas a quota out'
+  return burstText(on)
 }
 
 /** `/pace auto ignore <model> [off]`: the run decides without that model's own week; a hold under way ends at once, to be decided again without it */
 export async function ignoreCommand($: Engine, model: string, on: boolean): Promise<string> {
   const auto = await autoOf($)
-  if (!auto) return 'Auto mode is not running: /pace auto <plan file> starts it'
+  if (!auto) return NOT_RUNNING
   runhostSt.holdTimer?.cancel()
   await runCommand($, at => ({ at, kind: 'ignore', model, on }))
   return ignoreText(model, on)
@@ -128,25 +112,11 @@ export async function previewCommand($: Engine): Promise<string> {
 
 /** `/pace ultra [plan] [turns] [floor..ceiling]` */
 export async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'ultra' }>): Promise<string> {
-  const found = await planOnDisk($, c.plan)
-  if ('error' in found) return found.error
-  const plan = found.plan
-  const got = await planFacts(planIO($), plan)
-  if (!got.ok) return got.error
-  const facts = got.facts
-  const lacks = lacksOf('ultra', facts, plan)
-  if (lacks) return lacks
-  const goal = facts.goal!
-  // A plan file's policy drives the run (its turns, models, who ends it), with what the command gave over it
-  const policy = facts.policy ? policyStart(facts.policy, { ...(c.turnsGiven ? { max: c.max } : {}), ...(c.floor && c.ceiling ? { floor: c.floor, ceiling: c.ceiling } : {}) }) : null
-  const max = policy ? policy.max : c.max
+  const s = await startOf(c, { ...readerOf($), model: await modelOf($), effort: runhostSt.lastEffort })
+  if ('say' in s) return s.say
+  const { plan, facts, policy, max } = s
+  const ultra = s.ultra!
   const extra = extraOf(policy)
-  const ceiling = policy ? policy.models.ceiling : c.ceiling ?? (await modelOf($)) ?? ULTRA_FLOOR
-  const models = policy ? policy.models : { floor: c.floor ?? ULTRA_FLOOR, ceiling }
-  const ultra: PaceUltra = {
-    goal: goal.text, check: goal.check, ...(goal.reviewers ? { reviewers: goal.reviewers } : {}), ...(goal.checkTimeout ? { checkTimeout: goal.checkTimeout } : {}), phase: 'plan', sinceReview: 0, quietReviews: 0, checkFails: 0, models,
-    gear: clampGear(startingGear({ ...models, model: policy?.main ?? ceiling, effort: runhostSt.lastEffort }), policy?.policy), headroomStreak: 0, ...(policy ? { finish: policy.finish } : {}),
-  }
   if (!((await read($, prefsA)) ?? DEFAULT_PREFS).onboarded) {
     runhostSt.pendingPlan = { plan, max, ultra, ...(extra ? { extra } : {}) }
     await $.ui.open({ id: AUTO_PANE, title: 'Pace · ultra pace', rows: 12, focus: true, closeOnEscape: true })

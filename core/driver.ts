@@ -8,10 +8,10 @@ import type { PaceAction } from './api.ts'
 import { ignoreText } from './auto.ts'
 import { startingGear } from './gearing.ts'
 import type { Ladder } from './gears.ts'
-import { clampGear, policyStart } from './policy.ts'
+import { clampGear, policyStart, type PolicyStart } from './policy.ts'
 import { namedChecks } from './checks.ts'
 import { resolvePlan } from './plan.ts'
-import { lacksOf, planFacts, planState } from './planread.ts'
+import { lacksOf, planFacts, planState, type PlanFacts } from './planread.ts'
 import type { RunEvent } from './run.ts'
 import { statusText } from './status.ts'
 
@@ -36,22 +36,68 @@ export type DriverCtx = {
   ladder?: Ladder | null
 }
 
+/** What a plan is read through: the folder's names, a file's text, and the ladder its models are ranked on */
+type Reader = Pick<DriverCtx, 'cwd' | 'list' | 'read' | 'ladder'>
+const readerOf = (q: Reader) => ({ read: (path: string) => q.read(absolute(q.cwd, path)) })
+
+/** What a start comes to once its plan passes: the plan as it is on disk, its facts, the policy over the command's turns and models, the turns, and, for ultra pace, the run's goal, models and gear */
+export type Started = { plan: string; facts: PlanFacts; policy: PolicyStart | null; max: number; ultra?: PaceUltra }
+
+/**
+ * `/pace auto` and `/pace ultra`: the plan the user named goes through `resolvePlan`, is read by its kind, and must have what the mode needs; or what to say (a missing plan, one that cannot
+ * be read, one that lacks its goal). A plan file's policy drives the run, with what the command gave over it; a Markdown plan has none, and the command's turns and the session's model stand.
+ */
+export async function startOf(a: Extract<PaceAction, { kind: 'auto' | 'ultra' }>, q: Reader & Pick<DriverCtx, 'model' | 'effort'>): Promise<{ say: string } | Started> {
+  const ultra = a.kind === 'ultra'
+  const found = await resolvePlan(q.list, q.cwd, a.plan)
+  if ('error' in found) return { say: found.error }
+  const read = await planFacts(readerOf(q), found.plan, q.ladder === undefined ? undefined : { ladder: q.ladder })
+  if (!read.ok) return { say: read.error }
+  const facts = read.facts
+  const lacks = lacksOf(ultra ? 'ultra' : 'auto', facts, found.plan)
+  if (lacks) return { say: lacks }
+  const policy = facts.policy ? policyStart(facts.policy, { ...(a.turnsGiven ? { max: a.max } : {}), ...(a.kind === 'ultra' && a.floor && a.ceiling ? { floor: a.floor, ceiling: a.ceiling } : {}) }) : null
+  const max = policy ? policy.max : a.max
+  if (a.kind !== 'ultra') return { plan: found.plan, facts, policy, max }
+  const goal = facts.goal!
+  const models = policy ? policy.models : { floor: a.floor ?? FLOOR, ceiling: a.ceiling ?? q.model ?? FLOOR }
+  const ultraRun: PaceUltra = {
+    goal: goal.text, check: goal.check, ...(goal.reviewers ? { reviewers: goal.reviewers } : {}), ...(goal.checkTimeout ? { checkTimeout: goal.checkTimeout } : {}),
+    phase: 'plan', sinceReview: 0, quietReviews: 0, checkFails: 0, models, gear: clampGear(startingGear({ ...models, model: policy?.main ?? models.ceiling, effort: (q.effort ?? 'medium') as never }), policy?.policy), headroomStreak: 0,
+    ...(policy ? { finish: policy.finish } : {}),
+  }
+  return { plan: found.plan, facts, policy, max, ultra: ultraRun }
+}
+
+/** `/pace auto resume` and `/pace ultra resume`: the run's plan, named as it is on disk, and still with what its mode needs; or what to say */
+export async function resumeOf(stored: PaceAuto, q: Reader): Promise<{ say: string } | { plan: string }> {
+  const mode = stored.ultra ? 'ultra' : 'auto'
+  const found = await resolvePlan(q.list, q.cwd, stored.plan)
+  if ('error' in found) return { say: `${found.error}. /pace ${mode} <plan file> starts a run on another file, /pace ${mode} off ends this one` }
+  const read = await planFacts(readerOf(q), found.plan, q.ladder === undefined ? undefined : { ladder: q.ladder })
+  const lacks = read.ok ? lacksOf(mode, read.facts, found.plan) : read.error
+  if (lacks) return { say: `${lacks}. Fix the plan and /pace ${mode} resume, or /pace ${mode} off ends this run` }
+  return { plan: found.plan }
+}
+
 /** What a command comes to: what to say to the user, the events for the run in order, and, for a resume, the plan's name on disk (the run keeps it from here) */
 export type Driven = { say: string; events: RunEvent[]; plan?: string }
 
-const NOT_RUNNING = 'Auto mode is not running: /pace auto <plan file> starts it'
+export const NOT_RUNNING = 'Auto mode is not running: /pace auto <plan file> starts it'
+
+/** What /pace auto burst says when it is turned on or off */
+export const burstText = (on: boolean): string => on
+  ? 'Burst on: auto mode no longer holds for pacing, only for a quota gassed out. /pace auto burst off brings the holds back'
+  : 'Burst off: auto mode holds again while the rate would gas a quota out'
 const absolute = (cwd: string, p: string) => (p.startsWith('/') ? p : cwd + '/' + p)
 
 export async function drive(a: PaceAction, c: DriverCtx): Promise<Driven | null> {
-  const listed = (dir: string) => c.list(dir)
   const io = { read: (path: string) => c.read(absolute(c.cwd, path)) }
   switch (a.kind) {
     case 'stop': return { say: a.ultra ? 'Ultra pace off' : 'Auto mode off', events: [{ at: c.now, kind: 'stop' }] }
     case 'burst':
       if (!c.stored) return { say: NOT_RUNNING, events: [] }
-      return { say: a.on
-        ? 'Burst on: auto mode no longer holds for pacing, only for a quota gassed out. /pace auto burst off brings the holds back'
-        : 'Burst off: auto mode holds again while the rate would gas a quota out', events: [{ at: c.now, kind: 'burst', on: a.on }] }
+      return { say: burstText(a.on), events: [{ at: c.now, kind: 'burst', on: a.on }] }
     case 'ignore':
       if (!c.stored) return { say: NOT_RUNNING, events: [] }
       return { say: ignoreText(a.model, a.on), events: [{ at: c.now, kind: 'ignore', model: a.model, on: a.on }] }
@@ -62,43 +108,27 @@ export async function drive(a: PaceAction, c: DriverCtx): Promise<Driven | null>
     case 'resume': {
       const stored = c.stored
       if (!stored) return { say: NOT_RUNNING, events: [] }
-      const mode = stored.ultra ? 'ultra' : 'auto'
-      const found = await resolvePlan(listed, c.cwd, stored.plan)
-      if ('error' in found) return { say: `${found.error}. /pace ${mode} <plan file> starts a run on another file, /pace ${mode} off ends this one`, events: [] }
-      const read = await planFacts(io, found.plan, c.ladder === undefined ? undefined : { ladder: c.ladder })
-      if (!read.ok) return { say: `${read.error}. Fix the plan and /pace ${mode} resume, or /pace ${mode} off ends this run`, events: [] }
-      const lacks = lacksOf(mode, read.facts, found.plan)
-      if (lacks) return { say: `${lacks}. Fix the plan and /pace ${mode} resume, or /pace ${mode} off ends this run`, events: [] }
-      return { say: `${stored.ultra ? 'Ultra pace' : 'Auto mode'} resumed: ${found.plan}`, events: [{ at: c.now, kind: 'resume', lacks: null }], plan: found.plan }
+      const r = await resumeOf(stored, c)
+      if ('say' in r) return { say: r.say, events: [] }
+      return { say: `${stored.ultra ? 'Ultra pace' : 'Auto mode'} resumed: ${r.plan}`, events: [{ at: c.now, kind: 'resume', lacks: null }], plan: r.plan }
     }
     case 'auto': case 'ultra': {
       const ultra = a.kind === 'ultra'
-      const found = await resolvePlan(listed, c.cwd, a.plan)
-      if ('error' in found) return { say: found.error, events: [] }
-      const read = await planFacts(io, found.plan, c.ladder === undefined ? undefined : { ladder: c.ladder })
-      if (!read.ok) return { say: read.error, events: [] }
-      const facts = read.facts
-      const lacks = lacksOf(ultra ? 'ultra' : 'auto', facts, found.plan)
-      if (lacks) return { say: lacks, events: [] }
+      const s = await startOf(a, c)
+      if ('say' in s) return { say: s.say, events: [] }
+      const { facts, policy } = s
       const never = facts.neverAnswer
       const was = c.stored
       const stopped = was && !!was.ultra !== ultra ? (was.ultra ? 'Ultra pace stopped' : 'Auto mode stopped') : undefined
-      // A plan file's policy drives the run, with what the command gave over it (said, and kept in the run); a Markdown plan has none, and the command's turns and the session's model stand
-      const policy = facts.policy ? policyStart(facts.policy, { ...(a.turnsGiven ? { max: a.max } : {}), ...(a.kind === 'ultra' && a.floor && a.ceiling ? { floor: a.floor, ceiling: a.ceiling } : {}) }) : null
-      let start: Extract<RunEvent, { kind: 'start' }> = { at: c.now, kind: 'start', plan: found.plan, max: policy ? policy.max : a.max, lacks: null, steps: facts.steps, ...(c.turnUnderway ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.kind === 'json' ? { checks: facts.checks } : {}), ...(policy ? { policy: policy.policy, ...(policy.burst ? { burst: true as const } : {}), ...(policy.ignore.length ? { ignore: policy.ignore } : {}) } : {}) }
-      if (a.kind === 'ultra') {
-        const goal = facts.goal!
-        const models = policy ? policy.models : { floor: a.floor ?? FLOOR, ceiling: a.ceiling ?? c.model ?? FLOOR }
-        const u: PaceUltra = {
-          goal: goal.text, check: goal.check, ...(goal.reviewers ? { reviewers: goal.reviewers } : {}), ...(goal.checkTimeout ? { checkTimeout: goal.checkTimeout } : {}),
-          phase: 'plan', sinceReview: 0, quietReviews: 0, checkFails: 0, models, gear: clampGear(startingGear({ ...models, model: policy?.main ?? models.ceiling, effort: (c.effort ?? 'medium') as never }), policy?.policy), headroomStreak: 0,
-        }
+      let start: Extract<RunEvent, { kind: 'start' }> = { at: c.now, kind: 'start', plan: s.plan, max: s.max, lacks: null, steps: facts.steps, ...(c.turnUnderway ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.kind === 'json' ? { checks: facts.checks } : {}), ...(policy ? { policy: policy.policy, ...(policy.burst ? { burst: true as const } : {}), ...(policy.ignore.length ? { ignore: policy.ignore } : {}) } : {}) }
+      if (s.ultra) {
+        const u = s.ultra
         start = { ...start, ultra: { goal: u.goal, check: u.check, models: u.models, gear: u.gear, phase: 'plan', ...(u.reviewers ? { reviewers: u.reviewers } : {}), ...(u.checkTimeout ? { checkTimeout: u.checkTimeout } : {}), ...(policy ? { finish: policy.finish } : {}) } }
       }
       // The Check runs on its own timer, so what starts the run names every check it will run and the command of each
       const named = ultra ? namedChecks(facts.checks) : ''
       const overrides = policy?.policy.overrides
-      return { say: `${stopped ? `${stopped}. ` : ''}${ultra ? 'Ultra pace' : 'Auto mode'} on: ${found.plan}${named ? ` (${named})` : ''}${overrides ? ` · the command overrides the plan: ${overrides.join('; ')}` : ''}`, events: [start] }
+      return { say: `${stopped ? `${stopped}. ` : ''}${ultra ? 'Ultra pace' : 'Auto mode'} on: ${s.plan}${named ? ` (${named})` : ''}${overrides ? ` · the command overrides the plan: ${overrides.join('; ')}` : ''}`, events: [start] }
     }
     default: return null
   }

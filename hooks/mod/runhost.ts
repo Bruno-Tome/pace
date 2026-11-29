@@ -1,10 +1,9 @@
 // The run host glue: auto and ultra state, the turn hooks, checks and holds
 import type { PacePolicy, PaceAuto, PaceUltra } from '../../types'
 import type { PolicyStart } from '../../core/policy.ts'
-import type { HostPort } from '../../core/hostport.ts'
 import { type EngineInterface as Engine, read, update, atom } from 'claude-code'
 import { sessionKey, prefsFrom } from '../../core/prefs.ts'
-import { planState, HANDOFF_FILE, type RunEngine, roomRunOf, type Runner, runOfAuto, idle, runner, type RunHost, engineRunHost, autoOfRun, fanoutPrompt, type RunEvent, clearedBy, planFacts, guardPlanText, planMoved, markerEvents, upkeep, checkEnd, CHECK_TAIL_CHARS } from '../../core/api.ts'
+import { type HostPort, planState, HANDOFF_FILE, type RunEngine, roomRunOf, type Runner, runOfAuto, idle, runner, type RunHost, engineRunHost, autoOfRun, fanoutPrompt, type RunEvent, clearedBy, planFacts, guardPlanText, planMoved, markerEvents, upkeep, checkEnd, CHECK_TAIL_CHARS } from '../../core/api.ts'
 import { resolveFrom, isJsonPlan } from '../../core/paths.ts'
 import { type Room, roomOf } from '../../core/throttle.ts'
 import { snapshotOf } from '../../core/model.ts'

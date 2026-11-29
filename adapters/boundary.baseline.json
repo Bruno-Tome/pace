@@ -114,7 +114,6 @@
   "hooks/mod/commands.ts imports core/checks.ts",
   "hooks/mod/commands.ts imports core/command.ts",
   "hooks/mod/commands.ts imports core/paths.ts",
-  "hooks/mod/commands.ts imports core/policy.ts",
   "hooks/mod/commands.ts imports core/status.ts",
   "hooks/mod/commands.ts imports core/tmux.ts",
   "hooks/mod/commands.ts imports core/view.ts",

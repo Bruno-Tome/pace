@@ -60,9 +60,9 @@ Check timeout: 45m
       Red first: extend testing/format-once-style single-definition test (or add testing/helpers-once.node-test.ts) so that writeFeed, writeAtomically, withLock and readJson are each defined in one module (adapters/fsutil.ts, adapters/log.ts); it fails on hooks/mod/feed.ts, whose writeFeed($, snapshot, now) composes the Claude feed from a snapshot and writes it through the engine's $ (the engine cannot import Node's fs). Rename it publishFeed and say in a comment why it stays beside, not on, adapters/log.ts. Pure rename; the world tests stay green.
 ### port
 
-- [ ] **The Host port: what an adapter supplies, as one interface in core**
+- [x] **The Host port: what an adapter supplies, as one interface in core**
       Write ADR 0032 and core/hostport.ts: prompt, tick, probe, runCheck, toast, readUsage, guardPlan, each optional, a missing one meaning the feature is off. A contract test any host must pass, red first against the Claude mod. No host is moved yet.
-- [ ] **The Claude mod runs core's shared run host**
+- [x] **The Claude mod runs core's shared run host**
       Move the Claude run host out of hooks/mod/runhost.ts (448 lines, split from register.tsx) onto engineRunHost and the Host port; delete its private carry-out. The unattended-finish and plan-file tests stay green.
 ### commands
 
