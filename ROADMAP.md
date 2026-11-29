@@ -74,20 +74,28 @@ Check timeout: 45m
       Descriptors as data: spawn mode map (merging hostModeOf and hookModeOf), effort support, quota source, capabilities. Red: a test that no file outside the registry compares a host kind to a string. Other hosts get descriptors only.
 ### state-machine
 
-- [ ] **core/run.ts: advance and tool become transition tables**
+- [x] **core/run.ts: advance and tool become transition tables**
       A table of phase and event to next, each row tested; the 237-line advance and 105-line tool shrink to a lookup. Red: a test per row written before the move.
 ## Steps
 
 - [ ] **core/run.ts is split by concern and ends under 600 lines**
-      The tables shrink advance and tool, but the file is 961 lines and the goal caps it at 600. Split what is left (phases, checks and goal, tools, persistence) into modules with their own tests, behavior unchanged, and lower the size baseline.
+      The tables are in, but the file is 949 lines and the goal caps it at 600. Split it into a folder core/run/ made now, so the folders step does not move it twice: events.ts (EVENT_ROWS), tools.ts (TOOL_ROWS and its context), checks.ts (the Check and goal code) and the run's persistence and views (autoOfRun, runOfAuto, rearm); core/run.ts keeps step(), the types and the re-exports. Each module with its own tests where it has a seam, behavior unchanged, and the size baseline lowered to its end (when it is empty, delete testing/size.baseline.json).
 ### cleanup
 
 - [ ] **Dead fields are used or removed**
       policy.subagents.max and .model cap fan-out (red: a test that three parallel steps under max 2 start two), git.push either gains a second value or goes (ADR), feed retention in the README and in adapters/log.ts say the same thing.
+### commands
+
+- [ ] **Hosts forward the raw /pace string: core/driver.ts's command() parses, routes and drives**
+      Red first: a test that no host calls route(commandOf(...)) itself (six sites today: Codex, pi, Antigravity, Hermes, ACP and the Claude mod) and that command(args, host, ctx) gives the action and, for a start, a resume, a burst, an ignore, a status or a stop, what it comes to. route, Host, Surface, Drive and PaceAction move from core/api.ts into core/route.ts (api re-exports them) so core/driver.ts can import route without a cycle. The Claude mod's handlers keep what is Claude's (the first-run pane, the run file it keeps). It also takes the hosts' imports of core/command.ts (12) out of the boundary baseline.
 ### boundary
 
-- [ ] **core/api.ts is the only way in**
-      Move what adapters still import from core internals behind core/api.ts, or into the port; the boundary baseline reaches empty and its test drops the baseline file. Bump PACE_API only with an ADR.
+- [ ] **core/api.ts is the only way in: hooks/**
+      Move what hooks/ and hooks/mod/ still import from core internals behind core/api.ts, or into the port (55 entries of the boundary baseline today); each line leaves the baseline as it goes. api.ts stays under 600 lines (a re-export is one line, grouped by module); if it would not, it splits by area behind one door.
+- [ ] **core/api.ts is the only way in: bin/**
+      The same for bin/ (31 entries).
+- [ ] **core/api.ts is the only way in: adapters/, and the baseline file goes**
+      The same for adapters/ (80 entries: codex 22, pi 16, antigravity 7, mcp 3, hermes 2, acp 1, the rest in adapters/*.ts); the baseline reaches empty and its test drops the baseline file. Bump PACE_API only with an ADR.
 ## Steps
 
 - [ ] **core/ is grouped by concern in folders, with the layers held by a test**
@@ -129,3 +137,4 @@ Check timeout: 45m
 - 2026-11-29 · Second patch: the publishFeed step now has an id, so the goal-check step waits for it (its one-definition check of writeFeed is only true after the rename), alongside other-hosts. (edited scripts-goal-check-sh-proves-this-goal-size-catc)
 - 2026-11-29 · You asked for a folder structure for core/ with clean-code rules. core/ is 56 flat files; the groups are visible in the names. It goes after narrow-api: until api.ts is the only way in, adapters import about 170 core paths and every move would rewrite the boundary baseline; after it, a move touches imports inside core/ only. other-hosts and the goal-check step wait for it in a second patch once it has an id. (added core-is-grouped-by-concern-in-folders-with-the-l)
 - 2026-11-29 · Review against the goal, ROADMAP.md being the plan now: steps go in the order they are read, so the two needs I tried to patch in are already carried by the order. command-bus (under commands) comes before core/api.ts is the only way in, and core/ is grouped by concern in folders comes before The other adapters still compile and pass behind the port. No step added, dropped or moved; the host-port step is under way.
+- 2026-11-29 · Review after 5 steps (the Host port, the Claude run host, the command bus, the host registry, the run tables; 15 of 23 done), measured on the tree: no file but core/run.ts (949) is over 600; the size, catch, host-comparison, helper-once and run-table tests hold; the boundary baseline has 166 entries (hooks 55, bin 31, adapters 80); no empty catch. Three changes. (1) core/api.ts is the only way in was one step over 166 imports: split into hooks/, bin/ and adapters/ (the last drops the baseline file), each commit lowering the baseline. (2) The command bus stopped short of its goal line: the validation and the words are shared (startOf, resumeOf), but every host still composes route(commandOf(args)) itself and the Claude mod forwards the raw string only in part; added Hosts forward the raw /pace string before the narrowing, with route moved out of api.ts into core/route.ts to avoid a cycle, which also clears 12 baseline lines. (3) The run.ts split now makes the core/run/ folder directly, so the later folders step moves nothing twice. Order otherwise holds; dead-fields, the folders step, other-hosts, the goal script, review-b and docs follow.
