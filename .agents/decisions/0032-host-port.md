@@ -1,6 +1,6 @@
 # 32. The Host port
 
-Status: accepted, 2026-11-29 (the audit refactor's plan). Builds on [3](0003-pure-core-thin-adapters.md), where the core is pure and an adapter is thin, and [27](0027-meter-driver-tools.md)'s run host and its contract.
+Status: accepted, 2026-11-29 (the audit refactor's plan); amended the same day for the other hosts' ports (below). Builds on [3](0003-pure-core-thin-adapters.md), where the core is pure and an adapter is thin, and [27](0027-meter-driver-tools.md)'s run host and its contract.
 
 ## Context
 
@@ -20,3 +20,7 @@ This decision adds the port and its contract and moves no host onto it. The step
 - `planBaselineOf` in the Claude mod is the one baseline function, used by the port's `guardPlan` and by the run host's `baseline`.
 - The port is a type in core, so nothing in core imports an adapter, and PACE_API stays 3: a host built against it needs no new version until `core/api.ts` exports it.
 - The contract holds the shape, not the meaning: what a probe's reading says is still read in core/waits.ts.
+
+## Amendment: every host has a port, and a host that lacks a member says why
+
+The port was first the Claude mod's alone. Now pi, ACP and Hermes have one (`nodeHostPort`, adapters/run-host.ts, which `nodeRunHost` takes its Check from), Codex has one (`codexHostPort`, adapters/codex/run.ts, which `carry` sends its prompts and its lines through, and `codexProbe` reads a wait with) and Antigravity has a descriptor (`antigravityHostPort`, adapters/antigravity/feed.ts: it says a line and nothing else, having no run). A port may carry `absent`, a reason for each member it lacks, and `featuresOf` gives it as `why`: the stub that says so. testing/host-port-contract.ts, which now takes the test kit, requires a reason for every missing member, and adapters/host-ports.node-test.ts holds the four ports to it. No host gained a feature: Codex has no timer (a hook lives one event) and reads its usage into its feed from the rollout, pi, ACP and Hermes write theirs from the agent's reports, and none of them asks the host for it through the port.

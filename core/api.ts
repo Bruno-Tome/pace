@@ -29,7 +29,7 @@ export { paceArgsOf } from './command.ts'
 // these modules but through here (testing/seams.node-test.ts holds it).
 export * from './run/auto.ts'
 export * from './run/driver.ts'
-export type { HostPort, UsageLimit } from './run/hostport.ts'
+export type { HostPort, PortMember, UsageLimit } from './run/hostport.ts'
 export { agentNameOf, feedHasPane, modeOfSession, needsCsrfToken, ownsFeed, readsTranscriptMode } from './pacing/hosts.ts'
 export { FEATURES, featuresOf } from './run/hostport.ts'
 export * from './run/ultra.ts'

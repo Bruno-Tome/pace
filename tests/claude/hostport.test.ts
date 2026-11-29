@@ -1,3 +1,4 @@
+import { describe, expect, test } from 'claude-code/testing'
 import { hostPortContract } from '../../testing/host-port-contract.ts'
 import { hostPortOf } from '../../hooks/mod/runhost.ts'
 
@@ -35,7 +36,7 @@ function fakeEngine() {
   return { engine, advance, prompts, toasts }
 }
 
-hostPortContract('Claude Code', () => {
+hostPortContract({ describe, expect, test }, 'Claude Code', () => {
   const w = fakeEngine()
   return {
     port: hostPortOf(w.engine as never),

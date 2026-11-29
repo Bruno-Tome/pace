@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 
-import { boardtools, patchPlan, planState, tickPlan, verifiedOf, type PlanIO, type Ticker, idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem, isJsonPlan, type HostMode, type PaceFeed, snapshotOf, roomOf, type Room } from '../../core/api.ts'
+import { type HostPort, type Probe, type Reading, boardtools, patchPlan, planState, tickPlan, verifiedOf, type PlanIO, type Ticker, idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem, isJsonPlan, type HostMode, type PaceFeed, snapshotOf, roomOf, type Room } from '../../core/api.ts'
 import { assignBoard, boardReading, closeBoard, type Session } from '../board-port.ts'
 import { nodeReapPort } from '../reap.ts'
 import { nodeRunCheck } from '../run-host.ts'
@@ -49,6 +49,7 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
   let run = from
   const prompts: string[] = []
   const says: string[] = []
+  const port = codexHostPort({ cwd, prompts, says, ...(baseline !== undefined ? { baseline } : {}) })
   const refused: string[] = []
   let planText: string | undefined
   // The turn's baseline: a patch is refused when the plan on disk is anything else, and a patch pace wrote is the baseline of the next
@@ -60,9 +61,9 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
     run = out.state
     for (const fx of out.effects as Effect[]) {
       switch (fx.kind) {
-        case 'send': prompts.push(fx.prompt); break
+        case 'send': await port.prompt(fx.prompt); break
         case 'recall': prompts.pop(); break
-        case 'toast': says.push(fx.text); break
+        case 'toast': port.toast(fx.text); break
         case 'replan': {
           const r = await patchPlan(io, run.plan, fx.patch, { why: fx.why, at: Date.now(), ...(baseText !== undefined ? { baseline: baseText } : {}) }).catch(err => ({ ok: false as const, why: String(err) }))
           if (!r.ok) says.push(`pace: the plan was not patched: ${r.why}`)
@@ -87,7 +88,7 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
         }
         case 'verify': {
           // The task a step for the fleet went as is back: the plan's check for the step is run here, in this hook, in the worktree the board says the task was done in, and what it says is the run's next event
-          const verified = await verifiedOf({ run, id: fx.id, check: fx.check, task: fx.task, board: () => boardReading(codexWho(), cwd), close: task => closeBoard(task, codexWho(), cwd), runCheck: nodeRunCheck(cwd), readPlan: () => planState(io, fx.plan) })
+          const verified = await verifiedOf({ run, id: fx.id, check: fx.check, task: fx.task, board: () => boardReading(codexWho(), cwd), close: task => closeBoard(task, codexWho(), cwd), runCheck: port.runCheck, readPlan: () => planState(io, fx.plan) })
           queue.unshift({ at: Date.now(), ...verified })
           break
         }
@@ -104,6 +105,35 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
   return { run, prompts, says, refused, ...(planText !== undefined ? { planText } : {}) }
 }
 
+/** A wait's probe in a Codex hook, read at once (a hook's time is short): a file by its stat, a command by running it with a limit, the board by reading it */
+export function codexProbe(cwd: string, probe: Probe): Reading {
+  if (probe.kind === 'file') return { exists: existsSync(isAbsolute(probe.path) ? probe.path : join(cwd, probe.path)) }
+  // A board that cannot be read (outside a repo, a store that is refused) reads as null: the item clears saying so
+  if (probe.kind === 'board') return { board: boardReading(codexWho(), cwd) }
+  try { return { code: 0, stdout: execFileSync(probe.command, probe.args, { cwd, encoding: 'utf8', timeout: 20_000 }) } } catch (e) { const c = (e as { status?: unknown }).status; return { code: typeof c === 'number' ? c : 127, stdout: String((e as { stdout?: unknown }).stdout ?? '') } }
+}
+
+/**
+ * Codex's Host port (ADR 0032): what a hook carries out of the run. A prompt is what the hook says back, so it is queued in `prompts`; a line is queued in `says`; a probe is read at once;
+ * a Check as data is run where a step for the fleet is verified (the plan's own are not: a hook's time is short, and the run ends them as unstarted). It has no timer (a hook lives one
+ * event; a hold or a wait that outlasts it is looked at again by the next hook, as `rearm` reads it), reads no usage through the port (its feed has it, from the rollout), and guards the plan
+ * file by the baseline the turn kept, which it gives when it has one.
+ */
+export function codexHostPort(o: { cwd: string; prompts: string[]; says: string[]; baseline?: string }): HostPort & Required<Pick<HostPort, 'prompt' | 'probe' | 'runCheck' | 'toast'>> {
+  return {
+    prompt: async text => { o.prompts.push(text) },
+    probe: async p => codexProbe(o.cwd, p),
+    runCheck: nodeRunCheck(o.cwd),
+    toast: text => { o.says.push(text) },
+    ...(o.baseline !== undefined ? { guardPlan: () => o.baseline } : {}),
+    absent: {
+      tick: 'a hook lives one event: a hold or a wait that outlasts it is looked at again by the next hook',
+      readUsage: 'its usage comes from the rollout into its feed, not by asking the host',
+      ...(o.baseline !== undefined ? {} : { guardPlan: 'no baseline was kept for this turn, so the plan file is not guarded' }),
+    },
+  }
+}
+
 /** One look at a wait's items: the `wait.item` events of those that cleared (a probe that cannot be read clears its item and says so) */
 export function lookAtWait(run: Run, cwd: string, now: number): RunEvent[] {
   const w = run.wait
@@ -115,12 +145,7 @@ export function lookAtWait(run: Run, cwd: string, now: number): RunEvent[] {
     if (!probe) return
     let r
     try {
-      const reading = probe.kind === 'file'
-        ? { exists: existsSync(isAbsolute(probe.path) ? probe.path : join(cwd, probe.path)) }
-        // A board that cannot be read (outside a repo, a store that is refused) reads as null: the item clears saying so
-        : probe.kind === 'board' ? { board: boardReading(codexWho(), cwd) }
-        : (() => { try { return { code: 0, stdout: execFileSync(probe.command, probe.args, { cwd, encoding: 'utf8', timeout: 20_000 }) } } catch (e) { const c = (e as { status?: unknown }).status; return { code: typeof c === 'number' ? c : 127, stdout: String((e as { stdout?: unknown }).stdout ?? '') } } })()
-      r = readProbe(item, reading)
+      r = readProbe(item, codexProbe(cwd, probe))
     } catch { r = { state: 'unreadable' as const, text: 'could not read the wait' } }
     if (r.state !== 'waiting') events.push({ at: now, kind: 'wait.item', id: w.id, index, text: r.text })
   })

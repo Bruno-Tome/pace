@@ -8,6 +8,7 @@
 
 import type { PaceSample } from '../../types'
 import { type PaceFeed, appendSample, mergeSamples, mergePrompts } from '../../core/api.ts'
+import type { HostPort } from '../../core/api.ts'
 
 /** The hook events the adapter runs on; the payload does not name its event, so the hook's command line does */
 export type HookEvent = 'PreInvocation' | 'Stop'
@@ -99,5 +100,23 @@ export function feedOfHistory(h: History, input: HookInput, now: number, termina
     ...(terminal ? { terminal } : {}),
     cwd: input.cwd, at: now,
     snapshot: { samples: h.samples, prompts: h.prompts, cache: null, noCache: true },
+  }
+}
+
+/**
+ * Antigravity's Host port (ADR 0032), which is a descriptor and nothing more: Antigravity has no run of its own (no auto mode, no ultra pace), so pace sends it no prompt, sets it no timer,
+ * reads it no wait and runs it no Check; what the hook does say, it says as the answer to `/pace`, which is the toast. Its quotas it asks the language server for itself (status.ts), into its feed.
+ */
+export function antigravityHostPort(o: { say(text: string): void }): HostPort & Required<Pick<HostPort, 'toast'>> {
+  return {
+    toast: text => o.say(text),
+    absent: {
+      prompt: 'it has no auto mode or ultra pace: pace sends it no prompt',
+      tick: 'it has no run to hold or to wait with',
+      probe: 'it has no wait to read',
+      runCheck: 'it has no plan to run Checks for',
+      readUsage: 'it asks the language server for each model\'s quota itself, once a minute, into its feed (status.ts)',
+      guardPlan: 'it has no plan file that pace writes',
+    },
   }
 }

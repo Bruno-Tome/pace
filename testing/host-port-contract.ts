@@ -1,8 +1,7 @@
 // What every host's port must do (ADR 0032), written once: a host's test calls `hostPortContract` with a way to build its own `HostPort` in a
 // world it can observe. A member a host does not supply is a feature that is off (core/run/hostport.ts says which), so the suite holds only
-// what is there. Like run-contract.ts it runs under the engine's test API and under Node's alias, so a host's test passes its arguments through.
-
-import { describe, expect, test } from 'claude-code/testing'
+// what is there, and each member it lacks says why (a stub that says so). The test kit is given, so it runs under the engine's (tests/claude/hostport.test.ts) and under Node's
+// (adapters/host-ports.node-test.ts); a host's test passes its arguments through.
 
 import { FEATURES, featuresOf, type HostPort } from '../core/run/hostport.ts'
 import { lineCheck } from '../core/checks.ts'
@@ -22,7 +21,11 @@ export type PortFixture = {
 
 const ENDED = ['pass', 'fail', 'timeout', 'unstarted']
 
-export function hostPortContract(label: string, make: (...args: any[]) => Promise<PortFixture> | PortFixture): void {
+/** What the contract needs of a test kit: describe, test and expect, as claude-code/testing and testing/node.ts both have them */
+export type Kit = { describe(name: string, body: () => void): void; test(name: string, body: (...args: any[]) => unknown): void; expect(value: unknown): any }
+
+export function hostPortContract(kit: Kit, label: string, make: (...args: any[]) => Promise<PortFixture> | PortFixture): void {
+  const { describe, test, expect } = kit
   describe(`the Host port of ${label}`, () => {
     test('says which features are on and which are off: a member it lacks is the feature off, and nothing else is', async (...a: any[]) => {
       const { port } = await make(...a)
@@ -31,6 +34,8 @@ export function hostPortContract(label: string, make: (...args: any[]) => Promis
       for (const k of on) expect(typeof port[k]).toBe('function')
       for (const o of off) expect(port[o.port]).toBeUndefined()
       for (const o of off) expect(o.feature.length > 0).toBe(true)
+      // A host that lacks a member says why, in words of its own
+      for (const o of off) expect(o.why.length > 0).toBe(true)
     })
 
     test('a prompt reaches the session, in order', async (...a: any[]) => {

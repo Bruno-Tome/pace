@@ -131,7 +131,7 @@ export function planBaselineOf(plan: string): string | undefined {
 }
 
 /** The Claude Code mod's Host port (ADR 0032): what pace asks of this session, over the engine's own calls. Every member is here, so no feature is off */
-export function hostPortOf($: Engine): Required<HostPort> {
+export function hostPortOf($: Engine): Required<Omit<HostPort, 'absent'>> {
   const eng = engineOf($)
   return {
     prompt: text => eng.submit(text),

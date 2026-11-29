@@ -6,7 +6,7 @@ import { execFile, spawn } from 'node:child_process'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-import { CHECK_TAIL_CHARS, checkEnd, engineRunHost, fanoutPrompt, newHostState, type BoardReading, type HostState, type RunEngine, type RunHost, type RunPorts, checkArgv, checkStart, isJsonPlan } from '../core/api.ts'
+import { type HostPort, CHECK_TAIL_CHARS, checkEnd, engineRunHost, fanoutPrompt, newHostState, type BoardReading, type HostState, type RunEngine, type RunHost, type RunPorts, checkArgv, checkStart, isJsonPlan } from '../core/api.ts'
 
 /** What a host hands in: its prompt (after a clear when asked), its voice, and, where it can, a subagent; `cwd` is where the plan and the commands are */
 export type NodeHostOptions = {
@@ -25,24 +25,32 @@ export type NodeHostOptions = {
   close?: RunEngine['close']
 }
 
+/** A timer on real time, not kept alive by a timer alone: the host's own loop is what holds the process */
+const timer = (ms: number, fn: () => void): { cancel(): void } => { const t = setTimeout(fn, ms); t.unref(); return { cancel: () => clearTimeout(t) } }
+
+/** Whether a file is there, its path taken from the host's folder */
+const there = (cwd: string, p: string): Promise<boolean> => access(resolve(cwd, p)).then(() => true, () => false)
+
+/** A command run in the host's folder: its exit code (127 where it cannot start) and what it printed */
+const exec = (cwd: string, argv: string[]): Promise<{ exitCode: number; stdout: string }> => new Promise(done => {
+  execFile(argv[0]!, argv.slice(1), { cwd, encoding: 'utf8', timeout: 60_000 }, (err, stdout) => {
+    const code = (err as { code?: unknown } | null)?.code
+    done({ exitCode: !err ? 0 : typeof code === 'number' ? code : 127, stdout: String(stdout ?? '') })
+  })
+})
+
 export function nodeEngine(o: NodeHostOptions): RunEngine {
   const at = (p: string) => resolve(o.cwd, p)
   return {
     now: async () => Date.now(),
-    // Not kept alive by a timer alone: the host's own loop is what holds the process
-    after: (ms, fn) => { const t = setTimeout(fn, ms); t.unref(); return { cancel: () => clearTimeout(t) } },
+    after: timer,
     submit: text => o.send(text),
     clear: async () => { await o.clear?.() },
     toast: text => o.say(text),
     readFile: p => readFile(at(p), 'utf8'),
     writeFile: async (p, text) => { await writeFile(at(p), text); o.wrote?.(at(p), text) },
-    exists: p => access(at(p)).then(() => true, () => false),
-    run: argv => new Promise(done => {
-      execFile(argv[0]!, argv.slice(1), { cwd: o.cwd, encoding: 'utf8', timeout: 60_000 }, (err, stdout) => {
-        const code = (err as { code?: unknown } | null)?.code
-        done({ exitCode: !err ? 0 : typeof code === 'number' ? code : 127, stdout: String(stdout ?? '') })
-      })
-    }),
+    exists: p => there(o.cwd, p),
+    run: argv => exec(o.cwd, argv),
     ...(o.board ? { board: async () => o.board!() } : {}),
     ...(o.assign ? { assign: o.assign } : {}),
     ...(o.close ? { close: o.close } : {}),
@@ -91,7 +99,23 @@ export const nodeRunCheck = (host: string): RunPorts['runCheck'] => (check, plan
     child.on('close', code => { if (!over) finish({ code }) })
   })
 
+/**
+ * The Host port of pi, ACP and Hermes (ADR 0032): what the run's host takes of them, named once. They have no usage to ask the host for (each writes its own into its feed from the
+ * agent's reports) and guard the plan file where their `baseline` says so; a port with no baseline says it guards nothing.
+ */
+export function nodeHostPort(o: NodeHostOptions, baseline?: (plan: string) => string | undefined): HostPort & Required<Pick<HostPort, 'prompt' | 'tick' | 'probe' | 'runCheck' | 'toast'>> {
+  return {
+    prompt: text => o.send(text),
+    tick: timer,
+    probe: async p => (p.kind === 'file' ? { exists: await there(o.cwd, p.path) } : p.kind === 'board' ? { board: (await o.board?.()) ?? null } : await exec(o.cwd, [p.command, ...p.args]).then(r => ({ code: r.exitCode, stdout: r.stdout }))),
+    runCheck: nodeRunCheck(o.cwd),
+    toast: text => o.say(text),
+    ...(baseline ? { guardPlan: baseline } : {}),
+    absent: { readUsage: 'it writes its usage into its feed from the agent\'s own reports, not by asking the host', ...(baseline ? {} : { guardPlan: 'no baseline was given, so the plan file is not guarded' }) },
+  }
+}
+
 /** The run's port on Node: the host supplies how it stores the run, hears an event and answers a tool call */
 export function nodeRunHost(o: NodeHostOptions, ports: Omit<RunPorts, 'runCheck' | 'fanoutPrompt'>, st: HostState = newHostState()): RunHost {
-  return engineRunHost(nodeEngine(o), { ...ports, runCheck: nodeRunCheck(o.cwd), fanoutPrompt }, st)
+  return engineRunHost(nodeEngine(o), { ...ports, runCheck: nodeHostPort(o, ports.baseline).runCheck, fanoutPrompt }, st)
 }
