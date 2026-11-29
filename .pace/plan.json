@@ -126,13 +126,28 @@
       ]
     },
     {
+      "id": "a-turn-that-changed-only-the-run-s-own-bookkeepi",
+      "title": "A turn that changed only the run's own bookkeeping made no progress, on a plan file",
+      "detail": "Red first: in tests/claude/tools.test.ts and tests/claude/autopilot.test.ts, the two nudge tests (a turn that made no pace call is nudged once; a turn that ends with nothing in flight) and the no-progress back-off run on a plan file and expect the nudge and the stall count, as they did on Markdown; today they never fire, because the progress mark of a plan file (planState.mark in core/plan/planread.ts, read by progressText there and by hooks/mod/runhost.ts) is the plan's text plus the whole run.json, which pace rewrites itself every turn (turns, rev, phase, wait). Green: the mark is the plan's text, the steps' states and ticks from the run file, and the handoff file; pace's own fields are not in it; a tick and a pace_replan are progress, a turn that moves nothing is not. The three tests go back to plan files.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "core-json-only"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
+    },
+    {
       "id": "hosts-json-only",
       "title": "Every host reads a plan file alone",
       "detail": "Red first: the same list for hooks/ (state, feed, commands, runhost, register), adapters/plan-guard.ts (the guard that puts a changed plan back reads the file's text and its seal, not a Markdown diff), adapters/run-host.ts, adapters/pi, adapters/codex and bin/: a test fails while any names a Markdown plan, ROADMAP.md as a plan, or a checkbox. Green: they are removed, the suites of Codex, pi, ACP, Hermes and Antigravity pass on plan files, and the window's plan picker lists plan files.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "core-json-only"
+        "a-turn-that-changed-only-the-run-s-own-bookkeepi"
       ],
       "parallel": null,
       "substeps": [],
@@ -489,6 +504,16 @@
       "at": "2026-11-29",
       "by": "model",
       "text": "The three legacy steps were added in reverse: the guard came before the removals it guards, so the goal check would fail on legacy lines the next two steps delete. Order is now the marker fallback, the stored older shapes, then the guard, each needing the one before, and review-a follows the guard. (moved auto-mode-and-ultra-pace-are-driven-by-tool-call, moved a-stored-run-feed-or-state-of-an-older-shape-is, moved a-guard-fails-on-the-next-legacy-reader, edited auto-mode-and-ultra-pace-are-driven-by-tool-call, edited a-stored-run-feed-or-state-of-an-older-shape-is, edited a-guard-fails-on-the-next-legacy-reader, edited review-a)"
+    },
+    {
+      "at": "2026-11-29",
+      "by": "model",
+      "text": "Step 1's migration found a defect the plan did not cover: on a plan file the progress mark (planState.mark in core/plan/planread.ts, read by progressText there and by hooks/mod/runhost.ts) is the plan text plus the whole run.json, which pace rewrites itself every turn, so a turn that did nothing still reads as progress and the nudge and the no-progress back-off never fire (three tests in tests/claude stayed on Markdown for it). That is the stall protection the user's complaint about nudges is about, and the dashboard shows stalls, so it is fixed before the hosts step. (added a-turn-that-changed-only-the-run-s-own-bookkeepi)"
+    },
+    {
+      "at": "2026-11-29",
+      "by": "model",
+      "text": "The new progress-mark step comes before the hosts step, which migrates the three tests back to plan files; hosts-json-only now needs it. (edited hosts-json-only)"
     }
   ]
 }
