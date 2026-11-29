@@ -1,5 +1,6 @@
 // Activity: stacked bars of a metric, its legend and totals, and the chips that filter it. Pure; times in ms.
 
+import { formatCompact, formatUsdCents } from '../format.ts'
 import { activityChips, activityQuery, METRIC_NAME, RANGE_NAME, type ActivityQuery, type ActivityResult, type ActivityRow, type Metric } from '../history/activity.ts'
 import type { Accounts } from '../pacing/account.ts'
 import type { ChipRow } from '../chips.ts'
@@ -17,9 +18,7 @@ const EIGHTHS = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█']
 
 /** A measure short: 999, 1.2k, 4.2M, 3.4B; dollars with cents, or short past a thousand */
 export function compactOf(v: number, metric: Metric): string {
-  const one = (x: number) => x.toFixed(1).replace(/\.0$/, '')
-  const short = (x: number) => (x < 1000 ? String(Math.round(x)) : x < 1e6 ? `${one(x / 1e3)}k` : x < 1e9 ? `${one(x / 1e6)}M` : `${one(x / 1e9)}B`)
-  return metric === 'usd' ? (v < 1000 ? `$${v.toFixed(2)}` : `$${short(v)}`) : short(v)
+  return metric === 'usd' ? (v < 1000 ? formatUsdCents(v) : `$${formatCompact(v)}`) : formatCompact(v)
 }
 
 const colourOf = (g: { value: string }, i: number) => (g.value === '…' ? 'subtle' : SERIES[i % SERIES.length]!)

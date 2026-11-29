@@ -3,7 +3,7 @@
 // Pure functions; never touches `$`. Times are ms timestamps.
 
 import type { PaceRateLevel, PaceReading } from '../../types'
-import { formatUsdRough } from '../format.ts'
+import { formatPct, formatUsdRough } from '../format.ts'
 
 const MIN = 60_000
 
@@ -86,7 +86,7 @@ export const pctBudget = (reading: PaceReading | undefined, resetIn: number | nu
 export const pctAt = (reading: PaceReading | undefined, pctPerHour: number | null, resetIn: number | null) =>
   reading && pctPerHour != null && resetIn != null ? reading.percent + pctPerHour * (resetIn / 3600) : null
 
-const pct = (n: number) => `${n >= 10 ? Math.round(n) : n >= 1 ? n.toFixed(1) : n.toFixed(2)}%`
+const pct = formatPct
 
 /** The rate scored against its own quota, points of it an hour; `—%/h` until it has a cost */
 export const scoreText = (v: RateVerdict) => `${v.pctPerHour != null ? pct(v.pctPerHour) : '—%'}/h`

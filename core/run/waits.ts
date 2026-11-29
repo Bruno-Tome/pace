@@ -3,6 +3,7 @@
 // the permission prompts and cannot be quoted wrong. A host only runs a probe (a command, or a file to look for) and hands the
 // reading back; what it means is read here. Pure; a maximum is in seconds as the model gives it, a probe's interval in ms.
 
+import { spanText } from '../format.ts'
 import type { PaceWaitItem } from '../../types'
 
 /** The shortest and longest a wait item's maximum can be, in seconds: ten seconds to a day. A wait with no way out is not one */
@@ -68,11 +69,7 @@ export function probeOf(item: WaitItem): Probe | null {
 }
 
 /** Seconds as a person says them: 45 s, 5 min, 1 h 30 min */
-export function spanText(seconds: number): string {
-  if (seconds < 60) return seconds + ' s'
-  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60
-  return [h ? h + ' h' : '', m ? m + ' min' : '', !h && s ? s + ' s' : ''].filter(Boolean).join(' ')
-}
+export { spanText }
 
 /** An item in words: what it waits on (a time: how long) */
 export function describeItem(item: WaitItem): string {

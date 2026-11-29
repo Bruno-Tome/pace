@@ -8,7 +8,8 @@ import { canSpawn, type ChildMode, type HostMode, type SpawnDecision, type Spawn
 import type { Loaded } from '../plan/sealedfile.ts'
 import { problemsText, type Problem } from '../schema.ts'
 import type { BoardToolCall, ToolResult } from '../run/tools.ts'
-import { spanText, type BoardReading } from '../run/waits.ts'
+import { spanText } from '../format.ts'
+import type { BoardReading } from '../run/waits.ts'
 
 /** What the tools that carry words between agents tell the one who reads them: a message is a request, never a command, and carries no secret */
 export const BOARD_PROTOCOL =

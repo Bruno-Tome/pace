@@ -46,3 +46,41 @@ export function formatTokens(n: number): string {
   if (n >= 1000) return `${Math.round(n / 1000)}k`
   return String(n)
 }
+
+/** `$0.50`, `$1234.50`: dollars with cents, as a band says its spend */
+export const formatUsdCents = (usd: number): string => `$${usd.toFixed(2)}`
+
+/** A measure short: 999, 1.2k, 4.2M, 3.4B */
+export function formatCompact(x: number): string {
+  const one = (n: number) => n.toFixed(1).replace(/\.0$/, '')
+  return x < 1000 ? String(Math.round(x)) : x < 1e6 ? `${one(x / 1e3)}k` : x < 1e9 ? `${one(x / 1e6)}M` : `${one(x / 1e9)}B`
+}
+
+/** A time on a chart's axis: the hour for a short window, the weekday, day of month and hour for a week */
+export function formatAxisTime(at: number, windowSeconds: number): string {
+  const d = new Date(at)
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  return windowSeconds > 86400 ? `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]} ${d.getDate()} ${hm}` : hm
+}
+
+/** Time left on the cache: minutes for an hour's TTL, minutes and seconds under five */
+export function formatCacheLeft(seconds: number): string {
+  if (seconds >= 300) return `${Math.floor(seconds / 60)}m`
+  return `${Math.floor(seconds / 60)}m${pad(seconds % 60)}s`
+}
+
+/** Seconds as a person says them: 45 s, 5 min, 1 h 30 min */
+export function spanText(seconds: number): string {
+  if (seconds < 60) return seconds + ' s'
+  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60
+  return [h ? h + ' h' : '', m ? m + ' min' : '', !h && s ? s + ' s' : ''].filter(Boolean).join(' ')
+}
+
+/** A percent: whole from ten up, one decimal from one, two under */
+export const formatPct = (n: number): string => `${n >= 10 ? Math.round(n) : n >= 1 ? n.toFixed(1) : n.toFixed(2)}%`
+
+/** A ratio to even pace, two decimals */
+export const formatRatio = (n: number): string => n.toFixed(2)
+
+/** What a prompt costs of a quota, in percent: two decimals under one, one from one */
+export const formatCostPerPrompt = (n: number): string => n.toFixed(n < 1 ? 2 : 1)

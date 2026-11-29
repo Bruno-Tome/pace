@@ -5,7 +5,7 @@ import { cacheLeft, nextCost, ttlSeconds, type Suggestion } from '../pacing/cach
 import { type Layer } from './chart.ts'
 import { isFable, type Row } from '../pacing/model.ts'
 import * as Q from '../pacing/quota.ts'
-import { formatDuration, formatTokens, formatUsd } from '../format.ts'
+import { formatCacheLeft, formatDuration, formatTokens, formatUsd } from '../format.ts'
 import { bar, type Cell, type RateVerdict } from '../pacing/rate.ts'
 
 export const MIN = 60_000
@@ -154,10 +154,7 @@ export function rateSegs(v: RateVerdict, wide: boolean): Seg[] {
 }
 
 /** Time left on the cache: minutes for an hour's TTL, minutes and seconds under five */
-function clockLeft(seconds: number): string {
-  if (seconds >= 300) return `${Math.floor(seconds / 60)}m`
-  return `${Math.floor(seconds / 60)}m${String(seconds % 60).padStart(2, '0')}s`
-}
+const clockLeft = formatCacheLeft
 
 /** Tokens, and their dollars where the replies priced them: `≈18k tk · $0.03` */
 const costText = (tokens: number, price: number | null | undefined) =>

@@ -3,7 +3,7 @@
 import type { PaceAuto } from '../../types'
 import { adviceOf, bandRows, ratedOf, rowsOf, verdictOf, type Snapshot } from '../pacing/model.ts'
 import * as Q from '../pacing/quota.ts'
-import { clockAt } from '../format.ts'
+import { clockAt, formatUsdCents } from '../format.ts'
 import { spentWindows } from '../pacing/estimate.ts'
 import { usdPerHour } from '../pacing/spend.ts'
 import { gearText, notchName } from '../pacing/gearing.ts'
@@ -13,7 +13,6 @@ import { type Line, SEP, SUGGESTION_COLOR, type Seg, cacheLine, columns, compact
 // The band and the status line
 // ----------------------------------------------------------------------
 
-const usdOf = (usd: number) => `$${usd.toFixed(2)}`
 
 /**
  * A host that estimates its quotas before it knows what a window holds: each window's spend since it opened and its
@@ -25,10 +24,10 @@ function spendLines(s: Snapshot, now: number, wide: boolean): Line[] {
   return [
     ...windows.map(w => [
       { t: `${Q.shortName(w.key).padEnd(labelW)} `, dim: true },
-      { t: `${usdOf(w.usd)} spent`, bold: true },
+      { t: `${formatUsdCents(w.usd)} spent`, bold: true },
       ...(wide && w.resetsAt != null ? [{ t: `  ↻ ${compact((w.resetsAt - now) / 1000)}`, dim: true }] : []),
     ]),
-    [{ t: `${usdOf(usdPerHour(s.spend ?? [], now))}/h · % after a limit is reached`, dim: true }],
+    [{ t: `${formatUsdCents(usdPerHour(s.spend ?? [], now))}/h · % after a limit is reached`, dim: true }],
   ]
 }
 
@@ -117,7 +116,7 @@ const plainOf = (l: Line) => l.map(x => x.t).join('')
 export function lineText(s: Snapshot, now: number): string {
   const rows = rowsOf(s.samples, now)
   const rated = ratedOf(s, rows, now)
-  if (!rated.length && s.estimated) return spentWindows(s.spend ?? [], s.prompts, now).map(w => `${Q.shortName(w.key)} ${usdOf(w.usd)}`).join(' │ ')
+  if (!rated.length && s.estimated) return spentWindows(s.spend ?? [], s.prompts, now).map(w => `${Q.shortName(w.key)} ${formatUsdCents(w.usd)}`).join(' │ ')
   const a = s.auto
   // An ultra run at work says its gear after the quotas
   const ultra = a?.ultra && !a.paused && a.heldUntil == null ? [`ultra · ${gearText(a.ultra.gear)}${plainOf(ultraCheck(a))}`] : []

@@ -63,6 +63,20 @@ describe('the goal\'s lines', () => {
     inCopy(r => { put(r, 'adapters/own.ts', "// a comment that says no marker\nconst fd = openSync(lock, 'wx')\n"); expect(goalLines(r)).toContain('adapters/own.ts:2 creates a file exclusively itself: a lock is withLock') })
   })
 
+  test('money, clock and duration text made by hand outside core/format.ts fails, chart geometry and a line that says why it is its own do not', () => {
+    const seeded: [file: string, text: string, line: string][] = [
+      ['core/view/x.ts', 'export const usd = (n: number) => `$${n.toFixed(2)}`\n', 'core/view/x.ts:1 formats a number by hand: core/format.ts says money, time and counts'],
+      ['core/run/x.ts', 'export const m = (s: number) => Math.floor((s % 3600) / 60)\n', 'core/run/x.ts:1 formats a number by hand: core/format.ts says money, time and counts'],
+      ['adapters/x.ts', 'export const left = (s: number) => String(s % 60).padStart(2, "0")\n', 'adapters/x.ts:1 formats a number by hand: core/format.ts says money, time and counts'],
+    ]
+    for (const [file, text, line] of seeded) inCopy(r => { put(r, file, text); expect(goalLines(r)).toContain(line) })
+    inCopy(r => {
+      put(r, 'core/view/geo.ts', "// own-format: a plot coordinate, not text of money or time\nexport const x = (n: number) => n.toFixed(1)\n")
+      put(r, 'core/pacing/hex.ts', "export const hex = (b: number) => b.toString(16).padStart(2, '0')\n")
+      expect(goalLines(r)).toEqual([])
+    })
+  })
+
   test('a helper no one defines fails too', () => {
     inCopy(r => { rmSync(join(r, 'adapters/fsutil.ts')); expect(lines(r)).toContain('writeAtomically is defined nowhere') })
   })

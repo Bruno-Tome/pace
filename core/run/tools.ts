@@ -11,7 +11,8 @@ import type { Step, SubStep } from '../plan.ts'
 import { AGENT_HOSTS } from '../pacing/hosts.ts'
 import type { Room } from '../pacing/throttle.ts'
 import { Type, oneOfList, strict, type Schema as TypeSchema, type Static } from '../schema.ts'
-import { describeItem, spanText, WAIT_MAX_S, WAIT_MIN_S, type WaitItem } from './waits.ts'
+import { spanText } from '../format.ts'
+import { describeItem, WAIT_MAX_S, WAIT_MIN_S, type WaitItem } from './waits.ts'
 
 /** The id of a step in a plan file (core/plan/planfile.ts's `Id`) */
 const STEP_ID = '^[a-z0-9][a-z0-9-]{0,47}$'

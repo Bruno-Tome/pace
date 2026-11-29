@@ -5,7 +5,7 @@ import { cacheLeft, nextCost, ttlSeconds } from '../pacing/cache.ts'
 import { chart, chartSvg } from './chart.ts'
 import { adviceOf, ratedOf, rowsOf, verdictOf, worstOf, type Row, type Snapshot } from '../pacing/model.ts'
 import * as Q from '../pacing/quota.ts'
-import { formatDuration, formatTokens, formatUsd } from '../format.ts'
+import { formatAxisTime, formatCostPerPrompt, formatDuration, formatRatio, formatTokens, formatUsd } from '../format.ts'
 import { budgetText, buckets, rateText, scoreText, sparkline } from '../pacing/rate.ts'
 import { sessionsOf, usdPerPrompt } from '../pacing/spend.ts'
 import { CELL_PX, CSS, LAYER_COLOR, type Line, MIN, STATUS_COLOR, SUGGESTION_COLOR, type Seg, cacheLine, compact, landingText, levelLook, pctOf, quotaColor, wrapSegs } from './shared.ts'
@@ -15,11 +15,7 @@ import { CELL_PX, CSS, LAYER_COLOR, type Line, MIN, STATUS_COLOR, SUGGESTION_COL
 // ----------------------------------------------------------------------
 
 /** A time on a chart's axis: the hour for a short window, the weekday, day of month and hour for a week */
-function clock(at: number, W: number): string {
-  const d = new Date(at)
-  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-  return W > 86400 ? `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]} ${d.getDate()} ${hm}` : hm
-}
+const clock = formatAxisTime
 
 /**
  * A window's burn-up chart: y-axis percents on the left, the braille plot, a time axis with the clock's tick; under
@@ -103,7 +99,7 @@ export function quotaBlock(s: Snapshot, row: Row, o: PaneLayout): Line[] {
       { t: ` used · ${pctOf(p.elapsed)}% elapsed · `, dim: true },
       { t: Q.statusLabel(status), color: STATUS_COLOR[status] },
     ],
-    ...wrapSegs([{ t: `${Q.paceSummary(p)}${fc ? ` · ${fc}` : ''}${p.ratio != null ? ` · ${p.ratio.toFixed(2)}× even pace` : ''}`, dim: true }], o.cols),
+    ...wrapSegs([{ t: `${Q.paceSummary(p)}${fc ? ` · ${fc}` : ''}${p.ratio != null ? ` · ${formatRatio(p.ratio)}× even pace` : ''}`, dim: true }], o.cols),
     [],
   ]
 }
@@ -155,7 +151,7 @@ export function restLines(s: Snapshot, now: number, o: PaneLayout): Line[] {
     const ql = levelLook(r)
     const figures = [
       landingText(r, true) ?? 'lands —',
-      r.costPerPrompt != null ? `~${r.costPerPrompt.toFixed(r.costPerPrompt < 1 ? 2 : 1)}% per prompt` : 'no per-prompt cost yet',
+      r.costPerPrompt != null ? `~${formatCostPerPrompt(r.costPerPrompt)}% per prompt` : 'no per-prompt cost yet',
       budgetText(r) ? `budget ${budgetText(r)}` : '',
       r.emptyIn != null && r.resetIn != null && r.emptyIn < r.resetIn ? `out in ${compact(r.emptyIn)}` : '',
     ].filter(Boolean)

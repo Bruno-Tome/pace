@@ -30,3 +30,22 @@ export function copyLines(file: string, text: string): string[] {
   })
   return out
 }
+
+/** Where money, clock and duration text is said: core/format.ts, and chart geometry, where a number is a plot coordinate and not text */
+const FORMAT_HOMES: readonly string[] = ['core/format.ts', 'core/view/chart.ts']
+/** A number made into text by hand: a fixed decimal, or the minutes and seconds of a span cut out with a modulus */
+const BY_HAND = /\.toFixed\(|%\s*(?:60|3600|86400)\b/
+
+/** The lines of a file outside core/format.ts that make money, time or a count into text by hand, as "file:line formats a number by hand: …"; `// own-format: <why>` on the line or above says it is not that */
+export function formatLines(file: string, text: string): string[] {
+  if (FORMAT_HOMES.includes(file)) return []
+  const lines = text.split('\n')
+  const out: string[] = []
+  const marker = /\/\/\s*own-format:\s*\S/
+  lines.forEach((line, i) => {
+    if (/^\s*(?:\/\/|\/\*|\*)/.test(line) || !BY_HAND.test(line.replace(/\/\/.*$/, ''))) return
+    if (marker.test(line) || (/^\s*\/\//.test(lines[i - 1] ?? '') && marker.test(lines[i - 1]!))) return
+    out.push(`${file}:${i + 1} formats a number by hand: core/format.ts says money, time and counts`)
+  })
+  return out
+}
