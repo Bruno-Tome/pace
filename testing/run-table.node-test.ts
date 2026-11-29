@@ -19,7 +19,7 @@ function kindsIn(text: string, from: string, key: string): string[] {
 
 describe('the run\'s transition tables', () => {
   test('advance and tool switch on nothing: they look their row up', () => {
-    const text = read('core/run.ts')
+    const text = ['core/run.ts', 'core/run/events.ts', 'core/run/tools.ts'].map(f => read(f)).join('\n')
     expect(text).not.toMatch(/switch \(e\.kind\)/)
     expect(text).not.toMatch(/switch \(call\.tool\)/)
   })

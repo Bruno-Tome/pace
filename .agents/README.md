@@ -98,6 +98,7 @@ core/auto.ts        auto mode's prompts, protocol and questions (the decisions a
 core/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold context and a rate that runs a quota out
 core/status.ts      what /pace status says about a run, in one line
 core/markers.ts     the deprecated `PACE:` markers of a turn's answer, read as the events the tools would have made
+core/run/           core/run.ts split by concern, which re-exports it: base (constants, the idle run), goal (the Checks), moves (what a run does between events), tools and events (the two transition tables), persist (a run as the host keeps it)
 core/format.ts      durations, dollars, token counts and clock times in words, once
 core/hostport.ts    the Host port: what an adapter supplies (prompt, tick, probe, runCheck, toast, readUsage, guardPlan), each optional, and the features a missing one turns off (ADR 0032)
 core/hosts.ts       the hosts as data: a row per host (how its permission setting reads, the argv that loosens or holds to asking, whether it takes a first prompt, its gear flags, a few facts adapters tested by name); no file outside it compares a host to a word
