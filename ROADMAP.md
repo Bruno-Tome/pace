@@ -90,7 +90,7 @@ Check timeout: 45m
       Red first: a test that no host calls route(commandOf(...)) itself (six sites today: Codex, pi, Antigravity, Hermes, ACP and the Claude mod) and that command(args, host, ctx) gives the action and, for a start, a resume, a burst, an ignore, a status or a stop, what it comes to. route, Host, Surface, Drive and PaceAction move from core/api.ts into core/route.ts (api re-exports them) so core/driver.ts can import route without a cycle. The Claude mod's handlers keep what is Claude's (the first-run pane, the run file it keeps). It also takes the hosts' imports of core/command.ts (12) out of the boundary baseline.
 ### boundary
 
-- [ ] **core/api.ts is the only way in: hooks/**
+- [x] **core/api.ts is the only way in: hooks/**
       Move what hooks/ and hooks/mod/ still import from core internals behind core/api.ts, or into the port (55 entries of the boundary baseline today); each line leaves the baseline as it goes. api.ts stays under 600 lines (a re-export is one line, grouped by module); if it would not, it splits by area behind one door.
 - [ ] **core/api.ts is the only way in: bin/**
       The same for bin/ (31 entries).

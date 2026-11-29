@@ -14,11 +14,9 @@ import { existsSync, readFileSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { harnessLines } from '../core/api.ts'
-import { agentOf, FEEDS_DIR, feedFor, feedOf, fleetOf, PROVIDERS, snapshotFor, type PaceFeed } from '../core/host.ts'
+import { harnessLines, agentOf, FEEDS_DIR, feedFor, feedOf, fleetOf, PROVIDERS, snapshotFor, type PaceFeed, agentLine, bandLines, toAnsi, type Line } from '../core/api.ts'
 import { accountsIn } from '../adapters/account.ts'
 import { readFeeds, withHistory } from '../adapters/log.ts'
-import { agentLine, bandLines, toAnsi, type Line } from '../core/view.ts'
 
 const args = process.argv.slice(2)
 const once = args.includes('--once')

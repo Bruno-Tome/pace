@@ -7,9 +7,7 @@
 
 import { homedir } from 'node:os'
 
-import { fleetModel } from '../core/api.ts'
-import { NEW_SEND, sendForm, sendKey, sendPress, sendScreen, type SendForm, type SendRequest, type SendState } from '../core/send.ts'
-import { click, toAnsi } from '../core/view.ts'
+import { fleetModel, NEW_SEND, sendForm, sendKey, sendPress, sendScreen, type SendForm, type SendRequest, type SendState, click, toAnsi } from '../core/api.ts'
 import { FleetReader } from '../adapters/fleet.ts'
 import { NotAFolder, startWork } from '../adapters/tmux.ts'
 

@@ -10,10 +10,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { chipKey, type Chip } from '../core/chips.ts'
-import { fleetModel, fleetScreen, type FleetScreen, type FleetTab } from '../core/api.ts'
-import { SEND_VIEW } from '../core/send.ts'
-import { click, toAnsi } from '../core/view.ts'
+import { fleetModel, fleetScreen, type FleetScreen, type FleetTab, chipKey, type Chip, SEND_VIEW, click, toAnsi } from '../core/api.ts'
 import { FleetReader } from '../adapters/fleet.ts'
 import { focusPane, showInSplit } from '../adapters/tmux.ts'
 

@@ -12,13 +12,9 @@ import { existsSync, watch } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { DEFAULT_QUERY, METRICS, pressed, RANGES, type ActivityQuery, type Metric, type Range } from '../core/activity.ts'
-import { chipKey, type Chip, type ChipRow } from '../core/chips.ts'
-import { DIMS, type Dim } from '../core/dims.ts'
-import { LOG_DIR, logDay } from '../core/log.ts'
-import { activityScreen, click, toAnsi, type Hit } from '../core/view.ts'
 import { accountsIn } from '../adapters/account.ts'
 import { LogReader } from '../adapters/log.ts'
+import { DEFAULT_QUERY, METRICS, pressed, RANGES, type ActivityQuery, type Metric, type Range, chipKey, type Chip, type ChipRow, DIMS, type Dim, LOG_DIR, logDay, activityScreen, click, toAnsi, type Hit } from '../core/api.ts'
 
 const args = process.argv.slice(2)
 const once = args.includes('--once')
