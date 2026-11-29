@@ -1,6 +1,7 @@
 // The run host glue: auto and ultra state, the turn hooks, checks and holds
 import type { PacePolicy, PaceAuto, PaceUltra } from '../../types'
 import type { PolicyStart } from '../../core/policy.ts'
+import type { HostPort } from '../../core/hostport.ts'
 import { type EngineInterface as Engine, read, update, atom } from 'claude-code'
 import { sessionKey, prefsFrom } from '../../core/prefs.ts'
 import { planState, HANDOFF_FILE, type RunEngine, roomRunOf, type Runner, runOfAuto, idle, runner, type RunHost, engineRunHost, autoOfRun, fanoutPrompt, type RunEvent, clearedBy, planFacts, guardPlanText, planMoved, markerEvents, upkeep, checkEnd, CHECK_TAIL_CHARS } from '../../core/api.ts'
@@ -130,6 +131,29 @@ export function engineOf($: Engine): RunEngine {
   }
 }
 
+/** The plan file as the turn began or as pace last wrote it: what a patch must find on disk; undefined for another file or outside a turn */
+export function planBaselineOf(plan: string): string | undefined {
+  return runhostSt.planBaseline && resolveFrom(runhostSt.cwd, plan) === resolveFrom(runhostSt.cwd, runhostSt.planBaseline.path) ? runhostSt.planBaseline.text : undefined
+}
+
+/** The Claude Code mod's Host port (ADR 0032): what pace asks of this session, over the engine's own calls. Every member is here, so no feature is off */
+export function hostPortOf($: Engine): HostPort {
+  const eng = engineOf($)
+  return {
+    prompt: text => eng.submit(text),
+    tick: (ms, fn) => eng.after(ms, fn),
+    probe: async p => p.kind === 'file' ? { exists: await eng.exists(p.path) }
+      : p.kind === 'board' ? { board: (await eng.board?.()) ?? null }
+      : await eng.run([p.command, ...p.args]).then(r => ({ code: r.exitCode, stdout: r.stdout })),
+    runCheck: (check, plan, at) => runCheck($, check, plan, at),
+    toast: text => eng.toast(text),
+    readUsage: async () => {
+      try { return { rateLimits: (await $.session.usage()).rateLimits ?? [] } } catch { return null /* the limits are sampled again on the next tick */ }
+    },
+    guardPlan: planBaselineOf,
+  }
+}
+
 /** The room the quotas leave a run, as of now */
 export async function roomFor($: Engine, auto: PaceAuto | null): Promise<Room> {
   const snap = feedSt.published ?? snapshotOf(await snapshot($), await $.clock.now())
@@ -178,7 +202,7 @@ export function hostFor($: Engine): RunHost {
     })().catch(() => {}),
     answer: () => {},
     who: () => ({ session: feedSt.spendId, host: 'claude', model: runhostSt.seenModel || null, agent: null }),
-    baseline: plan => (runhostSt.planBaseline && resolveFrom(runhostSt.cwd, plan) === resolveFrom(runhostSt.cwd, runhostSt.planBaseline.path) ? runhostSt.planBaseline.text : undefined),
+    baseline: planBaselineOf,
     runCheck: (check, plan, at) => { $.ui.toast(`pace: running ${isGoalOf(check) ? "the goal's check" : `the check ${check.id}`}: ${shownOf(check)}`); return runCheck($, check, plan, at) },
     fanoutPrompt,
   }, runhostSt.hostState)

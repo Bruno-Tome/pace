@@ -48,3 +48,4 @@ Number a new one after the last, and never rewrite an accepted one: supersede it
 - [29. TypeBox is the one validator](0029-typebox.md)
 - [30. Four files, one truth per fact](0030-pace-files.md)
 - [31. The fleet file and the board](0031-fleet-and-board.md)
+- [32. The Host port](0032-host-port.md)
