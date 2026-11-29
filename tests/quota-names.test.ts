@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { drawsOn, isPerModel, isWeekly, modelName, quotaKeys, quotaName, shortName, theName, windowOf } from '../core/quota.ts'
+import { drawsOn, isPerModel, isWeekly, modelName, quotaKeys, quotaName, shortName, theName, windowOf } from '../core/pacing/quota.ts'
 
 describe('which quotas a model draws on', () => {
   test('the 5-hour window and the all-models week, whatever the model', () => {

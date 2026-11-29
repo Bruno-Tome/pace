@@ -69,7 +69,7 @@ export const feedSt = {
   accountCache: undefined as { email: string; id: string } | undefined,
   /**
   * The account Claude Code is signed in with (.agents/decisions/0017-quota-is-provider-and-account.md): the email in
-  * ~/.claude.json hashed under pace's key (core/account.ts), the key made on first use, the account numbered as
+  * ~/.claude.json hashed under pace's key (core/pacing/account.ts), the key made on first use, the account numbered as
   * first seen. No email is written
   */
   /** The account as last read, and when: ~/.claude.json is read at most once a minute, not by every feed, tick and snapshot */

@@ -290,7 +290,7 @@ const Host = z.strictObject({
   kind: z.enum(['claude', 'codex', 'pi', 'acp', 'hermes']),
   argv: z.array(z.string()).min(1),                         // the program and its arguments, never a shell string (core/tmux.ts quotes it)
   provider: z.string(),                                     // whose quotas it draws on: how the room is asked
-  models: z.array(z.string()), efforts: z.array(z.string()),// its ladder (core/gears.ts ladderFor), lightest first
+  models: z.array(z.string()), efforts: z.array(z.string()),// its ladder (core/pacing/gears.ts ladderFor), lightest first
 })
 
 const Template = z.strictObject({                           // a role an agent can be started as

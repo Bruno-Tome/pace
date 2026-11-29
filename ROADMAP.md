@@ -94,7 +94,7 @@ Check timeout: 45m
       Move what hooks/ and hooks/mod/ still import from core internals behind core/api.ts, or into the port (55 entries of the boundary baseline today); each line leaves the baseline as it goes. api.ts stays under 600 lines (a re-export is one line, grouped by module); if it would not, it splits by area behind one door.
 - [x] **core/api.ts is the only way in: bin/**
       The same for bin/ (31 entries).
-- [ ] **core/api.ts is the only way in: adapters/, and the baseline file goes**
+- [x] **core/api.ts is the only way in: adapters/, and the baseline file goes**
       The same for adapters/ (80 entries: codex 22, pi 16, antigravity 7, mcp 3, hermes 2, acp 1, the rest in adapters/*.ts); the baseline reaches empty and its test drops the baseline file. Bump PACE_API only with an ADR.
 ## Steps
 

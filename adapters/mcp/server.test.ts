@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { BOARD_TOOLS, idle, runner, step, TOOLS, type Run, type RunEvent } from '../../core/api.ts'
 import type { Step } from '../../core/plan.ts'
-import type { Room } from '../../core/throttle.ts'
+import type { Room } from '../../core/pacing/throttle.ts'
 import { recorder, runContract } from '../../testing/run-contract.ts'
 import { handle, MCP_VERSION, serve, type BoardCall } from './server.ts'
 import { fileHost, inboxFrom, inboxPath, pump, readRunFile, runPath, seenRun, type Files } from './state.ts'

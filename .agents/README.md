@@ -89,23 +89,23 @@ hooks/mod/runhost.ts the Claude run host: what a run's effects do in Claude Code
 hooks/mod/tools.ts  the mod's tool handlers
 hooks/mod/planpane.ts the plan pane's state and refresh
 hooks/mod/commands.ts the /pace commands as the mod receives them
-core/model.ts       the core's entry: rows, the rate against each quota, advice, the public snapshot
-core/quota.ts       readings and windows, statuses, names
-core/rate.ts        the prompting rate; bar and sparkline primitives
-core/spend.ts       the shared spend; pacing in dollars an hour
-core/cache.ts       the prompt cache's timer and the next prompt's cost
+core/pacing/model.ts       the core's entry: rows, the rate against each quota, advice, the public snapshot
+core/pacing/quota.ts       readings and windows, statuses, names
+core/pacing/rate.ts        the prompting rate; bar and sparkline primitives
+core/pacing/spend.ts       the shared spend; pacing in dollars an hour
+core/pacing/cache.ts       the prompt cache's timer and the next prompt's cost
 core/auto.ts        auto mode's prompts, protocol and questions (the decisions are core/run.ts's)
-core/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold context and a rate that runs a quota out
+core/pacing/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold context and a rate that runs a quota out
 core/status.ts      what /pace status says about a run, in one line
 core/markers.ts     the deprecated `PACE:` markers of a turn's answer, read as the events the tools would have made
 core/run/           core/run.ts split by concern, which re-exports it: base.ts (constants, the idle run), goal.ts (the Checks), moves.ts (what a run does between events), tools.ts and events.ts (the two transition tables), persist.ts (a run as the host keeps it)
 core/format.ts      durations, dollars, token counts and clock times in words, once
 core/hostport.ts    the Host port: what an adapter supplies (prompt, tick, probe, runCheck, toast, readUsage, guardPlan), each optional, and the features a missing one turns off (ADR 0032)
-core/hosts.ts       the hosts as data: a row per host (how its permission setting reads, the argv that loosens or holds to asking, whether it takes a first prompt, its gear flags, a few facts adapters tested by name); no file outside it compares a host to a word
+core/pacing/hosts.ts       the hosts as data: a row per host (how its permission setting reads, the argv that loosens or holds to asking, whether it takes a first prompt, its gear flags, a few facts adapters tested by name); no file outside it compares a host to a word
 core/prefs.ts       preferences by reach: what the person sets for every session, what a session's own modes keep, and a mirror of the run for the views (the run itself is in run.json on a plan file: core/runfile.ts)
 core/driver.ts      a run's commands (`/pace auto`, `ultra`, `resume`, `off`, `burst`, `ignore`, `status`) for a host with none of its own: what to say, which events to give the run
-core/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds
-core/gearing.ts     ultra pace's gear policy, the driver's: the climb after two decisions, subagent and model rules, reviewers
+core/pacing/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds
+core/pacing/gearing.ts     ultra pace's gear policy, the driver's: the climb after two decisions, subagent and model rules, reviewers
 core/ultra.ts       ultra pace's words: its prompts, the gear note, the subagent's brief and its instructions (its decisions are core/run.ts's)
 core/run-host.ts     the RunHost over a narrow engine: Claude Code's, and the Node hosts' by adapters/run-host.ts (its check runs in the folder it is given); verifiedOf reads a fleet task off the board and runs the step's check in its worktree
 core/run.ts         the run as a state machine, step(state, event, room) → { state, effects }: auto mode's and ultra pace's rules, and a step for the fleet (effects assign, verify), pure
@@ -128,7 +128,7 @@ core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (
 core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused
 core/board.ts       the board agents talk and hand work through: its shape, a strict read, and the pure transitions (say, delegate, claim, report, cancel; a spawn that will not start cancels a plan step's task), and the person on it (what agents asked them, their say and their task)
 core/boardtools.ts  the board's seven tools as a session uses them (pace_spawn decides canSpawn on the board inside the update that registers the caller, through a SpawnSide the host gives): the caller registered on its first call, one call as one change of the board through a port a host gives, assignTool (a plan step handed to the fleet) with assignBrief, taskBack, the answers, the protocol text, the lint for keys, what a waiting session reads of the board, and when a message wakes it
-core/alerts.ts      warnings, keyed so each is said once per window
+core/pacing/alerts.ts      warnings, keyed so each is said once per window
 core/api.ts         the one surface hosts call, the driver and RunHost/runEffects too (ADRs 0018, 0022): a host declares its surfaces and what it can do
                     to its agent; route() turns a /pace command into what it does there, stepOf() auto mode's
                     decision, warmStep() warm mode's, viewLines() any view for any surface
@@ -136,11 +136,11 @@ core/meter.ts       what a host meters (prompts, readings, spend, cache, context
                     carries its whole quota's history in memory, every harness on the provider and account
 core/log.ts         the history as an append-only log, a file a day per session (ADR 0024): its lines, read back,
                     feeds hydrated from it and written slim, the days kept
-core/account.ts     an account as a keyed hash of its email (HMAC-SHA-256, plain TypeScript), numbered, labelled
-core/gears.ts       ultra pace's ladders: each provider's models and thinking levels, lightest first, and a notch on one
+core/pacing/account.ts     an account as a keyed hash of its email (HMAC-SHA-256, plain TypeScript), numbered, labelled
+core/pacing/gears.ts       ultra pace's ladders: each provider's models and thinking levels, lightest first, and a notch on one
 core/command.ts     /pace's arguments as a command, read once for every host; its defaults and usage
-core/estimate.ts    quotas a host is told nothing of, estimated from its spend: windows, capacities learned
-core/host.ts        the feed every host writes (PaceFeed), and the fleet: one row per quota, provider and account
+core/pacing/estimate.ts    quotas a host is told nothing of, estimated from its spend: windows, capacities learned
+core/pacing/host.ts        the feed every host writes (PaceFeed), and the fleet: one row per quota, provider and account
 core/fleet.ts       the fleet's model: agents (from tmux's panes and the feeds, `liveAgentsOf`) joined to pace's and ql's feeds, by provider, repo and urgency, and where work goes
 core/activity.ts    activity (ADR 0025): the log as hourly rows by provider, account, harness, repo and model, every
                     metric; an Activity kept like a History; a question as bins, groups and totals; its chips

@@ -2,7 +2,7 @@
 // schema cannot: ids that repeat, a step that needs one not before it, a parallel group that needs itself, a step for the user with an agent, and the rest. Pure.
 
 import { MAX_RETRIES, MAX_TIMEOUT_MINUTES, type Check } from './checks.ts'
-import { CLAUDE_LADDER, rankIn, type Ladder } from './gears.ts'
+import { CLAUDE_LADDER, rankIn, type Ladder } from './pacing/gears.ts'
 import { Type, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from './schema.ts'
 
 /** A step's, a sub-step's or a check's id: a short name, lower case, digits and dashes */

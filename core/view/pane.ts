@@ -1,13 +1,13 @@
 // The charts pane: a chart and the figures under it, laid out for its width and height. Pure; times in ms.
 
 import type { PacePrefs } from '../../types'
-import { cacheLeft, nextCost, ttlSeconds } from '../cache.ts'
+import { cacheLeft, nextCost, ttlSeconds } from '../pacing/cache.ts'
 import { chart, chartSvg } from '../chart.ts'
-import { adviceOf, ratedOf, rowsOf, verdictOf, worstOf, type Row, type Snapshot } from '../model.ts'
-import * as Q from '../quota.ts'
+import { adviceOf, ratedOf, rowsOf, verdictOf, worstOf, type Row, type Snapshot } from '../pacing/model.ts'
+import * as Q from '../pacing/quota.ts'
 import { formatDuration, formatTokens, formatUsd } from '../format.ts'
-import { budgetText, buckets, rateText, scoreText, sparkline } from '../rate.ts'
-import { sessionsOf, usdPerPrompt } from '../spend.ts'
+import { budgetText, buckets, rateText, scoreText, sparkline } from '../pacing/rate.ts'
+import { sessionsOf, usdPerPrompt } from '../pacing/spend.ts'
 import { CELL_PX, CSS, LAYER_COLOR, type Line, MIN, STATUS_COLOR, SUGGESTION_COLOR, type Seg, cacheLine, compact, landingText, levelLook, pctOf, quotaColor, wrapSegs } from './shared.ts'
 
 // ----------------------------------------------------------------------

@@ -4,7 +4,7 @@
 
 import type { ActivityRow } from '../core/activity.ts'
 import type { PaceSample, PaceSpend } from '../types'
-import type { PaceFeed } from '../core/host.ts'
+import type { PaceFeed } from '../core/pacing/host.ts'
 
 const MIN = 60_000
 const H = 60 * MIN

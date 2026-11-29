@@ -9,7 +9,7 @@ import { describe, expect, test } from '../testing/node.ts'
 import { fakeTmux } from '../testing/fake-tmux.ts'
 import { fleetWith } from '../testing/spawn-waiting.ts'
 import { idle, step } from '../core/api.ts'
-import type { Room } from '../core/throttle.ts'
+import type { Room } from '../core/pacing/throttle.ts'
 
 const BIN = join(import.meta.dirname, 'pace-mcp.ts')
 const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }

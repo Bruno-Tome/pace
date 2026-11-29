@@ -8,7 +8,7 @@ import { clampGear, gitNote, policyStart } from '../core/policy.ts'
 import type { Plan } from '../core/planfile.ts'
 import type { Step } from '../core/plan.ts'
 import { idle, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
-import type { Room } from '../core/throttle.ts'
+import type { Room } from '../core/pacing/throttle.ts'
 import type { PaceGear, PacePolicy } from '../types'
 
 const T = Date.UTC(2026, 10, 23, 12)

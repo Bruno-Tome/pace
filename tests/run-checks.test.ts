@@ -9,7 +9,7 @@ import type { Step } from '../core/plan.ts'
 import type { Plan } from '../core/planfile.ts'
 import { checkOfRun, idle, rearm, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
 import { runProblems, toRunFile } from '../core/runfile.ts'
-import type { Room } from '../core/throttle.ts'
+import type { Room } from '../core/pacing/throttle.ts'
 
 const T = Date.UTC(2026, 10, 23, 12)
 const MIN = 60_000

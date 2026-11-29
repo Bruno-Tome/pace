@@ -2,9 +2,9 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceAuto, PaceQuota, PaceSnapshot } from '../types'
 import { answerQuestions, handoffWith, markerOf, needsHandoff, protocol, roomRunOf, withIgnore } from '../core/auto.ts'
-import { roomOf } from '../core/throttle.ts'
-import { upkeep } from '../core/onpace.ts'
-import { forModel, withoutIgnored } from '../core/quota.ts'
+import { roomOf } from '../core/pacing/throttle.ts'
+import { upkeep } from '../core/pacing/onpace.ts'
+import { forModel, withoutIgnored } from '../core/pacing/quota.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
 const H = 3600_000
@@ -27,7 +27,7 @@ const snap = (over: Partial<PaceSnapshot> = {}): PaceSnapshot => ({
 })
 
 const AUTO = { plan: 'ROADMAP.md', turns: 3, max: 40 }
-/** What the quotas leave a run, the meter's one answer (core/throttle.ts): its hold and its notes */
+/** What the quotas leave a run, the meter's one answer (core/pacing/throttle.ts): its hold and its notes */
 const roomFor = (auto: PaceAuto, s: PaceSnapshot, model?: string) => roomOf(s, model, roomRunOf(auto))
 
 describe('auto mode', () => {

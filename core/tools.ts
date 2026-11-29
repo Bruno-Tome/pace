@@ -8,7 +8,7 @@ import type { MessageKind } from './board.ts'
 import { BOARD_PROTOCOL } from './boardtools.ts'
 import type { CheckResult } from './checks.ts'
 import type { Step, SubStep } from './plan.ts'
-import type { Room } from './throttle.ts'
+import type { Room } from './pacing/throttle.ts'
 import { Type, strict, type Schema as TypeSchema, type Static } from './schema.ts'
 import { describeItem, spanText, WAIT_MAX_S, WAIT_MIN_S, type WaitItem } from './waits.ts'
 

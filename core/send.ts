@@ -2,7 +2,7 @@
 // is drawn as, and the tmux command that starts the work. Pure.
 
 import { oneOf, type ChipRow } from './chips.ts'
-import { PROVIDER_NAME, type PaceProvider } from './host.ts'
+import { PROVIDER_NAME, type PaceProvider } from './pacing/host.ts'
 import { windowCommand } from './tmux.ts'
 import { chipLines, type Hit, type Line } from './view.ts'
 

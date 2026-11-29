@@ -3,10 +3,10 @@
 
 import type { Board, Spawn, Task } from './board.ts'
 import type { Fleet, Host, Template } from './fleetfile.ts'
-import { askFlags, HOSTS, loosening, type HostMode } from './hosts.ts'
-import type { Hold } from './throttle.ts'
+import { askFlags, HOSTS, loosening, type HostMode } from './pacing/hosts.ts'
+import type { Hold } from './pacing/throttle.ts'
 
-export { hostModeOf, hookModeOf, type HostMode } from './hosts.ts'
+export { hostModeOf, hookModeOf, type HostMode } from './pacing/hosts.ts'
 
 /** The mode a started agent runs in: never looser than the mode of whoever started it */
 export type ChildMode = 'auto' | 'ask'

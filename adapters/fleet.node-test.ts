@@ -10,7 +10,7 @@ import { describe, expect, test } from '../testing/node.ts'
 import { board } from '../core/api.ts'
 import { QL_FEEDS_DIR } from '../core/fleet.ts'
 import { idle } from '../core/run.ts'
-import { feedFile, type PaceFeed } from '../core/host.ts'
+import { feedFile, type PaceFeed } from '../core/pacing/host.ts'
 import { updateBoard } from './board-store.ts'
 import { FleetReader, REAL, type FleetDeps } from './fleet.ts'
 

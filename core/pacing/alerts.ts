@@ -1,8 +1,8 @@
 // Warnings about the quotas: nearly spent, gassed out, or a rate that gasses one out before it resets. Each has an
 // id tied to its quota's window, so it is said once per window across every session. Pure; times in ms.
 
-import type { PaceQuota, PaceSnapshot } from '../types'
-import { clockAt, formatDuration, formatUsdRough } from './format.ts'
+import type { PaceQuota, PaceSnapshot } from '../../types'
+import { clockAt, formatDuration, formatUsdRough } from '../format.ts'
 import { theName } from './quota.ts'
 
 export type Alert = { id: string; level: 'warn' | 'urgent'; text: string }

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceGear } from '../types'
-import type { Bounds } from '../core/gears.ts'
-import { gearFor, isReviewer, mainModelFor, requestModel, spawnAllowed, subagentModelFor } from '../core/gearing.ts'
+import type { Bounds } from '../core/pacing/gears.ts'
+import { gearFor, isReviewer, mainModelFor, requestModel, spawnAllowed, subagentModelFor } from '../core/pacing/gearing.ts'
 
 describe('the gear', () => {
   // The user runs opus at high effort and lets ultra pace range from sonnet to opus

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { fleetModel, liveAgentsOf, type QlSession } from '../core/fleet.ts'
-import { FEED_STALE, type PaceFeed } from '../core/host.ts'
+import { FEED_STALE, type PaceFeed } from '../core/pacing/host.ts'
 import { parsePanes } from '../core/tmux.ts'
 
 const NOW = Date.UTC(2026, 10, 5, 12, 0, 0)

@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { CLAUDE_LADDER, gearOf } from '../core/gears.ts'
+import { CLAUDE_LADDER, gearOf } from '../core/pacing/gears.ts'
 import type { Plan } from '../core/planfile.ts'
 import { policyStart } from '../core/policy.ts'
 import type { Step } from '../core/plan.ts'
 import { idle, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
-import type { Room } from '../core/throttle.ts'
+import type { Room } from '../core/pacing/throttle.ts'
 
 // A policy field is used or it is not there (the audit's refactor): the plan's subagents cap the fan-out, in how many go out and on which model
 

@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'claude-code/testing'
 
-import { sha256Hex } from '../core/account.ts'
+import { sha256Hex } from '../core/pacing/account.ts'
 import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
 import { applyPatch } from '../core/planpatch.ts'
 import { patchPlan, planState, runFileOf, type PlanIO } from '../core/planread.ts'

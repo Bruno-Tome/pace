@@ -88,7 +88,7 @@ export async function recordRateLimits($: Engine, list: readonly RateLimitLike[]
   }
   if (!Object.keys(quotas).length) return
   // The same limits again are no new reading: an idle session still holds its last reply's, and stamped now they
-  // would read as the quota going back (core/quota.ts drops them; they never reach the log)
+  // would read as the quota going back (core/pacing/quota.ts drops them; they never reach the log)
   const said = JSON.stringify(quotas)
   if (said === samplesSt.lastLimits) return
   samplesSt.lastLimits = said

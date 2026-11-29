@@ -552,7 +552,7 @@ test('parallel sessions pace together: the rate is every session\'s dollars an h
   // This session spends $1 too
   await pricedReply($, 100_000, 0.5)
   await pricedReply($, 110_000, 1.5)
-  // The rate is smoothed over 30 seconds (core/model.ts): once they pass, it holds this session's dollar too
+  // The rate is smoothed over 30 seconds (core/pacing/model.ts): once they pass, it holds this session's dollar too
   await clock.advance(30_000)
   const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
   const tree: any = await ui.drawn({ in: 'pace-band' })

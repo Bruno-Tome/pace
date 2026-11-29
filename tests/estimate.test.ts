@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { capacityAtLimit, capacityFromReadings, estimateOf, learn, windowOf, type Capacities } from '../core/estimate.ts'
+import { capacityAtLimit, capacityFromReadings, estimateOf, learn, windowOf, type Capacities } from '../core/pacing/estimate.ts'
 import type { PaceSample, PaceSpend } from '../types'
 
 const NOW = Date.UTC(2026, 10, 5, 12, 0, 0)

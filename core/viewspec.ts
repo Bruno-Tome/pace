@@ -1,7 +1,7 @@
 // The views /pace opens, as data: the key each view's tmux split carries, so a view already open is found again instead of opened twice, and where its split
 // goes. Pure; a terminal's host (tmux, a window) decides where it opens.
 
-import type { PaceProvider } from './host.ts'
+import type { PaceProvider } from './pacing/host.ts'
 
 /** A view pace draws: the charts, the band, the fleet, the plan's timeline, activity (`core/api.ts` carries it to the hosts) */
 export type PaceView = 'pane' | 'band' | 'fleet' | 'plan' | 'activity'

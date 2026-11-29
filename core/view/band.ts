@@ -1,12 +1,12 @@
 // The band above the prompt and the status line. Pure; times in ms.
 
 import type { PaceAuto } from '../../types'
-import { adviceOf, bandRows, ratedOf, rowsOf, verdictOf, type Snapshot } from '../model.ts'
-import * as Q from '../quota.ts'
+import { adviceOf, bandRows, ratedOf, rowsOf, verdictOf, type Snapshot } from '../pacing/model.ts'
+import * as Q from '../pacing/quota.ts'
 import { clockAt } from '../format.ts'
-import { spentWindows } from '../estimate.ts'
-import { usdPerHour } from '../spend.ts'
-import { gearText, notchName } from '../gearing.ts'
+import { spentWindows } from '../pacing/estimate.ts'
+import { usdPerHour } from '../pacing/spend.ts'
+import { gearText, notchName } from '../pacing/gearing.ts'
 import { type Line, SEP, SUGGESTION_COLOR, type Seg, cacheLine, columns, compact, quotaLine, rateSegs, usedOf, width } from './shared.ts'
 
 // ----------------------------------------------------------------------

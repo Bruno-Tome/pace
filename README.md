@@ -885,7 +885,7 @@ clock, so every rule is tested without a live session.
 hooks/register.tsx     the Claude Code adapter, the only module that touches `$`: hooks, commands, state, the store
    │  builds a Snapshot: samples, prompts, spend, cache, modes
    ▼
-core/model.ts          what is drawn: each quota's row, the rate against it, advice, $.pace's snapshot
+core/pacing/model.ts          what is drawn: each quota's row, the rate against it, advice, $.pace's snapshot
    ├─ quota.ts         readings, windows, statuses, names
    ├─ rate.ts          the prompting rate, bars and sparklines
    ├─ spend.ts         the shared spend, and pacing in dollars an hour
@@ -900,7 +900,7 @@ core/view.ts           every drawing as lines of styled segments: band, status l
    ├─ bin/viewer.ts    the full-screen window, run by Node in a tmux split or a terminal window
    ├─ bin/band.ts      the band, or a harness's charts (every live session of it together), live, in any terminal
    └─ bin/fleet.ts     the fleet full screen: every agent tmux runs, by provider, repo or urgency
-core/host.ts           the feed every host writes, and the fleet: providers side by side
+core/pacing/host.ts           the feed every host writes, and the fleet: providers side by side
 core/fleet.ts          the fleet across hosts: tmux's agents joined to pace's and ql's feeds, three views, a pick
 core/tmux.ts           tmux as data: the commands pace builds, the listing it parses, an agent's `@brnt_agent` option
 core/viewspec.ts       the key and the place of each view's split, so a view is found again, never opened twice
@@ -912,7 +912,7 @@ core/chips.ts          chips: rows of choices to click, shared by the views that
 core/auto.ts           auto mode's prompts, protocol and questions; core/run.ts is the run's machine
 core/plan.ts           the plan's checklist as steps: done, under way, next
 core/readme.ts         the README as a typed document: validate and render (README.json to README.md, scripts/readme.ts)
-core/alerts.ts         the once-per-window warnings
+core/pacing/alerts.ts         the once-per-window warnings
 core/schema.ts         the one strict validator (TypeBox, vendored) behind every file below; core/paths.ts names the files
 core/planfile.ts       .pace/plan.json and its rules; core/runfile.ts .pace/run.json; core/sealedfile.ts the rules for a file only pace writes
 core/fleetfile.ts      the fleet file's two layers and their merge; adapters/fleet-store.ts reads them

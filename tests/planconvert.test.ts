@@ -7,7 +7,7 @@ import { lineCheck } from '../core/checks.ts'
 import { convertMarkdown, convertProblems, doneSteps, planText, renderMarkdown, renderRoadmap, roadmapIsCurrent, seedRun } from '../core/planconvert.ts'
 import { planProblems, readPlan } from '../core/planfile.ts'
 import { readRunFile } from '../core/runfile.ts'
-import { sha256Hex } from '../core/account.ts'
+import { sha256Hex } from '../core/pacing/account.ts'
 
 const TOY = `# Toy roadmap
 

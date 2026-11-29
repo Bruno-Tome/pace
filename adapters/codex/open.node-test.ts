@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 
 import { describe, expect, test } from '../../testing/node.ts'
 import { fakeTmux } from '../../testing/fake-tmux.ts'
-import { feedFile, type PaceFeed } from '../../core/host.ts'
+import { feedFile, type PaceFeed } from '../../core/pacing/host.ts'
 
 const open = join(import.meta.dirname, 'open.ts')
 const NOW = Date.now()

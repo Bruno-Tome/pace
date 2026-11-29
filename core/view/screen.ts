@@ -2,10 +2,10 @@
 
 import type { PaceWarmMode } from '../../types'
 import type { Step } from '../plan.ts'
-import { runsOut } from '../throttle.ts'
-import { rowsOf, snapshotOf, type Row, type Snapshot } from '../model.ts'
+import { runsOut } from '../pacing/throttle.ts'
+import { rowsOf, snapshotOf, type Row, type Snapshot } from '../pacing/model.ts'
 import { clockAt } from '../format.ts'
-import { gearText } from '../gearing.ts'
+import { gearText } from '../pacing/gearing.ts'
 import { type Hit, type Line, MIN, type Seg, compact, toAnsi, width, wrapSegs } from './shared.ts'
 import { planLines } from './plan.ts'
 import { type PaneLayout, noUsage, quotaBlock, restLines } from './pane.ts'

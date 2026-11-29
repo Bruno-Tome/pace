@@ -135,7 +135,7 @@ reads (status from `quota.ts`, rate level from `rateOf`), never a second opinion
 **Burst.** With `/pace auto burst` on, `quotaRoom(quota, burst)` is `push` for every quota but one `gassedOut`, which holds:
 the rate is the person's call, as for auto mode's own holds.
 
-**The room.** `roomOf(snap, model, run)` (`core/throttle.ts`, ADR 0027) is the one answer the meter gives the driver: the headroom, the gear it
+**The room.** `roomOf(snap, model, run)` (`core/pacing/throttle.ts`, ADR 0027) is the one answer the meter gives the driver: the headroom, the gear it
 allows within the run's bounds and its subagents, a hold and its why (`holdOf`), the context's fill and the cache (`fillOf`), and the pacing notes
 (`pacingNote`). `run` is `burst`, `ignore` and ultra pace's bounds; the weeks of other models and ignored ones are in none of it.
 

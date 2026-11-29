@@ -56,7 +56,7 @@ never turns them on. Imports between core files keep their `.ts` extensions: Nod
 - **The log** (`core/log.ts`, [ADR 0024](decisions/0024-append-only-log.md)): each session appends the events it saw
   itself (readings, prompts, costs) to `~/.local/state/pace/log/<YYYY-MM-DD>/<host>-<session>.jsonl`, a line each.
   Readers hydrate the feeds from it: every feed on a quota gets the quota's history, each event counted once.
-- **The fleet** (`core/host.ts`): feeds in, one row per provider out, with each provider's pace status and
+- **The fleet** (`core/pacing/host.ts`): feeds in, one row per provider out, with each provider's pace status and
   headroom, and the agents on it with their context use. A pure rule: `fleetOf(feeds, now)`.
 - **A feed read back carries its quota's whole history**, hydrated from the log, not just its session's; on disk it
   carries none, so no history is copied. The fleet picks, per provider, the session with the newest reading.
@@ -137,7 +137,7 @@ pi (`@earendil-works/pi-coding-agent`) loads TypeScript extensions in its own pr
   reply's `usage.cost` (pi's price table, so a reply weighs what it would cost); its context
   (`ctx.getContextUsage()`, whose tokens are null right after a compaction: the last known context stands); and a
   limit reached, an error naming the usage limit (`usage_limit_exceeded` on ChatGPT).
-- **The estimate** (`core/estimate.ts`, pure): a window starts with the first prompt or spend after the last one
+- **The estimate** (`core/pacing/estimate.ts`, pure): a window starts with the first prompt or spend after the last one
   ended, and resets its length later. Its use is the spend in it over the window's capacity, in dollars. The
   capacity is learned: a limit reached says the window held what was spent in it; a real reading of the same
   provider, from a Codex or Claude feed when one is live, says it through `quotaPerDollar`. Until either, there is no

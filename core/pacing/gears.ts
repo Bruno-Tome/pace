@@ -1,9 +1,9 @@
 // Ultra pace's gears on any provider (.agents/decisions/0021-ultra-gears-per-provider.md): a ladder of the models and
 // thinking levels a host offers, lightest first, ranked by the provider's families in one table here, since neither
-// ACP nor a harness ranks its models. core/throttle.ts picks the notch; this says what each notch is on a ladder.
+// ACP nor a harness ranks its models. core/pacing/throttle.ts picks the notch; this says what each notch is on a ladder.
 // Pure.
 
-import type { PaceGear } from '../types'
+import type { PaceGear } from '../../types'
 import type { PaceProvider } from './host.ts'
 import { hasSubLadder } from './hosts.ts'
 

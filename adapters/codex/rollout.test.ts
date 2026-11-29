@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import type { PaceFeed } from '../../core/host.ts'
+import type { PaceFeed } from '../../core/pacing/host.ts'
 import { FIVE_RESET_S, hookInput, message, sessionMeta, taskStarted, tokenCount, tokenCountNoInfo, tokenCountPremium, WEEK_RESET_S } from './fixtures.ts'
 import { hookInputOf, nextFeed, rolloutOf } from './rollout.ts'
 

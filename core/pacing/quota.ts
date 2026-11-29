@@ -1,8 +1,8 @@
 // The quotas: what a reading says about a rate-limit window, how its usage stands against the clock, and the
 // readings themselves (built, kept, merged). Pure; times are ms timestamps, window lengths seconds.
 
-import type { PaceReading, PaceSample, PaceSnapshot } from '../types'
-import { clockAt, formatDuration } from './format.ts'
+import type { PaceReading, PaceSample, PaceSnapshot } from '../../types'
+import { clockAt, formatDuration } from '../format.ts'
 
 export type { PaceReading, PaceSample }
 

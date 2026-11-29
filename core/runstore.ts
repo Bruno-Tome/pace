@@ -3,7 +3,7 @@
 // (edited by hand, cut short, or one the plan contradicts) is never written over: the save says so and the run goes on in memory. Pure over the port it is given.
 
 import type { PaceRun } from '../types'
-import { sha256Hex } from './account.ts'
+import { sha256Hex } from './pacing/account.ts'
 import { isJsonPlan } from './paths.ts'
 import { seedRun } from './planconvert.ts'
 import { readPlan, type Plan } from './planfile.ts'

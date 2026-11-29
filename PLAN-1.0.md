@@ -52,12 +52,12 @@ Check timeout: 10m
 - [ ] **Ultra's gear on a real ACP agent** *(you)*. Run `bin/pace-acp.ts` over one agent you have, on a plan of two steps;
   record which models the gear picked at each level and whether the names matched.
 - [ ] **A ladder from the host's own models.** Only if the observation shows a wrong match: a host sets `run.gear.ladder`
-  through `ladderFor` (`core/gears.ts`). Red: a test with that host's model list. Otherwise ticked, with the observation as the reason.
+  through `ladderFor` (`core/pacing/gears.ts`). Red: a test with that host's model list. Otherwise ticked, with the observation as the reason.
 - [ ] **pi, if installed** *(you)*. The same two-step plan through the extension; record what `/pace status` and the widget say.
 
 ### C. Tooling and docs
 
-- [ ] **The band always shows every week and the cache, by a setting.** Today `bandRows` (`core/model.ts:61`) drops the week with
+- [ ] **The band always shows every week and the cache, by a setting.** Today `bandRows` (`core/pacing/model.ts:61`) drops the week with
   the most room below 85 columns, and the cache row (`bandLines`, `core/view.ts:224`) is left out on a host with no prompt cache.
   Add an additive `PacePrefs.bandShows?: { weeks: 'fit' | 'all'; cache: 'fit' | 'always' }` (`types/index.d.ts:74`; absent reads
   as `fit`, today's behavior, so older prefs read back unchanged; written strictly, as the other prefs are) and a `/pace` command to set it

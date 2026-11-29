@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { CLAUDE_LADDER, gearOf, ladderFor, rankIn } from '../core/gears.ts'
+import { CLAUDE_LADDER, gearOf, ladderFor, rankIn } from '../core/pacing/gears.ts'
 
 describe('where a model stands among a ladder\'s families', () => {
   test('by the first family its name holds, lightest first, and -1 for a name that holds none', () => {

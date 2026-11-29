@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { FEED_STALE, feedFile, feedFor, feedOf, fleetOf, snapshotFor, type PaceFeed } from '../core/host.ts'
-import type { Snapshot } from '../core/model.ts'
+import { FEED_STALE, feedFile, feedFor, feedOf, fleetOf, snapshotFor, type PaceFeed } from '../core/pacing/host.ts'
+import type { Snapshot } from '../core/pacing/model.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
 const MIN = 60_000

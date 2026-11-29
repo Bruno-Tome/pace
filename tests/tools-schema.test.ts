@@ -5,7 +5,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import { openObjects, validate } from '../core/schema.ts'
 import { idle, step, type Effect, type RunEvent } from '../core/run.ts'
-import type { Room } from '../core/throttle.ts'
+import type { Room } from '../core/pacing/throttle.ts'
 import { BOARD_INPUTS, BOARD_TOOLS, boardCallOf, callOf, INPUTS, jsonSchemaOf, replanResult, TOOLS } from '../core/tools.ts'
 
 const refusal = (name: string, input: unknown): string => {

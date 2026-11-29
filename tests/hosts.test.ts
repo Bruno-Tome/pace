@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { agentNameOf, askFlags, feedHasPane, HOSTS, hasSubLadder, hookModeOf, hostModeOf, loosening, modeOfSession, needsCsrfToken, ownsFeed, providerOfHost, readsTranscriptMode } from '../core/hosts.ts'
+import { agentNameOf, askFlags, feedHasPane, HOSTS, hasSubLadder, hookModeOf, hostModeOf, loosening, modeOfSession, needsCsrfToken, ownsFeed, providerOfHost, readsTranscriptMode } from '../core/pacing/hosts.ts'
 
 describe('the host registry', () => {
   test('every host is a row, and a host that is none is read as having nothing', () => {

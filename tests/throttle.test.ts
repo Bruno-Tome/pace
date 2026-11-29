@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceQuota, PaceSnapshot } from '../types'
-import * as throttle from '../core/throttle.ts'
+import * as throttle from '../core/pacing/throttle.ts'
 import { clockAt, formatDuration } from '../core/format.ts'
-import type { Bounds } from '../core/gears.ts'
-import { coldAt, headroomOf, roomOf } from '../core/throttle.ts'
+import type { Bounds } from '../core/pacing/gears.ts'
+import { coldAt, headroomOf, roomOf } from '../core/pacing/throttle.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
 const H = 3600_000

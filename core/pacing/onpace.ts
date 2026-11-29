@@ -1,7 +1,7 @@
 // On pace mode and warm mode: what pace does about a heavy or cold context and a rate that runs a quota out, with no plan to
 // work. They read the meter's verdicts (the context's fill, whether the rate runs a quota out) and decide. Pure.
 
-import type { PaceSnapshot, PaceWarmMode } from '../types'
+import type { PaceSnapshot, PaceWarmMode } from '../../types'
 import { fillOf, runsOut } from './throttle.ts'
 
 /** A context this full is worth compacting or handing off: every prompt re-sends it */

@@ -8,9 +8,9 @@
 // effort level lighter while the rate would run a quota out.
 
 import type { PaceAuto } from '../types'
-import { HEAVY } from './onpace.ts'
+import { HEAVY } from './pacing/onpace.ts'
 import { HANDOFF_FILE } from './paths.ts'
-import type { Room, RoomRun } from './throttle.ts'
+import type { Room, RoomRun } from './pacing/throttle.ts'
 
 export { HANDOFF_FILE }
 

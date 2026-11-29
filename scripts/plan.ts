@@ -11,7 +11,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import { loadSealed, saveSealed, writeAtomic } from '../adapters/filestore.ts'
-import { sha256Hex } from '../core/account.ts'
+import { sha256Hex } from '../core/pacing/account.ts'
 import { paceFiles, PLAN_FILE, ROADMAP_FILE, RUN_FILE } from '../core/paths.ts'
 import { convertMarkdown, convertProblems, doneSteps, planText, renderRoadmap, roadmapIsCurrent, seedRun } from '../core/planconvert.ts'
 import { planProblems, readPlan, type Plan } from '../core/planfile.ts'

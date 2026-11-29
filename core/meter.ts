@@ -2,18 +2,18 @@
 // extension or over ACP comes out the same. The feed it returns carries the history of its whole quota, the provider
 // and the account (.agents/decisions/0017-quota-is-provider-and-account.md): the readings, prompts and spend of every
 // harness on it, real readings only, from feeds hydrated from the log (core/log.ts). It is written slim; the event's
-// own history goes to the session's log. A host told no readings estimates them from its spend (core/estimate.ts).
+// own history goes to the session's log. A host told no readings estimates them from its spend (core/pacing/estimate.ts).
 // Pure; times in ms.
 
 import type { PaceCacheInfo, PaceCacheTtl, PaceSample } from '../types'
-import { learnsFrom } from './account.ts'
-import { estimateOf, type Capacities } from './estimate.ts'
-import type { PaceContext, PaceFeed, PaceHost, PaceProvider } from './host.ts'
+import { learnsFrom } from './pacing/account.ts'
+import { estimateOf, type Capacities } from './pacing/estimate.ts'
+import type { PaceContext, PaceFeed, PaceHost, PaceProvider } from './pacing/host.ts'
 import type { Tokens } from './log.ts'
-import type { Snapshot } from './model.ts'
-import { mergeSamples } from './quota.ts'
-import { mergePrompts } from './rate.ts'
-import { addSpend, mergeCopies } from './spend.ts'
+import type { Snapshot } from './pacing/model.ts'
+import { mergeSamples } from './pacing/quota.ts'
+import { mergePrompts } from './pacing/rate.ts'
+import { addSpend, mergeCopies } from './pacing/spend.ts'
 
 /** A quota: a provider, and the account when known */
 export type QuotaOf = { provider: PaceProvider; account?: string }
@@ -28,7 +28,7 @@ export type Metered = {
   now: number
   /** The tmux pane when the session runs in tmux */
   terminal?: string
-  /** The permission word the host's hook told at this event, where it tells one: the feed keeps the last told (core/host.ts) */
+  /** The permission word the host's hook told at this event, where it tells one: the feed keeps the last told (core/pacing/host.ts) */
   permission?: string
   /** The user sent a prompt that goes on to the model */
   prompted?: boolean
@@ -75,7 +75,7 @@ export function meter(prev: PaceFeed | null, e: Metered, others: readonly PaceFe
   const theirs = others.filter(f => sameQuota(f, q) && !(f.host === e.host && f.session === e.session))
   const all = [own?.snapshot, ...theirs.map(f => f.snapshot)].filter(s => s != null)
   // Readings are an account's own: from feeds that name it, or, for a session that cannot tell, only while its
-  // provider has one account here (core/account.ts). Prompts and spend pool across the quota as before
+  // provider has one account here (core/pacing/account.ts). Prompts and spend pool across the quota as before
   const teachers = e.account ? theirs.filter(f => f.account === e.account) : learnsFrom(theirs, e.provider, undefined)
   const read = [own?.snapshot, ...teachers.map(f => f.snapshot)].filter(s => s != null)
   const history = mergeSamples(real(read.flatMap(s => s.samples)), e.samples ?? [])

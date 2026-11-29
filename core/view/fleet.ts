@@ -1,8 +1,8 @@
 // The fleet: every host's agents, by the provider they draw on. Pure; times in ms.
 
-import { ratedOf, rowsOf } from '../model.ts'
-import type { FleetAgent, FleetRow } from '../host.ts'
-import type { Headroom } from '../throttle.ts'
+import { ratedOf, rowsOf } from '../pacing/model.ts'
+import type { FleetAgent, FleetRow } from '../pacing/host.ts'
+import type { Headroom } from '../pacing/throttle.ts'
 import { type Line, type Seg, columns, compact, quotaLine, rateSegs, width } from './shared.ts'
 
 // ----------------------------------------------------------------------

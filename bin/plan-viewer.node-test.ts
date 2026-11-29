@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { live } from '../testing/live.ts'
-import { sha256Hex } from '../core/account.ts'
+import { sha256Hex } from '../core/pacing/account.ts'
 import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
 
 const ROOT = join(import.meta.dirname, '..')

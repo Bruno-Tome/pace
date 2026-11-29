@@ -6,42 +6,42 @@ Every feature found across the code base on 2026-11-26, with where it lives, whi
 
 ## pace inventory: core/*.ts, hooks/, pure rules
 
-Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host through the core API (core/api.ts). Hosts known to core/host.ts: claude, codex, pi, antigravity, hermes; providers: claude, codex, antigravity.
+Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host through the core API (core/api.ts). Hosts known to core/pacing/host.ts: claude, codex, pi, antigravity, hermes; providers: claude, codex, antigravity.
 
 ### Command grammar and host seam
 - **/pace command parser** — one grammar read once for all hosts: split|pane|window|band|fleet|activity|refresh|status|timeline|close|on|off|auto|ultra|plan|hide|show|line|warm|say|task|approve|deny — core/command.ts (USAGE, commandOf, paceArgsOf) — all — notes: each host may answer "cannot"
 - **Host API / surfaces** — host declares surfaces (split, window, pane, overlay, band, status, toast, answer) and drives (prompt, compact, clear, effort, model, ping); core decides, host carries out — core/api.ts (PACE_API, route, viewLines, runner, runEffects) — all (ADR 0018/0022)
 - **Host prefs** — band, line, onPace, warm per host — core/api.ts HOST_PREFS — acp/pi/hermes/codex (Claude keeps its own in prefs.ts)
 - **Driver for hosts without own commands** — /pace auto, ultra, resume, off, burst, ignore, status read into run events — core/driver.ts — acp/pi/hermes/codex (Claude Code uses hooks/register.tsx)
-- **Feeds** — each session writes a feed (provider, account, quotas, run phase, terminal) that the fleet and band read; stale after 6h — core/host.ts (feedOf, feedFor, fleetOf, snapshotFor) — all
+- **Feeds** — each session writes a feed (provider, account, quotas, run phase, terminal) that the fleet and band read; stale after 6h — core/pacing/host.ts (feedOf, feedFor, fleetOf, snapshotFor) — all
 - **Paths** — names of .pace/plan.json, run.json, fleet.json, handoff note, ROADMAP, board in git common dir, machine fleet.json — core/paths.ts — all
 - **Per-session prefs by reach** — shared prefs (band, line, onboarding) vs session-keyed modes (warm, on pace, auto run) that survive claude --resume — core/prefs.ts — claude (mainly), others via feed
 
 ### Quotas, rate, meter
-- **Quota readings and pace** — window, percent, reset, pace status, outlook, trajectory, merge of samples — core/quota.ts — all
-- **Prompting rate vs quota** — rate since, budget, score text, bars, sparklines — core/rate.ts, core/model.ts (rateOf, worstOf, verdictOf, adviceOf, snapshotOf) — all
-- **Alerts** — nearly spent / gassed out / rate runs it out, once per window id across sessions — core/alerts.ts — claude (hooks), others via snapshot
+- **Quota readings and pace** — window, percent, reset, pace status, outlook, trajectory, merge of samples — core/pacing/quota.ts — all
+- **Prompting rate vs quota** — rate since, budget, score text, bars, sparklines — core/pacing/rate.ts, core/pacing/model.ts (rateOf, worstOf, verdictOf, adviceOf, snapshotOf) — all
+- **Alerts** — nearly spent / gassed out / rate runs it out, once per window id across sessions — core/pacing/alerts.ts — claude (hooks), others via snapshot
 - **Meter** — one rule that turns what a host meters into its feed, pooling the quota's history across harnesses and accounts — core/meter.ts — all
-- **Account identity** — HMAC-SHA256 of sign-in email with a machine key, JWT email extraction, account numbering/labels, hand-written utf8/sha256 — core/account.ts, hooks/files.ts (ACCOUNTS_FILE, KEY_FILE) — claude, codex (quota is provider+account, ADR 0017)
-- **Spend pooling** — merge spend across local sessions, dollars/hour, dollars per quota %, spend verdict — core/spend.ts — all
-- **Inferred quotas (pi)** — windows opened by first activity, capacity learned from limit hit or real readings — core/estimate.ts — pi (hosts told nothing of quotas)
+- **Account identity** — HMAC-SHA256 of sign-in email with a machine key, JWT email extraction, account numbering/labels, hand-written utf8/sha256 — core/pacing/account.ts, hooks/files.ts (ACCOUNTS_FILE, KEY_FILE) — claude, codex (quota is provider+account, ADR 0017)
+- **Spend pooling** — merge spend across local sessions, dollars/hour, dollars per quota %, spend verdict — core/pacing/spend.ts — all
+- **Inferred quotas (pi)** — windows opened by first activity, capacity learned from limit hit or real readings — core/pacing/estimate.ts — pi (hosts told nothing of quotas)
 - **Claude usage readers** — usage endpoint and ~/.claude.json copy parsed — hooks/usage.ts — claude
 - **Append-only log** — one file a day per session, checkpoints, hydrate feeds, slim snapshots, expiry — core/log.ts — all
 - **Activity** — hourly rows by provider/account/harness/repo/model, queries with metric/range/breakdown/filters, chips — core/activity.ts, core/chips.ts, core/dims.ts — all (ADR 0025)
 
 ### Cache and token advice
-- **Prompt cache timer and next-prompt cost** — core/cache.ts (cacheLeft, nextCost, replyEquivalents, priceOf) — claude (cache info is Claude-shaped; types PaceCacheInfo)
-- **Suggestions** — token-use advice from context/cache — core/cache.ts suggestions, core/model.ts adviceOf — all via snapshot
-- **Warm mode** (compact | ping | off) — acts before an idle cache lapses, capped per mode — core/cache.ts warmAction, core/onpace.ts warmModeFor, core/api.ts warmStep — claude (hooks), api hosts via drive 'ping'/'compact'
-- **On pace mode** — compacts a heavy context while cache is warm, keeps cache alive, lowers effort one level while rate runs a quota out — core/onpace.ts (HEAVY, effortFor, upkeep), core/auto.ts — claude; api hosts if they declare drives
+- **Prompt cache timer and next-prompt cost** — core/pacing/cache.ts (cacheLeft, nextCost, replyEquivalents, priceOf) — claude (cache info is Claude-shaped; types PaceCacheInfo)
+- **Suggestions** — token-use advice from context/cache — core/pacing/cache.ts suggestions, core/pacing/model.ts adviceOf — all via snapshot
+- **Warm mode** (compact | ping | off) — acts before an idle cache lapses, capped per mode — core/pacing/cache.ts warmAction, core/pacing/onpace.ts warmModeFor, core/api.ts warmStep — claude (hooks), api hosts via drive 'ping'/'compact'
+- **On pace mode** — compacts a heavy context while cache is warm, keeps cache alive, lowers effort one level while rate runs a quota out — core/pacing/onpace.ts (HEAVY, effortFor, upkeep), core/auto.ts — claude; api hosts if they declare drives
 
 ### Run engine (auto, ultra)
 - **Run state machine** — step(state,event,room) -> state + effects (store, send, fanout, assign, verify, recall, tick, replan, answer, arm/disarm, poll/unpoll, check, killCheck, toast); turn ownership; stall handling; JSON round-trip — core/run.ts, core/run-host.ts (Claude Code RunHost over the engine), core/runstore.ts — all (run-host is claude-only; others via core/api.ts runner)
 - **Auto mode** — continues plan steps with no one at the keyboard, handoff to fresh context, hold while gassed, wait on background work, stop when done/blocked — core/auto.ts, core/run.ts, core/status.ts — all
 - **Auto-answer guard** — answers AskUserQuestion except for NEVER_AUTO_ANSWER topics — core/auto.ts (answerQuestions, askedAbout) , hooks/register.tsx on('tool.call', AskUserQuestion) — claude hook; other hosts through run events
-- **Ultra pace** — auto given a goal; plan/work/review/integrate/verify/close phases, fan-out to subagents, reviewers as gates — core/ultra.ts, core/run.ts, core/gearing.ts — all
-- **Gears / throttle** — ladder of models+effort per provider, climb one notch after two decisions, subagent count/model per gear, room from quotas — core/gears.ts, core/gearing.ts, core/throttle.ts — all (ADR 0021)
-- **Burst and ignore** — run harder at the end of a week; ignore a model's quota — core/command.ts, core/quota.ts (withoutIgnored), core/auto.ts (withIgnore) — all
+- **Ultra pace** — auto given a goal; plan/work/review/integrate/verify/close phases, fan-out to subagents, reviewers as gates — core/ultra.ts, core/run.ts, core/pacing/gearing.ts — all
+- **Gears / throttle** — ladder of models+effort per provider, climb one notch after two decisions, subagent count/model per gear, room from quotas — core/pacing/gears.ts, core/pacing/gearing.ts, core/pacing/throttle.ts — all (ADR 0021)
+- **Burst and ignore** — run harder at the end of a week; ignore a model's quota — core/command.ts, core/pacing/quota.ts (withoutIgnored), core/auto.ts (withIgnore) — all
 - **Waits** — typed wait items (process, pr, file, time, task, subagent, shell, check, message, delegated, agent, spawn), probes built from fields, 10s..24h — core/waits.ts, core/prefs.ts STORED_WAIT_KINDS — all
 - **Checks as data** — argv/shell, cwd confined to worktree, env allow-list, pass rule (exit/contains), gate, when, retries, tail, streaks — core/checks.ts, core/checkrun.ts, core/run-host.ts (checkEnd, verifiedOf) — claude host runs them; others via api
 - **Policy block** — reviewEvery, checkFailLimit, subagents, effort floor/ceiling, git commit policy captured at start, overridden by flags — core/policy.ts — all
@@ -81,13 +81,13 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - **Onboarding pane** — drawOnboarding for auto mode — hooks/register.tsx — claude
 
 ### Overlaps
-- formatDuration is defined twice (core/quota.ts exported, core/cache.ts private).
-- usd formatter appears in core/alerts.ts, core/rate.ts (identical) and formatUsd in core/cache.ts.
+- formatDuration is defined twice (core/pacing/quota.ts exported, core/pacing/cache.ts private).
+- usd formatter appears in core/pacing/alerts.ts, core/pacing/rate.ts (identical) and formatUsd in core/pacing/cache.ts.
 - clockAt (quota.ts) vs clockOf (status.ts) both format times.
 - STORED_WAIT_KINDS (prefs.ts) repeats WAIT_KINDS (waits.ts) literally.
 - Auto-answer logic split: core/auto.ts, core/plan.ts neverAutoAnswerOf, and the hook in register.tsx.
 - Run commands split: hooks/register.tsx handles them for Claude, core/driver.ts for others.
-- Hand-rolled sha256 in core/account.ts and core/seal.ts sumOf (check whether seal reuses it).
+- Hand-rolled sha256 in core/pacing/account.ts and core/seal.ts sumOf (check whether seal reuses it).
 - Spawn mode tables: hostModeOf and hookModeOf in core/spawn.ts translate the same permission words.
 
 ### Gaps
@@ -95,7 +95,7 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - git.push is only ever 'never'; the schema keeps a field with one value.
 - HOSTS lists antigravity but hostModeOf knows only claude and codex; antigravity and pi/hermes/acp spawns always ask ("unknown").
 - Cache timer, warm mode and cost are Claude-shaped (PaceCacheInfo); no equivalent for codex/pi/hermes unless a host fills it.
-- Inferred quotas (core/estimate.ts) exist for pi only; hermes has no quota source (not in PROVIDERS).
+- Inferred quotas (core/pacing/estimate.ts) exist for pi only; hermes has no quota source (not in PROVIDERS).
 - Run host with Check execution (core/run-host.ts) is Claude Code only; other hosts need their own RunHost.
 - Plan timeline animation exists only for the Claude pane and tmux sidebar.
 - Not verified: whether every PACE_API drive (clear, effort, model) is implemented by every non-Claude host.
@@ -108,7 +108,7 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 5. Generalize the cache/warm model so Codex and others get a timer and warm mode.
 6. Split core/view.ts (1320 lines) by view (band, fleet, activity, plan) and hooks/register.tsx (2189 lines) by concern (usage, run host, panes, commands).
 7. Move the Claude command handler onto core/driver.ts so there is one command path.
-8. Surface alerts (core/alerts.ts) on non-Claude hosts as toasts via the host API.
+8. Surface alerts (core/pacing/alerts.ts) on non-Claude hosts as toasts via the host API.
 
 
 ## Part 2. adapters/, bin/, scripts/, skills/
@@ -144,14 +144,14 @@ Host key: claude = Claude Code plugin (hooks/register.tsx), codex, pi, acp (bin/
 - **Codex run machine in a hook** — lifts stored run, steps on events (command, turn start/end, MCP inbox, wait probes, hold over), carries out effects synchronously — adapters/codex/run.ts — codex — separate from the shared Node run host.
 - **Codex permission word** — hook's permission_mode drives hookModeOf so spawn knows auto/ask — core/spawn.ts, codex/hook.ts — codex.
 - **pi extension** — band widget above editor, footer status, overlay charts, notifications, auto mode, on-pace (lower thinking level while the rate would gas out; compact when cache warm), warm compact, native tools, board wake — adapters/pi/extension.ts, feed.ts, commands.ts — pi — installs as one line in ~/.pi/agent/extensions/pace.ts.
-- **pi quota estimation** — pi is told no quotas, so windows are estimated from spend and learned from limits reached or other live feeds; shown with a "~" — adapters/pi/feed.ts, core/estimate.ts, ~/.local/state/pace/pi/<provider>.json — pi.
+- **pi quota estimation** — pi is told no quotas, so windows are estimated from spend and learned from limits reached or other live feeds; shown with a "~" — adapters/pi/feed.ts, core/pacing/estimate.ts, ~/.local/state/pace/pi/<provider>.json — pi.
 - **pi thinking-level lowering** — one step down while runsOut, never below minimal — adapters/pi/commands.ts thinkingFor — pi.
 - **ACP proxy** — stands in for any ACP agent, passes every message through, meters sessions (cost, context), intercepts /pace, drives auto and ultra prompts on its own ids, injects pace MCP server, sets the model/thought options to an ultra gear — adapters/acp/proxy.ts (pure), bin/pace-acp.ts (I/O) — acp (Zed, JetBrains, agy acp) — flags --host --provider -- <cmd>.
 - **Antigravity hook** — PreInvocation/Stop: asks the language server (GetUserStatus on loopback with CSRF token) for each model's quota at most once a minute, shared history across conversations, per-conversation feed, answers /pace once per run — adapters/antigravity/hook.ts, server.ts, status.ts, feed.ts, scripts/antigravity.ts — agy — no prompt hook (first PreInvocation counts as a prompt); subagent hooks write the root's feed; needs ANTIGRAVITY_CSRF_TOKEN (set by bin/pace-acp.ts under agy).
 - **Antigravity quota classification** — reset within 5 h = 5-hour window, later = week, model once on a week stays on it — adapters/antigravity/status.ts — agy, acp-under-agy.
 - **Hermes plugin + bridge** — plugin hooks (pre_llm_call, post_api_request, post_llm_call, post_auxiliary_call) hand JSON lines to bin/pace-hermes.ts; account windows (fetch_account_usage) become readings; "_pace/inject" sends auto-mode prompts into the session or bot chat — adapters/hermes/plugin/__init__.py, plugin.yaml, events.ts, bin/pace-hermes.ts — hermes (chat session mode and messaging-gateway bot mode) — only anthropic and openai-codex providers are paced (events.ts QUOTA_OF).
 - **Hermes install** — copies plugin to ~/.hermes/plugins/pace, enables it with `hermes plugins enable pace`, prints the mcp_servers YAML — scripts/hermes.ts — hermes.
-- **Account identity** — hashes the sign-in email under a local 32-byte key, numbers accounts by first sight; no email stored — adapters/account.ts (core/account.ts), ~/.local/state/pace/key and accounts.json — all Node hosts (Codex, Hermes use accountFor/accountForIdentity).
+- **Account identity** — hashes the sign-in email under a local 32-byte key, numbers accounts by first sight; no email stored — adapters/account.ts (core/pacing/account.ts), ~/.local/state/pace/key and accounts.json — all Node hosts (Codex, Hermes use accountFor/accountForIdentity).
 
 ### 4. Auto/ultra runtime shared by Node hosts
 
@@ -211,7 +211,7 @@ Host key: claude = Claude Code plugin (hooks/register.tsx), codex, pi, acp (bin/
 5. Feed writing/lock/atomic-rename code is repeated in codex/hook.ts, antigravity/hook.ts, pi/extension.ts, adapters/account.ts (own write()), filestore.ts writeAtomic and board-store.ts.
 6. Two stores of "who is an agent": pace feeds (adapters/log.ts readFeeds) and tmux `@brnt_agent`/ql feeds (adapters/fleet.ts) merged at read time; the board is a third (adapters/board-store.ts).
 7. Board read paths: nodeBoardPort, boardReading/boardWatch, and callBoard all read the board separately.
-8. Quota learning: pi estimates (core/estimate.ts) while Codex/Claude/Hermes read real windows and Antigravity classifies by reset; three ways of turning a number into a window.
+8. Quota learning: pi estimates (core/pacing/estimate.ts) while Codex/Claude/Hermes read real windows and Antigravity classifies by reset; three ways of turning a number into a window.
 9. Skill and docs duplication: pace-modes SKILL.md, adapters/codex/skill, README "Commands", core/command.ts USAGE and adapters/codex/pace.md description repeat the command list (codex pace.md omits ultra, warm, hide, line, on/off).
 
 ### Gaps

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import type { PaceGear } from '../types'
 import { PACE_API } from '../core/api.ts'
 import type { Step } from '../core/plan.ts'
-import type { Room } from '../core/throttle.ts'
+import type { Room } from '../core/pacing/throttle.ts'
 import {
   BOARD_TOOLS, blockResult, callOf, checkPassedResult, checkRunningResult, checkStartedResult, checkWake, goalResult, NO_RUN, replanResult, resolveStep, resolveSubstep, roomResult, stepDoneResult, substepDoneResult, TOOLS, waitResult, type Schema,
 } from '../core/tools.ts'

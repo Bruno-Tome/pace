@@ -3,7 +3,7 @@
 import { isJsonPlan } from '../paths.ts'
 import type { Step } from '../plan.ts'
 import { checkOf } from '../checks.ts'
-import type { Room } from '../throttle.ts'
+import type { Room } from '../pacing/throttle.ts'
 import { blockResult, checkPassedResult, checkRunningResult, checkStartedResult, goalResult, NO_RUN, replanResult, resolveStep, resolveSubstep, roomResult, stepDoneResult, substepDoneResult, waitResult, type ToolCall } from '../tools.ts'
 import { goalCheck, checksAt, startsAtLastTick, doneOf, progressOf, withProgress, startCheck, extrasOf, otherGoalsPass, checkOut, startExtra, runIdOf } from './goal.ts'
 import type { Run, Effect } from '../run.ts'

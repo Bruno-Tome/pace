@@ -1,7 +1,7 @@
 // Activity: stacked bars of a metric, its legend and totals, and the chips that filter it. Pure; times in ms.
 
 import { activityChips, activityQuery, METRIC_NAME, RANGE_NAME, type ActivityQuery, type ActivityResult, type ActivityRow, type Metric } from '../activity.ts'
-import type { Accounts } from '../account.ts'
+import type { Accounts } from '../pacing/account.ts'
 import type { ChipRow } from '../chips.ts'
 import { DIM_NAME } from '../dims.ts'
 import { type Hit, type Line } from './shared.ts'

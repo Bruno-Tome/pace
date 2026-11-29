@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import type { PaceFeed } from '../core/host.ts'
-import { accountId, accountLabel, emailOfJwt, hmacSha256, learnsFrom, numbered, soleAccount, utf8 } from '../core/account.ts'
+import type { PaceFeed } from '../core/pacing/host.ts'
+import { accountId, accountLabel, emailOfJwt, hmacSha256, learnsFrom, numbered, soleAccount, utf8 } from '../core/pacing/account.ts'
 
 const hex = (b: Uint8Array) => [...b].map(x => x.toString(16).padStart(2, '0')).join('')
 const KEY = '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff'

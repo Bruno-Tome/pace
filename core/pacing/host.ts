@@ -2,10 +2,10 @@
 // from; the fleet sets the feeds side by side, one row per provider, so work goes where there is room for it.
 // Pure; times in ms.
 
-import type { PaceCacheInfo, PaceQuota, PaceSpend, PaceWarmMode } from '../types'
+import type { PaceCacheInfo, PaceQuota, PaceSpend, PaceWarmMode } from '../../types'
 import { accountLabel, numbered, soleAccount, type Accounts } from './account.ts'
 import { snapshotOf, type Snapshot } from './model.ts'
-import { autoOf } from './prefs.ts'
+import { autoOf } from '../prefs.ts'
 import { mergeSamples } from './quota.ts'
 import { headroomOf, type Headroom } from './throttle.ts'
 
@@ -25,7 +25,7 @@ export type PaceFeed = {
   host: PaceHost
   provider: PaceProvider
   /**
-   * The account it spends, as a keyed hash of the sign-in's email (core/account.ts): with the provider, the quota.
+   * The account it spends, as a keyed hash of the sign-in's email (core/pacing/account.ts): with the provider, the quota.
    * Absent when the host cannot tell; such a feed shares its provider's quota with every account
    */
   account?: string
@@ -144,7 +144,7 @@ function runOf(v: unknown): FeedRun | undefined {
   }
 }
 
-/** The feed's snapshot, for the model its session runs on: the band and the pane draw that model's weeks (core/model.ts's `bandRows`) */
+/** The feed's snapshot, for the model its session runs on: the band and the pane draw that model's weeks (core/pacing/model.ts's `bandRows`) */
 export const snapshotFor = (f: PaceFeed): Snapshot => (f.model ? { ...f.snapshot, model: f.model } : f.snapshot)
 
 /** One agent on a provider: where it runs and how full its context is, in percent of its window too */

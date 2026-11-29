@@ -2,7 +2,7 @@ import { type Capacities, type PaceFeed, type PaceProvider, type Tokens, meter, 
 // pi's session, read into pace's feed. Pure; times in ms.
 //
 // pi tells an extension nothing of the quotas: on a ChatGPT sign-in neither the response headers nor the stream carry
-// them. So a pi session estimates them from what it spends (core/estimate.ts), and its feed carries what pi knows:
+// them. So a pi session estimates them from what it spends (core/pacing/estimate.ts), and its feed carries what pi knows:
 // its prompts, its spend and its context, with the other pi sessions' on its provider, so the feed carries the
 // harness's whole history, and its prompt cache, from the replies that touched it. Real readings of other feeds on its provider (Codex's, Claude's) are kept when there are
 // any: they teach the estimate what a window holds, and a fresh one stands in its place.
@@ -17,7 +17,7 @@ export type PiEvent = {
   /** The model the session runs on, whatever the event was */
   sessionModel?: string
   provider: PaceProvider
-  /** The account it spends (core/account.ts), when pi's sign-in names one */
+  /** The account it spends (core/pacing/account.ts), when pi's sign-in names one */
   account?: string
   cwd: string
   now: number

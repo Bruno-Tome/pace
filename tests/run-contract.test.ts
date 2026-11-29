@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 import { idle } from '../core/api.ts'
 import { runner } from '../core/api.ts'
-import type { Room } from '../core/throttle.ts'
+import type { Room } from '../core/pacing/throttle.ts'
 import { recorder, runContract } from '../testing/run-contract.ts'
 
 const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }

@@ -6,13 +6,13 @@
 // tmux (no pane) is an agent too. ql's feed is read here by its shape, not imported: pace and ql share no code.
 
 import { repoOf } from './dims.ts'
-import { providerOfHost } from './hosts.ts'
+import { providerOfHost } from './pacing/hosts.ts'
 import type { PaceRun } from '../types'
 import { asks, type Board } from './board.ts'
-import { FEED_STALE, fleetOf, type FeedRun, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from './host.ts'
+import { FEED_STALE, fleetOf, type FeedRun, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from './pacing/host.ts'
 import type { Step } from './plan.ts'
 import { formatDuration } from './format.ts'
-import { FIVE_HOURS } from './quota.ts'
+import { FIVE_HOURS } from './pacing/quota.ts'
 import { agentOptionOf, agentStatusOf, type Pane } from './tmux.ts'
 import { chipLines, fittedLayout, paneLines, providerLines, STATUS_LOOK, type AgentStatus, type Hit, type Line, type Seg } from './view.ts'
 import { oneOf, type ChipRow } from './chips.ts'

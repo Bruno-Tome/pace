@@ -2,7 +2,7 @@
 // the last one ended and resets its length later; its use is what was spent in it over what it holds, in dollars,
 // learned from a limit reached or from real readings of the same provider. Pure; times in ms.
 
-import type { PaceSample, PaceSpend } from '../types'
+import type { PaceSample, PaceSpend } from '../../types'
 import { quotaPerDollar, spendIn } from './spend.ts'
 
 /** What a window holds, in dollars of spend, and how it was learned: a limit reached, or real readings */

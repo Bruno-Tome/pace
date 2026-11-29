@@ -2,8 +2,8 @@
 // terminal drawing primitives (bar cells, sparkline).
 // Pure functions; never touches `$`. Times are ms timestamps.
 
-import type { PaceRateLevel, PaceReading } from '../types'
-import { formatUsdRough } from './format.ts'
+import type { PaceRateLevel, PaceReading } from '../../types'
+import { formatUsdRough } from '../format.ts'
 
 const MIN = 60_000
 

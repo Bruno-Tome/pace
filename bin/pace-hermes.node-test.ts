@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { runBridge, type BridgeEvent } from '../testing/bridge.ts'
-import { feedOf } from '../core/host.ts'
+import { feedOf } from '../core/pacing/host.ts'
 import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
 import { readRunFile } from '../core/runfile.ts'
 import { sealed } from '../core/seal.ts'
@@ -19,7 +19,7 @@ import { callBoard } from '../adapters/board-port.ts'
 import { readBoardStore, updateBoard } from '../adapters/board-store.ts'
 import { board } from '../core/api.ts'
 import { fleetWith, waitingSpawn } from '../testing/spawn-waiting.ts'
-import { accountId, sha256Hex } from '../core/account.ts'
+import { accountId, sha256Hex } from '../core/pacing/account.ts'
 
 const KEY = '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff'
 

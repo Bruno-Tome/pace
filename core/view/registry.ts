@@ -1,9 +1,9 @@
 // The views pace draws, by name: each one the function that draws it, so a host asks the registry for a view instead of knowing its module.
 // Pure; times in ms.
 
-import type { Accounts } from '../account.ts'
+import type { Accounts } from '../pacing/account.ts'
 import type { ActivityQuery, ActivityRow } from '../activity.ts'
-import type { FleetRow } from '../host.ts'
+import type { FleetRow } from '../pacing/host.ts'
 import type { PaceView } from '../viewspec.ts'
 import { activityScreen } from './activity.ts'
 import { bandLines } from './band.ts'

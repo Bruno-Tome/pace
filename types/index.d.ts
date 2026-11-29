@@ -28,7 +28,7 @@ export type PaceAuto = { plan: string; turns: number; max: number; neverAnswer?:
 /**
  * Ultra pace's gears on a host other than Claude Code (pi, an ACP agent), where `/pace ultra` works through a plan as
  * auto mode does and shifts gear each turn: the user's bounds, model and thinking, the gear now, and the headroom's
- * streak (core/throttle.ts, core/gears.ts)
+ * streak (core/pacing/throttle.ts, core/pacing/gears.ts)
  */
 export type PaceGears = { floor: string; ceiling: string; model: string; effort: string; gear: PaceGear; streak: number }
 

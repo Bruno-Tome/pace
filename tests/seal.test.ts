@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'claude-code/testing'
 
-import { sha256Hex } from '../core/account.ts'
+import { sha256Hex } from '../core/pacing/account.ts'
 import { canonicalJson, sealProblem, sealed, sumOf } from '../core/seal.ts'
 
 describe('sha256Hex', () => {

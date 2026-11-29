@@ -2,7 +2,7 @@
 
 import type { PaceAuto } from '../types'
 import { seenChecks } from './checks.ts'
-import { gearText } from './gearing.ts'
+import { gearText } from './pacing/gearing.ts'
 import type { Step } from './plan.ts'
 import { clockAt } from './format.ts'
 

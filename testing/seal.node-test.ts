@@ -3,7 +3,7 @@
 
 import { createHash } from 'node:crypto'
 
-import { sha256Hex } from '../core/account.ts'
+import { sha256Hex } from '../core/pacing/account.ts'
 import { canonicalJson, sealProblem, sealed, sumOf } from '../core/seal.ts'
 import { describe, expect, test } from './node.ts'
 

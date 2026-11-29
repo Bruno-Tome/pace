@@ -4,8 +4,8 @@ import type { PaceRun } from '../types'
 import { idle } from '../core/run.ts'
 import { emptyBoard, type Agent, type Board, type Task } from '../core/board.ts'
 import { byProvider, byRepo, byUrgency, feedRunOf, fleetModel, groupLines, memberLine, qlFeedOf, recommendLine, type FleetMember, type LiveAgent, type QlSession } from '../core/fleet.ts'
-import type { PaceFeed } from '../core/host.ts'
-import type { Snapshot } from '../core/model.ts'
+import type { PaceFeed } from '../core/pacing/host.ts'
+import type { Snapshot } from '../core/pacing/model.ts'
 import type { Line } from '../core/view.ts'
 
 const NOW = Date.UTC(2026, 10, 5, 12, 0, 0)

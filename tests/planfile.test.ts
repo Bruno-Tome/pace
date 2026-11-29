@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { Check } from '../core/checks.ts'
-import { CLAUDE_LADDER } from '../core/gears.ts'
+import { CLAUDE_LADDER } from '../core/pacing/gears.ts'
 import { lineCheck } from '../core/checks.ts'
 import { Plan, planProblems, readPlan, type Plan as PlanFile, type PlanContext } from '../core/planfile.ts'
 import { openObjects, validate, type Problem } from '../core/schema.ts'

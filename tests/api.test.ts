@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 import { actionOf, board, boardtools, BOARD_TOOLS, boardCallOf, isBoardTool, fleetfile, plainText, goesToModel, plansFor, route, runEffects, viewLines, warmStep, type Host, type RunHost, type WarmStepInput, ACTIVITY_WHERE, liveOf } from '../core/api.ts'
 import { idle, step, type Effect } from '../core/run.ts'
-import type { PaceFeed } from '../core/host.ts'
-import { snapshotOf } from '../core/model.ts'
+import type { PaceFeed } from '../core/pacing/host.ts'
+import { snapshotOf } from '../core/pacing/model.ts'
 import { commandOf } from '../core/command.ts'
 
 const H = 3600_000

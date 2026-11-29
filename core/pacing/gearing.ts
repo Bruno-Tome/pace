@@ -1,8 +1,8 @@
 // Ultra pace's gear policy: what a run does with the room the meter leaves it. The climb to a heavier gear (one notch at a
-// time, after two decisions), the models and subagents a gear allows, and which subagents are quality gates. core/gears.ts
+// time, after two decisions), the models and subagents a gear allows, and which subagents are quality gates. core/pacing/gears.ts
 // says what each notch is on a ladder; the meter's `roomOf` says which notch the quotas allow. Pure.
 
-import type { PaceGear } from '../types'
+import type { PaceGear } from '../../types'
 import { CLAUDE_LADDER, gearOf, type Bounds, type Ladder } from './gears.ts'
 import type { Headroom } from './throttle.ts'
 
@@ -13,7 +13,7 @@ const CLIMB_AFTER = 2
 const NOTCHES = ['ease', 'cruise', 'push'] as const
 type Notch = (typeof NOTCHES)[number]
 
-/** A notch on the ladder (core/gears.ts): Claude's unless the host offers its own */
+/** A notch on the ladder (core/pacing/gears.ts): Claude's unless the host offers its own */
 const gearAt = (notch: Notch, b: Bounds, ladder: Ladder = CLAUDE_LADDER): PaceGear => gearOf(notch, ladder, b)
 
 /** The notch a gear sits at, by what never waits on the cache: its subagents and fan-out; `cruise` if none fits */

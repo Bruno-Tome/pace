@@ -168,6 +168,40 @@
       ]
     },
     {
+      "id": "split-register",
+      "title": "hooks/register.tsx is split by concern",
+      "detail": "Already built in the working tree by a fan-out agent as a pure move: hooks/register.tsx 2189 -> 300 lines (registration only), hooks/mod/ with state, logs, feed, draw, panes, samples (usage), runhost, tools, planpane, commands, each under 450 lines; testing/register-split.node-test.ts was red first. Per-module unit tests are not possible (engine modules need the engine), so the existing tests/claude world tests plus the structure test are the proof. This step verifies and commits it alone: npm run check, the engine suite (claude plugin test .; it has timed out under load, rerun before believing red) and the register-split test, then stage only hooks/register.tsx, hooks/mod/ and testing/register-split.node-test.ts.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "shared-fs"
+      ],
+      "parallel": "splits",
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "split"
+      ]
+    },
+    {
+      "id": "split-view",
+      "title": "core/view.ts is split by view behind a registry",
+      "detail": "Already built in the working tree by a fan-out agent: core/view.ts is a barrel, core/view/ holds shared, band, pane, plan, screen, fleet, activity and a VIEWS registry (all under 400 lines); tests/viewregistry.test.ts and testing/view-split.node-test.ts were red first. This step verifies and commits it alone: re-run the view tests (snapshot tests unchanged), npm run check, then stage only core/view.ts, core/view/, tests/viewregistry.test.ts and testing/view-split.node-test.ts (not hooks/ or ROADMAP.md). Commit message says it was red first.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "shared-fs"
+      ],
+      "parallel": "splits",
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "split"
+      ]
+    },
+    {
       "id": "shared-format",
       "title": "Duration, usd, clock and token formatters live once in core/format.ts",
       "detail": "formatDuration, usd and formatUsd, clockAt and clockOf are repeated in quota, cache, alerts, rate and status. One module, one test table, the others import it.",
@@ -187,11 +221,13 @@
     {
       "id": "catch-audit",
       "title": "No empty catch hides a failure",
-      "detail": "Red first: a test counts empty catch blocks per file against a baseline that may only shrink (57 today, 35 in hooks/register.tsx). Replace each with a handled, logged or justified one; leave a comment where ignoring is right.",
+      "detail": "Red first: a test counts empty catch blocks per file against a baseline that may only shrink. Recount first: the plan's 57 was measured before the register split, which spread hooks/register.tsx's catches over hooks/mod/*. Write the baseline against the files as they are now. Replace each with a handled, logged or justified one; leave a comment where ignoring is right.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "shared-fs"
+        "shared-fs",
+        "split-register",
+        "split-view"
       ],
       "parallel": null,
       "substeps": [],
@@ -203,8 +239,25 @@
     },
     {
       "id": "a-size-test-caps-every-file-of-core-hooks-and-ad",
-      "title": "A size test caps every file of core, hooks and adapters/claude at 600 lines",
-      "detail": "Red first: a test lists each non-test file over 600 lines in core, hooks and adapters/claude against a baseline that may only shrink (hooks/register.tsx 2189, core/view.ts 1320, core/run.ts 961 today). The splits lower the baseline as they land; the last step drops the file.",
+      "title": "A size test caps every file of core, hooks and adapters at 600 lines",
+      "detail": "Red first: a test lists each non-test file over 600 lines in core, hooks (including hooks/mod) and adapters against a baseline that may only shrink. There is no adapters/claude: the Claude mod is hooks/ and hooks/mod/, so the glob is core, hooks and adapters. With the splits landed the baseline starts with core/run.ts (961) alone; its split step lowers it, and the last step drops the file.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "boundary-test",
+        "split-register",
+        "split-view"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
+    },
+    {
+      "id": "the-node-only-suite-is-green-on-the-docs-again",
+      "title": "The Node-only suite is green on the docs again",
+      "detail": "Red is today's failing tests: testing/names (.pace/plan.json is plan history: add it to what the test lets name Herdr, as the other plans are), testing/docs (fix the links in .agents/roadmap-1.0.md to the files as they sit now; take the author's name and home path out of .agents/feature-inventory.md:118), testing/planconvert (point the 87-step and 100-revision expectations at the archived .agents/roadmap-1.0.md, and have the ROADMAP.md check read what the file now is: rendered from .pace/plan.json). No behavior of pace changes, only tests and docs. The two ACP plan-file tests time out only under load: run them per file before calling them red. Done when node --test --test-concurrency=2 over testing, scripts, adapters and bin has no red outside those two.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -225,7 +278,23 @@
       "needs": [
         "shared-format",
         "catch-audit",
-        "a-size-test-caps-every-file-of-core-hooks-and-ad"
+        "a-size-test-caps-every-file-of-core-hooks-and-ad",
+        "the-node-only-suite-is-green-on-the-docs-again"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
+    },
+    {
+      "id": "the-claude-mod-s-feed-composer-is-named-publishf",
+      "title": "The Claude mod's feed composer is named publishFeed, not writeFeed",
+      "detail": "Red first: extend testing/format-once-style single-definition test (or add testing/helpers-once.node-test.ts) so that writeFeed, writeAtomically, withLock and readJson are each defined in one module (adapters/fsutil.ts, adapters/log.ts); it fails on hooks/mod/feed.ts, whose writeFeed($, snapshot, now) composes the Claude feed from a snapshot and writes it through the engine's $ (the engine cannot import Node's fs). Rename it publishFeed and say in a comment why it stays beside, not on, adapters/log.ts. Pure rename; the world tests stay green.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "review-a"
       ],
       "parallel": null,
       "substeps": [],
@@ -254,11 +323,12 @@
     {
       "id": "claude-run-host",
       "title": "The Claude mod runs core's shared run host",
-      "detail": "Move the Claude run host out of hooks/register.tsx onto engineRunHost and the Host port; delete its private carry-out. The unattended-finish and plan-file tests stay green.",
+      "detail": "Move the Claude run host out of hooks/mod/runhost.ts (448 lines, split from register.tsx) onto engineRunHost and the Host port; delete its private carry-out. The unattended-finish and plan-file tests stay green.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "host-port"
+        "host-port",
+        "split-register"
       ],
       "parallel": null,
       "substeps": [
@@ -284,11 +354,12 @@
     {
       "id": "command-bus",
       "title": "One command bus: core/driver.ts parses and dispatches every /pace command",
-      "detail": "The Claude hook forwards the raw string and renders the result; the second parser goes. Red: a table test of every command against both paths showing today's drift.",
+      "detail": "The Claude hook (hooks/mod/commands.ts) forwards the raw string and renders the result; the second parser goes. Red: a table test of every command against both paths showing today's drift.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "host-port"
+        "host-port",
+        "split-register"
       ],
       "parallel": null,
       "substeps": [],
@@ -296,41 +367,6 @@
       "verify": null,
       "tags": [
         "commands"
-      ]
-    },
-    {
-      "id": "split-register",
-      "title": "hooks/register.tsx is split by concern",
-      "detail": "usage, run host glue, panes, commands, tools, notifications, each a module with its own test; the file keeps only registration. Under 600 lines each.",
-      "owner": "model",
-      "kind": "work",
-      "needs": [
-        "claude-run-host",
-        "command-bus"
-      ],
-      "parallel": "splits",
-      "substeps": [],
-      "agent": null,
-      "verify": null,
-      "tags": [
-        "split"
-      ]
-    },
-    {
-      "id": "split-view",
-      "title": "core/view.ts is split by view behind a registry",
-      "detail": "band, fleet, activity and plan each their own module and a view registry; under 600 lines each. The snapshot tests do not change.",
-      "owner": "model",
-      "kind": "work",
-      "needs": [
-        "review-a"
-      ],
-      "parallel": "splits",
-      "substeps": [],
-      "agent": null,
-      "verify": null,
-      "tags": [
-        "split"
       ]
     },
     {
@@ -422,6 +458,21 @@
       ]
     },
     {
+      "id": "core-is-grouped-by-concern-in-folders-with-the-l",
+      "title": "core/ is grouped by concern in folders, with the layers held by a test",
+      "detail": "Red first: testing/core-layers.node-test.ts reads every import inside core/ and fails on (1) a core file outside a folder that is not a shared leaf (format, paths, schema, policy, prefs, api), (2) an import against the layers: leaves import nothing; quota/ and plan/ import only leaves; run/ and fleet/ sit on those; view/ on everything; no cycle between folders. Then git mv by folder, one commit each, imports fixed and nothing else changed: run/ (run, run-host, runfile, runstore, auto, ultra, checks, checkrun, waits, tools, driver, command), plan/ (plan, planfile, planread, planpatch, planconvert, seal, sealedfile), quota/ (quota, rate, throttle, gearing, gears, meter, estimate, spend, cache, onpace, alerts), fleet/ (fleet, fleetfile, board, boardtools, spawn, tmux, host, activity), view/ gains chart, chips, timeline, viewspec, status. core/api.ts stays at the top as the only public face, with no index files and no re-exports. Rules: a folder over about 12 files is split again; the size test and the boundary test stay green after each move (their baselines are re-keyed, never grown); .agents/README.md's architecture list and the tests' import paths follow; PACE_API stays 3.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "narrow-api"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
+    },
+    {
       "id": "other-hosts",
       "title": "The other adapters still compile and pass behind the port",
       "detail": "Codex, pi, ACP, Hermes and Antigravity: no features, only their suites and typecheck green, and a stub per missing capability saying so. Anything that needed more than an import change is logged under Revisions as deferred.",
@@ -441,11 +492,12 @@
     {
       "id": "scripts-goal-check-sh-proves-this-goal-size-catc",
       "title": "scripts/goal-check.sh proves this goal: size, catches, copies, boundary and registry",
-      "detail": "The script still checks the previous roadmap (Herdr left, ROADMAP.md, decide outside run). Red first: seed a violation of each new line and see it fail. Keep the suites, plugin validate and README check; drop the Herdr and roadmap lines that are history; add: no file over 600 lines with an empty size baseline, no empty-catch baseline left, one definition each of writeAtomically, withLock, readJson, writeFeed and the formatters, the boundary test with no baseline file, and no host-kind comparison outside the registry.",
+      "detail": "The script still checks the previous roadmap (Herdr left, ROADMAP.md, decide outside run). Red first: seed a violation of each new line and see it fail. Keep the suites, plugin validate and README check; drop the Herdr and roadmap lines that are history; add: no file over 600 lines with an empty size baseline, no empty-catch baseline left, one definition each of writeAtomically, withLock, readJson, writeFeed and the formatters, the boundary test with no baseline file, and no host-kind comparison outside the registry. Also: the Node-only step reruns a failing file once before it calls it red, as the engine suite already does: bin/pace-acp.node-test.ts ('a plan file that breaks mid-run is refused by name', 'a plan file in ACP, past its first read') fails about one run in four alone and at dd67b38, before this refactor, so it is a flake, not a regression.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "other-hosts"
+        "other-hosts",
+        "the-claude-mod-s-feed-composer-is-named-publishf"
       ],
       "parallel": null,
       "substeps": [],
@@ -516,6 +568,41 @@
       "at": "2026-11-26",
       "by": "model",
       "text": "Wire the three new steps in: review-a waits on the size test, narrow-api on the run.ts split, review-b on the goal script, so nothing is reviewed or narrowed before the 600-line cap and the goal check are in place. (edited run-table, edited core-run-ts-is-split-by-concern-and-ends-under-6, edited review-a, edited narrow-api, edited review-b)"
+    },
+    {
+      "at": "2026-11-29",
+      "by": "model",
+      "text": "Same review, patch corrected: split-register and split-view are one parallel group (splits), so they cannot need each other; both now need shared-fs only. Both splits are already built in the working tree by fan-out agents (hooks/register.tsx 2189 -> 300 with hooks/mod/*; core/view.ts -> barrel over core/view/), uncommitted and ahead of their needs; npm run check is green on it. Move them right after shared-fs so each commits alone (one commit per step) and drop their needs on review-a and on claude-run-host/command-bus. claude-run-host and command-bus now wait for split-register and work on hooks/mod/runhost.ts and hooks/mod/commands.ts. catch-audit and the size test wait for the splits so baselines are measured on the final files. adapters/claude does not exist (the Claude mod is hooks/ and hooks/mod/): the size test caps core, hooks and adapters; after the splits only core/run.ts (961) is over 600. (moved split-register, moved split-view, edited split-view, edited split-register, edited claude-run-host, edited command-bus, edited catch-audit, edited a-size-test-caps-every-file-of-core-hooks-and-ad)"
+    },
+    {
+      "at": "2026-11-29",
+      "by": "model",
+      "text": "The suite check (goal-check.sh, Node-only tests) failed at the review gate, and not for a flake alone: five Node-only tests are red on HEAD since the roadmap, plan and inventory commits (fe7d0f7, 8aabe24, cf6aeae), before this refactor's steps: testing/names (.pace/plan.json names Herdr in its own text), testing/docs (links in .agents/roadmap-1.0.md to files it no longer sits beside; .agents/feature-inventory.md:118 names the author and a home path), testing/planconvert (still expects ROADMAP.md to be the 87-step 1.0 roadmap, and a first line that is now 'generated from .pace/plan.json'). Plus two ACP plan-file tests that time out under load (the known load flake: pass per file). Review-a runs this check, so without a step for it every review stays red. Adding the step; review-a's need follows in a second patch once it has an id. (added the-node-only-suite-is-green-on-the-docs-again)"
+    },
+    {
+      "at": "2026-11-29",
+      "by": "model",
+      "text": "Second patch of the suite-check fix: the step 'the-node-only-suite-is-green-on-the-docs-again' now has an id, so review-a waits on it. review-a runs the suite check, which stays red on the docs tests until that step lands; without the need a review could start before it. (edited review-a)"
+    },
+    {
+      "at": "2026-11-29",
+      "by": "model",
+      "text": "The review's suite check failed again on one test, bin/pace-acp.node-test.ts 'a plan file that breaks mid-run is refused by name' (Step 1 already ticked instead of the refusal). Run alone it failed 2 of 3 times here, and a clean export of dd67b38 (before any step of this refactor) failed 1 of 4 on the same test: a pre-existing race, not something the refactor broke. Since the suite check stays red on it, the goal script's Node-only step must rerun a failing file once, like the engine suite; recorded in the goal-script step, where the script is rewritten anyway. (edited scripts-goal-check-sh-proves-this-goal-size-catc)"
+    },
+    {
+      "at": "2026-11-29",
+      "by": "model",
+      "text": "review-a, measured on the tree (steps 1-8 done): formatters once (core/format.ts), empty catches 0, adapters/fsutil.ts the one atomic write, lock and json read; core/view.ts and hooks/register.tsx under 600; only core/run.ts (961) is over the cap, covered by run-table then its split; boundary baseline 168 entries for narrow-api; 22 host-kind comparisons left in core, hooks, adapters and bin for host-registry. One gap against 'feed write lives in one module': writeFeed is defined twice, adapters/log.ts (atomic write of a feed) and hooks/mod/feed.ts (the Claude engine's composer, which builds the feed from a snapshot and writes it through the engine's $; it cannot import the Node helper). They are different things sharing a name, so the goal script's one-definition check would fail on a copy that is not one. Adding a small step to rename the hooks one (publishFeed) and note why it stays apart; the goal-check step waits for it in a second patch once it has an id. Order otherwise holds. (added the-claude-mod-s-feed-composer-is-named-publishf)"
+    },
+    {
+      "at": "2026-11-29",
+      "by": "model",
+      "text": "Second patch: the publishFeed step now has an id, so the goal-check step waits for it (its one-definition check of writeFeed is only true after the rename), alongside other-hosts. (edited scripts-goal-check-sh-proves-this-goal-size-catc)"
+    },
+    {
+      "at": "2026-11-29",
+      "by": "model",
+      "text": "You asked for a folder structure for core/ with clean-code rules. core/ is 56 flat files; the groups are visible in the names. It goes after narrow-api: until api.ts is the only way in, adapters import about 170 core paths and every move would rewrite the boundary baseline; after it, a move touches imports inside core/ only. other-hosts and the goal-check step wait for it in a second patch once it has an id. (added core-is-grouped-by-concern-in-folders-with-the-l)"
     }
   ]
 }

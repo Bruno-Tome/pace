@@ -14,12 +14,12 @@
 
 import type { PaceSample, PaceSpend } from '../types'
 import { activityOf, type ActivityRow } from './activity.ts'
-import { FEED_STALE, HOSTS, type PaceFeed, type PaceHost, type PaceProvider } from './host.ts'
+import { FEED_STALE, HOSTS, type PaceFeed, type PaceHost, type PaceProvider } from './pacing/host.ts'
 import type { Metered } from './meter.ts'
-import type { Snapshot } from './model.ts'
-import { mergeSamples } from './quota.ts'
-import { mergeModelPrompts, mergePrompts } from './rate.ts'
-import { mergeCopies, mergeSpend, unionMax } from './spend.ts'
+import type { Snapshot } from './pacing/model.ts'
+import { mergeSamples } from './pacing/quota.ts'
+import { mergeModelPrompts, mergePrompts } from './pacing/rate.ts'
+import { mergeCopies, mergeSpend, unionMax } from './pacing/spend.ts'
 
 export const LOG_DIR = '.local/state/pace/log'
 
@@ -357,7 +357,7 @@ export class History {
     return feeds.map(f => {
       const q = { provider: f.provider, ...(f.account ? { account: f.account } : {}) }
       const accounts = [...live(f.provider)].sort()
-      // Readings are an account's own (core/account.ts): a quota that names none reads as its provider's one live
+      // Readings are an account's own (core/pacing/account.ts): a quota that names none reads as its provider's one live
       // account, and with two or more here only what names none, since any other could be another account's
       const reads = (account?: string) => q.account || accounts.length === 0 ? true : accounts.length === 1 ? !account || accounts.includes(account) : !account
       const name = `${q.provider}|${q.account ?? ''}`

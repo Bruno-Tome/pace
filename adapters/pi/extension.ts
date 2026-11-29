@@ -3,7 +3,7 @@
 // editor and the quotas in its footer, says each warning once per window, answers `/pace` (adapters/pi/commands.ts)
 // in a notification, never in the transcript, and runs auto mode: after each run, core/auto.ts's decision.
 //
-// pi is told no readings, so the session estimates them from what it spends (adapters/pi/feed.ts, core/estimate.ts).
+// pi is told no readings, so the session estimates them from what it spends (adapters/pi/feed.ts, core/pacing/estimate.ts).
 // What a window holds is learned from a usage limit reached or a live feed's real readings, and kept for every pi
 // session in ~/.local/state/pace/pi/<provider>.json. It never gets in pi's way: an error writing or drawing is
 // dropped, and the next event tries again.

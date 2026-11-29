@@ -3,7 +3,7 @@
 // revision at each event, its facts at a start (goal, checks, what is never answered, what it lacks), whether a turn moved it, and the tick, which edits a Markdown plan and leaves a JSON plan as it is,
 // saying in run.json that the step is done. Pure over the port it is given.
 
-import { sha256Hex } from './account.ts'
+import { sha256Hex } from './pacing/account.ts'
 import type { Check } from './checks.ts'
 import { isJsonPlan, PREV_SUFFIX } from './paths.ts'
 import { checksOf, goalOf, lockBroken, neverAutoAnswerOf, planChanges, planLacks, revisionsOf, stepsOf, tickStep, type Goal, type Step } from './plan.ts'

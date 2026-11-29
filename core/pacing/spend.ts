@@ -7,7 +7,7 @@
 // two copies: parallel sessions never undo each other. Buckets older than two hours fold into hours, a session's
 // minutes summed first, so a half-copied hour loses to a full one in the same way.
 
-import type { PaceReading, PaceSample, PaceSpend } from '../types'
+import type { PaceReading, PaceSample, PaceSpend } from '../../types'
 import { pctAt, pctBudget, type RateVerdict } from './rate.ts'
 
 export type Spend = PaceSpend

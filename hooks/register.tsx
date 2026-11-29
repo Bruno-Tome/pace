@@ -186,7 +186,7 @@ export const register: Register = (on, options) => {
     let step = e
     if (e.agentId === undefined && ultra) {
       runhostSt.mainModel = mainModelFor(ultra.gear, runhostSt.mainModel, !feedSt.published || coldAt(feedSt.published, await $.clock.now()))
-      // Claude Code's gears come from Claude's ladder (core/gears.ts), so the effort is one of its own
+      // Claude Code's gears come from Claude's ladder (core/pacing/gears.ts), so the effort is one of its own
       step = { ...e, model: requestModel(runhostSt.mainModel, e.model), ...(e.effort != null ? { effort: ultra.gear.effort as NonNullable<typeof e.effort> } : {}) }
     } else if (prefs.onPace && feedSt.published && e.effort != null) {
       step = { ...e, effort: effortFor(Q.forModel(feedSt.published, e.model), e.effort) }

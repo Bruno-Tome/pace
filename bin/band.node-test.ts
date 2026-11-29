@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
-import { feedFile, type PaceFeed } from '../core/host.ts'
+import { feedFile, type PaceFeed } from '../core/pacing/host.ts'
 import { logFile, logText } from '../core/log.ts'
 
 const H = 3600_000

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import type { Snapshot } from '../core/model.ts'
+import type { Snapshot } from '../core/pacing/model.ts'
 import { plainText, viewLines } from '../core/api.ts'
 import { bandLines, chartHeight, click, fittedLayout, lineText, paneLines, picked, press, screen, screenOf, sideBySide, splitParts, statusRow, type Line, type Feed, type UiState } from '../core/view.ts'
 

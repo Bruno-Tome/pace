@@ -6,7 +6,7 @@
 import type { PaceGear, PacePolicy, PaceRun, PaceTurnOwner, PaceUltra } from '../types'
 import type { Step } from './plan.ts'
 import type { Check } from './checks.ts'
-import type { Room } from './throttle.ts'
+import type { Room } from './pacing/throttle.ts'
 import type { PlanPatch, ToolCall, ToolResult } from './tools.ts'
 import type { WaitItem } from './waits.ts'
 import { advance } from './run/events.ts'

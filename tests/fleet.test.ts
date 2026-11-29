@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { fleetOf, type FleetAgent, type PaceFeed } from '../core/host.ts'
-import type { Snapshot } from '../core/model.ts'
+import { fleetOf, type FleetAgent, type PaceFeed } from '../core/pacing/host.ts'
+import type { Snapshot } from '../core/pacing/model.ts'
 import { agentLine, fleetLines, type Line } from '../core/view.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)

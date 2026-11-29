@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceQuota, PaceSnapshot } from '../types'
-import { effortFor, upkeep, warmModeFor } from '../core/onpace.ts'
+import { effortFor, upkeep, warmModeFor } from '../core/pacing/onpace.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
 const H = 3600_000

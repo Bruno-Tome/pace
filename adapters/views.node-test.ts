@@ -9,7 +9,7 @@ import { describe, expect, test } from '../testing/node.ts'
 import { fakeTmux, type FakeTmux } from '../testing/fake-tmux.ts'
 import { shellWords } from '../testing/shell.ts'
 import type { PaceView } from '../core/api.ts'
-import type { PaceFeed } from '../core/host.ts'
+import type { PaceFeed } from '../core/pacing/host.ts'
 import { openView, type ViewContext } from './views.ts'
 
 const NOW = Date.now()

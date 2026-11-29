@@ -5,7 +5,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { Step } from '../core/plan.ts'
 import { idle, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
-import type { Room } from '../core/throttle.ts'
+import type { Room } from '../core/pacing/throttle.ts'
 import { replanResult, type PlanPatch } from '../core/tools.ts'
 
 const T = Date.UTC(2026, 10, 24, 12)

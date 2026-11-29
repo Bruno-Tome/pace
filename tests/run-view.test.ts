@@ -3,7 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import type { PaceAuto, PaceUltra } from '../types'
 import type { Step } from '../core/plan.ts'
 import { autoOfRun, idle, runOfAuto, step, type Run, type RunEvent } from '../core/run.ts'
-import type { Room } from '../core/throttle.ts'
+import type { Room } from '../core/pacing/throttle.ts'
 
 const T = Date.UTC(2026, 10, 23, 12)
 const MIN = 60_000

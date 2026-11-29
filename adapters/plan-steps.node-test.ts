@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
-import { sha256Hex } from '../core/account.ts'
+import { sha256Hex } from '../core/pacing/account.ts'
 import type { Step } from '../core/plan.ts'
 import { convertMarkdown, planText, seedRun } from '../core/planconvert.ts'
 import { sealed } from '../core/seal.ts'

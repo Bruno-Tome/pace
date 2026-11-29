@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
-import { FEEDS_DIR, feedFile, type PaceFeed } from '../core/host.ts'
+import { FEEDS_DIR, feedFile, type PaceFeed } from '../core/pacing/host.ts'
 import { LOG_DIR, logFile } from '../core/log.ts'
 import { appendLog, feedOfPane, LogReader, pruneLog, readFeeds, sessionFeeds, writeFeed } from './log.ts'
 

@@ -2,7 +2,7 @@
 // detail, `*(you)*` for a step the user does, `*(review)*` for a review, consecutive `(parallel)` steps as one group, the heading it sits under as its tag, and what is ticked as the steps done. What the
 // plan file has no place for is listed, never dropped, and converting what was rendered gives the same plan. Pure; times in ms.
 
-import { sha256Hex } from './account.ts'
+import { sha256Hex } from './pacing/account.ts'
 import { AUTO_TURNS, ULTRA_TURNS } from './command.ts'
 import { checksOf, goalOf, neverAutoAnswerOf } from './plan.ts'
 import { PLAN_FILE, RUN_FILE } from './paths.ts'

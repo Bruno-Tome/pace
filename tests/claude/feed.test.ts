@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
-import { accountId } from '../../core/account.ts'
-import { feedOf } from '../../core/host.ts'
+import { accountId } from '../../core/pacing/account.ts'
+import { feedOf } from '../../core/pacing/host.ts'
 import { logFile, logText } from '../../core/log.ts'
 import { NOW, paceSnapshot, pricedReply, READER, reply, world } from './world.ts'
 
@@ -68,7 +68,7 @@ test('the feed names the account Claude Code is signed in with, as a keyed hash 
   await $.session.start({ cwd: '/work/pace', surface: 'terminal', isInteractive: true } as any)
   await $.prompt.submit({ text: 'p' } as any)
   const text = files[`${FEED}.tmp`] ?? ''
-  // The id core/account.ts gives a@b.co under that key: the same in every harness
+  // The id core/pacing/account.ts gives a@b.co under that key: the same in every harness
   expect(feedOf(text)!.account).toBe(accountId('a@b.co', '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff'))
   expect(text).not.toContain('a@b.co')
   expect(files['/home/u/.local/state/pace/accounts.json']).toContain(feedOf(text)!.account!)

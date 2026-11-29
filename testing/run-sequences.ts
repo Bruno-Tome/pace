@@ -2,9 +2,9 @@
 // are held on them (tests/run-invariants.test.ts), and so is its file's round trip (tests/runfile.test.ts).
 
 import type { Step } from '../core/plan.ts'
-import { CLAUDE_LADDER, gearOf } from '../core/gears.ts'
+import { CLAUDE_LADDER, gearOf } from '../core/pacing/gears.ts'
 import type { RunEvent } from '../core/run.ts'
-import type { Room } from '../core/throttle.ts'
+import type { Room } from '../core/pacing/throttle.ts'
 import { WAIT_MAX_S, WAIT_MIN_S, type WaitItem } from '../core/waits.ts'
 
 export const SEEDS = 150

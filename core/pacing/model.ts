@@ -1,7 +1,7 @@
 // What the drawings show, from the samples, the prompts and the cache: each quota's pace, the prompting rate
 // against it, and what to do about token usage. Pure; times in ms.
 
-import type { PaceAuto, PaceCacheInfo, PaceQuota, PaceReading, PaceSample, PaceSnapshot, PaceSpend, PaceWarmMode } from '../types'
+import type { PaceAuto, PaceCacheInfo, PaceQuota, PaceReading, PaceSample, PaceSnapshot, PaceSpend, PaceWarmMode } from '../../types'
 import { cacheLeft, nextCost, suggestions, type Suggestion } from './cache.ts'
 import * as Q from './quota.ts'
 import { budgetText, judgedOnMovement, movedPerHour, rateSince, type RateVerdict } from './rate.ts'

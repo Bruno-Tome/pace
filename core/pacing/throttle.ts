@@ -1,11 +1,11 @@
 // The throttle: how much room the quotas leave a run, and the one answer the meter gives the driver (the room). Pure. What a
-// run does with the room (the gear it climbs to, the subagents and models it allows) is core/gearing.ts.
+// run does with the room (the gear it climbs to, the subagents and models it allows) is core/pacing/gearing.ts.
 //
 // Under pace is quota lost at the reset; over pace is quota run out before it. The throttle reads the same verdicts
 // every other surface reads (each quota's status and rate level), never a second opinion.
 
-import type { PaceGear, PaceQuota, PaceSnapshot } from '../types'
-import { clockAt, formatDuration } from './format.ts'
+import type { PaceGear, PaceQuota, PaceSnapshot } from '../../types'
+import { clockAt, formatDuration } from '../format.ts'
 import { forModel } from './quota.ts'
 import { CLAUDE_LADDER, gearOf, type Bounds, type Ladder } from './gears.ts'
 

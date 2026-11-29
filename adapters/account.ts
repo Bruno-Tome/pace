@@ -1,5 +1,5 @@
 // The account a Node adapter's session spends (.agents/decisions/0017-quota-is-provider-and-account.md): the email its
-// harness signed in with, hashed under pace's key (core/account.ts). The key is made once, 32 random bytes in
+// harness signed in with, hashed under pace's key (core/pacing/account.ts). The key is made once, 32 random bytes in
 // ~/.local/state/pace/key, readable by the user alone; the accounts are numbered as first seen, in
 // ~/.local/state/pace/accounts.json, which holds ids only. No email is written anywhere.
 

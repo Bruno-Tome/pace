@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import type { PaceFeed } from '../core/host.ts'
+import type { PaceFeed } from '../core/pacing/host.ts'
 import { checkpointDays, checkpointFrom, checkpointOf, eventsOf, expiredDays, History, hydrate, logDays, logFile, logText, parseLog, slim, type LogHead } from '../core/log.ts'
 import type { Metered } from '../core/meter.ts'
 

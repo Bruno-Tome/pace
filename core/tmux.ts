@@ -2,7 +2,7 @@
 // listing's format and its parse, a pane's `@brnt_agent` option as an agent's status, and the quoting for the one command line tmux itself hands to a shell.
 // Pure: a host runs the commands, so a test reads them on made-up values and nothing here touches a session. See ADR 0026 in .agents/decisions/.
 
-import type { PaceFeed } from './host.ts'
+import type { PaceFeed } from './pacing/host.ts'
 import type { AgentStatus } from './view.ts'
 
 /** The pane a session runs in, as tmux says it (`$TMUX_PANE`: `%` and a number); none outside tmux, and none for a value that is not a pane, which another tool's terminal id is not */

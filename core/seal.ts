@@ -2,7 +2,7 @@
 // hand, even into a valid one, no longer matches its sum, and one reformatted but not changed still does. A sum is no secret: anyone can work it out again, so it tells a casual edit
 // from pace's own write and is no defence against a forgery. Pure.
 
-import { sha256Hex } from './account.ts'
+import { sha256Hex } from './pacing/account.ts'
 import type { Problem } from './schema.ts'
 
 /** A value as JSON text with the keys sorted at every level (by code unit), no whitespace, and no key whose value is undefined: one text for one content */

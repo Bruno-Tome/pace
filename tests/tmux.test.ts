@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import type { PaceFeed } from '../core/host.ts'
+import type { PaceFeed } from '../core/pacing/host.ts'
 import {
   agentOptionOf, agentStatusOf, commandLine, paneOfEnv, focusCommands, listPanesCommand, PANE_FORMAT, paneExistsCommand, killPaneCommand, parsePanes,
   setOptionCommand, shellQuote, splitCommand, viewPaneOf, VIEW_OPTION, windowCommand,

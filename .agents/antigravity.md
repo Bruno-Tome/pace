@@ -45,7 +45,7 @@ hooks; that the IDE and the CLI read `~/.gemini/config/plugins/` as 2.0 does (co
 
 Antigravity's own: a new provider, `'antigravity'`, and a new host of the same name. Not `'gemini'`: the quotas
 cover Antigravity's Claude and GPT-OSS models too, and the Gemini CLI's quota is a different pool. Both are contract
-changes the lead makes (`PaceHost`, `PaceProvider`, `HOSTS`, `PROVIDERS` in `core/host.ts`); until then
+changes the lead makes (`PaceHost`, `PaceProvider`, `HOSTS`, `PROVIDERS` in `core/pacing/host.ts`); until then
 `adapters/antigravity/feed.ts` types its feed locally.
 
 Each model's quota is a key of its own: `five_hour_<model>` for a 5-hour window, `seven_day_<model>` for a week, with
@@ -96,10 +96,10 @@ go-ahead, since the hooks run in every conversation.
 
 ### Contract changes the lead makes
 
-1. `core/host.ts`: `PaceHost` and `HOSTS` add `'antigravity'`; `PaceProvider` and `PROVIDERS` add `'antigravity'`.
+1. `core/pacing/host.ts`: `PaceHost` and `HOSTS` add `'antigravity'`; `PaceProvider` and `PROVIDERS` add `'antigravity'`.
    Test (`tests/host.test.ts`): `feedOf` reads back a feed with `host: 'antigravity', provider: 'antigravity'`, and
    `fleetOf` gives it a row of its own. CHANGELOG under *Unreleased*.
-2. `core/quota.ts`: a model's own 5-hour window, `five_hour_<model>`. `isPerModel` takes both prefixes; `quotaKeys`
+2. `core/pacing/quota.ts`: a model's own 5-hour window, `five_hour_<model>`. `isPerModel` takes both prefixes; `quotaKeys`
    keeps `five_hour_` keys; `quotaName` `5-hour · <Model>`, `shortName` `<Model> 5h`; `drawsOn` reads the family after
    either prefix; `order` sets them after `seven_day`. `windowOf` already gives five hours. Test (`tests/quota.test.ts`):
    a history with `five_hour_gemini_3_1_pro` (name `Gemini 3.1 Pro`) knows that quota, names it `5-hour · Gemini 3.1

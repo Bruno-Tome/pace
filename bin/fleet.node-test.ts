@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { QL_FEEDS_DIR } from '../core/fleet.ts'
-import { feedFile, type PaceFeed } from '../core/host.ts'
+import { feedFile, type PaceFeed } from '../core/pacing/host.ts'
 import { fakeTmux, type FakeTmux } from '../testing/fake-tmux.ts'
 import { live as liveProgram } from '../testing/live.ts'
 

@@ -1,7 +1,7 @@
 // The prompt cache and what the next prompt costs in tokens, plus what to do about token usage. Pure; times in ms.
 
-import type { PaceCacheInfo, PaceCacheTtl, PaceWarmMode } from '../types'
-import { formatSeconds, formatTokens } from './format.ts'
+import type { PaceCacheInfo, PaceCacheTtl, PaceWarmMode } from '../../types'
+import { formatSeconds, formatTokens } from '../format.ts'
 
 export type CacheInfo = PaceCacheInfo
 export type CacheTtl = PaceCacheTtl

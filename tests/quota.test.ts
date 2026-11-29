@@ -4,7 +4,7 @@ import type { PaceSample } from '../types'
 import {
   appendSample, asOf, mergeSamples, outlook, paceOf, paceSummary, quotaKeys, quotaName,
   shortName, statusLabel, trajectoryOf, viewOf, viewSummary, windowOf,
-} from '../core/quota.ts'
+} from '../core/pacing/quota.ts'
 import { parseClaudeJson, parseUsage } from '../hooks/usage.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
