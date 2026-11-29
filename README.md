@@ -882,50 +882,40 @@ One hooks module keeps the data and talks to the engine. Everything else is a pu
 clock, so every rule is tested without a live session.
 
 ```
-hooks/register.tsx     the Claude Code adapter, the only module that touches `$`: hooks, commands, state, the store
+hooks/register.tsx     the Claude Code adapter, the only module that touches `$`: hooks, commands, state, the store; split by concern in hooks/mod/
    │  builds a Snapshot: samples, prompts, spend, cache, modes
    ▼
-core/model.ts          what is drawn: each quota's row, the rate against it, advice, $.pace's snapshot
-   ├─ quota.ts         readings, windows, statuses, names
-   ├─ rate.ts          the prompting rate, bars and sparklines
-   ├─ spend.ts         the shared spend, and pacing in dollars an hour
-   └─ cache.ts         the prompt cache's timer and what the next prompt costs
-   ▼
-core/view.ts           every drawing as lines of styled segments: band, status line, pane, window, fleet
-   ├─ chart.ts         braille burn-up charts
-   ├─ hooks/band-client.tsx  the band's animation on the surface's frame clock
-   ├─ timeline.ts      the plan timeline's animation, as frames
-   ├─ hooks/plan-client.tsx  the timeline in a pane, on the surface's frame clock
-   ├─ bin/plan-viewer.ts the timeline as a tmux sidebar, run by Node
-   ├─ bin/viewer.ts    the full-screen window, run by Node in a tmux split or a terminal window
-   ├─ bin/band.ts      the band, or a harness's charts (every live session of it together), live, in any terminal
-   └─ bin/fleet.ts     the fleet full screen: every agent tmux runs, by provider, repo or urgency
-core/host.ts           the feed every host writes, and the fleet: providers side by side
-core/fleet.ts          the fleet across hosts: tmux's agents joined to pace's and ql's feeds, three views, a pick
-core/tmux.ts           tmux as data: the commands pace builds, the listing it parses, an agent's `@brnt_agent` option
-core/viewspec.ts       the key and the place of each view's split, so a view is found again, never opened twice
-core/send.ts           Send work: the form, its keys, and the tmux command that starts the agent
-core/log.ts            the history as an append-only log, a file a day a session, checkpoints kept for good
-core/activity.ts       activity: the log as hourly rows, a question asked of them, the chips that ask it
-core/dims.ts           what views slice by (provider, account, harness, repo, model) and how each is named
-core/chips.ts          chips: rows of choices to click, shared by the views that filter
-core/auto.ts           auto mode's prompts, protocol and questions; core/run.ts is the run's machine
-core/plan.ts           the plan's checklist as steps: done, under way, next
-core/readme.ts         the README as a typed document: validate and render (README.json to README.md, scripts/readme.ts)
-core/alerts.ts         the once-per-window warnings
-core/schema.ts         the one strict validator (TypeBox, vendored) behind every file below; core/paths.ts names the files
-core/planfile.ts       .pace/plan.json and its rules; core/plan/runfile.ts .pace/run.json; core/plan/sealedfile.ts the rules for a file only pace writes
-core/fleetfile.ts      the fleet file's two layers and their merge; adapters/fleet-store.ts reads them
-core/board.ts          the board as pure transitions (agents, tasks, messages, spawns, claims, reaping); core/fleet/boardtools.ts, the board's tools
-core/spawn.ts          whether an agent may be started and how; adapters/spawn.ts and adapters/reap.ts carry it out and end it, on git and tmux
+core/                  pure, in folders from the bottom up: a file imports its own folder, the root and the layers below (testing/core-layers.node-test.ts)
+core/pacing/           quota, rate, spend and cache; model.ts is what is drawn (each quota's row, the advice, $.pace's snapshot)
+    ├─ host.ts         the feed every host writes, and the fleet: providers side by side
+    └─ core/pacing/hosts.ts  the host registry: a row per host, and the lists and types of hosts are its keys
+core/history/          the append-only log, activity, its dimensions and the meter
+core/plan/             .pace/plan.json and its rules (planfile.ts), .pace/run.json (runfile.ts), the policy, the seal, and the readers, patches and conversions of a plan
+core/view/             every drawing as lines of styled segments: band, status line, pane, window, fleet, and the views by name (registry.ts)
+    ├─ chart.ts        braille burn-up charts
+    ├─ timeline.ts     the plan timeline's animation, as frames; hooks/plan-client.tsx draws it in a pane on the surface's frame clock
+    ├─ viewspec.ts     the key and the place of each view's split, so a view is found again, never opened twice
+    ├─ hooks/band-client.tsx  the band's animation on the surface's frame clock
+    ├─ bin/plan-viewer.ts the timeline as a tmux sidebar, run by Node
+    ├─ bin/viewer.ts   the full-screen window, run by Node in a tmux split or a terminal window
+    ├─ bin/band.ts     the band, or a harness's charts (every live session of it together), live, in any terminal
+    └─ bin/fleet.ts    the fleet full screen: every agent tmux runs, by provider, repo or urgency
+core/fleet/            tmux as data, the fleet across hosts (tmux's agents joined to pace's and ql's feeds), Send work, the fleet file's two layers (fleetfile.ts), spawning (spawn.ts)
+    └─ board.ts        the board as pure transitions (agents, tasks, messages, spawns, claims, reaping); boardtools.ts, the board's tools
+core/run/              the run, host-agnostic: core/run/eventrows.ts and toolrows.ts are its two transition tables (advance and tool), moves, goal, ultra and waits what it does between them
+    ├─ core/run/route.ts, core/run/driver.ts  the command bus: a host forwards the raw /pace string, actionOf parses and routes it once, startOf and resumeOf say what a start or a resume comes to
+    └─ core/run/run-host.ts, hostport.ts  the shared run host a host's ports plug into, and the Host port (ADR 0032); hooks/mod/runhost.ts is Claude Code's, adapters/run-host.ts pi's, ACP's and Hermes's
+  format.ts paths.ts schema.ts   at the root, the shared vocabulary: words for numbers once, where each file is, TypeBox
+  api.ts               the one door: no host imports another module of core (adapters/boundary.node-test.ts)
 adapters/board-store.ts the board on disk, under a lock; adapters/board-port.ts and board-wake.ts reach it for the Node hosts
-core/run-host.ts       Claude Code as a run's host; adapters/run-host.ts the same for pi, ACP and Hermes
+adapters/spawn.ts      carries out a spawn, and adapters/reap.ts ends one, on git and tmux; adapters/fleet-store.ts reads the fleet file's layers
+adapters/fsutil.ts     the atomic write, the lock and the JSON read, once, for every Node adapter
 hooks/usage.ts         Claude Code's usage readings: the usage endpoint and ~/.claude.json
 hooks/files.ts         the files pace writes in ~/.claude, shared with the viewer
 adapters/codex/        the Codex adapter: rollout.ts reads the rollout and hook input, hook.ts writes the feed
 adapters/tmux.ts       a view in a tmux split, marked and found again; adapters/fleet.ts reads the fleet's panes and feeds
 bin/pace-acp.ts        pace as an ACP proxy: `pace-acp -- <agent>`; bin/pace-mcp.ts, the tools as an MCP server
-testing/               claude-code/testing's describe, test and expect on Node, and a tmux of a test's own
+testing/               claude-code/testing's describe, test and expect on Node, a tmux of a test's own, and the readers the guards share (imports, hostwords, copies)
 types/index.d.ts       the public contract: stored shapes and $.pace
 ```
 

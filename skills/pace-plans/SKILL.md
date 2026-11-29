@@ -35,7 +35,7 @@ steps:[{id, title, detail, owner:"model"|"user", kind:"work"|"review"|"observe",
 later[], decisions:[{at:"YYYY-MM-DD",text}], revisions:[{at,by:"user"|"model",text}]
 ```
 
-Ids match `^[a-z0-9][a-z0-9-]{0,47}$`. Always make at least one `gate: "goal"`, `when: "last-step"` check for ultra, so pace can end the run itself.
+`run.hosts` limits `agent.host`: a step whose agent names a host outside the list is refused when the plan is read, with the step's path; a step that names no host is unaffected. Ids match `^[a-z0-9][a-z0-9-]{0,47}$`. Always make at least one `gate: "goal"`, `when: "last-step"` check for ultra, so pace can end the run itself.
 
 ## Markdown form
 

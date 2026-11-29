@@ -162,3 +162,40 @@ describe('the checks every change passes', () => {
     }
   })
 })
+
+describe('the audit refactor is said where it is read', () => {
+  test('ADR 0034 says the command bus, the host registry and the guards that hold them, and is in the index', () => {
+    const adr = read('.agents/decisions/0034-command-bus-registry-guards.md')
+    expect(adr).toContain('# 34. One command bus, one host registry, and the guards that hold them')
+    for (const word of ['actionOf', 'goesToModel', 'startOf', 'resumeOf', 'core/run/driver.ts', 'core/run/route.ts', 'core/pacing/hosts.ts', 'FEED_HOSTS', 'AGENT_HOSTS', 'testing/imports.ts', 'testing/hostwords.ts', 'testing/copies.ts', 'scripts/goal-lines.ts']) expect(adr).toContain(word)
+    for (const marker of ['host-word:', 'own-write:', 'own-lock:', 'own-read:', 'own-format:', 'swallowed:']) expect(adr).toContain(marker)
+    expect(read('.agents/decisions/README.md')).toContain('(0034-command-bus-registry-guards.md)')
+  })
+
+  test('the contributors\' guide names the markers a guard takes and ADR 0034', () => {
+    const guide = read('.agents/README.md')
+    for (const marker of ['host-word:', 'own-write:', 'own-lock:', 'own-read:', 'own-format:', 'swallowed:', 'ADR 0034']) expect(guide).toContain(marker)
+  })
+
+  test('the README says how it is built by the new folders: core/run/, the registry, the tables, the one door', () => {
+    const doc = read('README.md')
+    for (const word of ['core/run/driver.ts', 'core/run/eventrows.ts', 'core/pacing/hosts.ts', 'core/plan/', 'core/fleet/', 'core/view/', 'core/api.ts']) expect(doc).toContain(word)
+    expect(doc).not.toContain('core/run-host.ts')
+    expect(doc).not.toContain('core/spawn.ts')
+  })
+
+  test('the changelog says the refactor in one entry: what moved, what is told now, and what behavior moved', () => {
+    const unreleased = read('CHANGELOG.md').split('\n## ')[1]!
+    const entry = unreleased.split('\n- **').find(e => e.startsWith('The code is in folders, behind one door'))
+    expect(entry === undefined).toBe(false)
+    for (const word of ['core/api.ts', 'core/pacing/hosts.ts', 'one command bus', 'eight days', 'timeline', 'told', 'no behavior']) expect(entry!).toContain(word)
+  })
+
+  test('both skills say that the plan\'s run.hosts limits the hosts a step\'s agent may name', () => {
+    for (const skill of ['skills/pace-modes/SKILL.md', 'skills/pace-plans/SKILL.md']) {
+      const text = read(skill)
+      expect(text).toContain('run.hosts')
+      expect(text).toContain('agent.host')
+    }
+  })
+})

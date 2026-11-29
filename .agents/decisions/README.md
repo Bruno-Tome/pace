@@ -50,3 +50,4 @@ Number a new one after the last, and never rewrite an accepted one: supersede it
 - [31. The fleet file and the board](0031-fleet-and-board.md)
 - [32. The Host port](0032-host-port.md)
 - [33. A policy field is used, or it is not there](0033-policy-fields.md)
+- [34. One command bus, one host registry, and the guards that hold them](0034-command-bus-registry-guards.md)

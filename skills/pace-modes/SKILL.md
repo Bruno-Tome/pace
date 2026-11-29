@@ -39,6 +39,7 @@ Ultra also spends quota at the quota's pace: stronger model, more thinking and s
 - The Check is captured when the run starts. Editing the `Check:` line or a plan check changes nothing for that run.
 - Do not claim the goal in prose. A pass of the goal checks at the current plan revision is the only thing that ends an ultra run.
 - A step that is done is never changed; reopen it by adding a step that says why.
+- A plan's `run.hosts` limits the hosts a step's agent may name: a step whose `agent.host` is not in it is refused when the plan is read, with the step's path. A step that names no host is unaffected.
 - Phases of an ultra run: plan (write steps, no production code), work, fanout (subagents per parallel step), integrate (read reports, run the suite, tick what holds, reopen what does not), review (re-read goal against plan; add, split, drop, reorder; log each change under Revisions), verify.
 - Reviews come every `reviewEvery` steps, after a failed check, after a stall, or after `pace_replan`.
 - The last turn (done or blocked) ends with a report: **What got done**, **Why it stopped**, **What needs you** (reason and urgency, most urgent first), **How to do it**, **The plan now**.
