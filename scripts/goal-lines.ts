@@ -1,0 +1,90 @@
+// The goal's own lines (ROADMAP.md, the audit's refactor), proved on the tree and not on the tests: `node scripts/goal-lines.ts [root]` prints each line that fails and exits 1,
+// or prints nothing. scripts/goal-check.sh runs it after the suites; scripts/goal-lines.node-test.ts seeds a violation of each. Plain Node: it reads the files and nothing else.
+//   - no file of core, hooks or adapters is over 600 lines, and no size baseline is left
+//   - no empty catch in core, hooks, adapters or bin, and no baseline of them is left
+//   - writeAtomically, withLock, readJson, writeFeed and the formatters are each defined once, where they belong
+//   - hooks, adapters and bin import no core module but core/api.ts, and no boundary baseline is left
+//   - no host's kind, host or provider is compared to a word outside the registry (core/pacing/hosts.ts)
+//   - the run's advance and tool are transition tables (EVENT_ROWS, TOOL_ROWS), with no switch on an event or a tool where they are looked up
+//   - the Claude mod's run host is core's engineRunHost
+
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+
+const CAP = 600
+const BASELINES = ['testing/size.baseline.json', 'testing/catch-audit.baseline.json', 'adapters/boundary.baseline.json']
+/** Where each helper and formatter lives: its one definition */
+const HOME: Record<string, string> = {
+  writeAtomically: 'adapters/fsutil.ts', withLock: 'adapters/fsutil.ts', readJson: 'adapters/fsutil.ts', writeFeed: 'adapters/log.ts',
+  formatDuration: 'core/format.ts', formatSeconds: 'core/format.ts', formatUsd: 'core/format.ts', formatUsdRough: 'core/format.ts', formatTokens: 'core/format.ts', clockAt: 'core/format.ts',
+}
+const HOSTS = 'claude|codex|pi|acp|hermes|antigravity'
+const COMPARISON = new RegExp(`\\b(?:kind|host|provider|name)\\b\\s*[!=]==?\\s*'(?:${HOSTS})'|'(?:${HOSTS})'\\s*[!=]==?\\s*\\b(?:kind|host|provider)\\b`)
+const REGISTRY = 'core/pacing/hosts.ts'
+
+/** The source files (not tests, not declarations) under the folders of a root */
+function sources(root: string, ...dirs: string[]): string[] {
+  const walk = (dir: string): string[] => {
+    if (!existsSync(join(root, dir))) return []
+    return readdirSync(join(root, dir), { withFileTypes: true }).flatMap(e =>
+      e.isDirectory() ? (e.name === 'node_modules' ? [] : walk(join(dir, e.name)))
+        : /\.tsx?$/.test(e.name) && !e.name.endsWith('.d.ts') && !/\.(node-)?test\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [])
+  }
+  return dirs.flatMap(walk)
+}
+
+export function goalLines(root: string): string[] {
+  const out: string[] = []
+  const text = (f: string) => readFileSync(join(root, f), 'utf8')
+  for (const b of BASELINES) if (existsSync(join(root, b))) out.push(`${b} is still there`)
+
+  for (const f of sources(root, 'core', 'hooks', 'adapters')) {
+    const n = text(f).split('\n').length - 1
+    if (n > CAP) out.push(`${f}: ${n} lines`)
+  }
+
+  for (const f of sources(root, 'core', 'hooks', 'adapters', 'bin')) {
+    const n = [...text(f).matchAll(/\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/g)].length
+    if (n) out.push(`${f}: ${n} empty catch${n === 1 ? '' : 'es'}`)
+  }
+
+  const defined: Record<string, string[]> = Object.fromEntries(Object.keys(HOME).map(k => [k, []]))
+  for (const f of sources(root, 'core', 'hooks', 'adapters', 'bin')) {
+    const t = text(f)
+    for (const name of Object.keys(HOME)) if (new RegExp(`(?:function|const)\\s+${name}\\b`).test(t)) defined[name]!.push(f)
+  }
+  for (const [name, files] of Object.entries(defined)) {
+    if (files.length === 0) out.push(`${name} is defined nowhere`)
+    for (const f of files) if (f !== HOME[name]) out.push(`${name} is defined in ${f}`)
+  }
+
+  for (const f of sources(root, 'hooks', 'adapters', 'bin')) {
+    for (const m of text(f).matchAll(/\bfrom\s+'(\.\.?\/[^']+\.tsx?)'/g)) {
+      const target = join(dirname(f), m[1]!)
+      if (target.startsWith('core/') && target !== 'core/api.ts') out.push(`${f} imports ${target}`)
+    }
+  }
+
+  for (const f of sources(root, 'core', 'hooks', 'adapters', 'bin')) {
+    if (f === REGISTRY) continue
+    text(f).split('\n').forEach((line, i) => { if (COMPARISON.test(line)) out.push(`${f}:${i + 1} compares a host to a word`) })
+  }
+
+  for (const f of ['core/run.ts', 'core/run/eventrows.ts', 'core/run/toolrows.ts'].filter(x => existsSync(join(root, x)))) {
+    if (/switch \((?:e\.kind|call\.tool)\)/.test(text(f))) out.push(`${f} switches on an event or a tool: a table is the run's way`)
+  }
+  for (const [file, table] of [['core/run/eventrows.ts', 'EVENT_ROWS'], ['core/run/toolrows.ts', 'TOOL_ROWS']] as const) {
+    if (!existsSync(join(root, file)) || !text(file).includes(`export const ${table}`)) out.push(`${file} has no ${table}`)
+  }
+
+  if (!existsSync(join(root, 'hooks/mod/runhost.ts')) || !text('hooks/mod/runhost.ts').includes('engineRunHost(')) out.push('hooks/mod/runhost.ts does not build its host with engineRunHost')
+
+  return out
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const root = process.argv[2] ?? join(import.meta.dirname, '..')
+  const failed = goalLines(root)
+  for (const line of failed) console.log(`FAIL: ${line}`)
+  process.exit(failed.length ? 1 : 0)
+}

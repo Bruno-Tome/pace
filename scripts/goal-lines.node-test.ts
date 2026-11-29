@@ -1,0 +1,72 @@
+// The goal's own lines (scripts/goal-lines.ts, which scripts/goal-check.sh runs): each is proved to fail on a tree that breaks it, and none fails on this one. A tree is a copy of
+// core, hooks, adapters, bin and testing in a temporary folder, with one violation seeded. Node-only. Run by Node: `node --test scripts/goal-lines.node-test.ts`.
+
+import { execFileSync } from 'node:child_process'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { describe, expect, test } from '../testing/node.ts'
+import { goalLines } from './goal-lines.ts'
+
+const ROOT = join(import.meta.dirname, '..')
+
+/** A copy of what the lines read, to seed a violation in; removed when the callback ends */
+function inCopy<T>(body: (root: string) => T): T {
+  const root = mkdtempSync(join(tmpdir(), 'pace-goal-'))
+  try {
+    for (const d of ['core', 'hooks', 'adapters', 'bin', 'testing']) cpSync(join(ROOT, d), join(root, d), { recursive: true })
+    return body(root)
+  } finally { rmSync(root, { recursive: true, force: true }) }
+}
+const put = (root: string, file: string, text: string) => { mkdirSync(join(root, file, '..'), { recursive: true }); writeFileSync(join(root, file), text) }
+const lines = (root: string) => goalLines(root).join('\n')
+
+describe('the goal\'s lines', () => {
+  test('none fails on this tree', () => {
+    expect(goalLines(ROOT)).toEqual([])
+  })
+
+  test('a file of core, hooks or adapters over 600 lines fails, and so does a size baseline left behind', () => {
+    inCopy(r => { put(r, 'core/big.ts', 'export const x = 1\n'.repeat(601)); expect(lines(r)).toContain('core/big.ts: 601 lines') })
+    inCopy(r => { put(r, 'testing/size.baseline.json', '{}'); expect(lines(r)).toContain('testing/size.baseline.json is still there') })
+  })
+
+  test('an empty catch fails, and so does an empty-catch baseline left behind', () => {
+    inCopy(r => { put(r, 'bin/quiet.ts', 'try { run() } catch {}\n'); expect(lines(r)).toContain('bin/quiet.ts: 1 empty catch') })
+    inCopy(r => { put(r, 'testing/catch-audit.baseline.json', '{}'); expect(lines(r)).toContain('testing/catch-audit.baseline.json is still there') })
+  })
+
+  test('a second definition of a helper or a formatter fails', () => {
+    for (const name of ['writeAtomically', 'withLock', 'readJson', 'writeFeed', 'formatDuration', 'formatSeconds', 'formatUsd', 'formatUsdRough', 'formatTokens', 'clockAt']) {
+      inCopy(r => { put(r, 'hooks/copy.ts', `export function ${name}() {}\n`); expect(lines(r)).toContain(`${name} is defined in hooks/copy.ts`) })
+    }
+  })
+
+  test('a helper no one defines fails too', () => {
+    inCopy(r => { rmSync(join(r, 'adapters/fsutil.ts')); expect(lines(r)).toContain('writeAtomically is defined nowhere') })
+  })
+
+  test('an import of a core module but core/api.ts from hooks, adapters or bin fails, and a boundary baseline left behind', () => {
+    inCopy(r => { put(r, 'adapters/peek.ts', "import { x } from '../core/format.ts'\n"); expect(lines(r)).toContain("adapters/peek.ts imports core/format.ts") })
+    inCopy(r => { put(r, 'adapters/boundary.baseline.json', '[]'); expect(lines(r)).toContain('adapters/boundary.baseline.json is still there') })
+  })
+
+  test('a host\'s kind compared to a word outside the registry fails', () => {
+    inCopy(r => { put(r, 'bin/peek.ts', "export const isCodex = (host: string) => host === 'codex'\n"); expect(lines(r)).toContain('bin/peek.ts:1 compares a host to a word') })
+  })
+
+  test('a switch on an event\'s kind or a tool\'s name in the run fails, and so does a missing table', () => {
+    inCopy(r => { writeFileSync(join(r, 'core/run.ts'), readFileSync(join(r, 'core/run.ts'), 'utf8') + 'export function f(e: { kind: string }) { switch (e.kind) { default: return 1 } }\n'); expect(lines(r)).toContain('core/run.ts switches on an event or a tool: a table is the run\'s way') })
+    inCopy(r => { writeFileSync(join(r, 'core/run/eventrows.ts'), readFileSync(join(r, 'core/run/eventrows.ts'), 'utf8').replace('EVENT_ROWS', 'ROWS')); expect(lines(r)).toContain('core/run/eventrows.ts has no EVENT_ROWS') })
+  })
+
+  test('the Claude mod\'s run host not built on engineRunHost fails', () => {
+    inCopy(r => { writeFileSync(join(r, 'hooks/mod/runhost.ts'), readFileSync(join(r, 'hooks/mod/runhost.ts'), 'utf8').replaceAll('engineRunHost(', 'ownHost(')); expect(lines(r)).toContain('hooks/mod/runhost.ts does not build its host with engineRunHost') })
+  })
+
+  test('the script runs the lines (alone, with GOAL_LINES_ONLY) and says PASS on this tree', () => {
+    const out = execFileSync('sh', ['scripts/goal-check.sh'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, GOAL_LINES_ONLY: '1' } })
+    expect(out.trim().split('\n').at(-1)).toBe('PASS')
+  })
+})
