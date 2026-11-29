@@ -1,0 +1,8 @@
+[
+  "core/fleet/boardtools.ts imports core/run/tools.ts",
+  "core/fleet/boardtools.ts imports core/run/waits.ts",
+  "core/plan/planconvert.ts imports core/run.ts",
+  "core/plan/planpatch.ts imports core/run/tools.ts",
+  "core/plan/planread.ts imports core/fleet/tmux.ts",
+  "core/plan/planread.ts imports core/run/tools.ts"
+]

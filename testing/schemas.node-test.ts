@@ -22,7 +22,8 @@ describe('the schemas of core/', () => {
   })
 
   test('every schema a module of core/ exports has every object closed', async () => {
-    const files = readdirSync(CORE).filter(f => f.endsWith('.ts') && !/\.(node-)?test\.ts$/.test(f))
+    const listed = (dir: string): string[] => readdirSync(join(CORE, dir), { withFileTypes: true }).flatMap(e => e.isDirectory() ? listed(join(dir, e.name)) : e.name.endsWith('.ts') && !/\.(node-)?test\.ts$/.test(e.name) ? [join(dir, e.name)] : [])
+    const files = listed('')
     expect(files.length).toBeGreaterThan(30)
     const open: string[] = []
     for (const file of files) open.push(...openIn(await import(join(CORE, file))).map(o => 'core/' + file + ' ' + o))

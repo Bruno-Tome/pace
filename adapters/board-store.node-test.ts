@@ -283,7 +283,7 @@ describe('processes writing at once', () => {
     const EACH = 25
     const script = (who: number) => `
       import { updateBoard } from ${JSON.stringify(join(import.meta.dirname, 'board-store.ts'))}
-      import { say } from ${JSON.stringify(join(import.meta.dirname, '..', 'core', 'board.ts'))}
+      import { say } from ${JSON.stringify(join(import.meta.dirname, '..', 'core', 'fleet', 'board.ts'))}
       for (let i = 0; i < ${EACH}; i++) {
         const r = updateBoard(${JSON.stringify(main)}, b => say(b, { at: 1, from: null, to: 'all', kind: 'note', body: '${who}:' + i }))
         if (!r.ok) { console.error(r.error); process.exit(1) }
@@ -318,7 +318,7 @@ describe('processes claiming at once', () => {
     const task = (made as unknown as { id: string }).id
     const script = (agent: string) => `
       import { updateBoard } from ${JSON.stringify(join(import.meta.dirname, 'board-store.ts'))}
-      import { claim } from ${JSON.stringify(join(import.meta.dirname, '..', 'core', 'board.ts'))}
+      import { claim } from ${JSON.stringify(join(import.meta.dirname, '..', 'core', 'fleet', 'board.ts'))}
       let won = 0
       for (let i = 0; i < 20; i++) {
         const r = updateBoard(${JSON.stringify(main)}, b => claim(b, { at: 3 + i, agent: '${agent}', task: '${task}' }))

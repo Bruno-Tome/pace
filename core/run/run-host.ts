@@ -2,8 +2,12 @@
 // uses, so it is tested with fakes and the hooks pass the real one. A prompt goes out once the hook that asked has returned, one at a time (a newer one replaces it
 // and a recall takes it back); a timer, a probe or the Check that finishes comes back as an event through `dispatch`. No Node here: the engine's clock does the timing.
 
-import type { BoardReading, Effect, Run, RunEvent, RunHost, Timer, ToolResult, WaitItem } from '../api.ts'
-import { boardtools, checkOfRun, describeItem, endsAtMax, probeOf, readProbe, type Reading } from '../api.ts'
+import type { Effect, Run, RunEvent, Timer } from '../run.ts'
+import { checkOfRun } from '../run.ts'
+import * as boardtools from '../fleet/boardtools.ts'
+import type { RunHost } from './runner.ts'
+import type { ToolResult } from './tools.ts'
+import { describeItem, endsAtMax, probeOf, readProbe, type BoardReading, type Reading, type WaitItem } from './waits.ts'
 import type { Check } from '../checks.ts'
 import { isJsonPlan } from '../paths.ts'
 import { patchPlan, planState, runFileOf, tickPlan, type PlanIO, type PlanState, type Ticker } from '../plan/planread.ts'

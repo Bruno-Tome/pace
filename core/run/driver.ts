@@ -4,7 +4,7 @@
 // with its run file). Pure over the ports it is given.
 
 import type { PaceAuto, PaceUltra } from '../../types'
-import type { PaceAction } from '../api.ts'
+import type { PaceAction } from './route.ts'
 import { ignoreText } from './auto.ts'
 import { startingGear } from '../pacing/gearing.ts'
 import type { Ladder } from '../pacing/gears.ts'
