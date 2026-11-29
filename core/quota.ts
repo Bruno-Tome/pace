@@ -2,6 +2,7 @@
 // readings themselves (built, kept, merged). Pure; times are ms timestamps, window lengths seconds.
 
 import type { PaceReading, PaceSample, PaceSnapshot } from '../types'
+import { clockAt, formatDuration } from './format.ts'
 
 export type { PaceReading, PaceSample }
 
@@ -364,23 +365,3 @@ export function mergeSamples(a: readonly PaceSample[], b: readonly PaceSample[])
 // Words for times
 // ----------------------------------------------------------------------
 
-/** `1d 21h`, `1h 30m`, `52m`: whole units, cut rather than rounded */
-export function formatDuration(seconds: number): string {
-  const s = Math.trunc(Math.abs(seconds))
-  const d = Math.floor(s / 86400)
-  const h = Math.floor((s % 86400) / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  if (d) return h ? `${d}d ${h}h` : `${d}d`
-  if (h) return m ? `${h}h ${m}m` : `${h}h`
-  // Under a minute: "0m" would read as already
-  return m ? `${m}m` : '<1m'
-}
-
-const pad = (n: number) => String(n).padStart(2, '0')
-
-/** `14:05`, or `Tue 14:05` a day or more away */
-export function clockAt(at: number, withDay: boolean): string {
-  const d = new Date(at)
-  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`
-  return withDay ? `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]} ${hm}` : hm
-}

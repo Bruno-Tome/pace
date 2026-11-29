@@ -3,7 +3,7 @@
 import type { PaceAuto, PaceRun } from '../../types'
 import { seenChecks } from '../checks.ts'
 import type { Step } from '../plan.ts'
-import * as Q from '../quota.ts'
+import { clockAt } from '../format.ts'
 import { type Line, type Seg, pctOf, width, wrapSegs } from './shared.ts'
 
 // ----------------------------------------------------------------------
@@ -28,8 +28,8 @@ const NO_STEPS = 'No checklist in this plan yet: write its steps as - [ ] items 
 function runText(a: PaceAuto | null, now: number): Seg {
   if (!a) return { t: 'auto mode off', dim: true }
   if (a.paused) return { t: `paused · ${a.why ?? '/pace auto resume picks it back up'}`, color: 'warning' }
-  if (a.heldUntil != null) return { t: `holding until ${Q.clockAt(a.heldUntil, a.heldUntil - now >= 86400_000)} · ${a.why ?? ''}`, color: 'warning' }
-  if (a.waitingUntil != null) return { t: `${a.why ?? 'Waiting'} · until ${Q.clockAt(a.waitingUntil, false)}`, color: 'subtle' }
+  if (a.heldUntil != null) return { t: `holding until ${clockAt(a.heldUntil, a.heldUntil - now >= 86400_000)} · ${a.why ?? ''}`, color: 'warning' }
+  if (a.waitingUntil != null) return { t: `${a.why ?? 'Waiting'} · until ${clockAt(a.waitingUntil, false)}`, color: 'subtle' }
   return { t: `turn ${a.turns} of ${a.max}`, color: 'success' }
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceAuto, PaceGear, PaceUltra } from '../types'
 import type { Step } from '../core/plan.ts'
-import { clockAt } from '../core/quota.ts'
+import { clockAt } from '../core/format.ts'
 import { idle } from '../core/run.ts'
 import { statusText } from '../core/status.ts'
 

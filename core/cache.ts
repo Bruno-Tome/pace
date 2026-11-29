@@ -1,6 +1,7 @@
 // The prompt cache and what the next prompt costs in tokens, plus what to do about token usage. Pure; times in ms.
 
 import type { PaceCacheInfo, PaceCacheTtl, PaceWarmMode } from '../types'
+import { formatSeconds, formatTokens } from './format.ts'
 
 export type CacheInfo = PaceCacheInfo
 export type CacheTtl = PaceCacheTtl
@@ -47,20 +48,6 @@ export function priceOf(prices: readonly number[]): number | null {
   const sorted = [...prices].sort((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)
   return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2
-}
-
-/** `$0.03`, `$1.20`, `<$0.01` */
-export function formatUsd(usd: number): string {
-  if (usd <= 0) return '$0.00'
-  if (usd < 0.005) return '<$0.01'
-  return `$${usd.toFixed(2)}`
-}
-
-export function formatTokens(n: number): string {
-  // From 999.5k up, thousands would round to "1000k"
-  if (n >= 999_500) return `${Number((n / 1_000_000).toFixed(1))}M`
-  if (n >= 1000) return `${Math.round(n / 1000)}k`
-  return String(n)
 }
 
 export type Suggestion = { level: 'urgent' | 'warn' | 'info'; short: string; text: string }
@@ -113,7 +100,7 @@ export function suggestions(i: SuggestionInput): Suggestion[] {
     out.push({ level: 'urgent', short: 'batch prompts', text: `Batch asks into fewer, fuller prompts: ${i.fast.name} runs out before it resets at this rate.${budget}` })
   }
   if (i.burst) {
-    const when = i.burst.emptyIn != null ? ` runs out in ${formatDuration(i.burst.emptyIn)}` : ' would run out before it resets'
+    const when = i.burst.emptyIn != null ? ` runs out in ${formatSeconds(i.burst.emptyIn)}` : ' would run out before it resets'
     out.push({ level: 'info', short: 'burst', text: `Burst: if this pace keeps up, ${i.burst.name}${when}. Fine for a short run; ease off if it keeps going.` })
   }
   if (i.contextPercent != null && i.contextPercent >= 60) {
@@ -149,14 +136,5 @@ export function warmAction(i: WarmInput): Exclude<WarmMode, 'off'> | null {
   if (i.mode === 'off' || !c || i.working || c.tokens < WORTH || i.lastFor === c.at || i.actions >= WARM_CAP[i.mode]) return null
   const left = cacheLeft(c, i.now)
   return left > 0 && left <= Math.min(600, ttlSeconds(c.ttl) / 2) ? i.mode : null
-}
-
-/** `2h 5m`, `52m`, `40s`: a short duration */
-function formatDuration(seconds: number): string {
-  const s = Math.max(0, Math.round(seconds))
-  if (s < 60) return `${s}s`
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  return h ? `${h}h ${m}m` : `${m}m`
 }
 

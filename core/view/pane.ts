@@ -1,10 +1,11 @@
 // The charts pane: a chart and the figures under it, laid out for its width and height. Pure; times in ms.
 
 import type { PacePrefs } from '../../types'
-import { cacheLeft, formatTokens, formatUsd, nextCost, ttlSeconds } from '../cache.ts'
+import { cacheLeft, nextCost, ttlSeconds } from '../cache.ts'
 import { chart, chartSvg } from '../chart.ts'
 import { adviceOf, ratedOf, rowsOf, verdictOf, worstOf, type Row, type Snapshot } from '../model.ts'
 import * as Q from '../quota.ts'
+import { formatDuration, formatTokens, formatUsd } from '../format.ts'
 import { budgetText, buckets, rateText, scoreText, sparkline } from '../rate.ts'
 import { sessionsOf, usdPerPrompt } from '../spend.ts'
 import { CELL_PX, CSS, LAYER_COLOR, type Line, MIN, STATUS_COLOR, SUGGESTION_COLOR, type Seg, cacheLine, compact, landingText, levelLook, pctOf, quotaColor, wrapSegs } from './shared.ts'
@@ -95,7 +96,7 @@ export function quotaBlock(s: Snapshot, row: Row, o: PaneLayout): Line[] {
   const status = p.status
   const fc = Q.outlook(p)
   return [
-    [head, { t: `  resets in ${Q.formatDuration(p.resetIn)}`, dim: true }],
+    [head, { t: `  resets in ${formatDuration(p.resetIn)}`, dim: true }],
     ...chartLines(s, row, p, o.chartWidth, o.chartHeight(row), o.svg),
     [
       { t: `${pctOf(p.used)}%`, bold: true, color: STATUS_COLOR[status] },
@@ -169,8 +170,8 @@ export function restLines(s: Snapshot, now: number, o: PaneLayout): Line[] {
     if ((v.level === 'fast' || v.level === 'burst') && v.emptyIn != null && v.resetIn != null) {
       const slow = budgetText(v) ? ` Slow to ≤${budgetText(v)}` : ''
       return v.level === 'fast'
-        ? `At ${scoreText(v)} ${name} runs out in ${Q.formatDuration(v.emptyIn)}, ${Q.formatDuration(v.resetIn - v.emptyIn)} before it resets, and it is already over pace.${slow}.`
-        : `A burst: at ${scoreText(v)} ${name} would run out in ${Q.formatDuration(v.emptyIn)}, though its average is on pace. Fine for a short run.${slow ? `${slow} if it keeps up.` : ''}`
+        ? `At ${scoreText(v)} ${name} runs out in ${formatDuration(v.emptyIn)}, ${formatDuration(v.resetIn - v.emptyIn)} before it resets, and it is already over pace.${slow}.`
+        : `A burst: at ${scoreText(v)} ${name} would run out in ${formatDuration(v.emptyIn)}, though its average is on pace. Fine for a short run.${slow ? `${slow} if it keeps up.` : ''}`
     }
     if (v.level === 'fast') return `${Name} is ahead of the clock: ease off until it falls back under pace.`
     if (v.level === 'brisk' && budgetText(v)) return `Close to the budget of ${budgetText(v)} for ${name}.`
@@ -191,7 +192,7 @@ export function restLines(s: Snapshot, now: number, o: PaneLayout): Line[] {
       const barWidth = Math.max(10, Math.min(40, o.cols - 34))
       out.push(...wrapSegs([
         ...cacheLine(c, now, 5, barWidth, false).map(x => ({ ...x, whole: true })),
-        { t: left ? ` left of ${c.ttl}` : ` · lapsed ${Q.formatDuration((now - c.at) / 1000 - ttlSeconds(c.ttl))} ago`, dim: true },
+        { t: left ? ` left of ${c.ttl}` : ` · lapsed ${formatDuration((now - c.at) / 1000 - ttlSeconds(c.ttl))} ago`, dim: true },
       ], o.cols))
       const usd = (tokens: number) => (s.price != null ? ` (${formatUsd(tokens * s.price)})` : '')
       out.push(...wrapSegs([{ t: `context ${size} · next prompt ≈${formatTokens(cost.warm)} tk${usd(cost.warm)} warm, ≈${formatTokens(cost.cold)}${usd(cost.cold)} cold (${Math.round(cost.cold / Math.max(1, cost.warm))}×)`, dim: true }], o.cols))

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceQuota, PaceSnapshot } from '../types'
 import * as throttle from '../core/throttle.ts'
-import { clockAt, formatDuration } from '../core/quota.ts'
+import { clockAt, formatDuration } from '../core/format.ts'
 import type { Bounds } from '../core/gears.ts'
 import { coldAt, headroomOf, roomOf } from '../core/throttle.ts'
 

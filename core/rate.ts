@@ -3,6 +3,7 @@
 // Pure functions; never touches `$`. Times are ms timestamps.
 
 import type { PaceRateLevel, PaceReading } from '../types'
+import { formatUsdRough } from './format.ts'
 
 const MIN = 60_000
 
@@ -85,18 +86,17 @@ export const pctBudget = (reading: PaceReading | undefined, resetIn: number | nu
 export const pctAt = (reading: PaceReading | undefined, pctPerHour: number | null, resetIn: number | null) =>
   reading && pctPerHour != null && resetIn != null ? reading.percent + pctPerHour * (resetIn / 3600) : null
 
-const usd = (n: number) => `$${n >= 10 ? Math.round(n) : n.toFixed(1)}`
 const pct = (n: number) => `${n >= 10 ? Math.round(n) : n >= 1 ? n.toFixed(1) : n.toFixed(2)}%`
 
 /** The rate scored against its own quota, points of it an hour; `—%/h` until it has a cost */
 export const scoreText = (v: RateVerdict) => `${v.pctPerHour != null ? pct(v.pctPerHour) : '—%'}/h`
 
 /** The rate as said: dollars an hour where it is judged in dollars, else prompts an hour; shared by every quota */
-export const rateText = (v: RateVerdict) => (v.usdPerHour != null ? `${usd(v.usdPerHour)}/h` : `${v.perHour}/h`)
+export const rateText = (v: RateVerdict) => (v.usdPerHour != null ? `${formatUsdRough(v.usdPerHour)}/h` : `${v.perHour}/h`)
 
 /** The rate that lands at 100% on reset, said the same way; null where unknown */
 export function budgetText(v: RateVerdict): string | null {
-  if (v.usdPerHour != null) return v.usdBudgetPerHour != null ? `${usd(v.usdBudgetPerHour)}/h` : null
+  if (v.usdPerHour != null) return v.usdBudgetPerHour != null ? `${formatUsdRough(v.usdBudgetPerHour)}/h` : null
   return v.budgetPerHour != null ? `${Math.floor(v.budgetPerHour)} prompts/h` : null
 }
 

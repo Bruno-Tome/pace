@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { formatTokens, formatUsd } from '../core/cache.ts'
-import { clockAt, formatDuration } from '../core/quota.ts'
+import { clockAt, formatDuration, formatSeconds, formatTokens, formatUsd, formatUsdRough } from '../core/format.ts'
 
 describe('durations', () => {
   test('in the two largest units, a zero second unit left out', () => {
@@ -56,5 +55,28 @@ describe('dollars', () => {
 
   test('nothing spent reads as nothing, not as under a cent', () => {
     expect(formatUsd(0)).toBe('$0.00')
+  })
+})
+
+describe('durations with seconds', () => {
+  test('seconds under a minute, minutes, then hours and minutes, rounded', () => {
+    expect(formatSeconds(0)).toBe('0s')
+    expect(formatSeconds(40)).toBe('40s')
+    expect(formatSeconds(52 * 60)).toBe('52m')
+    expect(formatSeconds(125 * 60)).toBe('2h 5m')
+    expect(formatSeconds(2 * 3600)).toBe('2h 0m')
+  })
+
+  test('a negative span reads as zero', () => {
+    expect(formatSeconds(-5)).toBe('0s')
+  })
+})
+
+describe('dollars, rough', () => {
+  test('one decimal under ten, whole from ten up', () => {
+    expect(formatUsdRough(0.04)).toBe('$0.0')
+    expect(formatUsdRough(1.26)).toBe('$1.3')
+    expect(formatUsdRough(9.94)).toBe('$9.9')
+    expect(formatUsdRough(10.4)).toBe('$10')
   })
 })

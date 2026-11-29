@@ -2,11 +2,10 @@
 // id tied to its quota's window, so it is said once per window across every session. Pure; times in ms.
 
 import type { PaceQuota, PaceSnapshot } from '../types'
-import { clockAt, formatDuration, theName } from './quota.ts'
+import { clockAt, formatDuration, formatUsdRough } from './format.ts'
+import { theName } from './quota.ts'
 
 export type Alert = { id: string; level: 'warn' | 'urgent'; text: string }
-
-const usd = (n: number) => `$${n >= 10 ? Math.round(n) : n.toFixed(1)}`
 
 function quotaAlerts(q: PaceQuota, now: number): Alert[] {
   if (q.percent == null || q.resetsAt == null) return []
@@ -18,7 +17,7 @@ function quotaAlerts(q: PaceQuota, now: number): Alert[] {
   if (q.status === 'gassedOut') {
     out.push({ id: id('out'), level: 'urgent', text: `Gassed out: ${q.name} is spent until ${clockAt(q.resetsAt, q.resetsAt - now >= 86400_000)}. Prompts fail until then.` })
   } else if (q.rate.level === 'fast' && q.rate.emptyIn != null) {
-    const rate = q.rate.usdPerHour != null ? usd(q.rate.usdPerHour) : `${q.rate.promptsPerHour} prompts`
+    const rate = q.rate.usdPerHour != null ? formatUsdRough(q.rate.usdPerHour) : `${q.rate.promptsPerHour} prompts`
     const before = formatDuration((q.resetsAt - now) / 1000 - q.rate.emptyIn)
     out.push({ id: id('fast'), level: 'urgent', text: `At ${rate}/h ${theName(q.name)} gasses out in ${formatDuration(q.rate.emptyIn)}, ${before} before it resets.` })
   }

@@ -2,7 +2,7 @@
 // stands, which to start, which to stop, which result stands, and whether the goal's checks are all passed. Pure; times in ms.
 
 import type { PaceCheckResult, PaceCheckRun, PaceCheckState } from '../types'
-import { formatDuration } from './quota.ts'
+import { formatDuration } from './format.ts'
 
 /** The most minutes a Check may run */
 export const MAX_TIMEOUT_MINUTES = 60

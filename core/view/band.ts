@@ -3,6 +3,7 @@
 import type { PaceAuto } from '../../types'
 import { adviceOf, bandRows, ratedOf, rowsOf, verdictOf, type Snapshot } from '../model.ts'
 import * as Q from '../quota.ts'
+import { clockAt } from '../format.ts'
 import { spentWindows } from '../estimate.ts'
 import { usdPerHour } from '../spend.ts'
 import { gearText, notchName } from '../gearing.ts'
@@ -70,7 +71,7 @@ export function modesLine(s: Snapshot, now: number, extra: readonly Seg[] = [], 
   if (a?.paused) return [{ t: `${mode.padEnd(5)} ⏸ paused`, color: 'warning', bold: true }, { t: ` · ${a.plan}`, dim: true }, ...ignoring, ...extra, hint(`${mode} resume`, '[a] resume')]
   if (a?.heldUntil != null) {
     return [
-      { t: `${mode.padEnd(5)} ⏸ held until ${Q.clockAt(a.heldUntil, a.heldUntil - now >= 86400_000)}`, color: 'warning', bold: true },
+      { t: `${mode.padEnd(5)} ⏸ held until ${clockAt(a.heldUntil, a.heldUntil - now >= 86400_000)}`, color: 'warning', bold: true },
       { t: ` · ${a.why ?? ''}`, dim: true },
       ...ignoring,
       ...extra,

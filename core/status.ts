@@ -4,7 +4,7 @@ import type { PaceAuto } from '../types'
 import { seenChecks } from './checks.ts'
 import { gearText } from './gearing.ts'
 import type { Step } from './plan.ts'
-import { clockAt } from './quota.ts'
+import { clockAt } from './format.ts'
 
 /** A step in a few words: its first sentence, cut to 70 characters with an ellipsis */
 function stepWords(text: string): string {
@@ -27,9 +27,6 @@ function progressText(steps: readonly Step[] | undefined): string[] {
  * the turn, ultra pace's phase and gear, burst and the weeks the run ignores, and the command to resume or stop it. With
  * no run, how to start one. A run with gears of its own (pi, ACP) is ultra pace.
  */
-/** A moment as the run's messages say it: the clock, with the day when it is a day or more away */
-export const clockOf = (t: number, withDay: boolean): string => clockAt(t, withDay)
-
 /** The plan's steps as the run last saw them, for a host that reads no plan file of its own: those done, then the one under way, then the rest */
 function stepsOfRun(r: PaceAuto['run']): readonly Step[] | undefined {
   if (!r?.total) return undefined

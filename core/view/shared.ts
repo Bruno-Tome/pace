@@ -1,10 +1,11 @@
 // Shared by every view: a styled segment, a line, the colours and the pieces of a quota row. Pure; times in ms.
 
 import type { PaceCacheInfo } from '../../types'
-import { cacheLeft, formatTokens, formatUsd, nextCost, ttlSeconds, type Suggestion } from '../cache.ts'
+import { cacheLeft, nextCost, ttlSeconds, type Suggestion } from '../cache.ts'
 import { type Layer } from '../chart.ts'
 import { isFable, type Row } from '../model.ts'
 import * as Q from '../quota.ts'
+import { formatDuration, formatTokens, formatUsd } from '../format.ts'
 import { bar, type Cell, type RateVerdict } from '../rate.ts'
 
 export const MIN = 60_000
@@ -20,7 +21,7 @@ export type Seg = { t: string; color?: string; dim?: boolean; bold?: boolean; ba
 export type Drawing = { source: string; alt: string; height: number }
 export type Line = Seg[]
 
-export const compact = (seconds: number) => Q.formatDuration(seconds).replace(/ /g, '')
+export const compact = (seconds: number) => formatDuration(seconds).replace(/ /g, '')
 export const pctOf = (x: number) => Math.round(x * 100)
 /** A quota's use as text, `~` before it when the host estimated it from its spend */
 export const usedOf = (row: Row, used: number) => `${row.reading?.estimated ? '~' : ''}${pctOf(used)}%`

@@ -4,7 +4,7 @@ import type { PaceWarmMode } from '../../types'
 import type { Step } from '../plan.ts'
 import { runsOut } from '../throttle.ts'
 import { rowsOf, snapshotOf, type Row, type Snapshot } from '../model.ts'
-import * as Q from '../quota.ts'
+import { clockAt } from '../format.ts'
 import { gearText } from '../gearing.ts'
 import { type Hit, type Line, MIN, type Seg, compact, toAnsi, width, wrapSegs } from './shared.ts'
 import { planLines } from './plan.ts'
@@ -167,7 +167,7 @@ function modesBlock(f: Feed, now: number, cols: number): Line[] {
   if (!a) return out
   const u = a.ultra
   const where: Seg = a.paused ? { t: '⏸ paused · ', color: 'warning', bold: true }
-    : a.heldUntil != null ? { t: `⏸ held until ${Q.clockAt(a.heldUntil, a.heldUntil - now >= 86400_000)} · `, color: 'warning', bold: true }
+    : a.heldUntil != null ? { t: `⏸ held until ${clockAt(a.heldUntil, a.heldUntil - now >= 86400_000)} · `, color: 'warning', bold: true }
     : { t: '▶ ', color: 'success', bold: true }
   const turn: Seg = { t: `${a.plan} · turn ${a.turns}/${a.max}${a.burst ? ' · burst' : ''}${a.why && a.heldUntil != null ? ` · ${a.why}` : ''}`, dim: true }
   out.push(...wrapSegs([label(u ? 'ultra pace' : 'auto mode'), where, turn], cols))
