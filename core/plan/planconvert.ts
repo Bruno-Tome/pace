@@ -3,6 +3,7 @@
 // plan file has no place for is listed, never dropped, and converting what was rendered gives the same plan. Pure; times in ms.
 
 import { sha256Hex } from '../pacing/account.ts'
+import { DEFAULT_HOST } from '../pacing/hosts.ts'
 import { AUTO_TURNS, ULTRA_TURNS } from '../command.ts'
 import { checksOf, goalOf, neverAutoAnswerOf } from '../plan.ts'
 import { PLAN_FILE, RUN_FILE } from '../paths.ts'
@@ -76,7 +77,7 @@ const policyFor = (mode: 'auto' | 'ultra'): Plan['run'] => ({
   burst: false,
   ignoreWeeks: [],
   git: { commit: 'per-step', push: 'never' },
-  hosts: ['claude'],
+  hosts: [DEFAULT_HOST],
 })
 
 type Item = { at: number; indent: number; done: boolean; raw: string; section: string | null; end: number }

@@ -76,6 +76,28 @@ describe('the goal\'s lines', () => {
     })
   })
 
+  test('a host compared to a word outside the registry fails whatever the name it is held in, and so does a list of hosts', () => {
+    const seeded: [file: string, text: string, line: string][] = [
+      ['adapters/q.ts', "export const ttl = (q: string) => (q === 'claude' ? '5m' : '1h')\n", 'adapters/q.ts:1 compares a host to a word'],
+      ['core/app.ts', 'export const h = (app: string) => (app !== "hermes" ? 1 : 2)\n', 'core/app.ts:1 compares a host to a word'],
+      ['hooks/rev.ts', "export const h = (key: string) => 'pi' === key\n", 'hooks/rev.ts:1 compares a host to a word'],
+      ['adapters/sw.ts', "export const f = (k: string) => { switch (k) {\n  case 'acp': return 1\n  default: return 2 } }\n", 'adapters/sw.ts:2 compares a host to a word'],
+      ['core/arr.ts', "export const A = ['claude', 'codex', 'pi']\n", 'core/arr.ts:1 lists hosts outside the registry'],
+      ['core/union.ts', "export type H = 'claude' | 'codex' | 'antigravity'\n", 'core/union.ts:1 lists hosts outside the registry'],
+      ['scripts/one.ts', 'const Host = oneOf("claude", "codex", "pi", "acp")\n', 'scripts/one.ts:1 lists hosts outside the registry'],
+    ]
+    for (const [file, text, line] of seeded) inCopy(r => { put(r, file, text); expect(goalLines(r)).toContain(line) })
+  })
+
+  test('a host named in data, a pair, and a line the code says is a host\'s own are not violations', () => {
+    inCopy(r => {
+      put(r, 'adapters/data.ts', "export const feed = { host: 'codex', provider: 'codex' }\nexport const QUOTA_OF = { anthropic: 'claude', 'openai-codex': 'codex' }\n")
+      put(r, 'bin/bridge.ts', "// host-word: Hermes names a ChatGPT credential codex:<account>, and the bridge to Codex's own auth file is Hermes's logic\nif (q === 'codex' && acct) go()\nif (q === 'claude') go() // host-word: the same, said on the line\n")
+      expect(goalLines(r)).toEqual([])
+    })
+    inCopy(r => { put(r, 'bin/bridge.ts', "// a comment that says no marker\nif (q === 'codex') go()\n"); expect(goalLines(r)).toContain('bin/bridge.ts:2 compares a host to a word') })
+  })
+
   test('a host\'s kind compared to a word outside the registry fails', () => {
     inCopy(r => { put(r, 'bin/peek.ts', "export const isCodex = (host: string) => host === 'codex'\n"); expect(lines(r)).toContain('bin/peek.ts:1 compares a host to a word') })
   })

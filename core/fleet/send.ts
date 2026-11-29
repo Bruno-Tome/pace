@@ -3,11 +3,12 @@
 
 import { oneOf, type ChipRow } from '../chips.ts'
 import { PROVIDER_NAME, type PaceProvider } from '../pacing/host.ts'
+import { DEFAULT_HOST, SEND_HOSTS, sendArgvOf, type SendHost } from '../pacing/hosts.ts'
 import { windowCommand } from './tmux.ts'
 import { chipLines, type Hit, type Line } from '../view.ts'
 
 /** The hosts Send work can start */
-export type SendHost = Extract<PaceProvider, 'claude' | 'codex'>
+export type { SendHost }
 
 /** What the form offers: the host picked first, and the folders to pick from */
 export type SendForm = { recommended: SendHost; folders: string[] }
@@ -15,7 +16,7 @@ export type SendForm = { recommended: SendHost; folders: string[] }
 /** The fleet as the form reads it: the provider recommended, and the folders its agents work in */
 type FleetNow = { recommended: { provider: PaceProvider } | null; agents: readonly { cwd: string | null }[] }
 
-const hostOf = (v: unknown): SendHost => (v === 'codex' ? 'codex' : 'claude')
+const hostOf = (v: unknown): SendHost => SEND_HOSTS.find(h => h === v) ?? DEFAULT_HOST
 
 /**
  * The form, following the fleet live: the host recommended now (one Send work cannot start falls back to Claude), the folders the agents work in now, else home
@@ -28,9 +29,8 @@ export function sendForm(fleet: FleetNow, home: string): SendForm {
 /** The `@pace_view` key of Send work's pane: one for every session, so a second press finds it open */
 export const SEND_VIEW = 'send'
 
-/** The hosts Send work can start, and how each starts */
-export const SEND_HOSTS: readonly SendHost[] = ['claude', 'codex']
-const ARGV: Record<SendHost, readonly string[]> = { claude: ['claude'], codex: ['codex'] }
+/** The hosts Send work can start: the registry's rows that say how they start */
+export { SEND_HOSTS }
 
 /** A window's name for a task: the task on one line, 32 characters at most, with each # doubled: tmux expands formats in a name, and `#(…)` and `#{…}` would eat the task's words */
 const windowName = (task: string) => task.replace(/\s+/g, ' ').trim().slice(0, 32).replace(/#/g, '##')
@@ -41,7 +41,7 @@ const windowName = (task: string) => task.replace(/\s+/g, ' ').trim().slice(0, 3
  * several arguments directly (tmux 3.0 and later).
  */
 export const sendCommand = (host: SendHost, folder: string, task: string): string[] =>
-  windowCommand({ name: windowName(task), cwd: folder, argv: [...ARGV[host], '--', task], detached: true })
+  windowCommand({ name: windowName(task), cwd: folder, argv: [...sendArgvOf(host), '--', task], detached: true })
 
 /**
  * Send work's form as the user has filled it: the task typed, the host and folder picked (none: the recommended host, the first folder), which stop has the

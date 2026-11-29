@@ -3,7 +3,7 @@
 // `hermes chat` (session mode) and in its messaging gateway (bot mode); the plugin hands its events to
 // bin/pace-hermes.ts, which runs the core. Pure; times in ms.
 
-import type { PaceCacheTtl, PaceReading, PaceSample } from '../../types'
+import type { PaceReading, PaceSample } from '../../types'
 import { type Host, type PaceProvider, readingOf } from '../../core/api.ts'
 
 /** Hermes's providers whose subscription sign-in spends a quota pace knows */
@@ -13,7 +13,7 @@ const QUOTA_OF: Record<string, PaceProvider> = { anthropic: 'claude', 'openai-co
 export const quotaOf = (provider: string): PaceProvider | null => QUOTA_OF[provider.toLowerCase()] ?? null
 
 /** How long a provider keeps a prompt cached by default: Anthropic five minutes, OpenAI an hour */
-export const cacheTtlOf = (q: PaceProvider): PaceCacheTtl => (q === 'claude' ? '5m' : '1h')
+export { cacheTtlOf } from '../../core/api.ts'
 
 /** One of Hermes's account windows, as its plugin sends it */
 export type HermesWindow = { label: string; used_percent?: number | null; reset_at?: string | null; scope?: string }

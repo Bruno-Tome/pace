@@ -8,8 +8,9 @@ import type { MessageKind } from '../fleet/board.ts'
 import { BOARD_PROTOCOL } from '../fleet/boardtools.ts'
 import type { CheckResult } from '../checks.ts'
 import type { Step, SubStep } from '../plan.ts'
+import { AGENT_HOSTS } from '../pacing/hosts.ts'
 import type { Room } from '../pacing/throttle.ts'
-import { Type, strict, type Schema as TypeSchema, type Static } from '../schema.ts'
+import { Type, oneOfList, strict, type Schema as TypeSchema, type Static } from '../schema.ts'
 import { describeItem, spanText, WAIT_MAX_S, WAIT_MIN_S, type WaitItem } from './waits.ts'
 
 /** The id of a step in a plan file (core/plan/planfile.ts's `Id`) */
@@ -85,7 +86,7 @@ const AGENT = Type.Object({
   type: optional(text(200, 'Optional: the subagent type')),
   model: optional(text(200, 'Optional: the model')),
   effort: optional(Type.Union(['low', 'medium', 'high', 'xhigh', 'max'].map(e => Type.Literal(e)), { description: 'Optional: the effort' })),
-  host: optional(Type.Union(['claude', 'codex', 'pi', 'acp', 'hermes'].map(h => Type.Literal(h)), { description: 'Optional: the host' })),
+  host: optional(oneOfList(AGENT_HOSTS, { description: 'Optional: the host' })),
 }, { description: 'Who does the step, when it is not the main thread' })
 const op = <K extends string, F extends Record<string, TypeSchema>>(kind: K, fields: F, description: string) => Type.Object({ kind: Type.Literal(kind), ...fields }, { description })
 const NEEDS = optional(Type.Array(stepId('The id of an earlier step'), { maxItems: 20, description: 'Optional: the steps it runs after, each before it in the plan' }))

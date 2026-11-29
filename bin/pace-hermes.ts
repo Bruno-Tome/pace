@@ -43,6 +43,7 @@ const accounts = new Map<PaceProvider, string>()
  */
 function accountOfIdentity(q: PaceProvider, identity: string): string | undefined {
   const acct = /^codex:([^:]+):/.exec(identity)?.[1]
+  // host-word: Hermes names a ChatGPT credential codex:<account>, and the bridge to Codex's own auth file is Hermes's logic, not a branch on a host's kind
   if (q === 'codex' && acct) {
     try {
       const auth = JSON.parse(readFileSync(join(home, '.codex/auth.json'), 'utf8')) as { tokens?: { account_id?: unknown; id_token?: unknown } }

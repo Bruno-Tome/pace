@@ -4,13 +4,14 @@
 //   - no empty catch in core, hooks, adapters or bin, and no baseline of them is left
 //   - writeAtomically, withLock, readJson, writeFeed and the formatters are each defined once, where they belong
 //   - hooks, adapters, bin and the host installers of scripts/ import no core module but core/api.ts, in any spelling (testing/imports.ts), and no boundary baseline is left
-//   - no host's kind, host or provider is compared to a word outside the registry (core/pacing/hosts.ts)
+//   - no host is named in a branch or in a list outside the registry (core/pacing/hosts.ts): nothing is compared to a host's word, and no line says three of them (testing/hostwords.ts)
 //   - the run's advance and tool are transition tables (EVENT_ROWS, TOOL_ROWS), with no switch on an event or a tool where they are looked up
 //   - the Claude mod's run host is core's engineRunHost
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { hostWordLines } from '../testing/hostwords.ts'
 import { coreImports, REPO_TOOLS } from '../testing/imports.ts'
 
 const CAP = 600
@@ -20,8 +21,6 @@ const HOME: Record<string, string> = {
   writeAtomically: 'adapters/fsutil.ts', withLock: 'adapters/fsutil.ts', readJson: 'adapters/fsutil.ts', writeFeed: 'adapters/log.ts',
   formatDuration: 'core/format.ts', formatSeconds: 'core/format.ts', formatUsd: 'core/format.ts', formatUsdRough: 'core/format.ts', formatTokens: 'core/format.ts', clockAt: 'core/format.ts',
 }
-const HOSTS = 'claude|codex|pi|acp|hermes|antigravity'
-const COMPARISON = new RegExp(`\\b(?:kind|host|provider|name)\\b\\s*[!=]==?\\s*'(?:${HOSTS})'|'(?:${HOSTS})'\\s*[!=]==?\\s*\\b(?:kind|host|provider)\\b`)
 const REGISTRY = 'core/pacing/hosts.ts'
 
 /** The source files (not tests, not declarations) under the folders of a root */
@@ -64,9 +63,8 @@ export function goalLines(root: string): string[] {
     for (const target of coreImports(f, text(f))) out.push(`${f} imports ${target}`)
   }
 
-  for (const f of sources(root, 'core', 'hooks', 'adapters', 'bin')) {
-    if (f === REGISTRY) continue
-    text(f).split('\n').forEach((line, i) => { if (COMPARISON.test(line)) out.push(`${f}:${i + 1} compares a host to a word`) })
+  for (const f of sources(root, 'core', 'hooks', 'adapters', 'bin', 'scripts')) {
+    if (f !== REGISTRY) out.push(...hostWordLines(f, text(f)))
   }
 
   for (const f of ['core/run.ts', 'core/run/eventrows.ts', 'core/run/toolrows.ts'].filter(x => existsSync(join(root, x)))) {

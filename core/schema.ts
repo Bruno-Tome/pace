@@ -19,6 +19,9 @@ export type Schema = Type.TSchema
 /** What a schema's value is, as TypeScript sees it */
 export type Static<T extends Schema> = Type.Static<T>
 
+/** One of these words, given as a list: a union of constants, so a fault says which they are, and typed as the union of the words (a list the registry derives has no tuple type for TypeBox to read) */
+export const oneOfList = <T extends string>(words: readonly T[], options?: Type.TSchemaOptions): Type.TUnsafe<T> => Type.Union(words.map(w => Type.Literal(w)), options) as never
+
 /** What is wrong at a place in a value: its path from the root (`$.steps[2].needs[0]`) and what */
 export type Problem = { path: string; message: string }
 

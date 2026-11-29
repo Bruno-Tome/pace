@@ -4,7 +4,8 @@
 // file and what the repo asked for and was refused.
 
 import { CLAUDE_LADDER } from '../pacing/gears.ts'
-import { Type, childPath, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from '../schema.ts'
+import { AGENT_HOSTS } from '../pacing/hosts.ts'
+import { Type, childPath, oneOfList, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from '../schema.ts'
 
 const nullable = <T extends Schema>(schema: T) => Type.Union([schema, Type.Null()])
 /** One of these words: a union of constants, so a fault says which they are */
@@ -13,7 +14,7 @@ const Approval = oneOf('harness', 'always', 'never')
 export type Approval = Static<typeof Approval>
 
 const Host = Type.Object({
-  kind: oneOf('claude', 'codex', 'pi', 'acp', 'hermes'),
+  kind: oneOfList(AGENT_HOSTS),
   /** the program and its arguments, never a shell string */
   argv: Type.Array(Type.String(), { minItems: 1 }),
   /** whose quotas it draws on: how the room is asked */

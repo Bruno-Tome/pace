@@ -14,7 +14,8 @@
 
 import type { PaceSample, PaceSpend } from '../../types'
 import { activityOf, type ActivityRow } from './activity.ts'
-import { FEED_STALE, HOSTS, type PaceFeed, type PaceHost, type PaceProvider } from '../pacing/host.ts'
+import { FEED_STALE, HOSTS, PROVIDERS as PROVIDER_LIST, type PaceFeed, type PaceHost, type PaceProvider } from '../pacing/host.ts'
+import { DEFAULT_HOST } from '../pacing/hosts.ts'
 import type { Metered } from './meter.ts'
 import type { Snapshot } from '../pacing/model.ts'
 import { mergeSamples } from '../pacing/quota.ts'
@@ -94,7 +95,7 @@ export function logText(head: LogHead, events: readonly LogEvent[], written: str
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v != null && !Array.isArray(v)
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0
-const PROVIDERS: readonly string[] = ['claude', 'codex', 'antigravity']
+const PROVIDERS: readonly string[] = PROVIDER_LIST
 
 /** A line's event; null for a header, a line cut short, or anything else */
 function eventOf(v: Record<string, unknown>): LogEvent | null {
@@ -226,7 +227,7 @@ function joined(parts: readonly Part[], reads: (account?: string) => boolean, no
   const modelPrompts: Record<string, number[]> = {}
   for (const p of parts) for (const [m, at] of Object.entries(p.modelPrompts ?? {})) modelPrompts[m] = [...(modelPrompts[m] ?? []), ...at]
   return {
-    provider: parts[0]?.provider ?? 'claude',
+    provider: parts[0]?.provider ?? DEFAULT_HOST,
     samples: mergeSamples([], parts.filter(p => reads(p.account)).flatMap(p => p.samples)),
     prompts: [...new Set(parts.flatMap(p => p.prompts))].sort((a, b) => a - b),
     ...(Object.keys(modelPrompts).length ? { modelPrompts } : {}),

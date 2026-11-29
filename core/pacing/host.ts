@@ -6,13 +6,12 @@ import type { PaceCacheInfo, PaceQuota, PaceSpend, PaceWarmMode } from '../../ty
 import { accountLabel, numbered, soleAccount, type Accounts } from './account.ts'
 import { snapshotOf, type Snapshot } from './model.ts'
 import { autoOf } from '../prefs.ts'
+import { FEED_HOSTS, PROVIDERS, type PaceHost, type PaceProvider } from './hosts.ts'
 import { mergeSamples } from './quota.ts'
 import { headroomOf, type Headroom } from './throttle.ts'
 
-/** The program a session runs in */
-export type PaceHost = 'claude' | 'codex' | 'pi' | 'antigravity' | 'hermes'
-/** Whose quotas a session draws on: two providers' `five_hour` never mix */
-export type PaceProvider = 'claude' | 'codex' | 'antigravity'
+/** The program a session runs in, and whose quotas it draws on: the registry's (core/pacing/hosts.ts), where the hosts are named once */
+export type { PaceHost, PaceProvider } from './hosts.ts'
 /** Each provider's name, as every view says it */
 export const PROVIDER_NAME: Record<PaceProvider, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' }
 
@@ -58,8 +57,9 @@ export const FEED_STALE = 6 * 3600_000
 /** The folder of feeds, relative to the home directory */
 export const FEEDS_DIR = '.local/state/pace/feeds'
 
-export const HOSTS: readonly PaceHost[] = ['claude', 'codex', 'pi', 'antigravity', 'hermes']
-export const PROVIDERS: readonly PaceProvider[] = ['claude', 'codex', 'antigravity']
+/** The hosts that write a feed, and the providers whose quotas they draw on */
+export const HOSTS: readonly PaceHost[] = FEED_HOSTS
+export { PROVIDERS }
 const WARM: readonly PaceWarmMode[] = ['off', 'ping', 'compact']
 
 /** One host session's feed file, relative to the home directory; the session id kept to a safe file name */

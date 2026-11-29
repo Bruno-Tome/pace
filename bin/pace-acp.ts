@@ -13,7 +13,7 @@ import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 import type { PaceSample } from '../types'
-import { autoOfRun, drive, idle, markerEvents, runOfAuto, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner, needsCsrfToken, agentNameOf, actionOf, roomOf, paneOfEnv, feedFile, HOSTS, PROVIDERS, type PaceFeed, type PaceHost, type PaceProvider, eventsOf, meter, type Metered, snapshotOf } from '../core/api.ts'
+import { DEFAULT_HOST, providerOfCommand, autoOfRun, drive, idle, markerEvents, runOfAuto, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner, needsCsrfToken, agentNameOf, actionOf, roomOf, paneOfEnv, feedFile, HOSTS, PROVIDERS, type PaceFeed, type PaceHost, type PaceProvider, eventsOf, meter, type Metered, snapshotOf } from '../core/api.ts'
 import { accountFor } from '../adapters/account.ts'
 import { answerPrompt, fromAgent, fromClient, PROXY_START, sendPrompt, setOption, type McpServer, type Rpc } from '../adapters/acp/proxy.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
@@ -37,7 +37,7 @@ function argsOf(argv: readonly string[]): { host: PaceHost; provider: PaceProvid
   const command = at < 0 ? [...argv] : argv.slice(at + 1)
   const flag = (name: string) => { const i = own.indexOf(name); return i >= 0 ? own[i + 1] : undefined }
   const name = basename(command[0] ?? '')
-  const guess: PaceProvider = name === 'agy' ? 'antigravity' : /codex/.test(name) ? 'codex' : 'claude'
+  const guess: PaceProvider = providerOfCommand(name) ?? DEFAULT_HOST
   const provider = (flag('--provider') as PaceProvider | undefined) ?? guess
   return { host: (flag('--host') as PaceHost | undefined) ?? provider, provider, command }
 }

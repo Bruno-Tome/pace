@@ -1,9 +1,8 @@
 // The hosts as data (the audit's refactor): what differs between Claude Code, Codex, pi, ACP, Hermes and Antigravity is a row of this table, so no
-// file compares a host's kind or provider to a word and a new host is a row, not a branch in six files (testing/hosts.node-test.ts holds that). Pure.
+// file compares a host's kind or provider to a word and a new host is a row, not a branch in six files, and the lists of hosts and their types are the table's keys, not copies
+// of them (testing/hosts.node-test.ts holds both, with testing/hostwords.ts). Pure.
 // Each row is only what pace asks of a host: how its permission setting reads (ADR 0031), what an argv for it carries to run without asking or to be held to
 // asking, whether it can be started with a first prompt and how its gear goes on the command line, and a few facts the adapters used to test by name.
-
-import type { PaceProvider } from './host.ts'
 
 /** How the harness the requester runs in answers a request for an agent: `auto` approves, `ask` asks the person, `unknown` (a host that cannot say) asks */
 export type HostMode = 'auto' | 'ask' | 'unknown'
@@ -61,11 +60,27 @@ export type HostRow = {
   csrfToken?: true
   /** What its agent is called in what pace says, where it has a name of its own */
   agentName?: string
+  /** The other names its pane's app goes by (Claude Code's pane says `claude-code`) */
+  aliases?: readonly string[]
+  /** How long the provider keeps a prompt cached when nothing says otherwise: an hour where a row has none */
+  cacheTtl?: '5m' | '1h'
+  /** Whether an MCP session whose key is the host's own name is the host's (`PACE_MCP_KEY=codex`) */
+  mcpKey?: true
+  /** The start of an MCP session's key that names this host (ACP's `acp-<agent>`) */
+  mcpKeyPrefix?: string
+  /** Whether the name of an agent's program says it runs on this provider */
+  command?: (name: string) => boolean
+  /** The argv that starts it in a window of its own for Send work; a host with none cannot be started there */
+  send?: readonly string[]
+  /** `false`: no plan or fleet file names it for an agent: it is metered, not started */
+  agent?: false
+  /** `false`: no feed carries its name (a bridge's feed names the host it bridges) */
+  feed?: false
 }
 
 const none = { loosening: () => null, askFlags: () => null } as const
 
-export const HOSTS: Record<string, HostRow> = {
+const ROWS = {
   claude: {
     mode: claudeMode,
     loosening: argv => {
@@ -77,7 +92,7 @@ export const HOSTS: Record<string, HostRow> = {
     askFlags: argv => (flagValue(argv, ['--permission-mode']) ? [] : ['--permission-mode', 'default']),
     firstPrompt: true,
     gear: (model, effort) => [...(model !== null ? ['--model', model] : []), ...(effort !== null ? ['--effort', effort] : [])],
-    provider: true, subLadder: true, transcriptMode: true,
+    provider: true, subLadder: true, transcriptMode: true, aliases: ['claude-code'], cacheTtl: '5m', send: ['claude'],
   },
   codex: {
     mode: s => (s === 'never' ? 'auto' : s === 'untrusted' || s === 'on-request' || s === 'on-failure' ? 'ask' : 'unknown'),
@@ -92,13 +107,41 @@ export const HOSTS: Record<string, HostRow> = {
     askFlags: argv => (flagValue(argv, ['-a', '--ask-for-approval']) ?? codexPolicy(argv) ? [] : ['--ask-for-approval', 'on-request']),
     firstPrompt: true,
     gear: (model, effort) => [...(model !== null ? ['-m', model] : []), ...(effort !== null ? ['-c', 'model_reasoning_effort="' + effort + '"'] : [])],
-    provider: true, feedPane: true,
+    provider: true, feedPane: true, mcpKey: true, send: ['codex'], command: n => /codex/.test(n),
   },
   pi: { mode: () => 'unknown', ...none, firstPrompt: true, gear: model => (model !== null ? ['--model', model] : []), provider: false },
-  acp: { mode: () => 'unknown', ...none, firstPrompt: false, gear: model => (model !== null ? ['--model', model] : []), provider: false },
-  hermes: { mode: () => 'unknown', ...none, firstPrompt: false, gear: model => (model !== null ? ['--model', model] : []), provider: false },
-  antigravity: { mode: () => 'unknown', ...none, firstPrompt: false, gear: model => (model !== null ? ['--model', model] : []), provider: true, csrfToken: true, agentName: 'Antigravity' },
-}
+  acp: { mode: () => 'unknown', ...none, firstPrompt: false, gear: model => (model !== null ? ['--model', model] : []), provider: false, feed: false, mcpKeyPrefix: 'acp-' },
+  antigravity: {
+    mode: () => 'unknown', ...none, firstPrompt: false, gear: model => (model !== null ? ['--model', model] : []),
+    provider: true, csrfToken: true, agentName: 'Antigravity', agent: false, command: n => n === 'agy',
+  },
+  hermes: { mode: () => 'unknown', ...none, firstPrompt: false, gear: model => (model !== null ? ['--model', model] : []), provider: false, mcpKey: true },
+} as const satisfies Record<string, HostRow>
+
+/** The table by a host's name, for a name that may be none of them */
+export const HOSTS: Record<string, HostRow> = ROWS
+
+type Rows = typeof ROWS
+type Name = keyof Rows
+/** The program a session runs in: every row but a bridge's, whose feed names the host it bridges */
+export type PaceHost = { [K in Name]: Rows[K] extends { feed: false } ? never : K }[Name]
+/** Whose quotas a session draws on: two providers' `five_hour` never mix */
+export type PaceProvider = { [K in Name]: Rows[K] extends { provider: true } ? K : never }[Name]
+/** The hosts a plan or the fleet file can name for an agent */
+export type AgentHost = { [K in Name]: Rows[K] extends { agent: false } ? never : K }[Name]
+/** The hosts Send work can start */
+export type SendHost = { [K in Name]: Rows[K] extends { send: readonly string[] } ? K : never }[Name]
+
+const rows = Object.entries(ROWS) as [Name, HostRow][]
+const namesWhere = <T extends Name>(keep: (row: HostRow) => boolean): readonly T[] => rows.filter(([, row]) => keep(row)).map(([name]) => name as T)
+
+/** The lists of hosts, in the table's order: the hosts with a feed, the providers, the hosts a plan or the fleet names, the hosts Send work starts */
+export const FEED_HOSTS = namesWhere<PaceHost>(row => row.feed !== false)
+export const PROVIDERS = namesWhere<PaceProvider>(row => row.provider)
+export const AGENT_HOSTS = namesWhere<AgentHost>(row => row.agent !== false)
+export const SEND_HOSTS = namesWhere<SendHost>(row => row.send !== undefined)
+/** The host that answers where nothing names one */
+export const DEFAULT_HOST = 'claude' satisfies Name
 
 /** The mode of the harness as its host says it from its own setting (Claude Code's permission mode, Codex's approval policy); a host with none to read, and a setting not known, is `unknown`, which asks the person */
 export const hostModeOf = (host: string, setting: string | undefined): HostMode => HOSTS[host]?.mode(setting) ?? 'unknown'
@@ -130,3 +173,15 @@ export const readsTranscriptMode = (host: string): boolean => HOSTS[host]?.trans
 export const needsCsrfToken = (provider: string): boolean => HOSTS[provider]?.csrfToken === true
 /** What a host's agent is called in what pace says */
 export const agentNameOf = (host: string): string => HOSTS[host]?.agentName ?? `this ${host} agent`
+
+/** The host a pane's app names: an alias is its host, any other app is itself */
+export const hostOfApp = (app: string): string => rows.find(([, row]) => row.aliases?.includes(app))?.[0] ?? app
+/** How long a provider keeps a prompt cached: what its row says, else an hour */
+export const cacheTtlOf = (provider: string): '5m' | '1h' => HOSTS[provider]?.cacheTtl ?? '1h'
+/** The host an MCP session's key names: a host whose own name is its key, the host whose prefix starts it, else a plain `mcp` client */
+export const hostOfMcpKey = (key: string): string =>
+  HOSTS[key]?.mcpKey ? key : rows.find(([, row]) => row.mcpKeyPrefix !== undefined && key.startsWith(row.mcpKeyPrefix))?.[0] ?? 'mcp'
+/** The provider the name of an agent's program says it runs on, or none */
+export const providerOfCommand = (name: string): PaceProvider | null => (rows.find(([, row]) => row.command?.(name))?.[0] as PaceProvider | undefined) ?? null
+/** The argv that starts a host in a window for Send work */
+export const sendArgvOf = (host: SendHost): readonly string[] => ROWS[host].send
