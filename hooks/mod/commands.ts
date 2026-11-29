@@ -1,9 +1,8 @@
 // The /pace commands
 import { type EngineInterface as Engine, read, update, atom } from 'claude-code'
-import { startOf, resumeOf, NOT_RUNNING, burstText, type Run, recallRun, autoOfRun, ignoreText, planState, route, type Host, type Surface, type PaceAction, ACTIVITY_WHERE, liveOf } from '../../core/api.ts'
+import { startOf, resumeOf, NOT_RUNNING, burstText, type Run, recallRun, autoOfRun, ignoreText, planState, type Host, type Surface, type PaceAction, ACTIVITY_WHERE, liveOf, actionOf } from '../../core/api.ts'
 import { isJsonPlan, PLAN_FILE } from '../../core/paths.ts'
 import { statusText } from '../../core/status.ts'
-import { type PaceCommand, commandOf } from '../../core/command.ts'
 import { namedChecks } from '../../core/checks.ts'
 import { paneExistsCommand, commandLine } from '../../core/tmux.ts'
 import { splitKeyOf } from '../../core/viewspec.ts'
@@ -111,7 +110,7 @@ export async function previewCommand($: Engine): Promise<string> {
 }
 
 /** `/pace ultra [plan] [turns] [floor..ceiling]` */
-export async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'ultra' }>): Promise<string> {
+export async function ultraCommand($: Engine, c: Extract<PaceAction, { kind: 'ultra' }>): Promise<string> {
   const s = await startOf(c, { ...readerOf($), model: await modelOf($), effort: runhostSt.lastEffort })
   if ('say' in s) return s.say
   const { plan, facts, policy, max } = s
@@ -130,8 +129,7 @@ export async function ultraCommand($: Engine, c: Extract<PaceCommand, { kind: 'u
 
 /** `/pace …` run: what it answers, from the prompt or from a button in the window; `columns` sizes the pane */
 export async function paceCommand($: Engine, args: string, columns: number): Promise<string> {
-  const c = commandOf(args)
-  const a = route(c, await claudeHost($))
+  const a = actionOf(args, await claudeHost($))
   switch (a.kind) {
     case 'say': return a.text
     case 'prefs': {
@@ -162,7 +160,7 @@ export async function paceCommand($: Engine, args: string, columns: number): Pro
       feedSt.feeding = false
       return 'Pace split closed'
     case 'open':
-      if (a.view === 'plan') return c.kind === 'timeline' ? timelineCommand($) : planCommand($, c.kind === 'plan' ? c.files : [])
+      if (a.view === 'plan') return a.timeline ? timelineCommand($) : planCommand($, a.files ?? [])
       await tick($)
       return openAt($, a, columns)
   }

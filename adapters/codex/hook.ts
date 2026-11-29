@@ -21,14 +21,12 @@ import { join } from 'node:path'
 import type { PaceAuto } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
 import { isJsonPlan } from '../../core/paths.ts'
-import { commandOf } from '../../core/command.ts'
 import { feedFile, harnessIdOf, type PaceFeed } from '../../core/host.ts'
 import { eventsOf } from '../../core/log.ts'
 import { snapshotOf } from '../../core/model.ts'
-import { boardtools, ownsFeed } from '../../core/api.ts'
+import { boardtools, ownsFeed, actionOf, paceArgsOf } from '../../core/api.ts'
 import { hookModeOf } from '../../core/spawn.ts'
-import { guardPlanText, planState, keepRun, drive, idle, markerEvents, plainText, plansFor, route, viewLines, liveOf, autoOfRun, protocol, type Host, type PaceAction, type PaceView, type Run, type RunEvent } from '../../core/api.ts'
-import { paceArgsOf } from '../../core/command.ts'
+import { guardPlanText, planState, keepRun, drive, idle, markerEvents, plainText, plansFor, viewLines, liveOf, autoOfRun, protocol, type Host, type PaceAction, type PaceView, type Run, type RunEvent } from '../../core/api.ts'
 import { emailOfJwt } from '../../core/account.ts'
 import { accountFor } from '../account.ts'
 import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../log.ts'
@@ -323,7 +321,7 @@ class Session {
 
 /** `/pace <args>` in Codex, carried out; what to say back */
 async function command(home: string, feed: PaceFeed, args: string, cwd: string): Promise<Output> {
-  const a = route(commandOf(args), codexHost())
+  const a = actionOf(args, codexHost())
   switch (a.kind) {
     case 'say': case 'refresh': case 'prefs': return block(a.text)
     case 'open': return block(show(home, feed, a))

@@ -15,8 +15,7 @@ import { createInterface } from 'node:readline'
 import type { PaceSample } from '../types'
 import { roomOf } from '../core/throttle.ts'
 import { paneOfEnv } from '../core/tmux.ts'
-import { autoOfRun, drive, idle, markerEvents, route, runOfAuto, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner, needsCsrfToken, agentNameOf } from '../core/api.ts'
-import { commandOf } from '../core/command.ts'
+import { autoOfRun, drive, idle, markerEvents, runOfAuto, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner, needsCsrfToken, agentNameOf, actionOf } from '../core/api.ts'
 import { feedFile, HOSTS, PROVIDERS, type PaceFeed, type PaceHost, type PaceProvider } from '../core/host.ts'
 import { eventsOf } from '../core/log.ts'
 import { meter, type Metered } from '../core/meter.ts'
@@ -241,7 +240,7 @@ function applyGear(session: string): void {
 async function paceCommand(session: string, args: string): Promise<string> {
   const feed = sessions.get(session)?.feed ?? (await record(session, {}))
   if (!feed) return 'pace has not seen this session start'
-  const a = route(commandOf(args), acpHost(session))
+  const a = actionOf(args, acpHost(session))
   switch (a.kind) {
     case 'say': case 'refresh': case 'prefs': return a.text
     case 'open': return show(feed, a)

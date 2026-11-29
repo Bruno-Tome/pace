@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'claude-code/testing'
-import { board, boardtools, BOARD_TOOLS, boardCallOf, isBoardTool, fleetfile, plainText, plansFor, route, runEffects, viewLines, warmStep, type Host, type RunHost, type WarmStepInput, ACTIVITY_WHERE, liveOf } from '../core/api.ts'
+import { actionOf, board, boardtools, BOARD_TOOLS, boardCallOf, isBoardTool, fleetfile, plainText, goesToModel, plansFor, route, runEffects, viewLines, warmStep, type Host, type RunHost, type WarmStepInput, ACTIVITY_WHERE, liveOf } from '../core/api.ts'
 import { idle, step, type Effect } from '../core/run.ts'
 import type { PaceFeed } from '../core/host.ts'
 import { snapshotOf } from '../core/model.ts'
@@ -27,9 +27,9 @@ describe('views go to the surface the host prefers', () => {
   })
 
   test('the plan opens in a split, else the host\'s own surface', () => {
-    expect(r('timeline', pi)).toEqual({ kind: 'open', view: 'plan', surface: 'split', files: [] })
+    expect(r('timeline', pi)).toEqual({ kind: 'open', view: 'plan', surface: 'split', files: [], timeline: true })
     expect(r('plan a.md b.md', noTmux(pi))).toEqual({ kind: 'open', view: 'plan', surface: 'overlay', files: ['a.md', 'b.md'] })
-    expect(r('timeline', noTmux(codex))).toEqual({ kind: 'open', view: 'plan', surface: 'answer', files: [] })
+    expect(r('timeline', noTmux(codex))).toEqual({ kind: 'open', view: 'plan', surface: 'answer', files: [], timeline: true })
   })
 
   test('split, pane and window each ask for their surface, and say so when the host has none', () => {
@@ -330,5 +330,26 @@ describe('a step\'s effects, carried out through the host\'s port', () => {
     const { calls, host } = fake()
     await runEffects(idle(), [{ kind: 'toast', text: 'only a toast' }], host)
     expect(calls).toEqual(['toast only a t'])
+  })
+})
+
+describe('a /pace command as a host forwards it', () => {
+  const HOST = { name: 'Claude Code', input: 'prompt', surfaces: ['pane', 'window', 'band', 'status', 'toast'], drives: ['prompt', 'compact', 'clear', 'effort', 'model', 'ping'], cache: true } as const
+
+  test('actionOf is the raw text parsed and routed on the host', () => {
+    expect(actionOf('auto ROADMAP.md 5', HOST)).toEqual(route(commandOf('auto ROADMAP.md 5'), HOST))
+    expect(actionOf('auto off', HOST)).toMatchObject({ kind: 'stop', ultra: false })
+    expect(actionOf('status', HOST)).toMatchObject({ kind: 'status' })
+  })
+
+  test('a timeline says it is one, where a plan says its files, so a host need not read the command again', () => {
+    expect(actionOf('timeline', HOST)).toMatchObject({ kind: 'open', view: 'plan', timeline: true })
+    const plan = actionOf('plan a.json b.json', HOST)
+    expect(plan).toMatchObject({ kind: 'open', view: 'plan', files: ['a.json', 'b.json'] })
+    expect((plan as { timeline?: true }).timeline).toBeUndefined()
+  })
+
+  test('only auto mode\'s start and resume go on to the model after pace has answered', () => {
+    expect(['auto ROADMAP.md', 'auto resume', 'status', 'auto off', 'ultra ROADMAP.md', 'band', 'auto burst'].map(goesToModel)).toEqual([true, true, false, false, false, false, false])
   })
 })

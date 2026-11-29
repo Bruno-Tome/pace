@@ -15,7 +15,7 @@ import { join } from 'node:path'
 import type { PaceAuto } from '../../types'
 import { alertsOf } from '../../core/alerts.ts'
 import { runsOut } from '../../core/throttle.ts'
-import { commandOf, DEFAULT_PLAN, USAGE } from '../../core/command.ts'
+import { DEFAULT_PLAN, USAGE } from '../../core/command.ts'
 import { learn, type Capacities } from '../../core/estimate.ts'
 import { FEED_STALE, feedFile, fleetOf, harnessIdOf, snapshotFor, type PaceFeed, type PaceProvider } from '../../core/host.ts'
 import { eventsOf, type Tokens } from '../../core/log.ts'
@@ -23,7 +23,7 @@ import { snapshotOf } from '../../core/model.ts'
 import { isJsonPlan } from '../../core/paths.ts'
 import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line } from '../../core/view.ts'
 import { showInSplit } from '../tmux.ts'
-import { stepsOf, planState, type PlanState, HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner, ownsFeed } from '../../core/api.ts'
+import { stepsOf, planState, type PlanState, HOST_PREFS, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner, ownsFeed, actionOf } from '../../core/api.ts'
 import { answerBoardSpawn, assignBoard, boardReading, closeBoard, callBoard, tellBoard, type Session } from '../board-port.ts'
 import { nodeReapPort } from '../reap.ts'
 import { startBoardWake } from '../board-wake.ts'
@@ -220,7 +220,7 @@ export default function pace(pi: Pi): void {
 
   /** `/pace <args>`, carried out and answered in a notification */
   function command(args: string, ctx: Ctx): void {
-    carry(route(commandOf(args), piHost()), ctx)
+    carry(actionOf(args, piHost()), ctx)
   }
 
   /** Carries out what /pace decided */

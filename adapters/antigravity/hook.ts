@@ -20,8 +20,7 @@ import { chmodSync, existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { plainText, route, viewLines, type Host, type PaceAction, type PaceView, liveOf } from '../../core/api.ts'
-import { commandOf } from '../../core/command.ts'
+import { plainText, viewLines, type Host, type PaceAction, type PaceView, liveOf, actionOf } from '../../core/api.ts'
 import { FEED_STALE, FEEDS_DIR, feedOf, harnessIdOf, type PaceFeed, type PaceProvider } from '../../core/host.ts'
 import { feedOfHistory, historyOf, hookInputOf, nextHistory, paceArgOf, type History } from './feed.ts'
 import { readingNow } from './server.ts'
@@ -92,7 +91,7 @@ async function main(): Promise<void> {
   const home = homedir()
   const now = Date.now()
   const arg = input.event === 'PreInvocation' ? paceArgOf(input.lastInput) : null
-  const action = arg != null ? route(commandOf(arg), agyHost()) : null
+  const action = arg != null ? actionOf(arg, agyHost()) : null
   const historyPath = join(home, HISTORY_FILE)
   const before: History = existsSync(historyPath) ? historyOf(readFileSync(historyPath, 'utf8')) : historyOf('')
   const fresh = (before.samples.at(-1)?.at ?? -Infinity) >= now - ASK_EVERY_MS && action?.kind !== 'refresh'

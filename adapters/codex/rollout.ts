@@ -10,7 +10,7 @@ import type { PaceContext, PaceFeed } from '../../core/host.ts'
 import { meter, type Metered } from '../../core/meter.ts'
 import type { Tokens } from '../../core/log.ts'
 import { readingOf } from '../../core/quota.ts'
-import { commandOf, paceArgsOf } from '../../core/command.ts'
+import { goesToModel, paceArgsOf } from '../../core/api.ts'
 
 /** The hook events the adapter runs on */
 export type HookEvent = 'SessionStart' | 'UserPromptSubmit' | 'PostToolUse' | 'Stop' | 'Interrupt'
@@ -150,6 +150,5 @@ export function codexMetered(input: HookInput, read: RolloutRead, now: number, t
 function reachesModel(prompt: string): boolean {
   const args = paceArgsOf(prompt)
   if (args == null) return true
-  const kind = commandOf(args).kind
-  return kind === 'auto' || kind === 'resume'
+  return goesToModel(args)
 }

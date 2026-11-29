@@ -3,7 +3,7 @@
 // read a plan, check what a mode lacks, or word a refusal of their own. tests/claude/command-bus.test.ts holds that the two say the same.
 // Node-only: it reads the source. Run by Node: `node --test testing/command-bus.node-test.ts`.
 
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { describe, expect, test } from './node.ts'
@@ -27,5 +27,11 @@ describe('the Claude mod\'s /pace commands', () => {
   test('the bus has them, each once', () => {
     const text = read('core/driver.ts')
     for (const name of ['export async function startOf', 'export async function resumeOf', 'export const NOT_RUNNING', 'export const burstText']) expect([...text.matchAll(new RegExp(name, 'g'))].length).toBe(1)
+  })
+
+  test('no host parses or routes a command itself: hooks, adapters and bin forward the raw text through actionOf', () => {
+    const sources = (dir: string): string[] => readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap(e => e.isDirectory() ? sources(join(dir, e.name)) : /\.tsx?$/.test(e.name) && !/\.(node-)?test\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [])
+    const own = ['hooks', 'adapters', 'bin'].flatMap(sources).filter(f => /\b(route|commandOf)\(/.test(read(f)))
+    expect(own).toEqual([])
   })
 })

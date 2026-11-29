@@ -11,12 +11,11 @@ import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 
 import type { PaceSample } from '../types'
-import { autoOfRun, drive, idle, markerEvents, protocol, roomRunOf, route, runner, runOfAuto, type Run, type Runner, ownsFeed } from '../core/api.ts'
+import { autoOfRun, drive, idle, markerEvents, protocol, roomRunOf, runner, runOfAuto, type Run, type Runner, ownsFeed, actionOf } from '../core/api.ts'
 import { roomOf } from '../core/throttle.ts'
 import { paneOfEnv } from '../core/tmux.ts'
 import { emailOfJwt, soleAccount } from '../core/account.ts'
 import { accountFor, accountForIdentity } from '../adapters/account.ts'
-import { commandOf } from '../core/command.ts'
 import { feedFile, type PaceFeed, type PaceProvider } from '../core/host.ts'
 import { eventsOf } from '../core/log.ts'
 import { meter, type Metered } from '../core/meter.ts'
@@ -200,7 +199,7 @@ async function command(id: string, args: string): Promise<string> {
   const s = sessionOf(id)
   const feed = s.feed ?? record(id)
   if (!feed) return 'pace paces a Claude or ChatGPT sign-in: this session has not used one yet'
-  const a = route(commandOf(args), hermesHost(s.mode, where()))
+  const a = actionOf(args, hermesHost(s.mode, where()))
   switch (a.kind) {
     case 'say': case 'refresh': case 'prefs': return a.text
     case 'open': return openView({ home, feed, feedPath: join(home, fileOf(id, feed.provider)), hostName: 'Hermes', others: () => othersOf(id) }, a)

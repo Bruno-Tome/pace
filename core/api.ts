@@ -10,7 +10,7 @@ import type { PlanPatch } from './tools.ts'
 import type { WaitItem } from './waits.ts'
 import { warmModeFor } from './onpace.ts'
 import { warmAction } from './cache.ts'
-import { DEFAULT_PLAN, type PaceCommand, type ViewWhere } from './command.ts'
+import { commandOf, DEFAULT_PLAN, type PaceCommand, type ViewWhere } from './command.ts'
 import { agentOf, fleetOf, snapshotFor, type PaceFeed, type PaceProvider } from './host.ts'
 import { stepsOf } from './plan.ts'
 import { agentLine, bandLines, fleetLines, paneLayout, paneLines, planLines, type Line } from './view.ts'
@@ -66,7 +66,7 @@ export const HOST_PREFS: HostPrefs = { band: true, line: true, onPace: false, wa
 /** What a host does for a command; every `text` and `note` is said to the user, never to the model */
 export type PaceAction =
   /** Show `view` on `surface` */
-  | { kind: 'open'; view: PaceView; surface: Surface; files?: string[]; note?: string }
+  | { kind: 'open'; view: PaceView; surface: Surface; files?: string[]; note?: string; timeline?: true }
   | { kind: 'prefs'; prefs: Partial<HostPrefs>; text: string }
   | { kind: 'refresh'; text: string }
   | { kind: 'say'; text: string }
@@ -98,7 +98,7 @@ function pick(h: Host, wanted: readonly Surface[], ours = false): Surface | null
 /** Surfaces that show a view's lines */
 const SHOWS: readonly Surface[] = ['split', 'pane', 'overlay', 'answer', 'window']
 
-function open(view: PaceView, surface: Surface | null, h: Host, extra: { files?: string[]; note?: string } = {}): PaceAction {
+function open(view: PaceView, surface: Surface | null, h: Host, extra: { files?: string[]; note?: string; timeline?: true } = {}): PaceAction {
   if (!surface) return { kind: 'say', text: `${h.name} has nowhere pace can show this` }
   return { kind: 'open', view, surface, ...extra }
 }
@@ -153,7 +153,7 @@ export function route(c: PaceCommand, h: Host): PaceAction {
   switch (c.kind) {
     case 'view': return viewAt(c.where, h)
     case 'plan': case 'timeline':
-      return open('plan', pick(h, ['split', 'pane', 'overlay', 'answer', 'window'], true), h, { files: c.kind === 'plan' ? c.files : [] })
+      return open('plan', pick(h, ['split', 'pane', 'overlay', 'answer', 'window'], true), h, { files: c.kind === 'plan' ? c.files : [], ...(c.kind === 'timeline' ? { timeline: true as const } : {}) })
     case 'band':
       if (!has(h, 'band')) return { kind: 'say', text: `${h.name} has no band of its own: /pace band opens one beside it` }
       return { kind: 'prefs', prefs: { band: c.show }, text: c.show ? 'Pace band shown' : 'Pace band hidden; /pace show brings it back' }
@@ -191,6 +191,17 @@ export function route(c: PaceCommand, h: Host): PaceAction {
 }
 
 /** Ultra pace's gears need a host that can change the model or the thinking level (.agents/decisions/0021) */
+/** A /pace command as a host forwards it: the raw text, parsed and routed on the host into what to carry out. No host parses or routes a command itself (testing/command-bus.node-test.ts) */
+export const actionOf = (args: string, h: Host): PaceAction => route(commandOf(args), h)
+
+/** Whether a /pace command goes on to the model once pace has answered it: auto mode's start and resume do, every other is pace's alone */
+export const goesToModel = (args: string): boolean => {
+  const kind = commandOf(args).kind
+  return kind === 'auto' || kind === 'resume'
+}
+
+export { paceArgsOf } from './command.ts'
+
 const canGear = (h: Host) => can(h, 'model') || can(h, 'effort')
 const noUltra = (h: Host): PaceAction => ({ kind: 'say', text: `Ultra pace is not in ${h.name}: it changes the model and the effort turn by turn, and pace cannot change them there` })
 const noAuto = (h: Host): PaceAction => ({ kind: 'say', text: `Auto mode is not in ${h.name}: pace cannot send it a prompt` })
