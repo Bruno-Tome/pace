@@ -27,6 +27,30 @@ describe('writeAtomically', () => {
   })
 })
 
+describe('writeAtomically with a mode', () => {
+  test('the file has the mode asked for, whatever the umask, and no temporary file stays', () => {
+    const dir = scratch()
+    const was = process.umask(0o077)
+    try {
+      writeAtomically(join(dir, 'key'), 'secret', { mode: 0o600 })
+      writeAtomically(join(dir, 'open'), 'plain', { mode: 0o644 })
+    } finally { process.umask(was) }
+    expect(statSync(join(dir, 'key')).mode & 0o777).toBe(0o600)
+    expect(statSync(join(dir, 'open')).mode & 0o777).toBe(0o644)
+    expect(readdirSync(dir).sort()).toEqual(['key', 'open'])
+    rmSync(dir, { recursive: true })
+  })
+
+  test('a temp file of another writer beside the target is not touched: each write has a temp file of its own', () => {
+    const dir = scratch()
+    writeFileSync(join(dir, 'f.json.tmp'), 'half of another writer')
+    writeAtomically(join(dir, 'f.json'), 'whole')
+    expect(readFileSync(join(dir, 'f.json'), 'utf8')).toBe('whole')
+    expect(readFileSync(join(dir, 'f.json.tmp'), 'utf8')).toBe('half of another writer')
+    rmSync(dir, { recursive: true })
+  })
+})
+
 describe('readJson', () => {
   test('reads the value; a missing or broken file is null', () => {
     const dir = scratch()

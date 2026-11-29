@@ -14,6 +14,5 @@ export const keysFile = (session: string) => `.claude/pace-keys-${safe(session)}
 /** The plan sidebar's feed for one session, a `PlanFeed`: the mod writes it, bin/plan-viewer.ts reads it */
 export const planFeedFile = (session: string) => `.claude/pace-plan-${safe(session)}.json`
 
-/** pace's key for hashing account emails, and the accounts numbered as first seen (adapters/account.ts writes the same) */
-export const KEY_FILE = '.local/state/pace/key'
-export const ACCOUNTS_FILE = '.local/state/pace/accounts.json'
+/** pace's key for hashing account emails, and the accounts numbered as first seen (core/paths.ts says where; adapters/account.ts writes the same) */
+export { ACCOUNTS_FILE, KEY_FILE } from '../core/api.ts'

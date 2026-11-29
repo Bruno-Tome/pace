@@ -10,7 +10,8 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 
-import { loadSealed, saveSealed, writeAtomic } from '../adapters/filestore.ts'
+import { loadSealed, saveSealed } from '../adapters/filestore.ts'
+import { writeAtomically } from '../adapters/fsutil.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
 import { paceFiles, PLAN_FILE, ROADMAP_FILE, RUN_FILE } from '../core/paths.ts'
 import { convertMarkdown, convertProblems, doneSteps, planText, renderRoadmap, roadmapIsCurrent, seedRun } from '../core/plan/planconvert.ts'
@@ -86,7 +87,7 @@ if (check) {
   const r = runAt(plan)
   if ('problems' in r) fail(r.problems.join('\n'))
   const done = (r as { run: RunFile | null }).run ? doneSteps(plan, (r as { run: RunFile }).run) : []
-  writeAtomic(outPath, renderRoadmap(plan, done))
+  writeAtomically(outPath, renderRoadmap(plan, done))
   process.stdout.write(`Wrote ${shown(outPath)}: ${plan.steps.length} steps, ${done.length} done\n`)
 } else if (command === 'convert' && file) {
   const source = isAbsolute(file) ? file : join(dir, file)
@@ -99,7 +100,7 @@ if (check) {
   const broken = convertProblems(markdown)
   if (broken.length) fail(`${file} does not convert to a valid plan file: ${broken.slice(0, 5).join('; ')}`)
   const { plan, done, unconverted } = convertMarkdown(markdown)
-  writeAtomic(files.plan, planText(plan))
+  writeAtomically(files.plan, planText(plan))
   // A run that is there is replaced only because --force said so: the new one starts at rev 1 with nothing of the old one to fall back on
   rmSync(files.run, { force: true })
   rmSync(files.runPrev, { force: true })

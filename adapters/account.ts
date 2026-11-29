@@ -4,38 +4,30 @@
 // ~/.local/state/pace/accounts.json, which holds ids only. No email is written anywhere.
 
 import { randomBytes } from 'node:crypto'
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { accountId, numbered, type Accounts } from '../core/api.ts'
+import { ACCOUNTS_FILE, accountId, accountsOf, isKey, KEY_FILE, numbered, type Accounts } from '../core/api.ts'
+import { readJson, writeAtomically } from './fsutil.ts'
 
 
-export const KEY_FILE = '.local/state/pace/key'
-export const ACCOUNTS_FILE = '.local/state/pace/accounts.json'
-
-function write(path: string, text: string, mode = 0o644): void {
-  mkdirSync(dirname(path), { recursive: true })
-  // A temp file of this process's own: two writing at once never rename each other's away
-  const tmp = `${path}.${process.pid}.tmp`
-  writeFileSync(tmp, text, { mode })
-  chmodSync(tmp, mode)
-  renameSync(tmp, path)
-}
+export { ACCOUNTS_FILE, KEY_FILE }
 
 /** pace's key, made on first use */
 function keyIn(home: string): string {
   const path = join(home, KEY_FILE)
   const stored = existsSync(path) ? readFileSync(path, 'utf8').trim() : ''
-  if (/^[0-9a-f]{64}$/.test(stored)) return stored
+  if (isKey(stored)) return stored
   // Made by one process alone: an exclusive create, so two sessions starting at once never hash with two keys
   mkdirSync(dirname(path), { recursive: true })
   try {
+    // own-lock: an exclusive create that makes the key once, with no work held around it, which is what withLock is for
     const fd = openSync(path, 'wx', 0o600)
     writeSync(fd, randomBytes(32).toString('hex'))
     closeSync(fd)
   } catch { /* another session made the key first; the loop below reads it */ }
   for (let tries = 0; tries < 50; tries++) {
     const made = readFileSync(path, 'utf8').trim()
-    if (/^[0-9a-f]{64}$/.test(made)) return made
+    if (isKey(made)) return made
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
   }
   throw new Error('pace: the key file is not a key')
@@ -43,13 +35,7 @@ function keyIn(home: string): string {
 
 /** The accounts pace has seen; what parses of them */
 export function accountsIn(home: string): Accounts {
-  try {
-    const v = JSON.parse(readFileSync(join(home, ACCOUNTS_FILE), 'utf8')) as unknown
-    if (typeof v !== 'object' || v == null || Array.isArray(v)) return {}
-    return Object.fromEntries(Object.entries(v).map(([k, ids]) => [k, Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : []]))
-  } catch {
-    return {}
-  }
+  return accountsOf(readJson(join(home, ACCOUNTS_FILE)))
 }
 
 /** The account `email` is on `provider`, numbered when new; none without an email */
@@ -70,6 +56,6 @@ function numberedId(home: string, provider: string, name: string): string {
   const id = accountId(name, keyIn(home))
   const before = accountsIn(home)
   const after = numbered(before, provider, id)
-  if (after !== before) write(join(home, ACCOUNTS_FILE), JSON.stringify(after))
+  if (after !== before) writeAtomically(join(home, ACCOUNTS_FILE), JSON.stringify(after), { mode: 0o644 })
   return id
 }

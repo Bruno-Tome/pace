@@ -2,7 +2,8 @@
 // or prints nothing. scripts/goal-check.sh runs it after the suites; scripts/goal-lines.node-test.ts seeds a violation of each. Plain Node: it reads the files and nothing else.
 //   - no file of core, hooks or adapters is over 600 lines, and no size baseline is left
 //   - no empty catch in core, hooks, adapters or bin, and no baseline of them is left
-//   - writeAtomically, withLock, readJson, writeFeed and the formatters are each defined once, where they belong
+//   - writeAtomically, withLock, readJson, writeFeed, writeWhole, the account files' names and the formatters are each defined once, where they belong; and no file renames, moves,
+//     locks by an exclusive create or reads a JSON file by hand outside them (testing/copies.ts)
 //   - hooks, adapters, bin and the host installers of scripts/ import no core module but core/api.ts, in any spelling (testing/imports.ts), and no boundary baseline is left
 //   - no host is named in a branch or in a list outside the registry (core/pacing/hosts.ts): nothing is compared to a host's word, and no line says three of them (testing/hostwords.ts)
 //   - the run's advance and tool are transition tables (EVENT_ROWS, TOOL_ROWS), with no switch on an event or a tool where they are looked up
@@ -11,6 +12,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { copyLines } from '../testing/copies.ts'
 import { hostWordLines } from '../testing/hostwords.ts'
 import { coreImports, REPO_TOOLS } from '../testing/imports.ts'
 
@@ -18,7 +20,8 @@ const CAP = 600
 const BASELINES = ['testing/size.baseline.json', 'testing/catch-audit.baseline.json', 'adapters/boundary.baseline.json']
 /** Where each helper and formatter lives: its one definition */
 const HOME: Record<string, string> = {
-  writeAtomically: 'adapters/fsutil.ts', withLock: 'adapters/fsutil.ts', readJson: 'adapters/fsutil.ts', writeFeed: 'adapters/log.ts',
+  writeAtomically: 'adapters/fsutil.ts', withLock: 'adapters/fsutil.ts', readJson: 'adapters/fsutil.ts', writeFeed: 'adapters/log.ts', writeWhole: 'hooks/mod/feed.ts',
+  KEY_FILE: 'core/paths.ts', ACCOUNTS_FILE: 'core/paths.ts',
   formatDuration: 'core/format.ts', formatSeconds: 'core/format.ts', formatUsd: 'core/format.ts', formatUsdRough: 'core/format.ts', formatTokens: 'core/format.ts', clockAt: 'core/format.ts',
 }
 const REGISTRY = 'core/pacing/hosts.ts'
@@ -66,6 +69,8 @@ export function goalLines(root: string): string[] {
   for (const f of sources(root, 'core', 'hooks', 'adapters', 'bin', 'scripts')) {
     if (f !== REGISTRY) out.push(...hostWordLines(f, text(f)))
   }
+
+  for (const f of sources(root, 'hooks', 'adapters', 'bin')) out.push(...copyLines(f, text(f)))
 
   for (const f of ['core/run.ts', 'core/run/eventrows.ts', 'core/run/toolrows.ts'].filter(x => existsSync(join(root, x)))) {
     if (/switch \((?:e\.kind|call\.tool)\)/.test(text(f))) out.push(`${f} switches on an event or a tool: a table is the run's way`)

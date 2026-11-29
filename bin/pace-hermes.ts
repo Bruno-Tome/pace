@@ -13,6 +13,7 @@ import { createInterface } from 'node:readline'
 import type { PaceSample } from '../types'
 import { autoOfRun, drive, idle, markerEvents, protocol, roomRunOf, runner, runOfAuto, type Run, type Runner, ownsFeed, actionOf, roomOf, paneOfEnv, emailOfJwt, soleAccount, feedFile, type PaceFeed, type PaceProvider, eventsOf, meter, type Metered, snapshotOf } from '../core/api.ts'
 import { accountFor, accountForIdentity } from '../adapters/account.ts'
+import { readJson } from '../adapters/fsutil.ts'
 import { cacheTtlOf, hermesHost, quotaOf, readingsOf, type HermesWindow } from '../adapters/hermes/events.ts'
 import { appendLog, pruneLog, readFeeds, writeFeed } from '../adapters/log.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
@@ -46,12 +47,12 @@ function accountOfIdentity(q: PaceProvider, identity: string): string | undefine
   // host-word: Hermes names a ChatGPT credential codex:<account>, and the bridge to Codex's own auth file is Hermes's logic, not a branch on a host's kind
   if (q === 'codex' && acct) {
     try {
-      const auth = JSON.parse(readFileSync(join(home, '.codex/auth.json'), 'utf8')) as { tokens?: { account_id?: unknown; id_token?: unknown } }
-      if (auth.tokens?.account_id === acct && typeof auth.tokens.id_token === 'string') {
+      const auth = readJson(join(home, '.codex/auth.json')) as { tokens?: { account_id?: unknown; id_token?: unknown } } | null
+      if (auth?.tokens?.account_id === acct && typeof auth.tokens.id_token === 'string') {
         const email = accountFor(home, q, emailOfJwt(auth.tokens.id_token))
         if (email) return email
       }
-    } catch { /* no codex auth file or not JSON: no account name is shown */ }
+    } catch { /* a token that is no JWT: no account name is shown */ }
   }
   return accountForIdentity(home, q, identity)
 }

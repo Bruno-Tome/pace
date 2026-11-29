@@ -171,7 +171,7 @@ adapters/antigravity/ status.ts: GetUserStatus read into readings, the server fo
 adapters/hermes/    events.ts: Hermes's providers, windows and its two modes as hosts, pure; plugin/: the Hermes plugin
                     (Python) that hands its events to bin/pace-hermes.ts
 adapters/log.ts     the log on disk for the Node hosts: appended, read on from where it was left, feeds read hydrated
-adapters/fsutil.ts  atomic write, lock and strict JSON read, once, for every Node adapter
+adapters/fsutil.ts  atomic write (a temp file of the writer's own, an optional mode), lock and JSON read, once, for every Node adapter; the engine's one whole write is writeWhole in hooks/mod/feed.ts, the account files' names are core/paths.ts's. No file renames, moves, locks by an exclusive create or reads a JSON file by hand outside them, unless a line says why with an own-write:, own-lock: or own-read: comment (testing/copies.ts, run by scripts/goal-lines.ts)
                     and written slim, pruned by whole files
 adapters/filestore.ts a file only pace writes, on disk: atomic write, strict read, the last good copy as .prev, and a file that fails refused (ADR 0030)
 adapters/plan-guard.ts the plan file's guard on the persistent Node hosts (pi, ACP, Hermes): its text as a turn begins, moved when pace writes it itself, put back when the turn ends changed, and the refusal of a call that names it

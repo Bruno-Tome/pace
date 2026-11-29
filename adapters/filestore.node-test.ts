@@ -8,7 +8,8 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { Type, readStrict, strict, type Checked, type Static } from '../core/schema.ts'
 import { sealProblem, sealed } from '../core/plan/seal.ts'
-import { loadSealed, saveSealed, writeAtomic } from './filestore.ts'
+import { loadSealed, saveSealed } from './filestore.ts'
+import { writeAtomically } from './fsutil.ts'
 
 const Tiny = strict(Type.Object({ v: Type.Literal(1), rev: Type.Integer({ minimum: 1 }), n: Type.Integer(), sum: Type.String({ pattern: '^[0-9a-f]{64}$' }) }))
 type Tiny = Static<typeof Tiny>
@@ -43,8 +44,8 @@ const edit = (path: string, change: (f: Record<string, unknown>) => void) => {
 describe('writing a file whole', () => {
   test('makes the folder, and replaces what was there in one piece', () => {
     const { path } = scratch()
-    writeAtomic(path, 'first')
-    writeAtomic(path, 'second, and longer')
+    writeAtomically(path, 'first')
+    writeAtomically(path, 'second, and longer')
     expect(text(path)).toBe('second, and longer')
   })
 })

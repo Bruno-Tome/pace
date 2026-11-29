@@ -54,7 +54,7 @@ export { canSpawn, firstPrompt, safeName, startArgv, worktreeOf, type ChildMode,
 export { feedRunOf, fleetModel, fleetScreen, harnessLines, liveAgentsOf, qlFeedOf, QL_FEEDS_DIR, type FleetScreen, type FleetTab, type LiveAgent, type QlSession } from './fleet/fleet.ts'
 
 // What the hooks import of the core, behind the one door (the boundary: no file of hooks/, adapters/ or bin/ imports a core module but this one)
-export { accountId, numbered } from './pacing/account.ts'
+export { accountId, accountsOf, isKey, numbered } from './pacing/account.ts'
 export type { Accounts } from './pacing/account.ts'
 export { alertsOf } from './pacing/alerts.ts'
 export { priceOf, replyEquivalents, addPrice, ttlSeconds, warmAction } from './pacing/cache.ts'
@@ -116,7 +116,7 @@ export { harnessIdOf } from './pacing/host.ts'
 export type { PaceContext } from './pacing/host.ts'
 export { slim } from './history/log.ts'
 export type { Tokens, Checkpoint } from './history/log.ts'
-export { paceFiles, FLEET_FILE, MACHINE_FLEET_FILE } from './paths.ts'
+export { ACCOUNTS_FILE, KEY_FILE, paceFiles, FLEET_FILE, MACHINE_FLEET_FILE } from './paths.ts'
 export type { PaceFiles } from './paths.ts'
 export { appendSample, mergeSamples } from './pacing/quota.ts'
 export { problemsText } from './schema.ts'

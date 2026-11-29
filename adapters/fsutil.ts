@@ -1,14 +1,21 @@
 // The file helpers every host adapter shares: a whole file written by a rename so no reader sees it half written, a JSON
 // file read or null, and a lock that gives up rather than hold a host up. Node-only; the Claude Code mod writes through the engine's $.fs.
 
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
-/** Writes `text` to `path` whole, making its folders, by a rename: no reader sees it half written */
-export function writeAtomically(path: string, text: string): void {
+let tmpCount = 0
+
+/**
+ * Writes `text` to `path` whole, making its folders: a temp file of this process's own beside it (two writing at once never rename each other's away), then a rename, so a reader sees
+ * the old file or the new one and a crash leaves at most a temp file. With a `mode`, the file has exactly that, whatever the umask
+ */
+export function writeAtomically(path: string, text: string, { mode }: { mode?: number } = {}): void {
   mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(`${path}.tmp`, text)
-  renameSync(`${path}.tmp`, path)
+  const tmp = `${path}.${process.pid}.${tmpCount++}.tmp`
+  writeFileSync(tmp, text, mode === undefined ? undefined : { mode })
+  if (mode !== undefined) chmodSync(tmp, mode)
+  renameSync(tmp, path)
 }
 
 /** The JSON in a file; null when it is missing or does not parse */

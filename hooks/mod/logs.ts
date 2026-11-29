@@ -2,7 +2,7 @@
 import { type EngineInterface as Engine, read, atom } from 'claude-code'
 import type { PaceSample, PaceCacheInfo, PaceSpend } from '../../types'
 import { DEFAULT_PREFS, MIN } from './state.ts'
-import { STATE_SPAN, accountOf, homeOf } from './feed.ts'
+import { STATE_SPAN, accountOf, homeOf, writeWhole } from './feed.ts'
 import { feedSt, logsSt, runhostSt } from './state.ts'
 import { FEEDS_DIR, feedFile, type PaceFeed, FEED_STALE, feedOf as parseFeed, History, type LogHead, logDays, LOG_DIR, checkpointFrom, parseLog, checkpointDays, type LogEntry, checkpointOf, expiredDays, type LogEvent, logFile, headLine, logText, repoOfGitDir, type Snapshot, pooled, priceOf } from '../../core/api.ts'
 
@@ -126,8 +126,7 @@ export async function prune($: Engine, home: string, now: number): Promise<void>
     if (raw.length && !folded) {
       const entries: LogEntry[] = []
       for (const path of raw) entries.push(...parseLog(String(await $.fs.read(path).catch(() => '')), null).entries)
-      await $.fs.write(`${dir}/${CHECKPOINT}.tmp`, JSON.stringify(checkpointOf(day, entries)))
-      folded = (await $.process.run(['/bin/mv', `${dir}/${CHECKPOINT}.tmp`, `${dir}/${CHECKPOINT}`]).catch(() => null))?.exitCode === 0
+      folded = (await writeWhole($, `${dir}/${CHECKPOINT}`, JSON.stringify(checkpointOf(day, entries))).catch(() => null))?.exitCode === 0
     }
     // Past nine days the checkpoint stands for the day: its raw lines go, the folder and checkpoint stay
     if (folded && expiredDays([day], now).length) gone.push(...raw)

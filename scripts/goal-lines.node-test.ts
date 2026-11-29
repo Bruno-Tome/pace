@@ -38,9 +38,29 @@ describe('the goal\'s lines', () => {
   })
 
   test('a second definition of a helper or a formatter fails', () => {
-    for (const name of ['writeAtomically', 'withLock', 'readJson', 'writeFeed', 'formatDuration', 'formatSeconds', 'formatUsd', 'formatUsdRough', 'formatTokens', 'clockAt']) {
+    for (const name of ['writeAtomically', 'withLock', 'readJson', 'writeFeed', 'writeWhole', 'KEY_FILE', 'ACCOUNTS_FILE', 'formatDuration', 'formatSeconds', 'formatUsd', 'formatUsdRough', 'formatTokens', 'clockAt']) {
       inCopy(r => { put(r, 'hooks/copy.ts', `export function ${name}() {}\n`); expect(lines(r)).toContain(`${name} is defined in hooks/copy.ts`) })
     }
+  })
+
+  test('a file written by a rename, moved in place, locked by an exclusive create or read as JSON by hand outside its one module fails', () => {
+    const seeded: [file: string, text: string, line: string][] = [
+      ['adapters/w.ts', 'renameSync(a, b)\n', 'adapters/w.ts:1 renames a file itself: a whole file is written by writeAtomically'],
+      ['bin/w.ts', 'fs.renameSync(tmp, path)\n', 'bin/w.ts:1 renames a file itself: a whole file is written by writeAtomically'],
+      ['hooks/mod/w.ts', "await $.process.run(['/bin/mv', a, b])\n", 'hooks/mod/w.ts:1 moves a file in place itself: a whole file is written by writeWhole'],
+      ['adapters/l.ts', "const fd = openSync(lock, 'wx')\n", "adapters/l.ts:1 creates a file exclusively itself: a lock is withLock"],
+      ['bin/r.ts', "const v = JSON.parse(readFileSync(path, 'utf8'))\n", 'bin/r.ts:1 reads a JSON file itself: it is readJson'],
+    ]
+    for (const [file, text, line] of seeded) inCopy(r => { put(r, file, text); expect(goalLines(r)).toContain(line) })
+  })
+
+  test('a line that says why it is its own, a read of stdin and a comment that names a rename are not violations', () => {
+    inCopy(r => {
+      put(r, 'adapters/own.ts', "// own-lock: a token only its owner releases\nconst fd = openSync(lock, 'wx')\nrenameSync(a, b) // own-write: a stale lock is moved away, nothing is written\n")
+      put(r, 'bin/stdin.ts', "const given = JSON.parse(readFileSync(0, 'utf8'))\n// a tmp file and renameSync(a, b) are said in a comment\n")
+      expect(goalLines(r)).toEqual([])
+    })
+    inCopy(r => { put(r, 'adapters/own.ts', "// a comment that says no marker\nconst fd = openSync(lock, 'wx')\n"); expect(goalLines(r)).toContain('adapters/own.ts:2 creates a file exclusively itself: a lock is withLock') })
   })
 
   test('a helper no one defines fails too', () => {

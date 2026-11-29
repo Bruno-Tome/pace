@@ -2,7 +2,7 @@
 import type { PaceWarmMode, PacePrefs } from '../../types'
 import { type EngineInterface as Engine, read, atom } from 'claude-code'
 import { ROW_FILE, stateFile, KEY_FILE, ACCOUNTS_FILE } from '../files.ts'
-import { underway, planState, paneOfEnv, type Snapshot, snapshotOf, lineText, toAnsi, statusRow, type Feed, DEFAULT_PLAN, accountId, type Accounts, numbered, type PaceFeed, feedFile, slimSnapshot } from '../../core/api.ts'
+import { underway, planState, paneOfEnv, type Snapshot, snapshotOf, lineText, toAnsi, statusRow, type Feed, DEFAULT_PLAN, accountId, accountsOf, isKey, numbered, type PaceFeed, feedFile, slimSnapshot } from '../../core/api.ts'
 import { DEFAULT_PREFS, MIN } from './state.ts'
 import { refreshShared, snapshot } from './logs.ts'
 import { announce } from './samples.ts'
@@ -97,6 +97,15 @@ export async function accountOf($: Engine, home: string, now?: number): Promise<
   return id
 }
 
+/**
+ * Writes `text` to `path` whole through the engine's $: a temp file beside it, then a move in place (the engine has no Node fs, so it is not adapters/fsutil.ts's writeAtomically), so a
+ * reader sees the old file or the new one. Resolves with the move's result, whose exit code is 0 when it took
+ */
+export async function writeWhole($: Engine, path: string, text: string) {
+  await $.fs.write(`${path}.tmp`, text)
+  return $.process.run(['/bin/mv', `${path}.tmp`, path])
+}
+
 export async function readAccount($: Engine, home: string): Promise<string | undefined> {
   const root = await $.fs.read(`${home}/.claude.json`).then(t => JSON.parse(String(t)) as { oauthAccount?: { emailAddress?: unknown } }).catch(() => null)
   const email = root?.oauthAccount?.emailAddress
@@ -104,15 +113,15 @@ export async function readAccount($: Engine, home: string): Promise<string | und
   if (feedSt.accountCache?.email === email) return feedSt.accountCache.id
   const keyPath = `${home}/${KEY_FILE}`
   let key = String(await $.fs.read(keyPath).catch(() => '')).trim()
-  if (!/^[0-9a-f]{64}$/.test(key)) {
+  if (!isKey(key)) {
     key = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('')
     await $.fs.write(keyPath, key)
     await $.process.run(['/bin/chmod', '600', keyPath]).catch(() => null)
   }
   const id = accountId(email, key)
   const accountsPath = `${home}/${ACCOUNTS_FILE}`
-  const before = await $.fs.read(accountsPath).then(t => JSON.parse(String(t)) as Accounts).catch((): Accounts => ({}))
-  const after = numbered(before && typeof before === 'object' ? before : {}, 'claude', id)
+  const before = accountsOf(await $.fs.read(accountsPath).then(t => JSON.parse(String(t)) as unknown).catch(() => null))
+  const after = numbered(before, 'claude', id)
   if (after !== before) await $.fs.write(accountsPath, JSON.stringify(after))
   feedSt.accountCache = { email, id }
   return id
@@ -139,8 +148,7 @@ export async function publishFeed($: Engine, s: Snapshot, now: number): Promise<
   const text = JSON.stringify(feed)
   if (text === feedSt.lastFeed && now - feedSt.lastFeedAt < MIN) return
   const path = `${home}/${feedFile('claude', feedSt.spendId)}`
-  await $.fs.write(`${path}.tmp`, JSON.stringify({ ...feed, at: now }))
-  await $.process.run(['/bin/mv', `${path}.tmp`, path])
+  await writeWhole($, path, JSON.stringify({ ...feed, at: now }))
   feedSt.lastFeed = text
   feedSt.lastFeedAt = now
 }

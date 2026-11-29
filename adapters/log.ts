@@ -2,7 +2,7 @@
 // day's file, the log read on from where a reader left it, feeds written slim and read back hydrated, and what is
 // past keeping deleted by whole files. The rules are core/history/log.ts's.
 
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 
@@ -219,8 +219,7 @@ export function pruneLog(home: string, now: number): void {
       // One from before activity is folded again while its lines are there
       if (raw.length && !checkpointIn(dir)?.activity) {
         const entries = withRepos(raw.flatMap(n => parseLog(readFileSync(join(dir, n), 'utf8'), null).entries))
-        writeFileSync(join(dir, `${CHECKPOINT}.tmp`), JSON.stringify(checkpointOf(day, entries)))
-        renameSync(join(dir, `${CHECKPOINT}.tmp`), join(dir, CHECKPOINT))
+        writeAtomically(join(dir, CHECKPOINT), JSON.stringify(checkpointOf(day, entries)))
       }
       // Past nine days the checkpoint stands for the day: its raw lines go
       if (expiredDays([day], now).length && checkpointIn(dir)?.activity) for (const n of raw) unlinkSync(join(dir, n))

@@ -20,6 +20,9 @@ export const BOARD_LOCK_FILE = 'pace/board.lock'
 export const MACHINE_FLEET_FILE = '.config/pace/fleet.json'
 /** The last good copy of a file only pace writes (`run.json`, `board.json`) */
 export const PREV_SUFFIX = '.prev'
+/** pace's key for hashing account emails, and the accounts numbered as first seen, relative to the home directory (adapters/account.ts and the Claude mod's feed write the same two) */
+export const KEY_FILE = '.local/state/pace/key'
+export const ACCOUNTS_FILE = '.local/state/pace/accounts.json'
 
 /** Whether a plan is a plan file: its path ends in .json; any other is a Markdown plan */
 export const isJsonPlan = (plan: string): boolean => /\.json$/i.test(plan)

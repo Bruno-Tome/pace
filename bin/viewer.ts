@@ -5,8 +5,9 @@
 // a button, send a /pace command to the session through the keys file; its answer comes back in the state file.
 // 1–9 draws one quota alone (again: all of them); the arrows, PgUp/PgDn and the wheel scroll; q or Ctrl-C quits.
 
-import { readFileSync, watchFile, writeFileSync } from 'node:fs'
+import { watchFile, writeFileSync } from 'node:fs'
 
+import { readJson } from '../adapters/fsutil.ts'
 import { keysFile, stateFile } from '../hooks/files.ts'
 import { click, press, screenOf, type Feed, type Hit, type UiState } from '../core/api.ts'
 
@@ -23,11 +24,7 @@ let ui: UiState = {}
 let hits: Hit[] = []
 
 function load(): Feed | null {
-  try {
-    return JSON.parse(readFileSync(path!, 'utf8')) as Feed
-  } catch {
-    return null
-  }
+  return readJson(path!) as Feed | null
 }
 
 function draw(): void {

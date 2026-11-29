@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 
 import { planState, underway, type Step, FRAME_MS, followOffset, keyOf, planFrame, scrollBy, type PlanFeed, pairWidth, planLines, sideBySide, toAnsi, type Seg } from '../core/api.ts'
+import { readJson } from '../adapters/fsutil.ts'
 
 const feedPath = process.argv[2]
 if (!feedPath) {
@@ -31,7 +32,8 @@ let total = 0
 let shown = 40
 
 async function load(): Promise<void> {
-  try { feed = JSON.parse(readFileSync(feedPath!, 'utf8')) as PlanFeed } catch { /* the feed may be half-written; the last good one stays */ }
+  // The feed may be half-written: then it reads as none, and the last good one stays
+  feed = (readJson(feedPath!) as PlanFeed | null) ?? feed
   if (!feed) return
   planSteps = (await planState(io, feed.path)).steps
   alsoSteps = feed.also ? (await planState(io, feed.also.path)).steps : []

@@ -87,6 +87,7 @@ function breakStale(lock: string, staleMs: number): boolean {
   // Renamed away, not removed, so that only one breaker has it; if a fresh lock was put in its place between the look and the rename, it is put back
   const grave = `${lock}.stale-${process.pid}-${count++}`
   try {
+    // own-write: a stale lock is moved away so that only one breaker has it, and nothing is written
     renameSync(lock, grave)
   } catch {
     return true
@@ -102,12 +103,17 @@ function breakStale(lock: string, staleMs: number): boolean {
   return true
 }
 
-/** Runs `work` with the board's lock held: made with O_EXCL, waited for up to `waitMs`, a stale one taken away; null when it was not got */
+/**
+ * Runs `work` with the board's lock held: made with O_EXCL, waited for up to `waitMs`, a stale one taken away; null when it was not got. It is not fsutil.ts's withLock, which holds none
+ * of what the board needs of its lock: a token that only its owner releases, a stale lock broken on a dead pid as well as on age and put back if a fresh one took its place, and a value
+ * returned; one lock with those would change every host's
+ */
 function locked<T>(lock: string, o: Required<UpdateOptions>, work: () => T): { got: true; value: T } | { got: false } {
   const token = `${process.pid}:${Math.random().toString(36).slice(2)}`
   const until = Date.now() + o.lockWaitMs
   for (;;) {
     try {
+      // own-lock: the board's lock, with an owner's token and a stale rule of its own (above)
       const fd = openSync(lock, 'wx')
       writeFileSync(fd, token)
       closeSync(fd)

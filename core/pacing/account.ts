@@ -94,6 +94,15 @@ export function accountId(email: string, keyHex: string): string {
 /** The accounts pace has seen, by provider, in the order it first saw each */
 export type Accounts = Partial<Record<string, string[]>>
 
+/** Whether text is pace's key: 64 lower-case hex digits */
+export const isKey = (text: string): boolean => /^[0-9a-f]{64}$/.test(text)
+
+/** The accounts an accounts file holds, what parses of them: a list of ids per provider, and none from a value that is not an object */
+export function accountsOf(v: unknown): Accounts {
+  if (typeof v !== 'object' || v == null || Array.isArray(v)) return {}
+  return Object.fromEntries(Object.entries(v).map(([k, ids]) => [k, Array.isArray(ids) ? ids.filter((x): x is string => typeof x === 'string') : []]))
+}
+
 /** The accounts with `id` added to its provider's, when it is new */
 export function numbered(reg: Accounts, provider: string, id: string): Accounts {
   const ids = reg[provider] ?? []

@@ -63,15 +63,11 @@ type Output = { decision?: 'block'; reason?: string; systemMessage?: string; hoo
 type Cursor = { path: string; offset: number; last?: RolloutLast }
 
 function cursorOf(path: string): Cursor | null {
-  try {
-    const c = JSON.parse(readFileSync(path, 'utf8')) as Partial<Cursor>
-    if (typeof c.path !== 'string' || typeof c.offset !== 'number') return null
-    // The token totals the last read ended on; a cursor from before them reads on from none
-    const last = c.last && typeof c.last === 'object' ? (c.last as RolloutLast) : undefined
-    return { path: c.path, offset: c.offset, ...(last ? { last } : {}) }
-  } catch {
-    return null
-  }
+  const c = readJson(path) as Partial<Cursor> | null
+  if (!c || typeof c.path !== 'string' || typeof c.offset !== 'number') return null
+  // The token totals the last read ended on; a cursor from before them reads on from none
+  const last = c.last && typeof c.last === 'object' ? (c.last as RolloutLast) : undefined
+  return { path: c.path, offset: c.offset, ...(last ? { last } : {}) }
 }
 
 /** The rollout's whole lines from `offset` on, and the offset after the last of them; a torn last line waits */

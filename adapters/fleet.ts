@@ -3,7 +3,7 @@
 // changes only when something the fleet shows did, so a view draws again only then.
 
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
@@ -13,6 +13,7 @@ import { boardFilesOf } from './board-store.ts'
 import { readFleetFiles } from './fleet-store.ts'
 import { nodeReapPort, reapBoard } from './reap.ts'
 import { loadSealed } from './filestore.ts'
+import { readJson } from './fsutil.ts'
 import { readSteps } from './plan-steps.ts'
 import { readFeeds } from './log.ts'
 
@@ -112,12 +113,8 @@ export class FleetReader {
       return []
     }
     return names.flatMap(n => {
-      try {
-        const f = qlFeedOf(JSON.parse(readFileSync(join(dir, n), 'utf8')))
-        return f ? [f] : []
-      } catch {
-        return []
-      }
+      const f = qlFeedOf(readJson(join(dir, n)))
+      return f ? [f] : []
     })
   }
 
