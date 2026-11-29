@@ -1,11 +1,7 @@
 // The plan views feed and its split
 import type { EngineInterface as Engine } from 'claude-code'
-import { killPaneCommand, commandLine } from '../../core/tmux.ts'
-import { type PlanFeed, nowRow } from '../../core/timeline.ts'
 import { planFeedFile } from '../files.ts'
-import { splitKeyOf } from '../../core/viewspec.ts'
-import { underway, planState } from '../../core/api.ts'
-import { planLines } from '../../core/view.ts'
+import { underway, planState, killPaneCommand, commandLine, type PlanFeed, nowRow, splitKeyOf, planLines } from '../../core/api.ts'
 import { homeOf } from './feed.ts'
 import { PLAN_PANE, SIDEBAR_COLUMNS, planIO, shownPlan, shownPlans } from './runhost.ts'
 import { focusPane, inTmux, nodeOf, openMarked, viewPane } from './panes.ts'

@@ -1,12 +1,11 @@
 // The viewer script and the windows and splits that open it
 import type { EngineInterface as Engine } from 'claude-code'
 import { viewFile, stateFile, keysFile } from '../files.ts'
-import { commandLine, listPanesCommand, viewPaneOf, parsePanes, focusCommands, splitCommand, setOptionCommand, VIEW_OPTION } from '../../core/tmux.ts'
-import { splitKeyOf } from '../../core/viewspec.ts'
 import { homeOf, writeState } from './feed.ts'
 import { readKeys } from './samples.ts'
 import { refreshShared, snapshot } from './logs.ts'
 import { feedSt, panesSt } from './state.ts'
+import { commandLine, listPanesCommand, viewPaneOf, parsePanes, focusCommands, splitCommand, setOptionCommand, VIEW_OPTION, splitKeyOf } from '../../core/api.ts'
 
 /** Node on the PATH, which runs the viewers; empty when there is none */
 export async function nodeOf($: Engine): Promise<string> {

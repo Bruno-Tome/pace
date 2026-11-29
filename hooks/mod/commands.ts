@@ -1,12 +1,6 @@
 // The /pace commands
 import { type EngineInterface as Engine, read, update, atom } from 'claude-code'
-import { startOf, resumeOf, NOT_RUNNING, burstText, type Run, recallRun, autoOfRun, ignoreText, planState, type Host, type Surface, type PaceAction, ACTIVITY_WHERE, liveOf, actionOf } from '../../core/api.ts'
-import { isJsonPlan, PLAN_FILE } from '../../core/paths.ts'
-import { statusText } from '../../core/status.ts'
-import { namedChecks } from '../../core/checks.ts'
-import { paneExistsCommand, commandLine } from '../../core/tmux.ts'
-import { splitKeyOf } from '../../core/viewspec.ts'
-import { paneLines, paneLayout } from '../../core/view.ts'
+import { startOf, resumeOf, NOT_RUNNING, burstText, type Run, recallRun, autoOfRun, ignoreText, planState, type Host, type Surface, type PaceAction, ACTIVITY_WHERE, liveOf, actionOf, isJsonPlan, PLAN_FILE, statusText, namedChecks, paneExistsCommand, commandLine, splitKeyOf, paneLines, paneLayout } from '../../core/api.ts'
 import { AUTO_PANE, PREVIEW_MS, autoOf, fileText, dropPending, extraOf, inCwd, modelOf, overriddenText, planIO, runCommand, setAuto, shownPlans, startAuto } from './runhost.ts'
 import { DEFAULT_PREFS, PANE } from './state.ts'
 import { refreshAll, setPrefs, tick } from './samples.ts'

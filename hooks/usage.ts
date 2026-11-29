@@ -2,7 +2,7 @@
 // Pure; times in ms.
 
 import type { PaceReading, PaceSample } from '../types'
-import { readingOf } from '../core/quota.ts'
+import { readingOf } from '../core/api.ts'
 
 /**
  * The usage endpoint's answer (what `/usage` reads): windows by key at the top (`five_hour`, `seven_day`,

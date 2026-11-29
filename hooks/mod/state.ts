@@ -1,7 +1,6 @@
 // The Claude mods atoms and its module state, one object per concern
 import type { PacePrefs, PaceCacheTtl, PaceSnapshot, PaceUltra, PaceGear } from '../../types'
-import type { PaceFeed } from '../../core/host.ts'
-import { type PlanState, newHostState, idle, type Run, type RunEngine } from '../../core/api.ts'
+import { type PlanState, newHostState, idle, type Run, type RunEngine, type PaceFeed } from '../../core/api.ts'
 import type { StartExtra } from './runhost.ts'
 
 export const PANE = 'pace'

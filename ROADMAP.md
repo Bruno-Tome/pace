@@ -86,7 +86,7 @@ Check timeout: 45m
       policy.subagents.max and .model cap fan-out (red: a test that three parallel steps under max 2 start two), git.push either gains a second value or goes (ADR), feed retention in the README and in adapters/log.ts say the same thing.
 ### commands
 
-- [ ] **Hosts forward the raw /pace string: actionOf parses and routes it**
+- [x] **Hosts forward the raw /pace string: actionOf parses and routes it**
       Red first: a test that no host calls route(commandOf(...)) itself (six sites today: Codex, pi, Antigravity, Hermes, ACP and the Claude mod) and that command(args, host, ctx) gives the action and, for a start, a resume, a burst, an ignore, a status or a stop, what it comes to. route, Host, Surface, Drive and PaceAction move from core/api.ts into core/route.ts (api re-exports them) so core/driver.ts can import route without a cycle. The Claude mod's handlers keep what is Claude's (the first-run pane, the run file it keeps). It also takes the hosts' imports of core/command.ts (12) out of the boundary baseline.
 ### boundary
 

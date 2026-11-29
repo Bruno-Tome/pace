@@ -1,9 +1,6 @@
 // The run tools and the board tools, and the wake poll
 import type { EngineInterface as Engine } from 'claude-code'
-import { isBoardTool, callOf, NO_RUN, planState, clearedBy, boardCallOf, type RunEngine, boardtools, board as boards, type BoardToolCall } from '../../core/api.ts'
-import { hostModeOf, type HostMode } from '../../core/spawn.ts'
-import { BOARD_FILE, PREV_SUFFIX } from '../../core/paths.ts'
-import { sealedText, sealedState } from '../../core/sealedfile.ts'
+import { isBoardTool, callOf, NO_RUN, planState, clearedBy, boardCallOf, type RunEngine, boardtools, board as boards, type BoardToolCall, hostModeOf, type HostMode, BOARD_FILE, PREV_SUFFIX, sealedText, sealedState } from '../../core/api.ts'
 import { planIO, reportedAgents, runnerOf, storedAutoOf } from './runhost.ts'
 import { terminalOf } from './feed.ts'
 import { MIN } from './state.ts'

@@ -2,9 +2,8 @@
 // module hands over the lines and how many steps are done; a step ticked off since the last drawing pops.
 
 import type { ClientModule } from 'claude-code'
+import { FRAME_MS, planFrame, type Line } from '../core/api.ts'
 
-import { FRAME_MS, planFrame } from '../core/timeline.ts'
-import type { Line } from '../core/view.ts'
 
 type Props = { lines: Line[]; done: number }
 /** `f`: the frame; `done`: the steps done as last drawn; `popAt`: the frame the last step was ticked off on */

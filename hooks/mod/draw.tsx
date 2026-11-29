@@ -1,10 +1,7 @@
 // What the mod draws: the band, the pane, the split, the plan and the onboarding
 import { type ElementConstructor, type TextProps, type RenderElement, type EngineInterface as Engine, type RenderInput, read, update, atom } from 'claude-code'
-import { type Seg, bandLines, fittedLayout, paneLayout, paneLines, type Feed, splitParts, type UiState, picked, press, pairWidth, planLines, sideBySide } from '../../core/view.ts'
 import type { PaceAuto, PacePrefs } from '../../types'
-import type { Snapshot } from '../../core/model.ts'
-import { notchName, underway, planState, REVIEW_EVERY, CHECK_FAILS, QUIET_REVIEWS } from '../../core/api.ts'
-import { ULTRA_TURNS, AUTO_TURNS } from '../../core/command.ts'
+import { notchName, underway, planState, REVIEW_EVERY, CHECK_FAILS, QUIET_REVIEWS, type Seg, bandLines, fittedLayout, paneLayout, paneLines, type Feed, splitParts, type UiState, picked, press, pairWidth, planLines, sideBySide, type Snapshot, ULTRA_TURNS, AUTO_TURNS } from '../../core/api.ts'
 import { DEFAULT_PREFS } from './state.ts'
 import { paceCommand, say } from './commands.ts'
 import { AUTO_PANE, planIO, shownPlans, startAuto } from './runhost.ts'

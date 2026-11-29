@@ -1,15 +1,10 @@
 // Shared feeds of the other sessions, the day log, its pruning, and the snapshot they make
 import { type EngineInterface as Engine, read, atom } from 'claude-code'
-import { FEEDS_DIR, feedFile, type PaceFeed, FEED_STALE, feedOf as parseFeed } from '../../core/host.ts'
-import { History, type LogHead, logDays, LOG_DIR, checkpointFrom, parseLog, checkpointDays, type LogEntry, checkpointOf, expiredDays, type LogEvent, logFile, headLine, logText } from '../../core/log.ts'
-import { repoOfGitDir } from '../../core/dims.ts'
-import type { Snapshot } from '../../core/model.ts'
-import { pooled } from '../../core/meter.ts'
-import { priceOf } from '../../core/cache.ts'
 import type { PaceSample, PaceCacheInfo, PaceSpend } from '../../types'
 import { DEFAULT_PREFS, MIN } from './state.ts'
 import { STATE_SPAN, accountOf, homeOf } from './feed.ts'
 import { feedSt, logsSt, runhostSt } from './state.ts'
+import { FEEDS_DIR, feedFile, type PaceFeed, FEED_STALE, feedOf as parseFeed, History, type LogHead, logDays, LOG_DIR, checkpointFrom, parseLog, checkpointDays, type LogEntry, checkpointOf, expiredDays, type LogEvent, logFile, headLine, logText, repoOfGitDir, type Snapshot, pooled, priceOf } from '../../core/api.ts'
 
 const samplesA = atom({ plugin: 'pace', key: 'samples' } as const, [] as PaceSample[])
 const promptsA = atom({ plugin: 'pace', key: 'prompts' } as const, [] as number[])
