@@ -70,7 +70,7 @@ Check timeout: 45m
       The Claude hook (hooks/mod/commands.ts) forwards the raw string and renders the result; the second parser goes. Red: a table test of every command against both paths showing today's drift.
 ### registry
 
-- [ ] **A host registry replaces the kind-or-host comparison chains**
+- [x] **A host registry replaces the kind-or-host comparison chains**
       Descriptors as data: spawn mode map (merging hostModeOf and hookModeOf), effort support, quota source, capabilities. Red: a test that no file outside the registry compares a host kind to a string. Other hosts get descriptors only.
 ### state-machine
 
