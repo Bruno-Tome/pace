@@ -108,7 +108,7 @@ export function engineOf($: Engine): RunEngine {
     writeFile: async (path, text) => {
       await $.fs.write(absPath(path), text)
       // What pace writes (a patch to the plan) is what pace knows: no one's edit
-      if (runhostSt.planBaseline && resolveFrom(runhostSt.cwd, path) === resolveFrom(runhostSt.cwd, runhostSt.planBaseline.path)) runhostSt.planBaseline = { ...runhostSt.planBaseline, text }
+      if (onPlanBaseline(path)) runhostSt.planBaseline = { ...runhostSt.planBaseline!, text }
     },
     exists: path => $.fs.exists(absPath(path)),
     run: async argv => { const r = await $.process.run(argv); return { exitCode: r.exitCode, stdout: r.stdout } },
@@ -131,13 +131,16 @@ export function engineOf($: Engine): RunEngine {
   }
 }
 
+/** Whether a path is the plan file whose text the turn began with, or pace last wrote */
+const onPlanBaseline = (path: string): boolean => !!runhostSt.planBaseline && resolveFrom(runhostSt.cwd, path) === resolveFrom(runhostSt.cwd, runhostSt.planBaseline.path)
+
 /** The plan file as the turn began or as pace last wrote it: what a patch must find on disk; undefined for another file or outside a turn */
 export function planBaselineOf(plan: string): string | undefined {
-  return runhostSt.planBaseline && resolveFrom(runhostSt.cwd, plan) === resolveFrom(runhostSt.cwd, runhostSt.planBaseline.path) ? runhostSt.planBaseline.text : undefined
+  return onPlanBaseline(plan) ? runhostSt.planBaseline!.text : undefined
 }
 
 /** The Claude Code mod's Host port (ADR 0032): what pace asks of this session, over the engine's own calls. Every member is here, so no feature is off */
-export function hostPortOf($: Engine): HostPort {
+export function hostPortOf($: Engine): Required<HostPort> {
   const eng = engineOf($)
   return {
     prompt: text => eng.submit(text),
@@ -145,7 +148,7 @@ export function hostPortOf($: Engine): HostPort {
     probe: async p => p.kind === 'file' ? { exists: await eng.exists(p.path) }
       : p.kind === 'board' ? { board: (await eng.board?.()) ?? null }
       : await eng.run([p.command, ...p.args]).then(r => ({ code: r.exitCode, stdout: r.stdout })),
-    runCheck: (check, plan, at) => runCheck($, check, plan, at),
+    runCheck: (check, plan, at) => { $.ui.toast(`pace: running ${isGoalOf(check) ? "the goal's check" : `the check ${check.id}`}: ${shownOf(check)}`); return runCheck($, check, plan, at) },
     toast: text => eng.toast(text),
     readUsage: async () => {
       try { return { rateLimits: (await $.session.usage()).rateLimits ?? [] } } catch { return null /* the limits are sampled again on the next tick */ }
@@ -190,6 +193,7 @@ export async function runnerOf($: Engine, stored?: PaceAuto | null): Promise<Run
 
 /** Claude Code's host for the run, over this call's engine and the state it keeps between calls */
 export function hostFor($: Engine): RunHost {
+  const port = hostPortOf($)
   return engineRunHost(engineOf($), {
     run: () => runhostSt.currentRun,
     save: async s => { runhostSt.currentRun = s; await setAuto($, s.phase === 'idle' || (s.phase === 'done' && !s.closing) ? null : autoOfRun(s)) },
@@ -203,7 +207,7 @@ export function hostFor($: Engine): RunHost {
     answer: () => {},
     who: () => ({ session: feedSt.spendId, host: 'claude', model: runhostSt.seenModel || null, agent: null }),
     baseline: planBaselineOf,
-    runCheck: (check, plan, at) => { $.ui.toast(`pace: running ${isGoalOf(check) ? "the goal's check" : `the check ${check.id}`}: ${shownOf(check)}`); return runCheck($, check, plan, at) },
+    runCheck: port.runCheck,
     fanoutPrompt,
   }, runhostSt.hostState)
 }

@@ -204,7 +204,7 @@ Host key: claude = Claude Code plugin (hooks/register.tsx), codex, pi, acp (bin/
 
 ### Overlaps
 
-1. Three run drivers: adapters/run-host.ts (pi, acp, hermes), adapters/codex/run.ts (Codex, synchronous), and the Claude mod's own in hooks/register.tsx (hostState, newHostState). Same machine in core/run.ts, three carry-outs of its effects (prompt, plan tick, probe, check).
+1. Three run drivers: adapters/run-host.ts (pi, acp, hermes), adapters/codex/run.ts (Codex, synchronous), and the Claude mod's, which has run on core's engineRunHost too since before the audit refactor (hooks/mod/runhost.ts; only its Check's spawn loop is its own, as the engine's spawn is not Node's). Same machine in core/run.ts, three carry-outs of its effects (prompt, plan tick, probe, check).
 2. Plan baseline guard exists three ways: adapters/plan-guard.ts (Node hosts), a baseline file inside the Codex hook, and the mod.
 3. bin/pace-acp.ts and bin/pace-hermes.ts both repeat the same command() switch (say/refresh/prefs/open/close/preview/tell/assign/approve/deny) and sessions/feed bookkeeping.
 4. Three "open a view" paths: adapters/tmux.ts showInSplit, adapters/views.ts openView (split, Terminal, text), adapters/codex/open.ts (same again for Codex skill) and the Antigravity hook's own copy.
