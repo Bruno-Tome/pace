@@ -1302,7 +1302,7 @@
         },
         {
           "type": "paragraph",
-          "text": "What is next is in [`ROADMAP.md`](ROADMAP.md); what changed is in [`CHANGELOG.md`](CHANGELOG.md)."
+          "text": "What is next is in [`.pace/plan.json`](.pace/plan.json); what changed is in [`CHANGELOG.md`](CHANGELOG.md)."
         }
       ]
     },

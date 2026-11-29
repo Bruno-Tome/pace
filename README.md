@@ -949,7 +949,7 @@ needs Node (files, processes) is a `*.node-test.ts`, which Claude Code does not 
 Every change is made test first: a failing test that shows the behavior or the bug, then the smallest change that
 turns it green, then cleanup with the suite still green.
 
-What is next is in [`ROADMAP.md`](ROADMAP.md); what changed is in [`CHANGELOG.md`](CHANGELOG.md).
+What is next is in [`.pace/plan.json`](.pace/plan.json); what changed is in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## License
 

@@ -1,73 +1,25 @@
 {
   "v": 1,
-  "title": "Clean core, clean surfaces: the audit's refactor",
+  "title": "One source of truth for plans, and the run dashboard",
   "goal": {
-    "text": "pace keeps its behavior and gets cleaner: the core stays harness agnostic and every adapter reaches it through one narrow API and one Host port, the Claude mod is split by concern and runs on the shared run host and command bus, helpers live once, and no error is swallowed silently.",
+    "text": "A pace plan is the pace files alone (.pace/plan.json and .pace/run.json): Markdown plans are not read, ticked, rendered or taught by any host, tool, skill or doc; and the window draws the run as a dashboard from the feed's run (state in words, progress, waits, checks, config, the plan and its revisions), the band and the status line say the run through one function, and the fleet shows each agent's run, groups agents by what a run needs from the user and counts them. No new /pace command, and no feed field but the plan's revisions.",
     "doneWhen": [
-      "a boundary test fails on any import of core internals from adapters, hooks or bin outside core/api.ts, and passes with an empty baseline",
-      "atomic write, lock, json read, feed write and the formatters each live in one module, with no copies",
-      "the Claude run host and command path run on core's shared run host and command bus; hooks/register.tsx is split by concern and no file of core, hooks or adapters/claude is over 600 lines",
-      "hosts are described by a registry, with no kind-or-host comparison chains outside it",
-      "core/run.ts's advance and tool are transition tables, each transition tested",
-      "every empty catch is gone or justified in a comment; dead policy fields are used or removed",
-      "the other adapters compile and their suites pass unchanged, behind the same port",
-      "scripts/goal-check.sh, npm run check and the boundary test all pass"
+      "a Markdown plan is refused at every start with one message, and no host or the core reads, ticks or renders one; a guard fails on the next",
+      "the window draws a summary for each of running, waiting, held, parked, paused, done and no run, at 60, 90 and 120 columns, with the state as a word and a glyph and the same number of lines in every state of one width",
+      "a wait, a hold, a block and a pause each say why and what clears them; the checks line says what passed, what failed and when a review is due",
+      "the keys c and s open the run's config and its steps, and no /pace command is added",
+      "the plan section shows the goal, the progress and the last five revisions, newest first",
+      "the band and the status line say the run through the function the window uses",
+      "an agent in the fleet carries its run, the fleet has a run tab that puts what needs the user first, and its head counts the runs by state",
+      "ADR 0035, the README, the CHANGELOG and the types say it, and scripts/goal-check.sh still passes"
     ],
     "reviewers": []
   },
   "checks": [
     {
-      "id": "types",
-      "command": {
-        "shell": "npm run check"
-      },
-      "cwd": null,
-      "timeoutMinutes": 10,
-      "env": [],
-      "pass": {
-        "exit": 0,
-        "contains": null
-      },
-      "gate": "step",
-      "when": "each-step",
-      "retries": 1
-    },
-    {
-      "id": "suite",
-      "command": {
-        "shell": "sh scripts/goal-check.sh"
-      },
-      "cwd": null,
-      "timeoutMinutes": 30,
-      "env": [],
-      "pass": {
-        "exit": 0,
-        "contains": "PASS"
-      },
-      "gate": "none",
-      "when": "review",
-      "retries": 1
-    },
-    {
-      "id": "boundary",
-      "command": {
-        "shell": "node --test adapters/boundary.node-test.ts"
-      },
-      "cwd": null,
-      "timeoutMinutes": 5,
-      "env": [],
-      "pass": {
-        "exit": 0,
-        "contains": null
-      },
-      "gate": "none",
-      "when": "manual",
-      "retries": 0
-    },
-    {
       "id": "goal",
       "command": {
-        "shell": "sh scripts/goal-check.sh && npm run check && node --test adapters/boundary.node-test.ts"
+        "shell": "sh scripts/goal-check.sh && node --import ./testing/register.ts --test tests/run-dashboard.test.ts tests/dashboard-keys.test.ts tests/plan-section.test.ts tests/run-line.test.ts tests/fleet-runs.test.ts tests/markdown-plans.test.ts"
       },
       "cwd": null,
       "timeoutMinutes": 45,
@@ -78,7 +30,7 @@
       },
       "gate": "goal",
       "when": "last-step",
-      "retries": 1
+      "retries": 0
     }
   ],
   "run": {
@@ -91,15 +43,15 @@
       "model": "sonnet"
     },
     "models": {
-      "floor": "haiku",
-      "main": "sonnet",
+      "floor": "sonnet",
+      "main": "opus",
       "ceiling": "opus"
     },
     "effort": {
-      "floor": "low",
+      "floor": "medium",
       "ceiling": "high"
     },
-    "reviewEvery": 4,
+    "reviewEvery": 5,
     "checkFailLimit": 3,
     "burst": false,
     "ignoreWeeks": [],
@@ -113,18 +65,19 @@
   },
   "rules": [
     "Red before green: each step starts with a test that fails for the reason the step fixes, and the commit message says so.",
-    "Behavior does not change: every existing suite stays green after every step; a step that must change behavior says so in its title and the CHANGELOG.",
-    "PACE_API stays 3 unless a step says otherwise; a change to it is a new ADR.",
-    "Other hosts (Codex, pi, ACP, Hermes, Antigravity) get no new features; they only keep compiling and green behind the new port.",
+    "Status is a word and a glyph, never color alone; colors are the Seg colors the other views use, and no raw color is added.",
+    "No new /pace command and no new feed field but the plan's revisions; PACE_API stays 3; the other hosts only keep compiling and green behind the same port.",
+    "A view stays pure: a test draws a feed (screenOf, fleetScreen) and reads the lines. No file of core, hooks or adapters goes over 600 lines, and no guard of scripts/goal-lines.ts is loosened.",
+    "The window's design is .agents/drafts/run-dashboard.md; where a step differs from it, the step wins and a revision says why.",
     "One commit per step, never pushed.",
-    "Prefer deleting code to adding it; a new module must remove at least as much as it adds."
+    "Prefer deleting code to adding it: the Markdown plan's code goes with its tests, and the old run block leaves screen.ts as the new one comes in."
   ],
   "neverAnswer": [],
   "steps": [
     {
-      "id": "boundary-test",
-      "title": "A boundary test lists every import of core internals from adapters, hooks and bin",
-      "detail": "Red first: adapters/boundary.node-test.ts fails on any import of core/* other than core/api.ts, with a baseline file of today's violations that may only shrink. The baseline is the audit's first measurement.",
+      "id": "fixtures-json",
+      "title": "Tests build their plans through one helper that writes a plan.json",
+      "detail": "Red first: a test of the tree (testing/markdown-fixtures.node-test.ts) fails on every test file that writes a Markdown plan (a `- [ ]` step list, `## Steps` or a `.md` plan name) instead of a plan file; today about 43 do. Green: one helper in testing/ builds a valid Plan (planProblems returns []) from a few lines (title, goal, steps, optional policy) and every fixture uses it. The tests still pass, on plan files; no code of core changes in this step.",
       "owner": "model",
       "kind": "work",
       "needs": [],
@@ -133,179 +86,115 @@
       "agent": null,
       "verify": null,
       "tags": [
-        "red-first",
-        "boundary"
+        "one-source"
       ]
     },
     {
-      "id": "shared-fs",
-      "title": "Atomic write, lock, json read and feed write live once",
-      "detail": "Today writeAtomically is defined 4 times, withLock and readJson twice, writeFeed twice, feed code in six places. Move them to one adapters/fsutil.ts (the Claude mod and the others import it), with a test for each; delete the copies.",
+      "id": "md-refused",
+      "title": "A Markdown plan is refused at every start, with one message that says how to leave it",
+      "detail": "Red first: tests for the command bus (startOf and resumeOf in core/run/driver.ts), the plan picker and the Node hosts: `/pace auto ROADMAP.md` or any path that is not a plan file is refused, with one message (the plan file is .pace/plan.json; to convert a Markdown plan run `node scripts/plan.ts convert <plan.md>`). The message is one constant of the core, said by every host. No Markdown plan starts a run.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "boundary-test"
-      ],
-      "parallel": null,
-      "substeps": [
-        {
-          "id": "fs-test",
-          "title": "a test per helper, red"
-        },
-        {
-          "id": "fs-move",
-          "title": "one module, copies deleted"
-        },
-        {
-          "id": "fs-feeds",
-          "title": "every feed writer uses it"
-        }
-      ],
-      "agent": null,
-      "verify": null,
-      "tags": [
-        "dedupe"
-      ]
-    },
-    {
-      "id": "split-register",
-      "title": "hooks/register.tsx is split by concern",
-      "detail": "Already built in the working tree by a fan-out agent as a pure move: hooks/register.tsx 2189 -> 300 lines (registration only), hooks/mod/ with state, logs, feed, draw, panes, samples (usage), runhost, tools, planpane, commands, each under 450 lines; testing/register-split.node-test.ts was red first. Per-module unit tests are not possible (engine modules need the engine), so the existing tests/claude world tests plus the structure test are the proof. This step verifies and commits it alone: npm run check, the engine suite (claude plugin test .; it has timed out under load, rerun before believing red) and the register-split test, then stage only hooks/register.tsx, hooks/mod/ and testing/register-split.node-test.ts.",
-      "owner": "model",
-      "kind": "work",
-      "needs": [
-        "shared-fs"
-      ],
-      "parallel": "splits",
-      "substeps": [],
-      "agent": null,
-      "verify": null,
-      "tags": [
-        "split"
-      ]
-    },
-    {
-      "id": "split-view",
-      "title": "core/view.ts is split by view behind a registry",
-      "detail": "Already built in the working tree by a fan-out agent: core/view.ts is a barrel, core/view/ holds shared, band, pane, plan, screen, fleet, activity and a VIEWS registry (all under 400 lines); tests/viewregistry.test.ts and testing/view-split.node-test.ts were red first. This step verifies and commits it alone: re-run the view tests (snapshot tests unchanged), npm run check, then stage only core/view.ts, core/view/, tests/viewregistry.test.ts and testing/view-split.node-test.ts (not hooks/ or ROADMAP.md). Commit message says it was red first.",
-      "owner": "model",
-      "kind": "work",
-      "needs": [
-        "shared-fs"
-      ],
-      "parallel": "splits",
-      "substeps": [],
-      "agent": null,
-      "verify": null,
-      "tags": [
-        "split"
-      ]
-    },
-    {
-      "id": "shared-format",
-      "title": "Duration, usd, clock and token formatters live once in core/format.ts",
-      "detail": "formatDuration, usd and formatUsd, clockAt and clockOf are repeated in quota, cache, alerts, rate and status. One module, one test table, the others import it.",
-      "owner": "model",
-      "kind": "work",
-      "needs": [
-        "boundary-test"
+        "fixtures-json"
       ],
       "parallel": null,
       "substeps": [],
       "agent": null,
       "verify": null,
       "tags": [
-        "dedupe"
+        "one-source"
       ]
     },
     {
-      "id": "catch-audit",
-      "title": "No empty catch hides a failure",
-      "detail": "Red first: a test counts empty catch blocks per file against a baseline that may only shrink. Recount first: the plan's 57 was measured before the register split, which spread hooks/register.tsx's catches over hooks/mod/*. Write the baseline against the files as they are now. Replace each with a handled, logged or justified one; leave a comment where ignoring is right.",
+      "id": "core-json-only",
+      "title": "The core reads a plan file alone: the Markdown parser, the tick of a checkbox and the Markdown prompts go",
+      "detail": "Red first: core/plan.ts (goalOf, stepsOf, the checkbox tick), isJsonPlan and its branches in core/plan/planread.ts, DEFAULT_PLAN as ROADMAP.md, and the prompts that say to write under `## Steps` and `## Revisions` (core/run/ultra.ts, eventrows.ts, toolrows.ts) are listed by a test that fails while any is there, and the plan's default name is .pace/plan.json. Green: they are deleted, with the tests of the Markdown paths; the plan's prompts say pace_replan and the plan file; a run with no plan file says how to write one. The step adds no module and removes at least 400 lines.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "shared-fs",
-        "split-register",
-        "split-view"
+        "md-refused"
       ],
       "parallel": null,
       "substeps": [],
       "agent": null,
       "verify": null,
       "tags": [
-        "errors"
+        "one-source"
       ]
     },
     {
-      "id": "a-size-test-caps-every-file-of-core-hooks-and-ad",
-      "title": "A size test caps every file of core, hooks and adapters at 600 lines",
-      "detail": "Red first: a test lists each non-test file over 600 lines in core, hooks (including hooks/mod) and adapters against a baseline that may only shrink. There is no adapters/claude: the Claude mod is hooks/ and hooks/mod/, so the glob is core, hooks and adapters. With the splits landed the baseline starts with core/run.ts (961) alone; its split step lowers it, and the last step drops the file.",
+      "id": "hosts-json-only",
+      "title": "Every host reads a plan file alone",
+      "detail": "Red first: the same list for hooks/ (state, feed, commands, runhost, register), adapters/plan-guard.ts (the guard that puts a changed plan back reads the file's text and its seal, not a Markdown diff), adapters/run-host.ts, adapters/pi, adapters/codex and bin/: a test fails while any names a Markdown plan, ROADMAP.md as a plan, or a checkbox. Green: they are removed, the suites of Codex, pi, ACP, Hermes and Antigravity pass on plan files, and the window's plan picker lists plan files.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "boundary-test",
-        "split-register",
-        "split-view"
+        "core-json-only"
       ],
       "parallel": null,
       "substeps": [],
       "agent": null,
       "verify": null,
-      "tags": []
+      "tags": [
+        "one-source"
+      ]
     },
     {
-      "id": "the-node-only-suite-is-green-on-the-docs-again",
-      "title": "The Node-only suite is green on the docs again",
-      "detail": "Red is today's failing tests: testing/names (.pace/plan.json is plan history: add it to what the test lets name Herdr, as the other plans are), testing/docs (fix the links in .agents/roadmap-1.0.md to the files as they sit now; take the author's name and home path out of .agents/feature-inventory.md:118), testing/planconvert (point the 87-step and 100-revision expectations at the archived .agents/roadmap-1.0.md, and have the ROADMAP.md check read what the file now is: rendered from .pace/plan.json). No behavior of pace changes, only tests and docs. The two ACP plan-file tests time out only under load: run them per file before calling them red. Done when node --test --test-concurrency=2 over testing, scripts, adapters and bin has no red outside those two.",
+      "id": "scripts-docs-json-only",
+      "title": "The tools, the skills and the docs say the plan file is the only source",
+      "detail": "Red first: tests in testing/docs.node-test.ts and scripts/plan.ts's own fail while `render` and the generated roadmap (.pace/roadmap.md and ROADMAP.md as a render) are there, and while the skills (skills/pace-plans, skills/pace-modes), the README, .agents/README.md and the playbook teach a Markdown plan. Green: scripts/plan.ts keeps `--check` (a plan file that is valid, a run file not edited by hand) and `convert` (the way off Markdown, one-way, to be deleted a release after); `render` goes; the skills and the docs teach .pace/plan.json alone; ADR 0030 says where it moved.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "boundary-test"
+        "hosts-json-only"
       ],
       "parallel": null,
       "substeps": [],
       "agent": null,
       "verify": null,
-      "tags": []
+      "tags": [
+        "one-source"
+      ]
+    },
+    {
+      "id": "md-guard",
+      "title": "A guard fails on the next Markdown plan",
+      "detail": "Red first: scripts/goal-lines.ts, run by scripts/goal-check.sh, seeds into a tmp copy of the tree each of: a checkbox parser, `isJsonPlan`, ROADMAP.md as a plan name in core, hooks, adapters, bin or the skills, and a `## Steps` prompt, and fails on each; it passes on this tree, with no baseline file. The few places that name Markdown on purpose (convert, the CHANGELOG, the ADRs, the archived roadmaps) are listed in the guard by path.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "scripts-docs-json-only"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "one-source"
+      ]
     },
     {
       "id": "review-a",
-      "title": "Review after the cheap cleanups",
-      "detail": "Re-read the goal against the plan and the audit; reorder or split what the numbers say. Log it under Revisions.",
+      "title": "Review after one source of truth",
+      "detail": "Read what is left of Markdown (rg for ROADMAP.md, `- [ ]`, isJsonPlan) and the three tools (convert, --check, the skills) against the goal: one source, one surface. Add, split or drop steps, and log it under revisions.",
       "owner": "model",
       "kind": "review",
       "needs": [
-        "shared-format",
-        "catch-audit",
-        "a-size-test-caps-every-file-of-core-hooks-and-ad",
-        "the-node-only-suite-is-green-on-the-docs-again"
+        "md-guard"
       ],
       "parallel": null,
       "substeps": [],
       "agent": null,
       "verify": null,
-      "tags": []
+      "tags": [
+        "one-source"
+      ]
     },
     {
-      "id": "the-claude-mod-s-feed-composer-is-named-publishf",
-      "title": "The Claude mod's feed composer is named publishFeed, not writeFeed",
-      "detail": "Red first: extend testing/format-once-style single-definition test (or add testing/helpers-once.node-test.ts) so that writeFeed, writeAtomically, withLock and readJson are each defined in one module (adapters/fsutil.ts, adapters/log.ts); it fails on hooks/mod/feed.ts, whose writeFeed($, snapshot, now) composes the Claude feed from a snapshot and writes it through the engine's $ (the engine cannot import Node's fs). Rename it publishFeed and say in a comment why it stays beside, not on, adapters/log.ts. Pure rename; the world tests stay green.",
-      "owner": "model",
-      "kind": "work",
-      "needs": [
-        "review-a"
-      ],
-      "parallel": null,
-      "substeps": [],
-      "agent": null,
-      "verify": null,
-      "tags": []
-    },
-    {
-      "id": "host-port",
-      "title": "The Host port: what an adapter supplies, as one interface in core",
-      "detail": "Write ADR 0032 and core/hostport.ts: prompt, tick, probe, runCheck, toast, readUsage, guardPlan, each optional, a missing one meaning the feature is off. A contract test any host must pass, red first against the Claude mod. No host is moved yet.",
+      "id": "summary",
+      "title": "The run summary says the state in words and a glyph, for every state and width",
+      "detail": "Red first: tests/run-dashboard.test.ts draws a seeded feed (screenOf) for running, waiting, held, parked, paused, done and no run, at 60, 90 and 120 columns, and expects: the state as a word beside its glyph (never color alone), the steps as `done/total` with a bar and the step under way, turns against max, and the gear. No run draws the empty state with the keys that start one (a, u) and the plan file it would run. The summary is the same number of lines in every state of one width, so the charts under it do not move. Green: the run block leaves core/view/screen.ts for core/view/rundash.ts, which replaces modesBlock and adds no line the old block had not.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -316,216 +205,115 @@
       "agent": null,
       "verify": null,
       "tags": [
-        "port",
-        "adr"
+        "dashboard"
       ]
     },
     {
-      "id": "claude-run-host",
-      "title": "The Claude mod runs core's shared run host",
-      "detail": "Move the Claude run host out of hooks/mod/runhost.ts (448 lines, split from register.tsx) onto engineRunHost and the Host port; delete its private carry-out. The unattended-finish and plan-file tests stay green.",
+      "id": "reasons",
+      "title": "Waiting, held, parked and paused say why and what clears them",
+      "detail": "Red first: a feed with `run.wait` shows what it waits on and for how long against its limit; `run.hold` the clock it ends and why; `run.block` the task and its question; a paused run whether the cap or an interrupt paused it. Each reason is in the text, and the resume and stop buttons stay where modeButtons puts them. The data is in PaceRun already; no feed field is added.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "host-port",
-        "split-register"
-      ],
-      "parallel": null,
-      "substeps": [
-        {
-          "id": "crh-test",
-          "title": "the contract test passes for the Claude host, red"
-        },
-        {
-          "id": "crh-move",
-          "title": "carry-out moved"
-        },
-        {
-          "id": "crh-delete",
-          "title": "private copy deleted"
-        }
-      ],
-      "agent": null,
-      "verify": null,
-      "tags": [
-        "port"
-      ]
-    },
-    {
-      "id": "command-bus",
-      "title": "One command bus: core/driver.ts parses and dispatches every /pace command",
-      "detail": "The Claude hook (hooks/mod/commands.ts) forwards the raw string and renders the result; the second parser goes. Red: a table test of every command against both paths showing today's drift.",
-      "owner": "model",
-      "kind": "work",
-      "needs": [
-        "host-port",
-        "split-register"
+        "summary"
       ],
       "parallel": null,
       "substeps": [],
       "agent": null,
       "verify": null,
       "tags": [
-        "commands"
+        "dashboard"
       ]
     },
     {
-      "id": "host-registry",
-      "title": "A host registry replaces the kind-or-host comparison chains",
-      "detail": "Descriptors as data: spawn mode map (merging hostModeOf and hookModeOf), effort support, quota source, capabilities. Red: a test that no file outside the registry compares a host kind to a string. Other hosts get descriptors only.",
+      "id": "checks-line",
+      "title": "The Checks line: the goal check, each plan check, failures against the limit, the review owed",
+      "detail": "Red first: from `run.check`, `run.checks`, `ultra.checkFails`, `policy.checkFailLimit`, `run.reviews`, `run.due` and `ultra.sinceReview` against `policy.reviewEvery`, the line says which check passed at which revision, which failed and how often, and when the next review is due.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "host-port"
+        "reasons"
       ],
       "parallel": null,
       "substeps": [],
       "agent": null,
       "verify": null,
       "tags": [
-        "registry"
+        "dashboard"
       ]
     },
     {
-      "id": "run-table",
-      "title": "core/run.ts: advance and tool become transition tables",
-      "detail": "A table of phase and event to next, each row tested; the 237-line advance and 105-line tool shrink to a lookup. Red: a test per row written before the move.",
+      "id": "key-config",
+      "title": "Key c opens the run's config, from the policy captured at the start",
+      "detail": "Red first: press(ui, \"c\", feed) opens a config block (UiState gains `open`) and pressing again or esc closes it; the block lists models floor, main and ceiling, effort, subagents (allowed, max, model), reviewEvery, checkFailLimit, git commit and push, hosts and finish, each from `run.policy`, with the note that a plan edit changes nothing for this run. No new /pace command: the key is the window's own, as the numbers that focus a chart are.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "claude-run-host"
+        "checks-line"
       ],
       "parallel": null,
       "substeps": [],
       "agent": null,
       "verify": null,
       "tags": [
-        "state-machine"
+        "dashboard"
       ]
     },
     {
-      "id": "core-run-ts-is-split-by-concern-and-ends-under-6",
-      "title": "core/run.ts is split by concern and ends under 600 lines",
-      "detail": "The tables shrink advance and tool, but the file is 961 lines and the goal caps it at 600. Split what is left (phases, checks and goal, tools, persistence) into modules with their own tests, behavior unchanged, and lower the size baseline.",
+      "id": "key-steps",
+      "title": "Key s opens the steps: each with its owner, its agent and its state",
+      "detail": "Red first: press(ui, \"s\", feed) opens the plan block as a step list: ticked, under way, waiting or verifying (from `run.fleet` and `run.parallel`), with the step's owner and agent (subagent, fleet template and host), and the commit it was ticked at where the plan records one. The window's scroll keeps the step under way in view.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "run-table",
-        "a-size-test-caps-every-file-of-core-hooks-and-ad"
-      ],
-      "parallel": null,
-      "substeps": [],
-      "agent": null,
-      "verify": null,
-      "tags": []
-    },
-    {
-      "id": "dead-fields",
-      "title": "Dead fields are used or removed",
-      "detail": "policy.subagents.max and .model cap fan-out (red: a test that three parallel steps under max 2 start two), git.push either gains a second value or goes (ADR), feed retention in the README and in adapters/log.ts say the same thing.",
-      "owner": "model",
-      "kind": "work",
-      "needs": [
-        "review-a"
+        "key-config"
       ],
       "parallel": null,
       "substeps": [],
       "agent": null,
       "verify": null,
       "tags": [
-        "cleanup"
+        "dashboard"
       ]
     },
     {
-      "id": "narrow-api",
-      "title": "core/api.ts is the only way in",
-      "detail": "Move what adapters still import from core internals behind core/api.ts, or into the port; the boundary baseline reaches empty and its test drops the baseline file. Bump PACE_API only with an ADR.",
+      "id": "plan-section",
+      "title": "The plan section: the goal, the progress and the Revisions, newest first",
+      "detail": "Red first: a feed whose `plan` is a plan file draws its title, its goal in a line, `done/total` and its steps, and under them the last five revisions, newest first, each with its date and who made it. This is the one field the feed gains: the plan entry carries `revisions` (date, by and text, at most five), read by the host from the plan it already reads; it is additive, PACE_API stays 3, and the Host port's contract test stays green.",
       "owner": "model",
       "kind": "work",
       "needs": [
-        "split-register",
-        "split-view",
-        "host-registry",
-        "run-table",
-        "core-run-ts-is-split-by-concern-and-ends-under-6"
+        "key-steps"
       ],
       "parallel": null,
       "substeps": [],
       "agent": null,
       "verify": null,
       "tags": [
-        "boundary"
+        "dashboard"
       ]
-    },
-    {
-      "id": "core-is-grouped-by-concern-in-folders-with-the-l",
-      "title": "core/ is grouped by concern in folders, with the layers held by a test",
-      "detail": "Red first: testing/core-layers.node-test.ts reads every import inside core/ and fails on (1) a core file outside a folder that is not a shared leaf (format, paths, schema, policy, prefs, api), (2) an import against the layers: leaves import nothing; quota/ and plan/ import only leaves; run/ and fleet/ sit on those; view/ on everything; no cycle between folders. Then git mv by folder, one commit each, imports fixed and nothing else changed: run/ (run, run-host, runfile, runstore, auto, ultra, checks, checkrun, waits, tools, driver, command), plan/ (plan, planfile, planread, planpatch, planconvert, seal, sealedfile), quota/ (quota, rate, throttle, gearing, gears, meter, estimate, spend, cache, onpace, alerts), fleet/ (fleet, fleetfile, board, boardtools, spawn, tmux, host, activity), view/ gains chart, chips, timeline, viewspec, status. core/api.ts stays at the top as the only public face, with no index files and no re-exports. Rules: a folder over about 12 files is split again; the size test and the boundary test stay green after each move (their baselines are re-keyed, never grown); .agents/README.md's architecture list and the tests' import paths follow; PACE_API stays 3.",
-      "owner": "model",
-      "kind": "work",
-      "needs": [
-        "narrow-api"
-      ],
-      "parallel": null,
-      "substeps": [],
-      "agent": null,
-      "verify": null,
-      "tags": []
-    },
-    {
-      "id": "other-hosts",
-      "title": "The other adapters still compile and pass behind the port",
-      "detail": "Codex, pi, ACP, Hermes and Antigravity: no features, only their suites and typecheck green, and a stub per missing capability saying so. Anything that needed more than an import change is logged under Revisions as deferred.",
-      "owner": "model",
-      "kind": "work",
-      "needs": [
-        "narrow-api"
-      ],
-      "parallel": null,
-      "substeps": [],
-      "agent": null,
-      "verify": null,
-      "tags": [
-        "deferred"
-      ]
-    },
-    {
-      "id": "scripts-goal-check-sh-proves-this-goal-size-catc",
-      "title": "scripts/goal-check.sh proves this goal: size, catches, copies, boundary and registry",
-      "detail": "The script still checks the previous roadmap (Herdr left, ROADMAP.md, decide outside run). Red first: seed a violation of each new line and see it fail. Keep the suites, plugin validate and README check; drop the Herdr and roadmap lines that are history; add: no file over 600 lines with an empty size baseline, no empty-catch baseline left, one definition each of writeAtomically, withLock, readJson, writeFeed and the formatters, the boundary test with no baseline file, and no host-kind comparison outside the registry. Also: the Node-only step reruns a failing file once before it calls it red, as the engine suite already does: bin/pace-acp.node-test.ts ('a plan file that breaks mid-run is refused by name', 'a plan file in ACP, past its first read') fails about one run in four alone and at dd67b38, before this refactor, so it is a flake, not a regression.",
-      "owner": "model",
-      "kind": "work",
-      "needs": [
-        "other-hosts",
-        "the-claude-mod-s-feed-composer-is-named-publishf"
-      ],
-      "parallel": null,
-      "substeps": [],
-      "agent": null,
-      "verify": null,
-      "tags": []
     },
     {
       "id": "review-b",
-      "title": "Review after the structural work",
-      "detail": "Check every Done when line against the code and the boundary test; add steps for what is left.",
+      "title": "Review the window",
+      "detail": "Draw every state at 60, 90 and 120 columns and read them against .agents/drafts/run-dashboard.md (status in words, one summary height per width, an empty state with its action, no raw color). Add, split or drop steps, and log it under revisions.",
       "owner": "model",
       "kind": "review",
       "needs": [
-        "other-hosts",
-        "dead-fields",
-        "scripts-goal-check-sh-proves-this-goal-size-catc"
+        "plan-section"
       ],
       "parallel": null,
       "substeps": [],
       "agent": null,
       "verify": null,
-      "tags": []
+      "tags": [
+        "dashboard"
+      ]
     },
     {
-      "id": "docs",
-      "title": "ADRs, README, CHANGELOG and the two skills say the new shape",
-      "detail": "ADR 0032 (the Host port) and 0033 (the command bus, the registry), the README's How it is built, CHANGELOG Unreleased, the pace-modes and pace-plans skills, then node scripts/readme.ts.",
+      "id": "one-line",
+      "title": "The band and the status line say the run through one function",
+      "detail": "Red first: the band's modes line (core/view/band.ts) and the status line (core/view/status.ts) say the run in one line (`ultra ▶ 26/31 · work`, `auto ⏳ 5/12 · waiting on CI`), built by one function of core/view/rundash.ts that the window's summary uses too; no second copy of the words. The band keeps its width rules: a run that does not fit is cut at the plan name first.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -536,73 +324,109 @@
       "agent": null,
       "verify": null,
       "tags": [
-        "docs"
+        "dashboard"
       ]
+    },
+    {
+      "id": "fleet-agent-run",
+      "title": "An agent in the fleet carries its run",
+      "detail": "Red first: tests/fleet-runs.test.ts joins the feeds' `auto.run` to the fleet's agents by session (adapters/fleet.ts reads the feeds, core/pacing/host.ts joins them); FleetAgent gains an optional `run` summary (mode, state, done, total and the reason of a wait, hold or block); an agent with no run is unchanged. agentLine draws it after the status: `▶ ultra 26/31 · work`, `⏳ auto 5/12 · waiting on CI 4m`, `■ auto parked · asks: which schema?`.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "one-line"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "fleet"
+      ]
+    },
+    {
+      "id": "fleet-run-tab",
+      "title": "The fleet's run tab groups agents by what a run needs from you",
+      "detail": "Red first: FleetTab gains `run` (bin/fleet.ts takes `--tab run`, and its chip): parked and held first, then paused, waiting, running and done, then the agents with no run. The urgency tab's ordering rule is reused, not copied; a test per group and one for the chip.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "fleet-agent-run"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "fleet"
+      ]
+    },
+    {
+      "id": "fleet-head",
+      "title": "The fleet's head says what needs you",
+      "detail": "Red first: one count line over the tabs, `3 runs · 1 needs you · 1 waiting · 1 running`, absent with no run; \"needs you\" counts parked, held and paused. Its numbers come from the same grouping as the run tab.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "fleet-run-tab"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "fleet"
+      ]
+    },
+    {
+      "id": "review-c",
+      "title": "Review the fleet",
+      "detail": "Draw the fleet at three widths and the run tab against the window's summary: one set of words and glyphs. Add, split or drop steps, and log it under revisions.",
+      "owner": "model",
+      "kind": "review",
+      "needs": [
+        "fleet-head"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "fleet"
+      ]
+    },
+    {
+      "id": "docs",
+      "title": "ADR 0035, the README and the CHANGELOG say one source and the dashboard",
+      "detail": "Red first: tests in testing/docs.node-test.ts fail until ADR 0035 (the plan file is the only plan; a dashboard is a view over the feed's run; status in words; the window's keys and no new command; the one feed field, `revisions`) and its index line, the README's window and fleet sections (the keys c and s, the run tab, the count line, the plan section), rendered with node scripts/readme.ts, and one CHANGELOG entry say so; the feed's `revisions` is in types/index.d.ts.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "review-c"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
     }
   ],
-  "later": [
-    "Bring on pace and warm mode to every host that reports cache tokens.",
-    "Spawn support for ACP and Hermes.",
-    "A doctor and uninstall script per host.",
-    "A board wake for Codex.",
-    "A version probe for each third-party format."
-  ],
+  "later": [],
   "decisions": [
     {
-      "at": "2026-11-26",
-      "text": "Order: measure first (boundary test), cheap dedupe, then the port, then the moves, then the narrowing; the other hosts are deferred and only kept green."
+      "at": "2026-11-29",
+      "text": "The plan file is the only source: ROADMAP.md as a plan is dropped, not kept beside .pace/plan.json, so there is one truth and one surface to support. scripts/plan.ts keeps convert for one release as the way off Markdown, and render goes."
+    },
+    {
+      "at": "2026-11-29",
+      "text": "The dashboard is the window's own keys (c config, s steps) over data the feed already carries; the band and the status line already show the modes, so they get the run in one line."
     }
   ],
   "revisions": [
     {
-      "at": "2026-11-26",
+      "at": "2026-11-29",
       "by": "user",
-      "text": "Plan written from the code audit of 2026-11-26 (.agents/feature-inventory.md and the smells list)."
-    },
-    {
-      "at": "2026-11-26",
-      "by": "model",
-      "text": "Review against the goal found gaps: no step measures the 600-line cap (core/run.ts 961 lines, view.ts 1320, register.tsx 2189; the table step alone will not bring run.ts under 600) and scripts/goal-check.sh still checks the previous roadmap (Herdr, ROADMAP.md) without proving this goal's Done when lines. Adding the steps first; their dependencies follow in a second patch once they have ids. (added a-size-test-caps-every-file-of-core-hooks-and-ad, added core-run-ts-is-split-by-concern-and-ends-under-6, added scripts-goal-check-sh-proves-this-goal-size-catc)"
-    },
-    {
-      "at": "2026-11-26",
-      "by": "model",
-      "text": "Wire the three new steps in: review-a waits on the size test, narrow-api on the run.ts split, review-b on the goal script, so nothing is reviewed or narrowed before the 600-line cap and the goal check are in place. (edited run-table, edited core-run-ts-is-split-by-concern-and-ends-under-6, edited review-a, edited narrow-api, edited review-b)"
-    },
-    {
-      "at": "2026-11-29",
-      "by": "model",
-      "text": "Same review, patch corrected: split-register and split-view are one parallel group (splits), so they cannot need each other; both now need shared-fs only. Both splits are already built in the working tree by fan-out agents (hooks/register.tsx 2189 -> 300 with hooks/mod/*; core/view.ts -> barrel over core/view/), uncommitted and ahead of their needs; npm run check is green on it. Move them right after shared-fs so each commits alone (one commit per step) and drop their needs on review-a and on claude-run-host/command-bus. claude-run-host and command-bus now wait for split-register and work on hooks/mod/runhost.ts and hooks/mod/commands.ts. catch-audit and the size test wait for the splits so baselines are measured on the final files. adapters/claude does not exist (the Claude mod is hooks/ and hooks/mod/): the size test caps core, hooks and adapters; after the splits only core/run.ts (961) is over 600. (moved split-register, moved split-view, edited split-view, edited split-register, edited claude-run-host, edited command-bus, edited catch-audit, edited a-size-test-caps-every-file-of-core-hooks-and-ad)"
-    },
-    {
-      "at": "2026-11-29",
-      "by": "model",
-      "text": "The suite check (goal-check.sh, Node-only tests) failed at the review gate, and not for a flake alone: five Node-only tests are red on HEAD since the roadmap, plan and inventory commits (fe7d0f7, 8aabe24, cf6aeae), before this refactor's steps: testing/names (.pace/plan.json names Herdr in its own text), testing/docs (links in .agents/roadmap-1.0.md to files it no longer sits beside; .agents/feature-inventory.md:118 names the author and a home path), testing/planconvert (still expects ROADMAP.md to be the 87-step 1.0 roadmap, and a first line that is now 'generated from .pace/plan.json'). Plus two ACP plan-file tests that time out under load (the known load flake: pass per file). Review-a runs this check, so without a step for it every review stays red. Adding the step; review-a's need follows in a second patch once it has an id. (added the-node-only-suite-is-green-on-the-docs-again)"
-    },
-    {
-      "at": "2026-11-29",
-      "by": "model",
-      "text": "Second patch of the suite-check fix: the step 'the-node-only-suite-is-green-on-the-docs-again' now has an id, so review-a waits on it. review-a runs the suite check, which stays red on the docs tests until that step lands; without the need a review could start before it. (edited review-a)"
-    },
-    {
-      "at": "2026-11-29",
-      "by": "model",
-      "text": "The review's suite check failed again on one test, bin/pace-acp.node-test.ts 'a plan file that breaks mid-run is refused by name' (Step 1 already ticked instead of the refusal). Run alone it failed 2 of 3 times here, and a clean export of dd67b38 (before any step of this refactor) failed 1 of 4 on the same test: a pre-existing race, not something the refactor broke. Since the suite check stays red on it, the goal script's Node-only step must rerun a failing file once, like the engine suite; recorded in the goal-script step, where the script is rewritten anyway. (edited scripts-goal-check-sh-proves-this-goal-size-catc)"
-    },
-    {
-      "at": "2026-11-29",
-      "by": "model",
-      "text": "review-a, measured on the tree (steps 1-8 done): formatters once (core/format.ts), empty catches 0, adapters/fsutil.ts the one atomic write, lock and json read; core/view.ts and hooks/register.tsx under 600; only core/run.ts (961) is over the cap, covered by run-table then its split; boundary baseline 168 entries for narrow-api; 22 host-kind comparisons left in core, hooks, adapters and bin for host-registry. One gap against 'feed write lives in one module': writeFeed is defined twice, adapters/log.ts (atomic write of a feed) and hooks/mod/feed.ts (the Claude engine's composer, which builds the feed from a snapshot and writes it through the engine's $; it cannot import the Node helper). They are different things sharing a name, so the goal script's one-definition check would fail on a copy that is not one. Adding a small step to rename the hooks one (publishFeed) and note why it stays apart; the goal-check step waits for it in a second patch once it has an id. Order otherwise holds. (added the-claude-mod-s-feed-composer-is-named-publishf)"
-    },
-    {
-      "at": "2026-11-29",
-      "by": "model",
-      "text": "Second patch: the publishFeed step now has an id, so the goal-check step waits for it (its one-definition check of writeFeed is only true after the rename), alongside other-hosts. (edited scripts-goal-check-sh-proves-this-goal-size-catc)"
-    },
-    {
-      "at": "2026-11-29",
-      "by": "model",
-      "text": "You asked for a folder structure for core/ with clean-code rules. core/ is 56 flat files; the groups are visible in the names. It goes after narrow-api: until api.ts is the only way in, adapters import about 170 core paths and every move would rewrite the boundary baseline; after it, a move touches imports inside core/ only. other-hosts and the goal-check step wait for it in a second patch once it has an id. (added core-is-grouped-by-concern-in-folders-with-the-l)"
+      "text": "Written from .agents/drafts/run-dashboard.md after the user answered its three questions (keys in the window, the run in the band and status line, the roadmap with its revisions) and asked to drop Markdown plans so there is one source. The roadmap section is therefore the plan section, from plan.json. The audit refactor's roadmap is archived at .agents/roadmap-audit-refactor.md."
     }
   ]
 }
