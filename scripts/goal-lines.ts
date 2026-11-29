@@ -3,13 +3,15 @@
 //   - no file of core, hooks or adapters is over 600 lines, and no size baseline is left
 //   - no empty catch in core, hooks, adapters or bin, and no baseline of them is left
 //   - writeAtomically, withLock, readJson, writeFeed and the formatters are each defined once, where they belong
-//   - hooks, adapters and bin import no core module but core/api.ts, and no boundary baseline is left
+//   - hooks, adapters, bin and the host installers of scripts/ import no core module but core/api.ts, in any spelling (testing/imports.ts), and no boundary baseline is left
 //   - no host's kind, host or provider is compared to a word outside the registry (core/pacing/hosts.ts)
 //   - the run's advance and tool are transition tables (EVENT_ROWS, TOOL_ROWS), with no switch on an event or a tool where they are looked up
 //   - the Claude mod's run host is core's engineRunHost
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
+
+import { coreImports, REPO_TOOLS } from '../testing/imports.ts'
 
 const CAP = 600
 const BASELINES = ['testing/size.baseline.json', 'testing/catch-audit.baseline.json', 'adapters/boundary.baseline.json']
@@ -58,11 +60,8 @@ export function goalLines(root: string): string[] {
     for (const f of files) if (f !== HOME[name]) out.push(`${name} is defined in ${f}`)
   }
 
-  for (const f of sources(root, 'hooks', 'adapters', 'bin')) {
-    for (const m of text(f).matchAll(/\bfrom\s+'(\.\.?\/[^']+\.tsx?)'/g)) {
-      const target = join(dirname(f), m[1]!)
-      if (target.startsWith('core/') && target !== 'core/api.ts') out.push(`${f} imports ${target}`)
-    }
+  for (const f of sources(root, 'hooks', 'adapters', 'bin', 'scripts').filter(x => !REPO_TOOLS.includes(x))) {
+    for (const target of coreImports(f, text(f))) out.push(`${f} imports ${target}`)
   }
 
   for (const f of sources(root, 'core', 'hooks', 'adapters', 'bin')) {

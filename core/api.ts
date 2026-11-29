@@ -1,7 +1,7 @@
 // pace's one surface for the hosts it runs under (.agents/decisions/0018-core-api-acp-ports.md and
 // 0022-surfaces-not-harnesses.md). A host declares what it can show and what it can do to its agent; the core decides
 // what each `/pace` command and each of auto mode's decisions comes to there, and the host only carries it out. No
-// rule here names a harness: the answers name the host by the name it gives. Pure; times in ms.
+// rule here names a harness: the answers name the host by the name it gives. Pure; times in ms. This file is re-exports and one value (PACE_API), no logic.
 
 import type { PaceView } from './view/viewspec.ts'
 
@@ -83,7 +83,7 @@ export { roomOf, coldAt } from './pacing/throttle.ts'
 export type { Room } from './pacing/throttle.ts'
 export { nowRow, FRAME_MS, planFrame } from './view/timeline.ts'
 export type { PlanFeed } from './view/timeline.ts'
-export { paneExistsCommand, commandLine, paneOfEnv, listPanesCommand, viewPaneOf, parsePanes, focusCommands, splitCommand, setOptionCommand, VIEW_OPTION, killPaneCommand } from './fleet/tmux.ts'
+export { paneExistsCommand, commandLine, shellWord, paneOfEnv, listPanesCommand, viewPaneOf, parsePanes, focusCommands, splitCommand, setOptionCommand, VIEW_OPTION, killPaneCommand } from './fleet/tmux.ts'
 export { paneLines, paneLayout, bandLines, fittedLayout, splitParts, picked, press, pairWidth, planLines, sideBySide, lineText, toAnsi, statusRow } from './view.ts'
 export type { Seg, Feed, UiState, Line } from './view.ts'
 export { splitKeyOf } from './view/viewspec.ts'

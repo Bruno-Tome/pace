@@ -1,5 +1,5 @@
 // The goal's own lines (scripts/goal-lines.ts, which scripts/goal-check.sh runs): each is proved to fail on a tree that breaks it, and none fails on this one. A tree is a copy of
-// core, hooks, adapters, bin and testing in a temporary folder, with one violation seeded. Node-only. Run by Node: `node --test scripts/goal-lines.node-test.ts`.
+// core, hooks, adapters, bin, scripts and testing in a temporary folder, with one violation seeded. Node-only. Run by Node: `node --test scripts/goal-lines.node-test.ts`.
 
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -15,7 +15,7 @@ const ROOT = join(import.meta.dirname, '..')
 function inCopy<T>(body: (root: string) => T): T {
   const root = mkdtempSync(join(tmpdir(), 'pace-goal-'))
   try {
-    for (const d of ['core', 'hooks', 'adapters', 'bin', 'testing']) cpSync(join(ROOT, d), join(root, d), { recursive: true })
+    for (const d of ['core', 'hooks', 'adapters', 'bin', 'scripts', 'testing']) cpSync(join(ROOT, d), join(root, d), { recursive: true })
     return body(root)
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
@@ -50,6 +50,30 @@ describe('the goal\'s lines', () => {
   test('an import of a core module but core/api.ts from hooks, adapters or bin fails, and a boundary baseline left behind', () => {
     inCopy(r => { put(r, 'adapters/peek.ts', "import { x } from '../core/format.ts'\n"); expect(lines(r)).toContain("adapters/peek.ts imports core/format.ts") })
     inCopy(r => { put(r, 'adapters/boundary.baseline.json', '[]'); expect(lines(r)).toContain('adapters/boundary.baseline.json is still there') })
+  })
+
+  test('an import of a core module but core/api.ts fails in every spelling, and from the scripts of the hosts', () => {
+    const seeded: [file: string, text: string, line: string][] = [
+      ['hooks/dq.ts', 'import { x } from "../core/format.ts"\n', 'hooks/dq.ts imports core/format.ts'],
+      ['bin/dyn.ts', "const m = await import('../core/format.ts')\n", 'bin/dyn.ts imports core/format.ts'],
+      ['adapters/req.ts', "const m = require('../core/format.ts')\n", 'adapters/req.ts imports core/format.ts'],
+      ['adapters/side.ts', "import '../core/format.ts'\n", 'adapters/side.ts imports core/format.ts'],
+      ['adapters/bare.ts', "import { x } from '../core/format'\n", 'adapters/bare.ts imports core/format'],
+      ['adapters/dir.ts', "import { x } from '../core'\n", 'adapters/dir.ts imports core'],
+      ['adapters/multi.ts', "import {\n  x,\n} from\n  '../core/format.ts'\n", 'adapters/multi.ts imports core/format.ts'],
+      ['adapters/reexport.ts', "export { x } from '../core/format.ts'\n", 'adapters/reexport.ts imports core/format.ts'],
+      ['scripts/peek.ts', "import { x } from '../core/format.ts'\n", 'scripts/peek.ts imports core/format.ts'],
+    ]
+    for (const [file, text, line] of seeded) inCopy(r => { put(r, file, text); expect(goalLines(r)).toContain(line) })
+  })
+
+  test('the door itself, a comment that names an import, a package and a test file are not violations, and nor are the repo\'s own two tools', () => {
+    inCopy(r => {
+      put(r, 'adapters/door.ts', "import { x } from '../core/api.ts'\nimport { y } from '../core/api'\nconst z = await import('../core/api.ts')\nimport { f } from 'node:fs'\nimport ts from 'typescript'\n")
+      put(r, 'hooks/said.ts', "// it once imported from '../core/run.ts', and import('../core/run.ts') too\n/* require('../core/run.ts') */\nexport const a = 1\n")
+      put(r, 'adapters/peek.node-test.ts', "import { x } from '../core/format.ts'\n")
+      expect(goalLines(r)).toEqual([])
+    })
   })
 
   test('a host\'s kind compared to a word outside the registry fails', () => {
