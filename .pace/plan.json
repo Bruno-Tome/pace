@@ -94,7 +94,7 @@
     {
       "id": "md-refused",
       "title": "A Markdown plan is refused at every start, with one message that says where a plan lives",
-      "detail": "Red first: tests for the command bus (startOf and resumeOf in core/run/driver.ts), the plan picker and the Node hosts: `/pace auto ROADMAP.md` or any path that is not a plan file is refused, with one message (a plan is the plan file, .pace/plan.json: write one, see the pace-plans skill). The message is one constant of the core, said by every host. No Markdown plan starts a run, and nothing converts one.",
+      "detail": "Red first: tests for the command bus (startOf and resumeOf in core/run/driver.ts), the plan picker and the Node hosts: `/pace auto ROADMAP.md` or any path that is not a plan file is refused, with one message (a plan is the plan file, .pace/plan.json: write one, see the pace-plans skill). The message is one constant of the core, said by every host. No Markdown plan starts a run, and nothing converts one. The tests are in tests/markdown-plans.test.ts, which the goal check runs.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -111,7 +111,7 @@
     {
       "id": "core-json-only",
       "title": "The core reads a plan file alone: the Markdown parser, the tick of a checkbox and the Markdown prompts go",
-      "detail": "Red first: core/plan.ts (goalOf, stepsOf, the checkbox tick), isJsonPlan and its branches in core/plan/planread.ts, DEFAULT_PLAN as ROADMAP.md, and the prompts that say to write under `## Steps` and `## Revisions` (core/run/ultra.ts, eventrows.ts, toolrows.ts) are listed by a test that fails while any is there, and the plan's default name is .pace/plan.json. Green: they are deleted, with the tests of the Markdown paths; the plan's prompts say pace_replan and the plan file; a run with no plan file says how to write one. The step adds no module and removes at least 400 lines.",
+      "detail": "Red first: core/plan.ts (goalOf, stepsOf, the checkbox tick), isJsonPlan and its branches in core/plan/planread.ts, DEFAULT_PLAN as ROADMAP.md, and the prompts that say to write under `## Steps` and `## Revisions` (core/run/ultra.ts, eventrows.ts, toolrows.ts) are listed by a test that fails while any is there, and the plan's default name is .pace/plan.json. Green: they are deleted, with the tests of the Markdown paths; the plan's prompts say pace_replan and the plan file; a run with no plan file says how to write one. The step adds no module and removes at least 400 lines. The Check: line of a Markdown plan (the legacy shape in core/run/checkrun.ts) goes with the rest.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -177,9 +177,9 @@
       ]
     },
     {
-      "id": "legacy-goes",
-      "title": "Nothing is kept for an older shape: the legacy readers and fallbacks go",
-      "detail": "Red first: a guard in scripts/goal-lines.ts fails on any line of core, hooks, adapters, bin or scripts that says legacy, deprecated, fallback for an older version, `stored before`, `older` shape or migrates a stored file, unless a `legacy-kept:` comment gives the reason; its first run on this tree is the measurement, and the list is in the commit message. Green: each path is deleted with its tests: the `PACE: NEXT/DONE` marker fallback of auto mode, a run file or feed of an older shape that is read as none or migrated (a stored shape that does not match is refused, or made again), old command spellings kept as aliases, and any other the guard finds. The user is the only user: a file of an older shape is recreated, not carried.",
+      "id": "auto-mode-and-ultra-pace-are-driven-by-tool-call",
+      "title": "Auto mode and ultra pace are driven by tool calls alone: the PACE: marker fallback goes",
+      "detail": "Red first: tests feed a turn whose answer ends `PACE: DONE`, `PACE: BLOCKED` or `PACE: NEXT` to the run, the Claude mod and the Node hosts, and expect that the marker does nothing: the run moves on pace_step_done, pace_wait, pace_block and pace_goal alone. Green: core/run/markers.ts, markerOf in core/run/auto.ts, the deprecated-fallback lines of the auto and ultra prompts and the marker text in hooks/mod/draw.tsx go with their tests. If a host cannot call the tools (check Antigravity first), say so in the commit and refuse a run there with a message; do not keep markers for it.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -189,9 +189,37 @@
       "substeps": [],
       "agent": null,
       "verify": null,
-      "tags": [
-        "one-source"
-      ]
+      "tags": []
+    },
+    {
+      "id": "a-stored-run-feed-or-state-of-an-older-shape-is",
+      "title": "A stored run, feed or state of an older shape is refused or made again, never lifted or read as none",
+      "detail": "Red first: tests give core/run/persist.ts (a run stored without its state, lifted onto the machine), core/prefs.ts (a run stored before the checks, the policy or the checks' states, read as none), the Claude mod's legacy path for its run state (hooks/mod/state.ts), core/run/checkrun.ts's legacy Check-line shape and core/pacing/host.ts's older-feed terminal a stored shape that is not the current one, and expect it to be dropped with a toast or made again. Green: those readers and their fallbacks are deleted with their tests. The user is the only user: nothing carries an older file.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "auto-mode-and-ultra-pace-are-driven-by-tool-call"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
+    },
+    {
+      "id": "a-guard-fails-on-the-next-legacy-reader",
+      "title": "A guard fails on the next legacy reader",
+      "detail": "Red first: scripts/goal-lines.ts, run by scripts/goal-check.sh, seeds into a tmp copy of the tree a line that says legacy, deprecated, `stored before`, `an older` shape or `fallback` for an older version in core, hooks, adapters, bin or scripts, and fails on each unless a `legacy-kept:` comment on the line or above gives the reason; it passes on this tree, with no baseline file.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "a-stored-run-feed-or-state-of-an-older-shape-is"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
     },
     {
       "id": "review-a",
@@ -200,7 +228,7 @@
       "owner": "model",
       "kind": "review",
       "needs": [
-        "legacy-goes"
+        "a-guard-fails-on-the-next-legacy-reader"
       ],
       "parallel": null,
       "substeps": [],
@@ -230,7 +258,7 @@
     {
       "id": "reasons",
       "title": "Waiting, held, parked and paused say why and what clears them",
-      "detail": "Red first: a feed with `run.wait` shows what it waits on and for how long against its limit; `run.hold` the clock it ends and why; `run.block` the task and its question; a paused run whether the cap or an interrupt paused it. Each reason is in the text, and the resume and stop buttons stay where modeButtons puts them. The data is in PaceRun already; no feed field is added.",
+      "detail": "Red first: a feed with `run.wait` shows what it waits on and for how long against its limit; `run.hold` the clock it ends and why; `run.block` the task and its question; a paused run whether the cap or an interrupt paused it. Each reason is in the text, and the resume and stop buttons stay where modeButtons puts them. The data is in PaceRun already; no feed field is added. The tests are in tests/run-dashboard.test.ts.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -247,7 +275,7 @@
     {
       "id": "checks-line",
       "title": "The Checks line: the goal check, each plan check, failures against the limit, the review owed",
-      "detail": "Red first: from `run.check`, `run.checks`, `ultra.checkFails`, `policy.checkFailLimit`, `run.reviews`, `run.due` and `ultra.sinceReview` against `policy.reviewEvery`, the line says which check passed at which revision, which failed and how often, and when the next review is due.",
+      "detail": "Red first: from `run.check`, `run.checks`, `ultra.checkFails`, `policy.checkFailLimit`, `run.reviews`, `run.due` and `ultra.sinceReview` against `policy.reviewEvery`, the line says which check passed at which revision, which failed and how often, and when the next review is due. The tests are in tests/run-dashboard.test.ts.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -264,7 +292,7 @@
     {
       "id": "key-config",
       "title": "Key c opens the run's config, from the policy captured at the start",
-      "detail": "Red first: press(ui, \"c\", feed) opens a config block (UiState gains `open`) and pressing again or esc closes it; the block lists models floor, main and ceiling, effort, subagents (allowed, max, model), reviewEvery, checkFailLimit, git commit and push, hosts and finish, each from `run.policy`, with the note that a plan edit changes nothing for this run. No new /pace command: the key is the window's own, as the numbers that focus a chart are.",
+      "detail": "Red first: press(ui, \"c\", feed) opens a config block (UiState gains `open`) and pressing again or esc closes it; the block lists models floor, main and ceiling, effort, subagents (allowed, max, model), reviewEvery, checkFailLimit, git commit and push, hosts and finish, each from `run.policy`, with the note that a plan edit changes nothing for this run. No new /pace command: the key is the window's own, as the numbers that focus a chart are. The tests are in tests/dashboard-keys.test.ts, which the goal check runs.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -281,7 +309,7 @@
     {
       "id": "key-steps",
       "title": "Key s opens the steps: each with its owner, its agent and its state",
-      "detail": "Red first: press(ui, \"s\", feed) opens the plan block as a step list: ticked, under way, waiting or verifying (from `run.fleet` and `run.parallel`), with the step's owner and agent (subagent, fleet template and host), and the commit it was ticked at where the plan records one. The window's scroll keeps the step under way in view.",
+      "detail": "Red first: press(ui, \"s\", feed) opens the plan block as a step list: ticked, under way, waiting or verifying (from `run.fleet` and `run.parallel`), with the step's owner and agent (subagent, fleet template and host), and the commit it was ticked at where the plan records one. The window's scroll keeps the step under way in view. The tests are in tests/dashboard-keys.test.ts.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -298,7 +326,7 @@
     {
       "id": "plan-section",
       "title": "The plan section: the goal, the progress and the Revisions, newest first",
-      "detail": "Red first: a feed whose `plan` is a plan file draws its title, its goal in a line, `done/total` and its steps, and under them the last five revisions, newest first, each with its date and who made it. This is the one field the feed gains: the plan entry carries `revisions` (date, by and text, at most five), read by the host from the plan it already reads; it is additive, PACE_API stays 3, and the Host port's contract test stays green.",
+      "detail": "Red first: a feed whose `plan` is a plan file draws its title, its goal in a line, `done/total` and its steps, and under them the last five revisions, newest first, each with its date and who made it. This is the one field the feed gains: the plan entry carries `revisions` (date, by and text, at most five), read by the host from the plan it already reads; it is additive, PACE_API stays 3, and the Host port's contract test stays green. The tests are in tests/plan-section.test.ts, which the goal check runs.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -332,7 +360,7 @@
     {
       "id": "one-line",
       "title": "The band and the status line say the run through one function",
-      "detail": "Red first: the band's modes line (core/view/band.ts) and the status line (core/view/status.ts) say the run in one line (`ultra ▶ 26/31 · work`, `auto ⏳ 5/12 · waiting on CI`), built by one function of core/view/rundash.ts that the window's summary uses too; no second copy of the words. The band keeps its width rules: a run that does not fit is cut at the plan name first.",
+      "detail": "Red first: the band's modes line (core/view/band.ts) and the status line (core/view/status.ts) say the run in one line (`ultra ▶ 26/31 · work`, `auto ⏳ 5/12 · waiting on CI`), built by one function of core/view/rundash.ts that the window's summary uses too; no second copy of the words. The band keeps its width rules: a run that does not fit is cut at the plan name first. The tests are in tests/run-line.test.ts, which the goal check runs.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -366,7 +394,7 @@
     {
       "id": "fleet-run-tab",
       "title": "The fleet's run tab groups agents by what a run needs from you",
-      "detail": "Red first: FleetTab gains `run` (bin/fleet.ts takes `--tab run`, and its chip): parked and held first, then paused, waiting, running and done, then the agents with no run. The urgency tab's ordering rule is reused, not copied; a test per group and one for the chip.",
+      "detail": "Red first: FleetTab gains `run` (bin/fleet.ts takes `--tab run`, and its chip): parked and held first, then paused, waiting, running and done, then the agents with no run. The urgency tab's ordering rule is reused, not copied; a test per group and one for the chip. The tests are in tests/fleet-runs.test.ts.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -383,7 +411,7 @@
     {
       "id": "fleet-head",
       "title": "The fleet's head says what needs you",
-      "detail": "Red first: one count line over the tabs, `3 runs · 1 needs you · 1 waiting · 1 running`, absent with no run; \"needs you\" counts parked, held and paused. Its numbers come from the same grouping as the run tab.",
+      "detail": "Red first: one count line over the tabs, `3 runs · 1 needs you · 1 waiting · 1 running`, absent with no run; \"needs you\" counts parked, held and paused. Its numbers come from the same grouping as the run tab. The tests are in tests/fleet-runs.test.ts.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -451,6 +479,16 @@
       "at": "2026-11-29",
       "by": "user",
       "text": "Dropped legacy support altogether (the user is the only user): convert goes with render, and a new step, legacy-goes, deletes the older-shape readers and the marker fallback behind a guard."
+    },
+    {
+      "at": "2026-11-29",
+      "by": "model",
+      "text": "The goal's Check names six test files (run-dashboard, dashboard-keys, plan-section, run-line, fleet-runs, markdown-plans) that no step said to create, so the Check could never pass: each step now names its file. legacy-goes was one step of unknown size over three different things; it is split into the marker fallback, the stored older shapes and a guard, each found in the code (core/run/markers.ts and markerOf; persist.ts, prefs.ts, hooks/mod/state.ts, checkrun.ts, pacing/host.ts), and review-a now follows the guard. (added auto-mode-and-ultra-pace-are-driven-by-tool-call, added a-stored-run-feed-or-state-of-an-older-shape-is, added a-guard-fails-on-the-next-legacy-reader, edited review-a, dropped legacy-goes, edited md-refused, edited core-json-only, edited reasons, edited checks-line, edited key-config, edited key-steps, edited plan-section, edited one-line, edited fleet-run-tab, edited fleet-head)"
+    },
+    {
+      "at": "2026-11-29",
+      "by": "model",
+      "text": "The three legacy steps were added in reverse: the guard came before the removals it guards, so the goal check would fail on legacy lines the next two steps delete. Order is now the marker fallback, the stored older shapes, then the guard, each needing the one before, and review-a follows the guard. (moved auto-mode-and-ultra-pace-are-driven-by-tool-call, moved a-stored-run-feed-or-state-of-an-older-shape-is, moved a-guard-fails-on-the-next-legacy-reader, edited auto-mode-and-ultra-pace-are-driven-by-tool-call, edited a-stored-run-feed-or-state-of-an-older-shape-is, edited a-guard-fails-on-the-next-legacy-reader, edited review-a)"
     }
   ]
 }
