@@ -79,6 +79,16 @@ hooks/usage.ts      Claude Code's usage readings: the usage endpoint's answer an
 hooks/files.ts      the files pace writes in ~/.claude, shared with bin/viewer.ts
 hooks/band-client.tsx the band's animation, on the client's frame clock
 hooks/plan-client.tsx the timeline in a pane, on the client's frame clock
+hooks/mod/state.ts  the Claude mod's module state, one object per concern (the register split)
+hooks/mod/logs.ts   the mod's log reading and the debug lines
+hooks/mod/feed.ts   the feed the mod writes and the events it listens to
+hooks/mod/draw.tsx  the mod's drawing: the band, panes and the client modules they load
+hooks/mod/panes.ts  opening and closing the mod's panes
+hooks/mod/samples.ts the usage readings the mod takes and records
+hooks/mod/runhost.ts the Claude run host: what a run's effects do in Claude Code
+hooks/mod/tools.ts  the mod's tool handlers
+hooks/mod/planpane.ts the plan pane's state and refresh
+hooks/mod/commands.ts the /pace commands as the mod receives them
 core/model.ts       the core's entry: rows, the rate against each quota, advice, the public snapshot
 core/quota.ts       readings and windows, statuses, names
 core/rate.ts        the prompting rate; bar and sparkline primitives
@@ -87,6 +97,7 @@ core/cache.ts       the prompt cache's timer and the next prompt's cost
 core/auto.ts        auto mode's prompts, protocol and questions (the decisions are core/run.ts's)
 core/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold context and a rate that runs a quota out
 core/status.ts      what /pace status says about a run, in one line
+core/format.ts      durations, dollars, token counts and clock times in words, once
 core/prefs.ts       preferences by reach: what the person sets for every session, what a session's own modes keep, and a mirror of the run for the views (the run itself is in run.json on a plan file: core/runfile.ts)
 core/driver.ts      a run's commands (`/pace auto`, `ultra`, `resume`, `off`, `burst`, `ignore`, `status`) for a host with none of its own: what to say, which events to give the run
 core/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds
@@ -132,6 +143,14 @@ core/activity.ts    activity (ADR 0025): the log as hourly rows by provider, acc
 core/dims.ts        what views slice by and how each value is named, for the fleet and activity alike
 core/chips.ts       chips: one-of and any-of rows of choices, a click's toggle, the keyboard over them
 core/view.ts        every drawing as lines of styled segments, the fleet's too
+core/view/shared.ts the pieces every view draws with: segments, colours, quota rows, wrapping, columns
+core/view/band.ts   the band
+core/view/pane.ts   the charts pane and its layout
+core/view/plan.ts   the plan's timeline
+core/view/screen.ts the feed, the command bar, clicks and the screen as a whole
+core/view/fleet.ts  the fleet view
+core/view/activity.ts the activity view
+core/view/registry.ts VIEWS: each view's name and drawing, by kind
 core/chart.ts       braille burn-up charts
 core/tmux.ts        tmux as data: the commands pace builds, the pane listing it parses, an agent's `@brnt_agent` option
 core/viewspec.ts    the views /pace opens: the key each view's split carries (`@pace_view`) and where it goes
@@ -148,6 +167,7 @@ adapters/antigravity/ status.ts: GetUserStatus read into readings, the server fo
 adapters/hermes/    events.ts: Hermes's providers, windows and its two modes as hosts, pure; plugin/: the Hermes plugin
                     (Python) that hands its events to bin/pace-hermes.ts
 adapters/log.ts     the log on disk for the Node hosts: appended, read on from where it was left, feeds read hydrated
+adapters/fsutil.ts  atomic write, lock and strict JSON read, once, for every Node adapter
                     and written slim, pruned by whole files
 adapters/filestore.ts a file only pace writes, on disk: atomic write, strict read, the last good copy as .prev, and a file that fails refused (ADR 0030)
 adapters/plan-guard.ts the plan file's guard on the persistent Node hosts (pi, ACP, Hermes): its text as a turn begins, moved when pace writes it itself, put back when the turn ends changed, and the refusal of a call that names it
