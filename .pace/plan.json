@@ -2,9 +2,10 @@
   "v": 1,
   "title": "One source of truth for plans, and the run dashboard",
   "goal": {
-    "text": "A pace plan is the pace files alone (.pace/plan.json and .pace/run.json): Markdown plans are not read, ticked, rendered or taught by any host, tool, skill or doc; and the window draws the run as a dashboard from the feed's run (state in words, progress, waits, checks, config, the plan and its revisions), the band and the status line say the run through one function, and the fleet shows each agent's run, groups agents by what a run needs from the user and counts them. No new /pace command, and no feed field but the plan's revisions.",
+    "text": "A pace plan is the pace files alone (.pace/plan.json and .pace/run.json): Markdown plans are not read, ticked, rendered or taught by any host, tool, skill or doc; nothing is kept for an older shape, and the window draws the run as a dashboard from the feed's run (state in words, progress, waits, checks, config, the plan and its revisions), the band and the status line say the run through one function, and the fleet shows each agent's run, groups agents by what a run needs from the user and counts them. No new /pace command, and no feed field but the plan's revisions.",
     "doneWhen": [
       "a Markdown plan is refused at every start with one message, and no host or the core reads, ticks or renders one; a guard fails on the next",
+      "no code reads, migrates or keeps an older shape, an old spelling or the marker fallback; a guard fails on the next",
       "the window draws a summary for each of running, waiting, held, parked, paused, done and no run, at 60, 90 and 120 columns, with the state as a word and a glyph and the same number of lines in every state of one width",
       "a wait, a hold, a block and a pause each say why and what clears them; the checks line says what passed, what failed and when a review is due",
       "the keys c and s open the run's config and its steps, and no /pace command is added",
@@ -70,7 +71,8 @@
     "A view stays pure: a test draws a feed (screenOf, fleetScreen) and reads the lines. No file of core, hooks or adapters goes over 600 lines, and no guard of scripts/goal-lines.ts is loosened.",
     "The window's design is .agents/drafts/run-dashboard.md; where a step differs from it, the step wins and a revision says why.",
     "One commit per step, never pushed.",
-    "Prefer deleting code to adding it: the Markdown plan's code goes with its tests, and the old run block leaves screen.ts as the new one comes in."
+    "Prefer deleting code to adding it: the Markdown plan's code goes with its tests, and the old run block leaves screen.ts as the new one comes in.",
+    "Nothing is kept for compatibility: the user is the only user, so a stored file of an older shape, an old spelling or an old protocol is deleted or refused, never migrated or carried."
   ],
   "neverAnswer": [],
   "steps": [
@@ -91,8 +93,8 @@
     },
     {
       "id": "md-refused",
-      "title": "A Markdown plan is refused at every start, with one message that says how to leave it",
-      "detail": "Red first: tests for the command bus (startOf and resumeOf in core/run/driver.ts), the plan picker and the Node hosts: `/pace auto ROADMAP.md` or any path that is not a plan file is refused, with one message (the plan file is .pace/plan.json; to convert a Markdown plan run `node scripts/plan.ts convert <plan.md>`). The message is one constant of the core, said by every host. No Markdown plan starts a run.",
+      "title": "A Markdown plan is refused at every start, with one message that says where a plan lives",
+      "detail": "Red first: tests for the command bus (startOf and resumeOf in core/run/driver.ts), the plan picker and the Node hosts: `/pace auto ROADMAP.md` or any path that is not a plan file is refused, with one message (a plan is the plan file, .pace/plan.json: write one, see the pace-plans skill). The message is one constant of the core, said by every host. No Markdown plan starts a run, and nothing converts one.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -143,7 +145,7 @@
     {
       "id": "scripts-docs-json-only",
       "title": "The tools, the skills and the docs say the plan file is the only source",
-      "detail": "Red first: tests in testing/docs.node-test.ts and scripts/plan.ts's own fail while `render` and the generated roadmap (.pace/roadmap.md and ROADMAP.md as a render) are there, and while the skills (skills/pace-plans, skills/pace-modes), the README, .agents/README.md and the playbook teach a Markdown plan. Green: scripts/plan.ts keeps `--check` (a plan file that is valid, a run file not edited by hand) and `convert` (the way off Markdown, one-way, to be deleted a release after); `render` goes; the skills and the docs teach .pace/plan.json alone; ADR 0030 says where it moved.",
+      "detail": "Red first: tests in testing/docs.node-test.ts and scripts/plan.ts's own fail while `render`, `convert` and the generated roadmap (.pace/roadmap.md and ROADMAP.md as a render) are there, and while the skills (skills/pace-plans, skills/pace-modes), the README, .agents/README.md and the playbook teach a Markdown plan. Green: scripts/plan.ts keeps `--check` alone (a plan file that is valid, a run file not edited by hand); core/plan/planconvert.ts's conversion and render go with their tests; the skills and the docs teach .pace/plan.json alone; ADR 0030 says where it moved.",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -175,13 +177,30 @@
       ]
     },
     {
+      "id": "legacy-goes",
+      "title": "Nothing is kept for an older shape: the legacy readers and fallbacks go",
+      "detail": "Red first: a guard in scripts/goal-lines.ts fails on any line of core, hooks, adapters, bin or scripts that says legacy, deprecated, fallback for an older version, `stored before`, `older` shape or migrates a stored file, unless a `legacy-kept:` comment gives the reason; its first run on this tree is the measurement, and the list is in the commit message. Green: each path is deleted with its tests: the `PACE: NEXT/DONE` marker fallback of auto mode, a run file or feed of an older shape that is read as none or migrated (a stored shape that does not match is refused, or made again), old command spellings kept as aliases, and any other the guard finds. The user is the only user: a file of an older shape is recreated, not carried.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "md-guard"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": [
+        "one-source"
+      ]
+    },
+    {
       "id": "review-a",
-      "title": "Review after one source of truth",
+      "title": "Review after one source of truth and no legacy",
       "detail": "Read what is left of Markdown (rg for ROADMAP.md, `- [ ]`, isJsonPlan) and the three tools (convert, --check, the skills) against the goal: one source, one surface. Add, split or drop steps, and log it under revisions.",
       "owner": "model",
       "kind": "review",
       "needs": [
-        "md-guard"
+        "legacy-goes"
       ],
       "parallel": null,
       "substeps": [],
@@ -415,7 +434,7 @@
   "decisions": [
     {
       "at": "2026-11-29",
-      "text": "The plan file is the only source: ROADMAP.md as a plan is dropped, not kept beside .pace/plan.json, so there is one truth and one surface to support. scripts/plan.ts keeps convert for one release as the way off Markdown, and render goes."
+      "text": "The plan file is the only source: ROADMAP.md as a plan is dropped, and so is its conversion and its render (scripts/plan.ts keeps --check alone). pace has one user for now, so nothing is kept for legacy: no Markdown plans, no marker fallback, no migration of an older stored shape."
     },
     {
       "at": "2026-11-29",
@@ -427,6 +446,11 @@
       "at": "2026-11-29",
       "by": "user",
       "text": "Written from .agents/drafts/run-dashboard.md after the user answered its three questions (keys in the window, the run in the band and status line, the roadmap with its revisions) and asked to drop Markdown plans so there is one source. The roadmap section is therefore the plan section, from plan.json. The audit refactor's roadmap is archived at .agents/roadmap-audit-refactor.md."
+    },
+    {
+      "at": "2026-11-29",
+      "by": "user",
+      "text": "Dropped legacy support altogether (the user is the only user): convert goes with render, and a new step, legacy-goes, deletes the older-shape readers and the marker fallback behind a guard."
     }
   ]
 }
