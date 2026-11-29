@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { hostKeyOf, splitKeyOf, splitOf } from '../core/viewspec.ts'
+import { hostKeyOf, splitKeyOf, splitOf } from '../core/view/viewspec.ts'
 
 describe('the key a tmux split carries while it shows a view', () => {
   test('the fleet and activity are one for every session: one open serves them all', () => {

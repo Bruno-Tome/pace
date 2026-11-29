@@ -3,7 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import { VIEWS } from '../core/view/registry.ts'
 import { bandLines, fleetLines, paneLayout, paneLines } from '../core/view.ts'
 import type { Feed } from '../core/view.ts'
-import type { PaceView } from '../core/viewspec.ts'
+import type { PaceView } from '../core/view/viewspec.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
 const H = 3600_000

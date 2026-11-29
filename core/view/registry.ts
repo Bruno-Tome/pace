@@ -4,7 +4,7 @@
 import type { Accounts } from '../pacing/account.ts'
 import type { ActivityQuery, ActivityRow } from '../history/activity.ts'
 import type { FleetRow } from '../pacing/host.ts'
-import type { PaceView } from '../viewspec.ts'
+import type { PaceView } from './viewspec.ts'
 import { activityScreen } from './activity.ts'
 import { bandLines } from './band.ts'
 import { fleetLines } from './fleet.ts'

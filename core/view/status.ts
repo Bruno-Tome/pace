@@ -1,10 +1,10 @@
 // What `/pace status` says about a run, in one line for a toast: where it is, and how to resume or stop it. Pure; times in ms.
 
-import type { PaceAuto } from '../types'
-import { seenChecks } from './checks.ts'
-import { gearText } from './pacing/gearing.ts'
-import type { Step } from './plan.ts'
-import { clockAt } from './format.ts'
+import type { PaceAuto } from '../../types'
+import { seenChecks } from '../checks.ts'
+import { gearText } from '../pacing/gearing.ts'
+import type { Step } from '../plan.ts'
+import { clockAt } from '../format.ts'
 
 /** A step in a few words: its first sentence, cut to 70 characters with an ellipsis */
 function stepWords(text: string): string {

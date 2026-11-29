@@ -98,7 +98,7 @@ Codex has hooks but no custom prompt area, status line or pane (its `tui.status_
 ## tmux
 
 - Every view a host opens in tmux is a split of the session's pane running one of `bin/`'s programs (`liveOf` in `core/api.ts` names it: `bin/band.ts
-  --harness <provider>` for the charts, `bin/band.ts <feed>` for the band, `bin/fleet.ts`, `bin/activity.ts`). `core/viewspec.ts` says where it goes (`splitOf`: the band
+  --harness <provider>` for the charts, `bin/band.ts <feed>` for the band, `bin/fleet.ts`, `bin/activity.ts`). `core/view/viewspec.ts` says where it goes (`splitOf`: the band
   short and under the session, the rest beside it at 64 columns) and the key it is marked with (`hostKeyOf`: a harness's charts are `pane:<provider>`
   for every session of it; the band and the plan are one session's; the fleet and activity are everyone's).
 - A split is marked in the pane option `@pace_view` and the next `/pace` finds it with `tmux list-panes -a` and focuses it (`select-window`,

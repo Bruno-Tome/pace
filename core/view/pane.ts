@@ -2,7 +2,7 @@
 
 import type { PacePrefs } from '../../types'
 import { cacheLeft, nextCost, ttlSeconds } from '../pacing/cache.ts'
-import { chart, chartSvg } from '../chart.ts'
+import { chart, chartSvg } from './chart.ts'
 import { adviceOf, ratedOf, rowsOf, verdictOf, worstOf, type Row, type Snapshot } from '../pacing/model.ts'
 import * as Q from '../pacing/quota.ts'
 import { formatDuration, formatTokens, formatUsd } from '../format.ts'

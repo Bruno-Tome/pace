@@ -2,7 +2,7 @@
 
 import type { PaceCacheInfo } from '../../types'
 import { cacheLeft, nextCost, ttlSeconds, type Suggestion } from '../pacing/cache.ts'
-import { type Layer } from '../chart.ts'
+import { type Layer } from './chart.ts'
 import { isFable, type Row } from '../pacing/model.ts'
 import * as Q from '../pacing/quota.ts'
 import { formatDuration, formatTokens, formatUsd } from '../format.ts'

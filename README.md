@@ -903,7 +903,7 @@ core/view.ts           every drawing as lines of styled segments: band, status l
 core/pacing/host.ts           the feed every host writes, and the fleet: providers side by side
 core/fleet.ts          the fleet across hosts: tmux's agents joined to pace's and ql's feeds, three views, a pick
 core/tmux.ts           tmux as data: the commands pace builds, the listing it parses, an agent's `@brnt_agent` option
-core/viewspec.ts       the key and the place of each view's split, so a view is found again, never opened twice
+core/view/viewspec.ts       the key and the place of each view's split, so a view is found again, never opened twice
 core/send.ts           Send work: the form, its keys, and the tmux command that starts the agent
 core/history/log.ts            the history as an append-only log, a file a day a session, checkpoints kept for good
 core/history/activity.ts       activity: the log as hourly rows, a question asked of them, the chips that ask it

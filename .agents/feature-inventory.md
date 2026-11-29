@@ -37,7 +37,7 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 
 ### Run engine (auto, ultra)
 - **Run state machine** — step(state,event,room) -> state + effects (store, send, fanout, assign, verify, recall, tick, replan, answer, arm/disarm, poll/unpoll, check, killCheck, toast); turn ownership; stall handling; JSON round-trip — core/run.ts, core/run/run-host.ts (Claude Code RunHost over the engine), core/run/runstore.ts — all (run-host is claude-only; others via core/api.ts runner)
-- **Auto mode** — continues plan steps with no one at the keyboard, handoff to fresh context, hold while gassed, wait on background work, stop when done/blocked — core/run/auto.ts, core/run.ts, core/status.ts — all
+- **Auto mode** — continues plan steps with no one at the keyboard, handoff to fresh context, hold while gassed, wait on background work, stop when done/blocked — core/run/auto.ts, core/run.ts, core/view/status.ts — all
 - **Auto-answer guard** — answers AskUserQuestion except for NEVER_AUTO_ANSWER topics — core/run/auto.ts (answerQuestions, askedAbout) , hooks/register.tsx on('tool.call', AskUserQuestion) — claude hook; other hosts through run events
 - **Ultra pace** — auto given a goal; plan/work/review/integrate/verify/close phases, fan-out to subagents, reviewers as gates — core/run/ultra.ts, core/run.ts, core/pacing/gearing.ts — all
 - **Gears / throttle** — ladder of models+effort per provider, climb one notch after two decisions, subagent count/model per gear, room from quotas — core/pacing/gears.ts, core/pacing/gearing.ts, core/pacing/throttle.ts — all (ADR 0021)
@@ -67,12 +67,12 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - **Board** — per repo agents, tasks, messages, spawns, claims, heartbeat/expire/reap, user say/task; sealed — core/board.ts — all
 - **Spawn rules** — start / reuse idle / ask person / refuse by template, limits, room, host permission mode; worktree names, argv, first prompt — core/spawn.ts — claude, codex (mode known); others "unknown" so ask
 - **Send work form** — host, folder, task, keys, tmux command — core/send.ts — tmux
-- **tmux command builders** — argv lists, pane parse, @brnt_agent status, view split keys — core/tmux.ts, core/viewspec.ts — tmux
+- **tmux command builders** — argv lists, pane parse, @brnt_agent status, view split keys — core/tmux.ts, core/view/viewspec.ts — tmux
 
 ### Drawing
 - **View lines/screens** — band, status row, pane, full-screen, plan lines, fleet lines, activity screen, compact layout, ANSI — core/view.ts — all
-- **Burn-up chart** — braille and SVG, even-pace diagonal, slope projection — core/chart.ts — all (SVG for surfaces that draw it)
-- **Plan timeline frames** — animated step line — core/timeline.ts, hooks/plan-client.tsx — claude pane, tmux sidebar
+- **Burn-up chart** — braille and SVG, even-pace diagonal, slope projection — core/view/chart.ts — all (SVG for surfaces that draw it)
+- **Plan timeline frames** — animated step line — core/view/timeline.ts, hooks/plan-client.tsx — claude pane, tmux sidebar
 - **Band above prompt animation** — fill, sheen, warning pulse, gear-powered — hooks/band-client.tsx — claude
 - **Status-line row** — ANSI row written to ~/.claude/pace-row.txt — hooks/register.tsx, hooks/files.ts — claude
 

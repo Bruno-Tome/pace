@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceAuto } from '../../types'
 import { goalOf, lockBroken, planChanges, revisionsOf, stepsOf } from '../../core/plan.ts'
-import { followOffset, planFrame, scrollBy } from '../../core/timeline.ts'
+import { followOffset, planFrame, scrollBy } from '../../core/view/timeline.ts'
 import { planLines, type Line } from '../../core/view.ts'
 import { NOW } from './world.ts'
 

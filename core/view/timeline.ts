@@ -2,8 +2,8 @@
 // while its node spins, and the step ticked off last pops into a check. The pane's client and the tmux sidebar
 // draw the same frames. Pure; times in frames.
 
-import type { PaceAuto } from '../types'
-import type { Line, Seg } from './view.ts'
+import type { PaceAuto } from '../../types'
+import type { Line, Seg } from '../view.ts'
 
 /** What the tmux sidebar draws from: the plan as named and its full path, auto mode's run on it, when written */
 /** What the sidebar draws from; `also`: a second plan drawn beside the first (the roadmap beside an ultra run's plan) */

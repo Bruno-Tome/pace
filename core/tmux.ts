@@ -53,7 +53,7 @@ export const focusCommands = (pane: string): string[][] => [
   ['tmux', 'switch-client', '-t', pane],
 ]
 
-/** The pane option a view's pane carries: the key of what it shows (`splitKeyOf` in core/viewspec.ts), so the next /pace finds it */
+/** The pane option a view's pane carries: the key of what it shows (`splitKeyOf` in core/view/viewspec.ts), so the next /pace finds it */
 export const VIEW_OPTION = '@pace_view'
 
 /** The pane already showing the view with `key`: the first live one listed whose `@pace_view` is that key; none where no pane is, and none for an empty key */

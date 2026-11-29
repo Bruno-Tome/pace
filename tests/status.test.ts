@@ -4,7 +4,7 @@ import type { PaceAuto, PaceGear, PaceUltra } from '../types'
 import type { Step } from '../core/plan.ts'
 import { clockAt } from '../core/format.ts'
 import { idle } from '../core/run.ts'
-import { statusText } from '../core/status.ts'
+import { statusText } from '../core/view/status.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
 

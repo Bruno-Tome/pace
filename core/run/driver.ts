@@ -13,7 +13,7 @@ import { namedChecks } from '../checks.ts'
 import { resolvePlan } from '../plan.ts'
 import { lacksOf, planFacts, planState, type PlanFacts } from '../plan/planread.ts'
 import type { RunEvent } from '../run.ts'
-import { statusText } from '../status.ts'
+import { statusText } from '../view/status.ts'
 
 /** The lower bound of ultra pace's models when the command names none */
 const FLOOR = 'sonnet'

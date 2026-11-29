@@ -96,7 +96,7 @@ core/pacing/spend.ts       the shared spend; pacing in dollars an hour
 core/pacing/cache.ts       the prompt cache's timer and the next prompt's cost
 core/run/auto.ts        auto mode's prompts, protocol and questions (the decisions are core/run.ts's)
 core/pacing/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold context and a rate that runs a quota out
-core/status.ts      what /pace status says about a run, in one line
+core/view/status.ts      what /pace status says about a run, in one line
 core/run/markers.ts     the deprecated `PACE:` markers of a turn's answer, read as the events the tools would have made
 core/run/           core/run.ts split by concern, which re-exports it: base.ts (constants, the idle run), goal.ts (the Checks), moves.ts (what a run does between events), toolrows.ts and eventrows.ts (the two transition tables), persist.ts (a run as the host keeps it)
 core/format.ts      durations, dollars, token counts and clock times in words, once
@@ -155,13 +155,13 @@ core/view/screen.ts the feed, the command bar, clicks and the screen as a whole
 core/view/fleet.ts  the fleet view
 core/view/activity.ts the activity view
 core/view/registry.ts VIEWS: each view's name and drawing, by kind
-core/chart.ts       braille burn-up charts
+core/view/chart.ts       braille burn-up charts
 core/tmux.ts        tmux as data: the commands pace builds, the pane listing it parses, an agent's `@brnt_agent` option
-core/viewspec.ts    the views /pace opens: the key each view's split carries (`@pace_view`) and where it goes
+core/view/viewspec.ts    the views /pace opens: the key each view's split carries (`@pace_view`) and where it goes
 core/send.ts        Send work: the form, its keys, its screen, and the `tmux new-window` that starts the agent
 core/readme.ts      the README as a typed document: validate and render (README.json to README.md)
 core/plan.ts        the plan's checklist as steps on a timeline
-core/timeline.ts    the plan timeline's animation as frames, shared by the pane and the sidebar
+core/view/timeline.ts    the plan timeline's animation as frames, shared by the pane and the sidebar
 adapters/account.ts the account a Node adapter's session spends: pace's key made once, the email hashed, numbered
 adapters/acp/       proxy.ts: pace between an ACP client and agent, the traffic as metered events, pure
 adapters/mcp/       server.ts: the protocol over the seven tools and the board's seven (a board call is answered with no run on, through what the bin gives it); session.ts: who calls, read

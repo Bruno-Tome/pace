@@ -4,7 +4,7 @@ import type { PaceAuto } from '../types'
 import type { Step } from '../core/plan.ts'
 import { stepsOf } from '../core/plan.ts'
 import { idle } from '../core/run.ts'
-import { followOffset, nowRow } from '../core/timeline.ts'
+import { followOffset, nowRow } from '../core/view/timeline.ts'
 import { planLines, type Line } from '../core/view.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
