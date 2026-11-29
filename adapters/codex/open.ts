@@ -5,7 +5,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { liveOf } from '../../core/api.ts'
+import { liveOf, ownsFeed } from '../../core/api.ts'
 import { feedFile, harnessIdOf, type PaceFeed } from '../../core/host.ts'
 import { hostKeyOf } from '../../core/viewspec.ts'
 import { readFeeds } from '../log.ts'
@@ -16,7 +16,7 @@ const VIEWS = { '': 'pane', band: 'band', fleet: 'fleet', activity: 'activity' }
 
 /** The newest feed of the Codex running in tmux pane `pane`: its terminal is the pane, as the hook writes it */
 function feedOfPane(home: string, pane: string, now: number): PaceFeed | null {
-  return readFeeds(home, now).filter(f => f.host === 'codex' && f.terminal === pane).sort((a, b) => b.at - a.at)[0] ?? null
+  return readFeeds(home, now).filter(f => ownsFeed('codex', f) && f.terminal === pane).sort((a, b) => b.at - a.at)[0] ?? null
 }
 
 /**

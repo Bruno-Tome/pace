@@ -13,6 +13,7 @@ import { serve } from '../adapters/mcp/server.ts'
 import { feedOfPane } from '../adapters/log.ts'
 import { atOf, liveEnv } from '../adapters/mcp/session.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
+import { feedHasPane } from '../core/api.ts'
 
 // A reference the host did not expand (Hermes hands the text `${TMUX}` over where the variable is unset) is not a value: the tmux this server runs, and the reaping that asks one, read process.env
 const live = liveEnv(process.env)
@@ -23,7 +24,7 @@ const key = process.env.PACE_MCP_KEY || 'default'
 // Who calls: the environment, and for a Codex what its hook keeps in the feed of its pane (the policy it runs under, which Codex does not hand the server), looked at each call: it changes with /approvals
 const atNow = () => {
   const here = atOf(process.env, process.cwd())
-  const pane = here.session.host === 'codex' ? here.session.pane : null
+  const pane = feedHasPane(here.session.host) ? here.session.pane : null
   return pane ? atOf(process.env, process.cwd(), feedOfPane(homedir(), 'codex', pane, Date.now())) : here
 }
 

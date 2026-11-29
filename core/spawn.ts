@@ -3,27 +3,10 @@
 
 import type { Board, Spawn, Task } from './board.ts'
 import type { Fleet, Host, Template } from './fleetfile.ts'
+import { askFlags, HOSTS, loosening, type HostMode } from './hosts.ts'
 import type { Hold } from './throttle.ts'
 
-/** How the harness the requester runs in answers a request for an agent: `auto` approves, `ask` asks the person, `unknown` (a host that cannot say) asks */
-export type HostMode = 'auto' | 'ask' | 'unknown'
-
-/**
- * The mode of the harness as its host says it, from the host's own setting: Claude Code's permission mode (`bypassPermissions` and `auto` run without asking, the rest ask),
- * Codex's approval policy (`never` never asks, the others ask). A setting not known, or a host with none to read, is `unknown`, which asks the person.
- */
-export function hostModeOf(host: string, setting: string | undefined): HostMode {
-  if (host === 'claude') return setting === 'bypassPermissions' || setting === 'auto' ? 'auto' : setting === 'default' || setting === 'acceptEdits' || setting === 'plan' || setting === 'dontAsk' ? 'ask' : 'unknown'
-  if (host === 'codex') return setting === 'never' ? 'auto' : setting === 'untrusted' || setting === 'on-request' || setting === 'on-failure' ? 'ask' : 'unknown'
-  return 'unknown'
-}
-
-/**
- * The mode of the harness as its host's hook says it of the session (a feed's `permission`), which is more than the word a person typed in a config: Codex's hook puts its policy in the
- * payload as `permission_mode` in Claude Code's words (`default` under on-request, `bypassPermissions` under never, seen in a live trial), read through the same table. A host whose hook says
- * nothing of it, and a word not known, is `unknown`, which asks.
- */
-export const hookModeOf = (host: string, word: string | undefined): HostMode => (host === 'codex' ? hostModeOf('claude', word) : 'unknown')
+export { hostModeOf, hookModeOf, type HostMode } from './hosts.ts'
 
 /** The mode a started agent runs in: never looser than the mode of whoever started it */
 export type ChildMode = 'auto' | 'ask'
@@ -134,67 +117,14 @@ export const worktreeOf = (repoRoot: string, template: Template, spawnId: string
   return { path: root.slice(0, cut) + '/' + root.slice(cut + 1) + '.' + branch.replaceAll('/', '-'), branch, from: w.from }
 }
 
-/** The value a flag has in an argv, as `--flag value` or `--flag=value`, with the words it was written in */
-function flagValue(argv: readonly string[], names: readonly string[]): { text: string; value: string } | null {
-  for (const [i, a] of argv.entries()) {
-    for (const n of names) {
-      if (a === n && argv[i + 1] !== undefined) return { text: a + ' ' + argv[i + 1], value: argv[i + 1]! }
-      if (a.startsWith(n + '=')) return { text: a, value: a.slice(n.length + 1) }
-    }
-  }
-  return null
-}
-
-/** Codex's approval policy set as a config value: `-c approval_policy="never"`, a TOML literal `'never'`, `--config=approval_policy=never` or `-capproval_policy=never` */
-function codexPolicy(argv: readonly string[]): { text: string; value: string } | null {
-  for (const [i, a] of argv.entries()) {
-    const text = a === '-c' || a === '--config' ? (argv[i + 1] === undefined ? undefined : a + ' ' + argv[i + 1]) : a
-    const v = a === '-c' || a === '--config' ? argv[i + 1] : a.startsWith('--config=') ? a.slice(9) : a.startsWith('-c') ? a.slice(2) : undefined
-    const m = v === undefined ? null : /^approval_policy\s*=\s*(.*?)\s*$/.exec(v)
-    if (m && text !== undefined) return { text, value: m[1]!.replace(/^(["'])(.*)\1$/, '$2') }
-  }
-  return null
-}
-
-/** What in a host's own argv runs the agent without asking: a flag that skips the prompts, or a mode that does. Settled against the hosts' documentation and the live trial (ADR 0031) */
-function loosening(kind: Host['kind'], argv: readonly string[]): string | null {
-  if (kind === 'claude') {
-    const skip = ['--dangerously-skip-permissions', '--allow-dangerously-skip-permissions'].find(f => argv.includes(f))
-    if (skip) return skip
-    const mode = flagValue(argv, ['--permission-mode'])
-    return mode && ['bypassPermissions', 'auto', 'acceptEdits'].includes(mode.value) ? mode.text : null
-  }
-  if (kind === 'codex') {
-    const skip = ['--dangerously-bypass-approvals-and-sandbox', '--yolo', '--full-auto'].find(f => argv.includes(f))
-    if (skip) return skip
-    const policy = flagValue(argv, ['-a', '--ask-for-approval']) ?? codexPolicy(argv)
-    return policy && policy.value === 'never' ? policy.text : null
-  }
-  return null
-}
-
-/** The flags that hold an agent to asking, when the argv does not already say how it asks; null for a host that has none */
-function askFlags(kind: Host['kind'], argv: readonly string[]): string[] | null {
-  if (kind === 'claude') return flagValue(argv, ['--permission-mode']) ? [] : ['--permission-mode', 'default']
-  if (kind === 'codex') return flagValue(argv, ['-a', '--ask-for-approval']) ?? codexPolicy(argv) ? [] : ['--ask-for-approval', 'on-request']
-  return null
-}
-
 /** The argv that starts the host with its gear, its mode and the first prompt as the last element: one element whatever it holds, never a shell string */
 export const startArgv = (host: Host, started: Started, prompt: string): string[] | { error: string } => {
-  if (host.kind === 'acp' || host.kind === 'hermes') return { error: 'a ' + host.kind + ' agent cannot be given a first prompt' }
+  if (!HOSTS[host.kind]?.firstPrompt) return { error: 'a ' + host.kind + ' agent cannot be given a first prompt' }
   if (prompt.trim() === '') return { error: 'the first prompt is empty' }
   const { model, effort } = started
   if (model !== null && !host.models.includes(model)) return { error: 'model ' + JSON.stringify(model) + ' is not on the host\'s models' }
   if (effort !== null && !host.efforts.includes(effort)) return { error: 'effort ' + JSON.stringify(effort) + ' is not on the host\'s efforts' }
-  const gear: string[] = []
-  if (host.kind === 'codex') {
-    if (model !== null) gear.push('-m', model)
-    if (effort !== null) gear.push('-c', 'model_reasoning_effort="' + effort + '"')
-  } else {
-    if (model !== null) gear.push('--model', model)
-    if (effort !== null && host.kind === 'claude') gear.push('--effort', effort)
-  }
+  const gear = HOSTS[host.kind]!.gear(model, effort)
   // Never looser than whoever started it: under a harness that asks the agent is held to asking, and an argv that says otherwise is refused, not trusted
   const mode: string[] = []
   if (started.mode === 'ask') {

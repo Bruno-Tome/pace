@@ -5,6 +5,7 @@
 
 import type { PaceGear } from '../types'
 import type { PaceProvider } from './host.ts'
+import { hasSubLadder } from './hosts.ts'
 
 /** A ladder: models and thinking levels, lightest first; Claude's also names its subagents' models and its push effort */
 export type Ladder = { models: readonly string[]; efforts: readonly string[]; sub?: { light: string; mid: string }; push?: string }
@@ -34,7 +35,7 @@ export function ladderFor(provider: PaceProvider, models: readonly string[], eff
   const families = FAMILIES[provider]
   const rank = (m: string) => { const i = rankIn(families, m); return i < 0 ? families.length : i }
   const ranked = models.map((m, i) => ({ m, i })).sort((a, b) => rank(a.m) - rank(b.m) || a.i - b.i).map(x => x.m)
-  return { models: ranked, efforts: efforts.length ? efforts : EFFORTS[provider], ...(provider === 'claude' ? { sub: CLAUDE_LADDER.sub!, push: 'xhigh' } : {}) }
+  return { models: ranked, efforts: efforts.length ? efforts : EFFORTS[provider], ...(hasSubLadder(provider) ? { sub: CLAUDE_LADDER.sub!, push: 'xhigh' } : {}) }
 }
 
 /** The user's bounds: the models a run ranges over, and the model and thinking it runs at */

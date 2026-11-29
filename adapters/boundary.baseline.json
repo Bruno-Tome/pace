@@ -51,7 +51,6 @@
   "adapters/log.ts imports core/log.ts",
   "adapters/mcp/server.ts imports core/spawn.ts",
   "adapters/mcp/session.ts imports core/host.ts",
-  "adapters/mcp/session.ts imports core/spawn.ts",
   "adapters/mcp/state.ts imports core/throttle.ts",
   "adapters/pi/extension.ts imports core/account.ts",
   "adapters/pi/extension.ts imports core/alerts.ts",

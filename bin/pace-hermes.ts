@@ -11,7 +11,7 @@ import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 
 import type { PaceSample } from '../types'
-import { autoOfRun, drive, idle, markerEvents, protocol, roomRunOf, route, runner, runOfAuto, type Run, type Runner } from '../core/api.ts'
+import { autoOfRun, drive, idle, markerEvents, protocol, roomRunOf, route, runner, runOfAuto, type Run, type Runner, ownsFeed } from '../core/api.ts'
 import { roomOf } from '../core/throttle.ts'
 import { paneOfEnv } from '../core/tmux.ts'
 import { emailOfJwt, soleAccount } from '../core/account.ts'
@@ -68,7 +68,7 @@ const where = () => ({ tmux: !!process.env.TMUX, mac: process.platform === 'darw
 /** A session's feed on a quota: one file per session and quota, so a move between Claude and ChatGPT keeps both */
 const fileOf = (session: string, q: PaceProvider) => feedFile('hermes', `${session}-${q}`)
 /** The live feeds but this session's (core/meter.ts leaves its own out by host and session) */
-const othersOf = (session: string) => liveFeeds(home, Date.now(), f => f.host === 'hermes' && f.session === session)
+const othersOf = (session: string) => liveFeeds(home, Date.now(), f => ownsFeed('hermes', f) && f.session === session)
 
 const sessionOf = (id: string): Session => {
   const known = sessions.get(id)
@@ -95,7 +95,7 @@ function record(id: string, e: Partial<Metered> = {}): PaceFeed | null {
   }
   // A bridge started again carries on from the session's own history on this quota
   const prev = s.feeds.get(s.provider) ?? (s.feed?.provider === s.provider ? s.feed : null)
-    ?? readFeeds(home, now).find(f => f.host === 'hermes' && f.session === id && f.provider === s.provider) ?? null
+    ?? readFeeds(home, now).find(f => ownsFeed('hermes', f) && f.session === id && f.provider === s.provider) ?? null
   const feed = meter(prev, metered, others, { cache: true, estimate: false })
   // The events after the feed is worked out from the log, so none is counted twice
   appendLog(home, 'hermes', { provider: s.provider, ...(account ? { account } : {}), session: id, host: 'hermes', ...(s.cwd ? { cwd: s.cwd } : {}) }, eventsOf(metered), now)

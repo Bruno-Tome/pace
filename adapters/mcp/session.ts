@@ -3,7 +3,7 @@
 // The pane is TMUX_PANE, which the agent's process hands to the server it starts.
 
 import type { PaceFeed } from '../../core/host.ts'
-import { hookModeOf, hostModeOf } from '../../core/spawn.ts'
+import { modeOfSession } from '../../core/api.ts'
 import type { At } from './server.ts'
 
 /**
@@ -22,6 +22,6 @@ export function atOf(given: Readonly<Record<string, string | undefined>>, cwd: s
   // What the host's hook told of the session (the feed of the Codex in this pane) is the harness's mode, and when there is a word of it that word is all there is: one pace does not know is no mode, and
   // not the typed one. Where there is none, PACE_PERMISSION is the word a person typed in the entry (Codex's approval policy), which hostModeOf reads where it means a mode; unset or meaningless, the mode is not told.
   // The session is not taken from the feed: the board matches a caller by its session before its pane, and a Codex restarted in the same pane would be a second agent beside the first
-  const mode = host === 'codex' && feed?.permission ? hookModeOf(host, feed.permission) : hostModeOf(host, env.PACE_PERMISSION || undefined)
+  const mode = modeOfSession(host, feed?.permission, env.PACE_PERMISSION || undefined)
   return { session: { host, provider: env.PACE_PROVIDER || host, session: env.PACE_SESSION || null, pane: env.TMUX_PANE || null }, cwd: env.PACE_CWD || cwd, ...(mode === 'unknown' ? {} : { mode }) }
 }

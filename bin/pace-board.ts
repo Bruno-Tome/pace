@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { boardCallOf, type ToolResult } from '../core/api.ts'
+import { boardCallOf, type ToolResult, readsTranscriptMode } from '../core/api.ts'
 import { hostModeOf, type HostMode } from '../core/spawn.ts'
 import { transcriptModeOf } from '../adapters/claude-mode.ts'
 import { answerBoardSpawn, assignBoard, callBoard, closeBoard, tellBoard, type Session } from '../adapters/board-port.ts'
@@ -44,7 +44,7 @@ if (user !== undefined) {
 const who = given.who as Record<string, unknown> | undefined
 /** Claude Code's tool call carries no mode (the live trial), so every spawn from it would wait for the person, in auto too: its session's transcript says the mode it is under */
 const claudeModeOf = (mode: HostMode | undefined, caller: Session, cwd: string): HostMode | undefined => {
-  if ((mode === undefined || mode === 'unknown') && caller.host === 'claude' && typeof caller.session === 'string') {
+  if ((mode === undefined || mode === 'unknown') && readsTranscriptMode(caller.host) && typeof caller.session === 'string') {
     const said = hostModeOf('claude', transcriptModeOf({ claudeDir: process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), cwd, session: caller.session }))
     if (said !== 'unknown') return said
   }

@@ -23,7 +23,7 @@ import { snapshotOf } from '../../core/model.ts'
 import { isJsonPlan } from '../../core/paths.ts'
 import { bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line } from '../../core/view.ts'
 import { showInSplit } from '../tmux.ts'
-import { stepsOf, planState, type PlanState, HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner } from '../../core/api.ts'
+import { stepsOf, planState, type PlanState, HOST_PREFS, route, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner, ownsFeed } from '../../core/api.ts'
 import { answerBoardSpawn, assignBoard, boardReading, closeBoard, callBoard, tellBoard, type Session } from '../board-port.ts'
 import { nodeReapPort } from '../reap.ts'
 import { startBoardWake } from '../board-wake.ts'
@@ -173,7 +173,7 @@ export default function pace(pi: Pi): void {
     const now = Date.now()
     const session = ctx.sessionManager.getSessionId()
     const path = join(home, feedFile('pi', session))
-    const feeds = sessionFeeds(home, now, f => f.host === 'pi' && f.session === session)
+    const feeds = sessionFeeds(home, now, f => ownsFeed('pi', f) && f.session === session)
     const before = prev?.session === session ? prev : feeds.own
     const others = feeds.others
     const account = piAccount(home, provider, ctx.model?.provider) ?? soleAccount(others, provider)

@@ -249,6 +249,7 @@ export const plansFor = (feed: PaceFeed, files: readonly string[]): string[] => 
 export * from './auto.ts'
 export * from './driver.ts'
 export type { HostPort, UsageLimit } from './hostport.ts'
+export { agentNameOf, feedHasPane, HOSTS, modeOfSession, needsCsrfToken, ownsFeed, readsTranscriptMode } from './hosts.ts'
 export { FEATURES, featuresOf } from './hostport.ts'
 export * from './ultra.ts'
 export * from './gearing.ts'

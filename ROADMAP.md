@@ -66,7 +66,7 @@ Check timeout: 45m
       Move the Claude run host out of hooks/mod/runhost.ts (448 lines, split from register.tsx) onto engineRunHost and the Host port; delete its private carry-out. The unattended-finish and plan-file tests stay green.
 ### commands
 
-- [ ] **One command bus: core/driver.ts parses and dispatches every /pace command**
+- [x] **One command bus: core/driver.ts parses and dispatches every /pace command**
       The Claude hook (hooks/mod/commands.ts) forwards the raw string and renders the result; the second parser goes. Red: a table test of every command against both paths showing today's drift.
 ### registry
 

@@ -6,6 +6,7 @@
 // tmux (no pane) is an agent too. ql's feed is read here by its shape, not imported: pace and ql share no code.
 
 import { repoOf } from './dims.ts'
+import { providerOfHost } from './hosts.ts'
 import type { PaceRun } from '../types'
 import { asks, type Board } from './board.ts'
 import { FEED_STALE, fleetOf, type FeedRun, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from './host.ts'
@@ -136,7 +137,7 @@ const STATUSES: readonly AgentStatus[] = ['working', 'blocked', 'done', 'idle']
 
 /** The host an agent's report names: its pane's `app` */
 const hostOf = (app: string | null): string => (app === 'claude-code' || app === 'claude' ? 'claude' : app ?? 'agent')
-const providerOf = (host: string): PaceProvider | null => (host === 'claude' || host === 'codex' || host === 'antigravity' ? host : null)
+const providerOf = providerOfHost
 const stateOf = (s: string): AgentStatus => (STATUSES.includes(s as AgentStatus) ? (s as AgentStatus) : 'idle')
 const newest = <T extends { at: number }>(list: readonly T[]): T | undefined => list.reduce<T | undefined>((a, b) => (a && a.at >= b.at ? a : b), undefined)
 

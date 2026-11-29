@@ -15,7 +15,7 @@ import { createInterface } from 'node:readline'
 import type { PaceSample } from '../types'
 import { roomOf } from '../core/throttle.ts'
 import { paneOfEnv } from '../core/tmux.ts'
-import { autoOfRun, drive, idle, markerEvents, route, runOfAuto, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner } from '../core/api.ts'
+import { autoOfRun, drive, idle, markerEvents, route, runOfAuto, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner, needsCsrfToken, agentNameOf } from '../core/api.ts'
 import { commandOf } from '../core/command.ts'
 import { feedFile, HOSTS, PROVIDERS, type PaceFeed, type PaceHost, type PaceProvider } from '../core/host.ts'
 import { eventsOf } from '../core/log.ts'
@@ -56,7 +56,7 @@ if (!PROVIDERS.includes(provider) || !HOSTS.includes(host) || !command.length) {
   process.exit(2)
 }
 const home = homedir()
-const token = provider === 'antigravity' ? process.env.ANTIGRAVITY_CSRF_TOKEN || randomBytes(16).toString('hex') : undefined
+const token = needsCsrfToken(provider) ? process.env.ANTIGRAVITY_CSRF_TOKEN || randomBytes(16).toString('hex') : undefined
 const agent = spawn(command[0]!, command.slice(1), { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, ...(token ? { ANTIGRAVITY_CSRF_TOKEN: token } : {}) } })
 let state = PROXY_START
 const sessions = new Map<string, { cwd: string; feed: PaceFeed | null }>()
@@ -122,7 +122,7 @@ function acpHost(session?: string): Host {
   const surfaces: Host['surfaces'] = [...(process.env.TMUX ? ['split' as const] : []), 'answer', ...(process.platform === 'darwin' ? ['window' as const] : [])]
   const drives: Host['drives'] = ['prompt', ...(o?.model ? ['model' as const] : []), ...(o?.thought ? ['effort' as const] : [])]
   // The proxy keeps no modes of its own: auto mode and ultra pace live in the feed, on pace and warm mode nowhere yet
-  return { name: host === 'antigravity' ? 'Antigravity' : `this ${host} agent`, input: 'prompt', surfaces, drives, cache: false, keeps: [] }
+  return { name: agentNameOf(host), input: 'prompt', surfaces, drives, cache: false, keeps: [] }
 }
 
 /** A view opened where the core routed it (adapters/views.ts); what to say back */

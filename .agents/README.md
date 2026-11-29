@@ -99,6 +99,7 @@ core/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold
 core/status.ts      what /pace status says about a run, in one line
 core/format.ts      durations, dollars, token counts and clock times in words, once
 core/hostport.ts    the Host port: what an adapter supplies (prompt, tick, probe, runCheck, toast, readUsage, guardPlan), each optional, and the features a missing one turns off (ADR 0032)
+core/hosts.ts       the hosts as data: a row per host (how its permission setting reads, the argv that loosens or holds to asking, whether it takes a first prompt, its gear flags, a few facts adapters tested by name); no file outside it compares a host to a word
 core/prefs.ts       preferences by reach: what the person sets for every session, what a session's own modes keep, and a mirror of the run for the views (the run itself is in run.json on a plan file: core/runfile.ts)
 core/driver.ts      a run's commands (`/pace auto`, `ultra`, `resume`, `off`, `burst`, `ignore`, `status`) for a host with none of its own: what to say, which events to give the run
 core/throttle.ts    the meter's room: headroom, hold, context, notes (roomOf); the gear it allows within a run's bounds

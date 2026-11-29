@@ -25,7 +25,7 @@ import { commandOf } from '../../core/command.ts'
 import { feedFile, harnessIdOf, type PaceFeed } from '../../core/host.ts'
 import { eventsOf } from '../../core/log.ts'
 import { snapshotOf } from '../../core/model.ts'
-import { boardtools } from '../../core/api.ts'
+import { boardtools, ownsFeed } from '../../core/api.ts'
 import { hookModeOf } from '../../core/spawn.ts'
 import { guardPlanText, planState, keepRun, drive, idle, markerEvents, plainText, plansFor, route, viewLines, liveOf, autoOfRun, protocol, type Host, type PaceAction, type PaceView, type Run, type RunEvent } from '../../core/api.ts'
 import { paceArgsOf } from '../../core/command.ts'
@@ -107,7 +107,7 @@ function codexEmail(home: string): string | null {
 }
 
 /** The session's own feed and the other live ones, each with its quota's history (Codex's, and pi's signed in with ChatGPT) */
-const feedsOf = (home: string, session: string, now: number) => sessionFeeds(home, now, f => f.host === 'codex' && f.session === session)
+const feedsOf = (home: string, session: string, now: number) => sessionFeeds(home, now, f => ownsFeed('codex', f) && f.session === session)
 
 /** The session's feed after the event; written, and returned */
 function update(home: string, input: HookInput): PaceFeed {
