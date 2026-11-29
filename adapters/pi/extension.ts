@@ -335,6 +335,7 @@ export default function pace(pi: Pi): void {
       run: () => rn!.state(),
       baseline: plan => g.baseline(plan),
       save: async r => { setAuto(last ?? ctx, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
+      // swallowed: nothing waits on a dispatch: the run takes the next event as it comes
       dispatch: e => { void rn!.dispatch(e).catch(() => {}) },
       answer: () => {},
       who: () => ({ session: prev?.session ?? (last ?? ctx).sessionManager.getSessionId(), host: 'pi', model: (last ?? ctx).model?.id ?? null, agent: null }),
@@ -494,6 +495,7 @@ export default function pace(pi: Pi): void {
   pi.on('input', (e, ctx) => {
     if (e?.source !== 'extension') warmActions = 0
     if (rn && prev?.snapshot.auto) guard?.begin(rn.state().plan)
+    // swallowed: nothing waits on a dispatch: the run takes the next event as it comes
     if (rn && prev?.snapshot.auto) void rn.dispatch({ at: Date.now(), kind: 'turn.start', owner: e?.source === 'extension' ? 'pace' : 'user' }).catch(() => {})
     safely(ctx, { prompted: e?.source !== 'extension' })
   })
@@ -529,6 +531,7 @@ export default function pace(pi: Pi): void {
     safely(ctx)
     void wake?.check()
     try {
+      // swallowed: the turn-end bookkeeping is redone at the next turn
       if (prev?.snapshot.auto) void turnEnded(ctx, answer, aborted).catch(() => {})
       else upkeepAfter(ctx)
     } catch { /* upkeep after a turn is best effort and must not break the event */ }

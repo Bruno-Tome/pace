@@ -74,6 +74,24 @@ function setup(over: Partial<RunPorts> = {}, files?: Record<string, string>) {
 }
 const ultraRun = (over: Partial<Run> = {}): Run => ({ ...idle(), mode: 'ultra', plan: 'PLAN.md', phase: 'running', max: 40, ultra: { goal: 'ship', check: 'npm test', phase: 'work', sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0, models: { floor: 'sonnet', ceiling: 'opus' }, gear: { model: 'opus', effort: 'high', subagents: 2, subagentModel: 'sonnet', fanout: true } }, ...over })
 
+describe('Claude Code\'s run host: what fails is told, not lost', () => {
+  test('a prompt the engine cannot submit is a toast that says so', async () => {
+    const s = setup()
+    s.eng.submit = async () => { throw new Error('the session is gone') }
+    await s.host.send('Work on it', false)
+    await s.advance(0)
+    expect(s.log).toEqual(['toast pace: the prompt could not be sent: the session is gone'])
+  })
+
+  test('a Check whose end cannot be told to the run is a toast, not a wait that never ends', async () => {
+    const s = setup({ runCheck: async () => ({ ended: 'pass', tail: 'ok' }), dispatch: () => { throw new Error('the queue broke') } }, jsonFiles())
+    s.setRun(ultraRun({ plan: '.pace/plan.json' }))
+    await s.host.check(1)
+    await s.advance(0)
+    expect(s.log.some(l => l === 'toast pace: the end of a Check could not be told to the run: the queue broke')).toBe(true)
+  })
+})
+
 describe('Claude Code\'s run host: a prompt', () => {
   test('goes out once the hook that asked has returned, not before', async () => {
     const s = setup()

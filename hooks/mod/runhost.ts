@@ -54,6 +54,7 @@ export async function storedAutoOf($: Engine): Promise<PaceAuto | null> {
 
 export async function setAuto($: Engine, auto: PaceAuto | null): Promise<void> {
   await setPrefs($, p => ({ ...p, auto }))
+  // swallowed: the plan pane's feed is a view: a failed write leaves the last one, and the next change writes it again
   if (planpaneSt.planSplit) await writePlanFeed($).catch(() => {})
 }
 
@@ -176,6 +177,7 @@ export async function runnerOf($: Engine, stored?: PaceAuto | null): Promise<Run
         last = r.state()
         return effects
       })
+      // swallowed: the caller of run gets the failure; the queue only keeps the order of what follows
       runhostSt.runQueue = run.catch(() => undefined)
       return run
     },
@@ -194,7 +196,7 @@ export function hostFor($: Engine): RunHost {
       const r = await runnerOf($)
       if (e.kind === 'timer') await reportMissing($, r)
       await r.dispatch(e)
-    })().catch(() => {}),
+    })().catch(e => $.ui.toast('pace: an event of the run could not be dealt with: ' + (e instanceof Error ? e.message : String(e)))),
     answer: () => {},
     who: () => ({ session: feedSt.spendId, host: 'claude', model: runhostSt.seenModel || null, agent: null }),
     baseline: planBaselineOf,
@@ -298,6 +300,7 @@ export async function shownPlan($: Engine): Promise<ShownPlan> {
 
 /** The session's model, which auto mode paces by: only the quotas it draws on hold or steer it */
 export async function modelOf($: Engine): Promise<string | undefined> {
+  // swallowed: a session with no model to ask reads as none
   return $.session.model().catch(() => undefined)
 }
 
@@ -310,7 +313,7 @@ export async function setModel($: Engine, model: string | undefined): Promise<vo
 
 export async function holdUntil($: Engine, until: number): Promise<void> {
   runhostSt.holdTimer?.cancel()
-  const t = $.clock.after(Math.max(0, until - (await $.clock.now())), () => { void endHold($).catch(() => {}) })
+  const t = $.clock.after(Math.max(0, until - (await $.clock.now())), () => { void endHold($).catch(e => $.ui.toast('pace: the hold could not be ended: ' + (e instanceof Error ? e.message : String(e)))) })
   runhostSt.holdTimer = t
   feedSt.timers.push(t)
 }
@@ -432,6 +435,7 @@ export async function runCheck($: Engine, check: Check, plan: string, at?: strin
   const outcome = await new Promise<{ code: number | null; timedOut?: true; error?: string }>(resolve => {
     timer = $.clock.after(minutes * 60_000, () => {
       // Leaving the loop kills the child; the answer does not wait for it to be gone
+      // swallowed: a child that is already gone has nothing to stop
       void Promise.resolve(it.return?.(undefined as never)).catch(() => {})
       resolve({ code: null, timedOut: true })
     })

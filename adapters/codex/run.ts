@@ -67,6 +67,7 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
         case 'replan': {
           const r = await patchPlan(io, run.plan, fx.patch, { why: fx.why, at: Date.now(), ...(baseText !== undefined ? { baseline: baseText } : {}) }).catch(err => ({ ok: false as const, why: String(err) }))
           if (!r.ok) says.push(`pace: the plan was not patched: ${r.why}`)
+          // swallowed: an unreadable plan reads as none, which the next line handles
           else { planText = await io.read(run.plan).catch(() => undefined); if (baseText !== undefined && planText !== undefined) baseText = planText }
           queue.unshift(r.ok ? { at: Date.now(), kind: 'plan.patched', ok: true, revision: r.revision, summary: r.summary } : { at: Date.now(), kind: 'plan.patched', ok: false, why: r.why })
           break

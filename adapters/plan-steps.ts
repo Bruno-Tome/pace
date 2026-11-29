@@ -35,6 +35,7 @@ export function keepSteps(read: (plan: string) => Promise<Reading> = readSteps):
 } {
   let last: Kept = { plan: '', steps: [], revision: 0, ticks: 0, refused: null }
   let tail: Promise<unknown> = Promise.resolve()
+  // swallowed: the caller of run gets the failure; the tail only keeps the order of what follows
   const queued = <T>(task: () => Promise<T>): Promise<T> => { const run = tail.then(task); tail = run.catch(() => {}); return run }
   const load = async (plan: string): Promise<boolean> => {
     if (!plan) return false

@@ -1,7 +1,8 @@
 // The goal's own lines (ROADMAP.md, the audit's refactor), proved on the tree and not on the tests: `node scripts/goal-lines.ts [root]` prints each line that fails and exits 1,
 // or prints nothing. scripts/goal-check.sh runs it after the suites; scripts/goal-lines.node-test.ts seeds a violation of each. Plain Node: it reads the files and nothing else.
 //   - no file of core, hooks or adapters is over 600 lines, and no size baseline is left
-//   - no empty catch in core, hooks, adapters or bin, and no baseline of them is left
+//   - no empty catch in core, hooks, adapters or bin, and no baseline of them is left; and no error dropped by a promise handler that does nothing or an empty catch, scripts included,
+//     unless a swallowed: comment says why (testing/copies.ts)
 //   - writeAtomically, withLock, readJson, writeFeed, writeWhole, the account files' names and the formatters are each defined once, where they belong; no file makes money, time or a count into text by hand outside core/format.ts (testing/copies.ts); and no file renames, moves,
 //     locks by an exclusive create or reads a JSON file by hand outside them (testing/copies.ts)
 //   - hooks, adapters, bin and the host installers of scripts/ import no core module but core/api.ts, in any spelling (testing/imports.ts), and no boundary baseline is left
@@ -12,7 +13,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { copyLines, formatLines } from '../testing/copies.ts'
+import { copyLines, formatLines, swallowLines } from '../testing/copies.ts'
 import { hostWordLines } from '../testing/hostwords.ts'
 import { coreImports, REPO_TOOLS } from '../testing/imports.ts'
 
@@ -72,6 +73,7 @@ export function goalLines(root: string): string[] {
 
   for (const f of sources(root, 'hooks', 'adapters', 'bin')) out.push(...copyLines(f, text(f)))
   for (const f of sources(root, 'core', 'hooks', 'adapters', 'bin')) out.push(...formatLines(f, text(f)))
+  for (const f of sources(root, 'core', 'hooks', 'adapters', 'bin', 'scripts')) out.push(...swallowLines(f, text(f)))
 
   for (const f of ['core/run.ts', 'core/run/eventrows.ts', 'core/run/toolrows.ts'].filter(x => existsSync(join(root, x)))) {
     if (/switch \((?:e\.kind|call\.tool)\)/.test(text(f))) out.push(`${f} switches on an event or a tool: a table is the run's way`)

@@ -51,6 +51,7 @@ export const REAL: FleetDeps = {
   reap: (cwd, now) => {
     const files = boardFilesOf(cwd)
     if (!files) return
+    // swallowed: a reap that fails leaves the board as it was, and the next read of the fleet reaps again
     void reapBoard({ board: nodeBoardPort(cwd), port: nodeReapPort(), fleet: readFleetFiles({ worktree: cwd, home: homedir() }).fleet, repoRoot: files.repo.root, now }).catch(() => {})
   },
 }

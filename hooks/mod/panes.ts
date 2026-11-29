@@ -21,6 +21,7 @@ export async function viewerScript($: Engine): Promise<string | undefined> {
   feedSt.lastState = undefined
   feedSt.lastKey = await $.clock.now()
   if (!feedSt.keysTimer) {
+    // swallowed: the next 2 s poll reads the keys again
     const t = $.clock.every(2000, () => { void readKeys($).catch(() => {}) })
     feedSt.keysTimer = t
     feedSt.timers.push(t)

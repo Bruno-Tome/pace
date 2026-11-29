@@ -155,6 +155,7 @@ function runOf(id: string, from?: Run): NonNullable<Session['run']> {
     assign: step => assignBoard(step, who, s.cwd || process.cwd(), Date.now(), { reap: nodeReapPort() }),
     close: o => closeBoard(o.task, who, s.cwd || process.cwd()),
     // A prompt goes after the command's answer
+    // swallowed: nothing waits on a dispatch: the run takes the next event as it comes
     send: async text => { setTimeout(() => { const first = entry.protocol; entry.protocol = false; beginTurn(id); inject(id, first ? `${protocol()}\n\n${text}` : text); void entry.runner.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' }).catch(() => {}) }, 0) },
     say: () => {},
     // A plan pace itself writes (a pace_replan carried out) is no one's edit: the turn's baseline moves with it
@@ -163,6 +164,7 @@ function runOf(id: string, from?: Run): NonNullable<Session['run']> {
     run: () => entry.runner.state(),
     baseline: plan => entry.guard.baseline(plan),
     save: async r => { setAuto(id, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
+    // swallowed: nothing waits on a dispatch: the run takes the next event as it comes
     dispatch: e => { void entry.runner.dispatch(e).catch(() => {}) },
     answer: () => {},
   })
@@ -307,6 +309,7 @@ createInterface({ input: process.stdin }).on('line', line => {
       case 'turn_end': {
         sessionOf(id).busy = false
         // A message that came in the turn wakes the session as the turn ends, not at the next poll
+        // swallowed: the turn-end bookkeeping is redone at the next turn, and the wake check below still runs
         void afterTurn(id, String(p.answer ?? '')).catch(() => {}).then(() => { const t = runSession ?? latest; if (t) void wakes.get(t)?.check() })
         break
       }

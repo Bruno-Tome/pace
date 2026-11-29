@@ -80,6 +80,7 @@ function breakStale(lock: string, staleMs: number): boolean {
   try {
     age = Date.now() - statSync(lock).mtimeMs
   } catch {
+    // The lock is gone since it was read: there is nothing to break, and the caller tries to take it
     return true
   }
   const pid = Number(seen.split(':')[0])
@@ -90,6 +91,7 @@ function breakStale(lock: string, staleMs: number): boolean {
     // own-write: a stale lock is moved away so that only one breaker has it, and nothing is written
     renameSync(lock, grave)
   } catch {
+    // Another breaker moved it first: the lock is theirs to judge, and the caller tries again
     return true
   }
   if (textOf(grave) !== seen) {

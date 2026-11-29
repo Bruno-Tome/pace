@@ -190,8 +190,8 @@ export async function patchPlan(io: PlanIO, plan: string, patch: PlanPatch, o: {
     const saved = await saveSealedVia(io, path, t => readRunFileOn(t, read.value, { sha256: sha256Hex(text), at: o.at }), rev => reseedRun(was, patched.plan, { at: o.at, sha256: sha256Hex(next), rev }), t => readRunFile(t, patched.plan)).catch(e => ({ ok: false as const, problems: [{ path, message: String(e) }] }))
     if (!saved.ok) {
       // Both files or neither: the plan goes back as it was
-      await io.write(plan, text).catch(() => {})
-      return { ok: false, why: `${path} could not be written, so the plan was left as it was: ${said(saved.problems)}` }
+      const back = await io.write(plan, text).then(() => true, () => false)
+      return { ok: false, why: back ? `${path} could not be written, so the plan was left as it was: ${said(saved.problems)}` : `${path} could not be written, and the plan could not be put back, so ${plan} is as patched: ${said(saved.problems)}` }
     }
   }
   return { ok: true, revision: patched.plan.revisions.length, summary: patched.summary }

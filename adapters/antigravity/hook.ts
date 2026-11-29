@@ -109,4 +109,5 @@ async function main(): Promise<void> {
   answer({ injectSteps: [{ errorMessage: { userMessage: carryOut(home, action, feed) } }], terminationBehavior: 'terminate' })
 }
 
+// A hook fails open: an error answers nothing, and the host goes on
 main().catch(() => answer({}))

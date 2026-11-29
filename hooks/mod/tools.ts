@@ -109,6 +109,7 @@ export async function wakeCheck($: Engine): Promise<void> {
 /** The poll that wakes, one for the session: started where the session starts (or at its first turn, after a reload), ended with it */
 export function startWake($: Engine): void {
   toolsSt.wakeTimer?.cancel()
+  // swallowed: the next 15 s poll asks again
   toolsSt.wakeTimer = $.clock.every(15_000, () => { void wakeCheck($).catch(() => {}) })
 }
 

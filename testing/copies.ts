@@ -49,3 +49,19 @@ export function formatLines(file: string, text: string): string[] {
   })
   return out
 }
+
+/** An error dropped where it is caught: a promise handler that does nothing (`.catch(() => {})`, `.catch(() => undefined)`, `.then(f, () => {})`), or a catch with nothing in it */
+const SWALLOW = /\.catch\(\s*(?:\(\s*\w*\s*\)|\w+)\s*=>\s*(?:\{\s*\}|undefined)\s*\)|,\s*\(\s*\w*\s*\)\s*=>\s*\{\s*\}\s*\)|\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/
+
+/** The lines of a file that drop an error silently, as "file:line swallows an error: …"; `// swallowed: <why>` on the line or above says why dropping it is right, and a handler that tells it is not one */
+export function swallowLines(file: string, text: string): string[] {
+  const lines = text.split('\n')
+  const out: string[] = []
+  const marker = /\/\/\s*swallowed:\s*\S/
+  lines.forEach((line, i) => {
+    if (/^\s*(?:\/\/|\/\*|\*)/.test(line) || !SWALLOW.test(line.replace(/\/\/.*$/, ''))) return
+    if (marker.test(line) || (/^\s*\/\//.test(lines[i - 1] ?? '') && marker.test(lines[i - 1]!))) return
+    out.push(`${file}:${i + 1} swallows an error: tell it, or say why in a swallowed: comment`)
+  })
+  return out
+}

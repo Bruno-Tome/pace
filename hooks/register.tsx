@@ -76,8 +76,11 @@ export const register: Register = (on, options) => {
     runhostSt.seenModel = '\0'
     try { await setModel($, await modelOf($)) } catch { /* the model is read again at the next switch */ }
     feedSt.timers = [
+      // swallowed: a timer's failed tick has no one to tell: the next tick runs again
       $.clock.every(MIN, () => { void tick($).catch(() => {}) }),
+      // swallowed: a timer's failed tick has no one to tell: the next tick runs again
       $.clock.every(15_000, () => { void cacheTick($).catch(() => {}) }),
+      // swallowed: a timer's failed tick has no one to tell: the next tick runs again
       $.clock.every(5 * MIN, () => { void sampleCache($).catch(() => {}) }),
       // Per-model quotas only move through the endpoint: ask again every 3 minutes, and only after a prompt or any
       // session's spend since the last ask (another session's subagents spend without prompting)
@@ -90,6 +93,7 @@ export const register: Register = (on, options) => {
           if (latest <= feedSt.lastFetchPrompt) return
           feedSt.lastFetchPrompt = latest
           await sampleUsageApi($)
+        // swallowed: a failed usage fetch leaves the last reading, and the next prompt asks again
         })().catch(() => {})
       }),
     ]
@@ -105,6 +109,7 @@ export const register: Register = (on, options) => {
     void (async () => {
       const home = await homeOf($)
       if (home) await prune($, home, await $.clock.now())
+    // swallowed: a failed prune deletes nothing, and the next day's first tick prunes again
     })().catch(() => {})
     return next(e)
   })
@@ -171,6 +176,7 @@ export const register: Register = (on, options) => {
     feedSt.inFlight = undefined
     try { await afterTurn($, e.answer, e.isAborted, waitingOn) } catch { /* the turn-end bookkeeping is redone at the next turn */ }
     // A message that came during the turn is told as it ends
+    // swallowed: wakeCheck is polled every 15 s (hooks/mod/tools.ts), so a failed one is asked again
     void wakeCheck($).catch(() => {})
     return r
   })
@@ -229,6 +235,7 @@ export const register: Register = (on, options) => {
   for (const t of [...TOOLS, ...BOARD_TOOLS]) {
     on('tool.call', { tool: `mcp__pace__${t.name}` } as never, ((async ($: Engine, e: Record<string, unknown>) => {
       const turn = toolsSt.toolChain.then(() => paceTool($, t.name, e))
+      // swallowed: the tool's own result carries the failure; the chain only keeps the order of the calls
       toolsSt.toolChain = turn.catch(() => undefined)
       return turn
     }) as never))

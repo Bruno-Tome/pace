@@ -29,7 +29,7 @@ const rendered = render(doc as Doc)
 const path = join(dir, 'README.md')
 if (check) {
   let written = ''
-  try { written = readFileSync(path, 'utf8') } catch {}
+  try { written = readFileSync(path, 'utf8') } catch { /* a README.md that is not there reads as empty, which differs from what renders */ }
   if (written !== rendered) {
     process.stderr.write('README.md is not what README.json renders: edit README.json, then run `node scripts/readme.ts`\n')
     process.exit(1)

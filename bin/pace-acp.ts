@@ -184,6 +184,7 @@ function runnerOf(session: string, from?: Run): { runner: Runner; applied: { n: 
     assign: step => assignBoard(step, who, sessions.get(session)?.cwd ?? process.cwd(), Date.now(), { reap: nodeReapPort() }),
     close: o => closeBoard(o.task, who, sessions.get(session)?.cwd ?? process.cwd()),
     // A prompt goes after the command's answer: the client's `/pace` turn ends first
+    // swallowed: nothing waits on a dispatch: the run takes the next event as it comes
     send: async text => { setTimeout(() => { const first = entry.protocol; entry.protocol = false; beginTurn(session); prompt(session, first ? `${entry.runner.state().ultra ? ultraProtocol() : protocol()}\n\n${text}` : text); void entry.runner.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' }).catch(() => {}) }, 0) },
     say: () => {},
     // A plan pace itself writes (a pace_replan carried out) is no one's edit: the turn's baseline moves with it
@@ -192,6 +193,7 @@ function runnerOf(session: string, from?: Run): { runner: Runner; applied: { n: 
     run: () => entry.runner.state(),
     baseline: plan => entry.guard.baseline(plan),
     save: async r => { setAuto(session, r.phase === 'idle' || (r.phase === 'done' && !r.closing) ? null : autoOfRun(r)) },
+    // swallowed: nothing waits on a dispatch: the run takes the next event as it comes
     dispatch: e => { void entry.runner.dispatch(e).catch(() => {}) },
     answer: () => {},
   })
@@ -294,6 +296,7 @@ createInterface({ input: process.stdin }).on('line', line => {
     void record(e.session, { prompted: true })
     // The person's own prompt starts a turn of theirs on a live run
     const r = sessionsRun.get(e.session)?.runner
+    // swallowed: nothing waits on a dispatch: the run takes the next event as it comes
     if (r && r.state().phase !== 'idle') void r.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'user' }).catch(() => {})
   }
   if (out.command) {
@@ -320,6 +323,7 @@ createInterface({ input: agent.stdout }).on('line', line => {
     if (e.kind === 'usage') void record(e.session, { spent: e.spent, context: e.context })
   }
   // A message that came in the turn wakes the session as the turn ends, not at the next poll
+  // swallowed: the turn-end bookkeeping is redone at the next turn, and the wake check below still runs
   if (out.turnEnd) void afterTurn(out.turnEnd.session, out.turnEnd.answer, out.turnEnd.stopReason).catch(() => {}).then(() => { const t = wakeTarget(); if (t) void wakes.get(t)?.check() })
 })
 

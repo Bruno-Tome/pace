@@ -135,4 +135,14 @@ describe('a patch to the plan file, through a port', () => {
     expect(r.ok ? '' : r.why).toContain('run.json')
     expect(m.files[PLAN_PATH]).toBe(TEXT)
   })
+
+  test('says so when the plan could not be put back either, and does not claim it was left as it was', async () => {
+    const m = memory({ [PLAN_PATH]: TEXT, [RUN_PATH]: withRun() }, [RUN_PATH])
+    let planWrites = 0
+    const write = m.io.write
+    m.io.write = async (p, t) => { if (p === PLAN_PATH && ++planWrites > 1) throw new Error('disk full: ' + p); await write(p, t) }
+    const r = await patchPlan(m.io, PLAN_PATH, PATCH, { why: WHY, at: AT })
+    expect(r.ok ? '' : r.why).toContain('could not be put back')
+    expect(r.ok ? '' : r.why).not.toContain('left as it was')
+  })
 })

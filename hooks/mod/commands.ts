@@ -99,6 +99,7 @@ export async function previewCommand($: Engine): Promise<string> {
   await update($, previewA, () => 0)
   const now = await $.clock.now()
   await update($, previewA, () => now + PREVIEW_MS)
+  // swallowed: the preview only draws: the next draw replaces it
   feedSt.timers.push($.clock.after(PREVIEW_MS, () => { void update($, previewA, () => 0).catch(() => {}) }))
   return `Preview: ultra pace in push on the band for ${PREVIEW_MS / 1000} seconds`
 }

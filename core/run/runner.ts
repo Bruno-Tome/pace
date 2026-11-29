@@ -48,6 +48,7 @@ export function runner(host: RunHost, room: () => Room, from: Run = idle()): Run
         await runEffects(state, out.effects, host)
         return out.effects
       })
+      // swallowed: the caller of run gets the failure; the queue only keeps the order of what follows
       queue = run.catch(() => undefined)
       return run
     },

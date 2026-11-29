@@ -77,6 +77,21 @@ describe('the goal\'s lines', () => {
     })
   })
 
+  test('an error swallowed by a promise handler or an empty catch, in scripts too, fails; a fallback value, a handler that tells and a line that says why it is swallowed do not', () => {
+    const seeded: [file: string, text: string, line: string][] = [
+      ['core/s.ts', 'void job().catch(() => {})\n', 'core/s.ts:1 swallows an error: tell it, or say why in a swallowed: comment'],
+      ['hooks/s.ts', 'queue = run.catch(() => undefined)\n', 'hooks/s.ts:1 swallows an error: tell it, or say why in a swallowed: comment'],
+      ['adapters/s.ts', 'await go().then(() => {}, () => {})\n', 'adapters/s.ts:1 swallows an error: tell it, or say why in a swallowed: comment'],
+      ['bin/s.ts', 'void job().catch((e) => {})\n', 'bin/s.ts:1 swallows an error: tell it, or say why in a swallowed: comment'],
+      ['scripts/s.ts', 'try { read() } catch {}\n', 'scripts/s.ts:1 swallows an error: tell it, or say why in a swallowed: comment'],
+    ]
+    for (const [file, text, line] of seeded) inCopy(r => { put(r, file, text); expect(goalLines(r)).toContain(line) })
+    inCopy(r => {
+      put(r, 'core/ok.ts', "const a = await read().catch(() => null)\nvoid job().catch(e => report(e))\n// swallowed: the next tick runs it again\nvoid job().catch(() => {})\nvoid job().catch(() => {}) // swallowed: nothing waits on it\ntry { read() } catch { /* a missing file reads as nothing */ }\n")
+      expect(goalLines(r)).toEqual([])
+    })
+  })
+
   test('a helper no one defines fails too', () => {
     inCopy(r => { rmSync(join(r, 'adapters/fsutil.ts')); expect(lines(r)).toContain('writeAtomically is defined nowhere') })
   })

@@ -164,8 +164,8 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       st.pending?.cancel()
       st.pending = undefined
       const go = (): void | Promise<void> => {
-        if (eng.later && !eng.later()) return eng.submit(prompt).then(() => {}, () => {})
-        st.pending = eng.after(0, () => { st.pending = undefined; void eng.submit(prompt).catch(() => {}) })
+        if (eng.later && !eng.later()) return eng.submit(prompt).then(() => {}, told(eng, 'the prompt could not be sent'))
+        st.pending = eng.after(0, () => { st.pending = undefined; void eng.submit(prompt).catch(told(eng, 'the prompt could not be sent')) })
       }
       if (!clear) return go()
       eng.toast('pace: handing off to a fresh context')
@@ -222,7 +222,7 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
         st.checking.delete(check.id)
         const plan = await planState(io, run.plan)
         await emit(at => ({ at, kind: 'check.finished', ...(id !== undefined ? { check: id } : {}), result: r.ended, revision, current: plan.revision, ticks: plan.ticks, allTicked: plan.steps.length > 0 && plan.steps.every(s => s.state === 'done'), ...(r.exit !== undefined ? { exit: r.exit } : {}), ...(r.tail ? { output: r.tail } : {}) }))
-      }).catch(() => {}).then(() => { st.running.delete(done) })
+      }).catch(told(eng, 'the end of a Check could not be told to the run')).then(() => { st.running.delete(done) })
       st.running.add(done)
       st.checkDone = Promise.all(st.running).then(() => {})
     },
@@ -231,7 +231,7 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       // In the background, as a Check is: the run's queue is waiting on this effect, and what the check says comes back through it as an event
       const done: Promise<void> = verifiedOf({ run: p.run(), id, check, task, ...(eng.board ? { board: eng.board } : {}), ...(eng.close ? { close: (t: string) => eng.close!({ task: t }) } : {}), runCheck: p.runCheck, readPlan: () => planState(io, plan) })
         .then(e => emit(at => ({ at, ...e })))
-        .catch(() => {}).then(() => { st.running.delete(done) })
+        .catch(told(eng, 'what a task check found could not be told to the run')).then(() => { st.running.delete(done) })
       st.running.add(done)
       st.checkDone = Promise.all(st.running).then(() => {})
     },
@@ -262,3 +262,6 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
 
 /** The effects a step gave that need the engine, for a test to read; not used by the hooks */
 export type { Effect }
+
+/** A handler for what fails where no one waits on the result: the person is told, as a toast, and what came of it is the run's to take up again */
+const told = (eng: RunEngine, what: string) => (e: unknown): void => eng.toast(`pace: ${what}: ${e instanceof Error ? e.message : String(e)}`)
