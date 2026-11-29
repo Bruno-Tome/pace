@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { accountId } from '../../core/pacing/account.ts'
 import { feedOf } from '../../core/pacing/host.ts'
-import { logFile, logText } from '../../core/log.ts'
+import { logFile, logText } from '../../core/history/log.ts'
 import { NOW, paceSnapshot, pricedReply, READER, reply, world } from './world.ts'
 
 const FEED = '/home/u/.local/state/pace/feeds/claude-session-a.json'

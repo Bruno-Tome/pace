@@ -57,7 +57,7 @@ export async function feedAt($: Engine, path: string, e: { size: number; mtimeMs
   return feed
 }
 
-/** The history of every quota (core/log.ts), worked out only where it changed */
+/** The history of every quota (core/history/log.ts), worked out only where it changed */
 export const history = new History()
 
 /** Each open day's file: how much of it was read, up to its last whole line, and the header in force there */
@@ -103,11 +103,11 @@ export async function readLog($: Engine, home: string, now: number): Promise<voi
   }
 }
 
-/** A finished day's checkpoint, in its folder (core/log.ts) */
+/** A finished day's checkpoint, in its folder (core/history/log.ts) */
 export const CHECKPOINT = 'checkpoint.json'
 
 /**
- * Once a day (core/log.ts, ADR 0025): folds each finished day into a checkpoint kept for good (again where one has no
+ * Once a day (core/history/log.ts, ADR 0025): folds each finished day into a checkpoint kept for good (again where one has no
  * activity yet), deletes a day's raw lines once it is past nine days, and the feeds not written for eight days
  */
 export async function prune($: Engine, home: string, now: number): Promise<void> {

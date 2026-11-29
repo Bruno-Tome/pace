@@ -9,7 +9,7 @@ import { mock } from 'node:test'
 
 import { describe, expect, test } from '../../testing/node.ts'
 import { feedFile, feedOf } from '../../core/pacing/host.ts'
-import { logFile } from '../../core/log.ts'
+import { logFile } from '../../core/history/log.ts'
 import { fakeTmux } from '../../testing/fake-tmux.ts'
 import { shellWords } from '../../testing/shell.ts'
 import { sha256Hex } from '../../core/pacing/account.ts'

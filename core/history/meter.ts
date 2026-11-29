@@ -1,19 +1,19 @@
 // What a host meters, read into its session's feed: one rule for every host, so a session metered by hooks, by an
 // extension or over ACP comes out the same. The feed it returns carries the history of its whole quota, the provider
 // and the account (.agents/decisions/0017-quota-is-provider-and-account.md): the readings, prompts and spend of every
-// harness on it, real readings only, from feeds hydrated from the log (core/log.ts). It is written slim; the event's
+// harness on it, real readings only, from feeds hydrated from the log (core/history/log.ts). It is written slim; the event's
 // own history goes to the session's log. A host told no readings estimates them from its spend (core/pacing/estimate.ts).
 // Pure; times in ms.
 
-import type { PaceCacheInfo, PaceCacheTtl, PaceSample } from '../types'
-import { learnsFrom } from './pacing/account.ts'
-import { estimateOf, type Capacities } from './pacing/estimate.ts'
-import type { PaceContext, PaceFeed, PaceHost, PaceProvider } from './pacing/host.ts'
+import type { PaceCacheInfo, PaceCacheTtl, PaceSample } from '../../types'
+import { learnsFrom } from '../pacing/account.ts'
+import { estimateOf, type Capacities } from '../pacing/estimate.ts'
+import type { PaceContext, PaceFeed, PaceHost, PaceProvider } from '../pacing/host.ts'
 import type { Tokens } from './log.ts'
-import type { Snapshot } from './pacing/model.ts'
-import { mergeSamples } from './pacing/quota.ts'
-import { mergePrompts } from './pacing/rate.ts'
-import { addSpend, mergeCopies } from './pacing/spend.ts'
+import type { Snapshot } from '../pacing/model.ts'
+import { mergeSamples } from '../pacing/quota.ts'
+import { mergePrompts } from '../pacing/rate.ts'
+import { addSpend, mergeCopies } from '../pacing/spend.ts'
 
 /** A quota: a provider, and the account when known */
 export type QuotaOf = { provider: PaceProvider; account?: string }
@@ -36,7 +36,7 @@ export type Metered = {
   samples?: readonly PaceSample[]
   /** What a reply cost, in dollars */
   spent?: number
-  /** A reply's tokens, and the model that answered, where the host reports them (core/log.ts) */
+  /** A reply's tokens, and the model that answered, where the host reports them (core/history/log.ts) */
   tokens?: Tokens
   model?: string
   /** The model the session runs on, where the host knows it: the feed keeps the last one told (a background call's model is not it) */

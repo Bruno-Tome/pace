@@ -12,14 +12,14 @@
 // A header may also name the harness (`h`), the folder (`c`) the session runs in and its repo (`r`, a worktree's
 // own repo; ADR 0025).
 
-import type { PaceSample, PaceSpend } from '../types'
+import type { PaceSample, PaceSpend } from '../../types'
 import { activityOf, type ActivityRow } from './activity.ts'
-import { FEED_STALE, HOSTS, type PaceFeed, type PaceHost, type PaceProvider } from './pacing/host.ts'
+import { FEED_STALE, HOSTS, type PaceFeed, type PaceHost, type PaceProvider } from '../pacing/host.ts'
 import type { Metered } from './meter.ts'
-import type { Snapshot } from './pacing/model.ts'
-import { mergeSamples } from './pacing/quota.ts'
-import { mergeModelPrompts, mergePrompts } from './pacing/rate.ts'
-import { mergeCopies, mergeSpend, unionMax } from './pacing/spend.ts'
+import type { Snapshot } from '../pacing/model.ts'
+import { mergeSamples } from '../pacing/quota.ts'
+import { mergeModelPrompts, mergePrompts } from '../pacing/rate.ts'
+import { mergeCopies, mergeSpend, unionMax } from '../pacing/spend.ts'
 
 export const LOG_DIR = '.local/state/pace/log'
 

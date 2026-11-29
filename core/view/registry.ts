@@ -2,7 +2,7 @@
 // Pure; times in ms.
 
 import type { Accounts } from '../pacing/account.ts'
-import type { ActivityQuery, ActivityRow } from '../activity.ts'
+import type { ActivityQuery, ActivityRow } from '../history/activity.ts'
 import type { FleetRow } from '../pacing/host.ts'
 import type { PaceView } from '../viewspec.ts'
 import { activityScreen } from './activity.ts'

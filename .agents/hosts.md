@@ -53,7 +53,7 @@ never turns them on. Imports between core files keep their `.ts` extensions: Nod
   `{version, host, provider, session, terminal?, cwd, at, snapshot, context?}`. `terminal` is the tmux pane
   (`$TMUX_PANE`) when the session runs in tmux; a feed an older pace wrote names its terminal otherwise, matches no pane and ages out. Written atomically and slim (live state only), read defensively,
   dropped once stale.
-- **The log** (`core/log.ts`, [ADR 0024](decisions/0024-append-only-log.md)): each session appends the events it saw
+- **The log** (`core/history/log.ts`, [ADR 0024](decisions/0024-append-only-log.md)): each session appends the events it saw
   itself (readings, prompts, costs) to `~/.local/state/pace/log/<YYYY-MM-DD>/<host>-<session>.jsonl`, a line each.
   Readers hydrate the feeds from it: every feed on a quota gets the quota's history, each event counted once.
 - **The fleet** (`core/pacing/host.ts`): feeds in, one row per provider out, with each provider's pace status and

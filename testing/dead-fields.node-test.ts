@@ -24,7 +24,7 @@ describe('the policy and the feeds', () => {
   })
 
   test('the comments of the log say the days it keeps: nine of folders, eight of feeds', () => {
-    expect(read('core/log.ts')).not.toContain('spend kept (eight days)')
+    expect(read('core/history/log.ts')).not.toContain('spend kept (eight days)')
     expect(read('adapters/log.ts')).toContain('feeds not written for eight days')
   })
 })

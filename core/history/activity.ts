@@ -3,9 +3,9 @@
 // (finished days from their checkpoint, the open days as their lines arrive); and a question asked of them: a metric,
 // a range, what to break down by and what to keep, answered as bins, groups and totals. Pure; times in ms.
 
-import { anyOf, oneOf, toggled, type Chip, type ChipRow } from './chips.ts'
+import { anyOf, oneOf, toggled, type Chip, type ChipRow } from '../chips.ts'
 import { DIM_NAME, DIMS, labelOf, repoOf, type Dim } from './dims.ts'
-import type { Accounts } from './pacing/account.ts'
+import type { Accounts } from '../pacing/account.ts'
 import type { LogEntry } from './log.ts'
 
 const H = 3600_000

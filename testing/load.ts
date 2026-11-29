@@ -2,7 +2,7 @@
 // machine keeps, 11 Claude sessions sharing one history (as Claude's shared store makes them) and 2 Codex sessions.
 // Pure; times in ms.
 
-import type { ActivityRow } from '../core/activity.ts'
+import type { ActivityRow } from '../core/history/activity.ts'
 import type { PaceSample, PaceSpend } from '../types'
 import type { PaceFeed } from '../core/pacing/host.ts'
 

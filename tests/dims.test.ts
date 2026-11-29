@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { DIMS, labelOf, repoOf, repoOfGitDir, shortModel } from '../core/dims.ts'
+import { DIMS, labelOf, repoOf, repoOfGitDir, shortModel } from '../core/history/dims.ts'
 
 describe('what activity and the fleet slice by', () => {
   test('provider, account, harness, repo and model', () => {

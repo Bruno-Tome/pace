@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { activityChips, activityQuery, DEFAULT_QUERY, type ActivityRow } from '../core/activity.ts'
+import { activityChips, activityQuery, DEFAULT_QUERY, type ActivityRow } from '../core/history/activity.ts'
 import { activityLines, chipLines, compactOf } from '../core/view.ts'
 
 const H = 3600_000

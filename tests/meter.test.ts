@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 import type { PaceFeed } from '../core/pacing/host.ts'
 import type { Snapshot } from '../core/pacing/model.ts'
-import { meter, pooled, sameQuota, type Metered } from '../core/meter.ts'
+import { meter, pooled, sameQuota, type Metered } from '../core/history/meter.ts'
 
 const NOW = Date.UTC(2026, 10, 5, 12)
 const MIN = 60_000

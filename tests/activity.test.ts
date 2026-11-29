@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { Activity, activityChips, activityOf, activityQuery, DEFAULT_QUERY, METRICS, pressed, valueOf, type ActivityRow } from '../core/activity.ts'
-import { checkpointFrom, checkpointOf, logText, parseLog, type LogHead, type LogEvent } from '../core/log.ts'
+import { Activity, activityChips, activityOf, activityQuery, DEFAULT_QUERY, METRICS, pressed, valueOf, type ActivityRow } from '../core/history/activity.ts'
+import { checkpointFrom, checkpointOf, logText, parseLog, type LogHead, type LogEvent } from '../core/history/log.ts'
 
 const H = 3600_000
 const DAY = 24 * H

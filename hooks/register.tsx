@@ -156,7 +156,7 @@ export const register: Register = (on, options) => {
   })
 
   on('turn.complete', async ($, e, next) => {
-    // The turn's tokens, a subagent's too: what it spent on the account (core/log.ts)
+    // The turn's tokens, a subagent's too: what it spent on the account (core/history/log.ts)
     try { await recordTokens($, e.usage) } catch { /* the tokens are counted again with the next usage */ }
     if (e.agentId !== undefined) {
       active.delete(e.agentId)

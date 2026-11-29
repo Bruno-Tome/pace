@@ -645,7 +645,7 @@ pace holds the run's state.
       green): 23 files (18 of them here), by hits: `core/fleet.ts` 10 (it describes Herdr's agent list: reworded to tmux's panes, as
       `liveAgentsOf` and `fleetModel` are now), `tests/fleet-model.test.ts` 3, `core/view.ts` 2, `core/tmux.ts` 2, `core/pacing/host.ts` 2, and
       one each in `tests/tmux.test.ts`, `tests/meter.test.ts`, `tests/host.test.ts`, `tests/claude/world.ts` (its
-      "herdr-app missing" example for `failing`), `tests/claude/feed.test.ts`, `testing/load.ts`, `testing/expect.ts`, `core/meter.ts`,
+      "herdr-app missing" example for `failing`), `tests/claude/feed.test.ts`, `testing/load.ts`, `testing/expect.ts`, `core/history/meter.ts`,
       `bin/pace-hermes.node-test.ts` and `bin/pace-acp.node-test.ts` (their "nothing here may reach the real Herdr"
       comment), `adapters/pi/feed.ts`, `adapters/pi/feed.test.ts` and `adapters/antigravity/feed.test.ts`; the four no-surface tests
       and `testing/seams.node-test.ts` are the step before. (`tests/readme.test.ts`'s anchor example and `core/api.ts` are clear

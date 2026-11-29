@@ -123,7 +123,7 @@ export function hookInputOf(text: string): HookInput | null {
 }
 
 /**
- * The session's feed after a hook (core/meter.ts): what the rollout added, a prompt submitted, and the history of the
+ * The session's feed after a hook (core/history/meter.ts): what the rollout added, a prompt submitted, and the history of the
  * other live sessions on Codex's quota (`siblings`, any harness). Codex reports no cache and no dollars
  */
 export function nextFeed(prev: PaceFeed | null, input: HookInput, read: RolloutRead, now: number, terminal?: string, siblings: readonly PaceFeed[] = [], account?: string): PaceFeed {

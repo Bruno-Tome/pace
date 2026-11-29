@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { feedFile, type PaceFeed } from '../core/pacing/host.ts'
-import { logFile, logText } from '../core/log.ts'
+import { logFile, logText } from '../core/history/log.ts'
 
 const H = 3600_000
 const band = join(import.meta.dirname, 'band.ts')

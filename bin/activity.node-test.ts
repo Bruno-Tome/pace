@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
-import { logFile, logText } from '../core/log.ts'
+import { logFile, logText } from '../core/history/log.ts'
 
 const activity = join(import.meta.dirname, 'activity.ts')
 const plain = (s: string) => s.replace(/\x1b\[[0-9;?<]*[a-zA-Z]/g, '')

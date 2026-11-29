@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { FEEDS_DIR, feedFile, type PaceFeed } from '../core/pacing/host.ts'
-import { LOG_DIR, logFile } from '../core/log.ts'
+import { LOG_DIR, logFile } from '../core/history/log.ts'
 import { appendLog, feedOfPane, LogReader, pruneLog, readFeeds, sessionFeeds, writeFeed } from './log.ts'
 
 const NOW = Date.UTC(2026, 10, 6, 12)

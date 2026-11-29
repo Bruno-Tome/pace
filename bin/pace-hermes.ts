@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // pace's bridge for Hermes Agent: pace's Hermes plugin (adapters/hermes/plugin) runs it once per Hermes process and
 // hands it, a JSON line each, what Hermes does: a session starting, a prompt, each API call's usage, the account
-// windows Hermes reads, a turn's end and `/pace`. The bridge runs the core on them (core/meter.ts, core/api.ts) and
+// windows Hermes reads, a turn's end and `/pace`. The bridge runs the core on them (core/history/meter.ts, core/api.ts) and
 // answers on stdout: a command's reply by its id, and `_pace/inject` for the plugin to send into the session or the
 // bot's chat (auto mode's next prompt). Session mode is `hermes chat`; bot mode is Hermes's messaging gateway.
 
@@ -59,7 +59,7 @@ const say = (m: object) => process.stdout.write(`${JSON.stringify(m)}\n`)
 const where = () => ({ tmux: !!process.env.TMUX, mac: process.platform === 'darwin' })
 /** A session's feed on a quota: one file per session and quota, so a move between Claude and ChatGPT keeps both */
 const fileOf = (session: string, q: PaceProvider) => feedFile('hermes', `${session}-${q}`)
-/** The live feeds but this session's (core/meter.ts leaves its own out by host and session) */
+/** The live feeds but this session's (core/history/meter.ts leaves its own out by host and session) */
 const othersOf = (session: string) => liveFeeds(home, Date.now(), f => ownsFeed('hermes', f) && f.session === session)
 
 const sessionOf = (id: string): Session => {
@@ -273,7 +273,7 @@ createInterface({ input: process.stdin }).on('line', line => {
         // the session's own context and cache left as they are
         const u = p.usage ?? {}
         const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
-        // Every call's tokens spend the account, a background one's and a subagent's too (core/log.ts)
+        // Every call's tokens spend the account, a background one's and a subagent's too (core/history/log.ts)
         const tokens = { input: n(u.input_tokens), output: n(u.output_tokens), cacheRead: n(u.cache_read_tokens), cacheWrite: n(u.cache_write_tokens), reasoning: n(u.reasoning_tokens) }
         const spent = tokens.input || tokens.output || tokens.cacheRead || tokens.cacheWrite ? { tokens, ...(p.model ? { model: String(p.model) } : {}) } : {}
         if (p.aux || p.sub) {

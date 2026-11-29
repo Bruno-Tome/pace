@@ -153,7 +153,7 @@ export function soleAccount(feeds: readonly PaceFeed[], provider: PaceProvider):
 
 /**
  * The feeds a session learns its quota's history from. One that knows its account takes them all, and the quota picks
- * its own (core/meter.ts). One that does not, while its provider has two accounts or more here, takes only the feeds
+ * its own (core/history/meter.ts). One that does not, while its provider has two accounts or more here, takes only the feeds
  * that name none: any other could be another account's, and its readings would be the wrong quota's
  */
 export function learnsFrom(feeds: readonly PaceFeed[], provider: PaceProvider, account: string | undefined): PaceFeed[] {

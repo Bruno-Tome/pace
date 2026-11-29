@@ -132,7 +132,7 @@ export async function publishFeed($: Engine, s: Snapshot, now: number): Promise<
     ...(terminal ? { terminal } : {}),
     ...(s.model ? { model: s.model } : {}),
     cwd: runhostSt.cwd,
-    // Its history is in its log (core/log.ts)
+    // Its history is in its log (core/history/log.ts)
     snapshot: slimSnapshot(s),
     ...(s.cache ? { context: { tokens: s.cache.tokens, window: s.cache.window } } : {}),
   }

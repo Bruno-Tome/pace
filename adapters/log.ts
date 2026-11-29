@@ -1,6 +1,6 @@
 // The log on disk for the Node hosts (.agents/decisions/0024-append-only-log.md): a session's events appended to its
 // day's file, the log read on from where a reader left it, feeds written slim and read back hydrated, and what is
-// past keeping deleted by whole files. The rules are core/log.ts's.
+// past keeping deleted by whole files. The rules are core/history/log.ts's.
 
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path'
 import { writeAtomically } from './fsutil.ts'
 import { FEED_STALE, FEEDS_DIR, feedOf, type PaceFeed, type PaceHost, Activity, activityOf, repoOfGitDir, checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, History, LOG_DIR, logDay, logDays, logFile, logText, parseLog, slim, type Checkpoint, type LogEntry, type LogEvent, type LogHead } from '../core/api.ts'
 
-/** A finished day's checkpoint, in its folder (core/log.ts) */
+/** A finished day's checkpoint, in its folder (core/history/log.ts) */
 const CHECKPOINT = 'checkpoint.json'
 
 const DAY = 24 * 3600_000
@@ -56,13 +56,13 @@ export function appendLog(home: string, host: PaceHost, head: LogHead, events: r
 }
 
 /**
- * The log of the days kept, read into a History (core/log.ts) doing no work twice: a finished day from its checkpoint,
+ * The log of the days kept, read into a History (core/history/log.ts) doing no work twice: a finished day from its checkpoint,
  * the open days' files read on from where this reader left each one. A long-lived reader reads only what was added,
  * and the history works out only the quotas it touched
  */
 export class LogReader {
   readonly history = new History()
-  /** Activity over all of history (core/activity.ts), fed by the same lines */
+  /** Activity over all of history (core/history/activity.ts), fed by the same lines */
   private act = new Activity()
   /** The days beyond history's nine read for activity, once each */
   private actDone = new Set<string>()

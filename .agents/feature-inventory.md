@@ -21,13 +21,13 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - **Quota readings and pace** — window, percent, reset, pace status, outlook, trajectory, merge of samples — core/pacing/quota.ts — all
 - **Prompting rate vs quota** — rate since, budget, score text, bars, sparklines — core/pacing/rate.ts, core/pacing/model.ts (rateOf, worstOf, verdictOf, adviceOf, snapshotOf) — all
 - **Alerts** — nearly spent / gassed out / rate runs it out, once per window id across sessions — core/pacing/alerts.ts — claude (hooks), others via snapshot
-- **Meter** — one rule that turns what a host meters into its feed, pooling the quota's history across harnesses and accounts — core/meter.ts — all
+- **Meter** — one rule that turns what a host meters into its feed, pooling the quota's history across harnesses and accounts — core/history/meter.ts — all
 - **Account identity** — HMAC-SHA256 of sign-in email with a machine key, JWT email extraction, account numbering/labels, hand-written utf8/sha256 — core/pacing/account.ts, hooks/files.ts (ACCOUNTS_FILE, KEY_FILE) — claude, codex (quota is provider+account, ADR 0017)
 - **Spend pooling** — merge spend across local sessions, dollars/hour, dollars per quota %, spend verdict — core/pacing/spend.ts — all
 - **Inferred quotas (pi)** — windows opened by first activity, capacity learned from limit hit or real readings — core/pacing/estimate.ts — pi (hosts told nothing of quotas)
 - **Claude usage readers** — usage endpoint and ~/.claude.json copy parsed — hooks/usage.ts — claude
-- **Append-only log** — one file a day per session, checkpoints, hydrate feeds, slim snapshots, expiry — core/log.ts — all
-- **Activity** — hourly rows by provider/account/harness/repo/model, queries with metric/range/breakdown/filters, chips — core/activity.ts, core/chips.ts, core/dims.ts — all (ADR 0025)
+- **Append-only log** — one file a day per session, checkpoints, hydrate feeds, slim snapshots, expiry — core/history/log.ts — all
+- **Activity** — hourly rows by provider/account/harness/repo/model, queries with metric/range/breakdown/filters, chips — core/history/activity.ts, core/chips.ts, core/history/dims.ts — all (ADR 0025)
 
 ### Cache and token advice
 - **Prompt cache timer and next-prompt cost** — core/pacing/cache.ts (cacheLeft, nextCost, replyEquivalents, priceOf) — claude (cache info is Claude-shaped; types PaceCacheInfo)

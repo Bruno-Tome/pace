@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { render, validate } from '../core/readme.ts'
 import { FEEDS_DIR, HOSTS, PROVIDERS } from '../core/pacing/host.ts'
-import { LOG_DIR } from '../core/log.ts'
+import { LOG_DIR } from '../core/history/log.ts'
 import { ACCOUNTS_FILE, KEY_FILE, ROW_FILE } from '../hooks/files.ts'
 
 const root = join(import.meta.dirname, '..')

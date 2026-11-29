@@ -11,7 +11,7 @@ import { type Capacities, type PaceFeed, type PaceProvider, type Tokens, meter, 
 /** What the extension tells the feed after an event: the session, the quota it spends, a prompt, the context */
 export type PiEvent = {
   session: string
-  /** A reply's tokens, and the model that answered (core/log.ts) */
+  /** A reply's tokens, and the model that answered (core/history/log.ts) */
   tokens?: Tokens
   model?: string
   /** The model the session runs on, whatever the event was */
@@ -44,7 +44,7 @@ export function providerOf(provider: string | undefined, oauth: boolean): PacePr
 /** How long pi's providers keep a prompt cached: an hour, as Claude's and OpenAI's caches do by default */
 const CACHE_TTL = '1h'
 
-/** The session's feed after an event (core/meter.ts): pi reports its cache and estimates its quotas from its spend */
+/** The session's feed after an event (core/history/meter.ts): pi reports its cache and estimates its quotas from its spend */
 export function nextFeed(prev: PaceFeed | null, e: PiEvent, others: readonly PaceFeed[], capacities: Capacities = {}): PaceFeed {
   return meter(prev, piMetered(e), others, { cache: true, estimate: true, capacities })
 }

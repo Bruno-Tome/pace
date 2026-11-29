@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // pace as an ACP proxy (.agents/decisions/0019-acp-adapter.md): `pace-acp [--host h] [--provider p] -- <agent command>`.
 // An ACP client (Zed, a JetBrains IDE, any client that starts its agent by a command) runs this in the agent's place; it runs the agent, passes every message through
-// (adapters/acp/proxy.ts), and meters the sessions into their feeds (core/meter.ts). `/pace` is answered here and
+// (adapters/acp/proxy.ts), and meters the sessions into their feeds (core/history/meter.ts). `/pace` is answered here and
 // never reaches the agent; auto mode's next prompts go to the agent from here. Under `agy`, pace starts it with a
 // CSRF token of its own (ANTIGRAVITY_CSRF_TOKEN), so it can ask its language server for each model's quota.
 

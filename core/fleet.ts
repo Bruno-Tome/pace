@@ -5,7 +5,7 @@
 // context; ql's feeds say its repo, how long it has held its state and the files it touched. A feed from outside
 // tmux (no pane) is an agent too. ql's feed is read here by its shape, not imported: pace and ql share no code.
 
-import { repoOf } from './dims.ts'
+import { repoOf } from './history/dims.ts'
 import { providerOfHost } from './pacing/hosts.ts'
 import type { PaceRun } from '../types'
 import { asks, type Board } from './board.ts'

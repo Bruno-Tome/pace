@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceFeed } from '../core/pacing/host.ts'
-import { checkpointDays, checkpointFrom, checkpointOf, eventsOf, expiredDays, History, hydrate, logDays, logFile, logText, parseLog, slim, type LogHead } from '../core/log.ts'
-import type { Metered } from '../core/meter.ts'
+import { checkpointDays, checkpointFrom, checkpointOf, eventsOf, expiredDays, History, hydrate, logDays, logFile, logText, parseLog, slim, type LogHead } from '../core/history/log.ts'
+import type { Metered } from '../core/history/meter.ts'
 
 const NOW = Date.UTC(2026, 10, 6, 12)
 const MIN = 60_000

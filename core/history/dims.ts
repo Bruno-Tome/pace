@@ -1,7 +1,7 @@
 // What pace's views slice things by, and how each is named: one place for the fleet and activity alike. Pure.
 
-import { accountLabel, type Accounts } from './pacing/account.ts'
-import { PROVIDER_NAME, type PaceHost, type PaceProvider } from './pacing/host.ts'
+import { accountLabel, type Accounts } from '../pacing/account.ts'
+import { PROVIDER_NAME, type PaceHost, type PaceProvider } from '../pacing/host.ts'
 
 /** What a view slices by */
 export type Dim = 'provider' | 'account' | 'harness' | 'repo' | 'model'

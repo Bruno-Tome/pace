@@ -132,9 +132,9 @@ core/pacing/alerts.ts      warnings, keyed so each is said once per window
 core/api.ts         the one surface hosts call, the driver and RunHost/runEffects too (ADRs 0018, 0022): a host declares its surfaces and what it can do
                     to its agent; route() turns a /pace command into what it does there, stepOf() auto mode's
                     decision, warmStep() warm mode's, viewLines() any view for any surface
-core/meter.ts       what a host meters (prompts, readings, spend, cache, context), into its session's feed; the feed
+core/history/meter.ts       what a host meters (prompts, readings, spend, cache, context), into its session's feed; the feed
                     carries its whole quota's history in memory, every harness on the provider and account
-core/log.ts         the history as an append-only log, a file a day per session (ADR 0024): its lines, read back,
+core/history/log.ts         the history as an append-only log, a file a day per session (ADR 0024): its lines, read back,
                     feeds hydrated from it and written slim, the days kept
 core/pacing/account.ts     an account as a keyed hash of its email (HMAC-SHA-256, plain TypeScript), numbered, labelled
 core/pacing/gears.ts       ultra pace's ladders: each provider's models and thinking levels, lightest first, and a notch on one
@@ -142,9 +142,9 @@ core/command.ts     /pace's arguments as a command, read once for every host; it
 core/pacing/estimate.ts    quotas a host is told nothing of, estimated from its spend: windows, capacities learned
 core/pacing/host.ts        the feed every host writes (PaceFeed), and the fleet: one row per quota, provider and account
 core/fleet.ts       the fleet's model: agents (from tmux's panes and the feeds, `liveAgentsOf`) joined to pace's and ql's feeds, by provider, repo and urgency, and where work goes
-core/activity.ts    activity (ADR 0025): the log as hourly rows by provider, account, harness, repo and model, every
+core/history/activity.ts    activity (ADR 0025): the log as hourly rows by provider, account, harness, repo and model, every
                     metric; an Activity kept like a History; a question as bins, groups and totals; its chips
-core/dims.ts        what views slice by and how each value is named, for the fleet and activity alike
+core/history/dims.ts        what views slice by and how each value is named, for the fleet and activity alike
 core/chips.ts       chips: one-of and any-of rows of choices, a click's toggle, the keyboard over them
 core/view.ts        every drawing as lines of styled segments, the fleet's too
 core/view/shared.ts the pieces every view draws with: segments, colours, quota rows, wrapping, columns
@@ -250,7 +250,7 @@ vendor/typebox/     TypeBox, the one library pace loads (ADR 0029): one bundled 
   files only into `function` declarations. That is why the shell stays in `register.tsx`. Move logic out of it
   as pure functions; do not move `$` into the core.
 - **History is a log; readers hydrate.** Each session appends what it saw itself to its day's file in the log;
-  feeds carry live state only; a reader fills each feed's history in from the log with a `History` (core/log.ts,
+  feeds carry live state only; a reader fills each feed's history in from the log with a `History` (core/history/log.ts,
   [ADR 0024](decisions/0024-append-only-log.md)). Nothing is copied from feed to feed, and a merge never sees two
   copies of one event as two.
 - **Nothing is worked out twice.** Read paths run in many copies and often: read only what changed, work out only
