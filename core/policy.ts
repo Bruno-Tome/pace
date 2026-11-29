@@ -59,5 +59,5 @@ export function clampGear(gear: PaceGear, policy: PacePolicy | undefined): PaceG
 export function gitNote(git: PacePolicy['git'] | undefined): string {
   if (!git) return ''
   const commit = git.commit === 'per-step' ? 'commit after each step' : git.commit === 'per-group' ? 'commit after each group of steps' : 'do not commit'
-  return ` The plan's git policy: ${commit}, ${git.push === 'never' ? 'never push' : 'push as the plan says'}.`
+  return ` The plan's git policy: ${commit}, never push.`
 }

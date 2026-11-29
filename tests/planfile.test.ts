@@ -143,6 +143,14 @@ describe('the plan file, what a schema cannot say', () => {
     expect(problems(withSteps(step('a', { owner: 'user', agent })))).toEqual([{ path: '$.steps[0].agent', message: 'a step for the user has no agent' }])
   })
 
+  test('a step for a host the plan does not list is refused: run.hosts is the hosts its agents may be on', () => {
+    const on = (host: 'claude' | 'codex' | null) => ({ where: 'fleet' as const, use: 'implementer', type: null, model: null, effort: null, host })
+    expect(problems({ ...PLAN, steps: [step('a', { agent: on('codex') })] })).toEqual([{ path: '$.steps[0].agent.host', message: 'names a host the plan does not list (run.hosts)' }])
+    expect(problems({ ...PLAN, steps: [step('a', { agent: on('claude') })] })).toEqual([])
+    expect(problems({ ...PLAN, steps: [step('a', { agent: on(null) })] })).toEqual([])
+    expect(problems({ ...PLAN, run: { ...PLAN.run, hosts: ['claude', 'codex'] }, steps: [step('a', { agent: on('codex') })] })).toEqual([])
+  })
+
   test('a plan that allows no subagent has no step that goes to one, and a step for the fleet is another matter', () => {
     const sub = { where: 'subagent' as const, use: null, type: null, model: null, effort: null, host: null }
     const noSub = { ...PLAN, run: { ...PLAN.run, subagents: { allowed: false, max: 0, model: null } } }

@@ -733,7 +733,7 @@ The snapshot is as of `snap.at`: pace refreshes it after every reply, reading an
 
 pace's core is host-agnostic. Each host session writes a **feed**,
 `~/.local/state/pace/feeds/<host>-<session>.json`: its context, cache and auto mode, where it runs, the permission word its hook told (Codex's `permission_mode`), and the tmux pane it runs in (`$TMUX_PANE`; a feed an older pace wrote names its terminal otherwise, matches no pane and ages out). Every Claude Code session writes one. A feed not written for 6 hours counts
-as a session gone. The history (readings, prompts, spend) goes to an append-only **log**,
+as a session gone, and one not written for eight days is deleted. The history (readings, prompts, spend) goes to an append-only **log**,
 `~/.local/state/pace/log/<day>/<host>-<session>.jsonl`, a line an event, each event in one file once; every reader
 puts a quota's history together from it. Each finished day is folded once into a checkpoint
 (`log/<day>/checkpoint.json`), kept for good; a day's raw lines are deleted once it is nine days old.

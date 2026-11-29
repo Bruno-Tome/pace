@@ -78,7 +78,7 @@ Check timeout: 45m
       A table of phase and event to next, each row tested; the 237-line advance and 105-line tool shrink to a lookup. Red: a test per row written before the move.
 ## Steps
 
-- [ ] **core/run.ts is split by concern and ends under 600 lines**
+- [x] **core/run.ts is split by concern and ends under 600 lines**
       The tables are in, but the file is 949 lines and the goal caps it at 600. Split it into a folder core/run/ made now, so the folders step does not move it twice: events.ts (EVENT_ROWS), tools.ts (TOOL_ROWS and its context), checks.ts (the Check and goal code) and the run's persistence and views (autoOfRun, runOfAuto, rearm); core/run.ts keeps step(), the types and the re-exports. Each module with its own tests where it has a seam, behavior unchanged, and the size baseline lowered to its end (when it is empty, delete testing/size.baseline.json).
 ### cleanup
 
@@ -113,7 +113,7 @@ Check timeout: 45m
 ### docs
 
 - [ ] **ADRs, README, CHANGELOG and the two skills say the new shape**
-      ADR 0032 (the Host port) and 0033 (the command bus, the registry), the README's How it is built, CHANGELOG Unreleased, the pace-modes and pace-plans skills, then node scripts/readme.ts.
+      ADR 0034 (the command bus, the registry; 0032 is the Host port and 0033 the policy fields, both written), the README's How it is built, CHANGELOG Unreleased, the pace-modes and pace-plans skills, then node scripts/readme.ts.
 
 ## Later
 - Bring on pace and warm mode to every host that reports cache tokens.
@@ -138,3 +138,4 @@ Check timeout: 45m
 - 2026-11-29 · You asked for a folder structure for core/ with clean-code rules. core/ is 56 flat files; the groups are visible in the names. It goes after narrow-api: until api.ts is the only way in, adapters import about 170 core paths and every move would rewrite the boundary baseline; after it, a move touches imports inside core/ only. other-hosts and the goal-check step wait for it in a second patch once it has an id. (added core-is-grouped-by-concern-in-folders-with-the-l)
 - 2026-11-29 · Review against the goal, ROADMAP.md being the plan now: steps go in the order they are read, so the two needs I tried to patch in are already carried by the order. command-bus (under commands) comes before core/api.ts is the only way in, and core/ is grouped by concern in folders comes before The other adapters still compile and pass behind the port. No step added, dropped or moved; the host-port step is under way.
 - 2026-11-29 · Review after 5 steps (the Host port, the Claude run host, the command bus, the host registry, the run tables; 15 of 23 done), measured on the tree: no file but core/run.ts (949) is over 600; the size, catch, host-comparison, helper-once and run-table tests hold; the boundary baseline has 166 entries (hooks 55, bin 31, adapters 80); no empty catch. Three changes. (1) core/api.ts is the only way in was one step over 166 imports: split into hooks/, bin/ and adapters/ (the last drops the baseline file), each commit lowering the baseline. (2) The command bus stopped short of its goal line: the validation and the words are shared (startOf, resumeOf), but every host still composes route(commandOf(args)) itself and the Claude mod forwards the raw string only in part; added Hosts forward the raw /pace string before the narrowing, with route moved out of api.ts into core/route.ts to avoid a cycle, which also clears 12 baseline lines. (3) The run.ts split now makes the core/run/ folder directly, so the later folders step moves nothing twice. Order otherwise holds; dead-fields, the folders step, other-hosts, the goal script, review-b and docs follow.
+- 2026-11-29 · The dead-fields step, as measured: subagents.max and .model were not dead (clampGear holds the gear to them and the fan-out takes no more than it has), so the test of them passes from the start; the dead ones were run.hosts (read nowhere: now it limits the hosts a step's agent may name), git.push (one value only: kept, its dead branch removed) and the README's silence on how long a feed is kept. The ADR is 0033, so the docs step's is 0034.

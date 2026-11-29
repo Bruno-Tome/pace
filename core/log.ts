@@ -24,7 +24,7 @@ import { mergeCopies, mergeSpend, unionMax } from './spend.ts'
 export const LOG_DIR = '.local/state/pace/log'
 
 const DAY = 24 * 3600_000
-/** Days of folders read: the spend kept (eight days) back from any hour of today */
+/** Days of folders read, nine: a day's raw lines are kept that long (ADR 0025), back from any hour of today */
 const DAYS = 9
 
 /** The quota and session a log's lines are on; the harness and folder too, where the header names them */

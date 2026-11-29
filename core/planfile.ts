@@ -147,6 +147,7 @@ export function planProblems(plan: Plan, o: PlanContext = {}): Problem[] {
     const path = '$.steps[' + i + '].agent'
     if (s.owner === 'user') add(path, 'a step for the user has no agent')
     if (agent.where === 'subagent' && !plan.run.subagents.allowed) add(path + '.where', 'the plan allows no subagent (run.subagents.allowed)')
+    if (agent.host && !plan.run.hosts.includes(agent.host)) add(path + '.host', 'names a host the plan does not list (run.hosts)')
     if (agent.where === 'fleet' && agent.use === null) add(path + '.use', 'a step for the fleet names the template it uses')
     else if (agent.where === 'fleet' && o.templates && !o.templates.includes(agent.use!)) add(path + '.use', 'names no template of the fleet')
   })
