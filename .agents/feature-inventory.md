@@ -115,7 +115,7 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 
 ## pace inventory: adapters, bins, scripts, skills, stored files
 
-Scope: /Users/brunorosa/personal-projects/pace/{adapters,bin,scripts,skills,hooks (tool/command registration only)}. Core (core/*) is only cited where it owns the rule. Verified by reading headers and key code; host columns are from code and README "Where each host stands".
+Scope: <the repo>/{adapters,bin,scripts,skills,hooks (tool/command registration only)}. Core (core/*) is only cited where it owns the rule. Verified by reading headers and key code; host columns are from code and README "Where each host stands".
 
 Host key: claude = Claude Code plugin (hooks/register.tsx), codex, pi, acp (bin/pace-acp.ts proxy), hermes, agy = Antigravity (hook), mcp = bin/pace-mcp.ts, tmux.
 

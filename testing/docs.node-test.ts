@@ -18,7 +18,7 @@ describe('the whole tree', () => {
     // The name in pieces: this file is read by the Check's grep for it
     const name = ['her', 'dr'].join('')
     const files = [...tracked(), ...execFileSync('git', ['ls-files', '-o', '--exclude-standard'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean)]
-    const history = /^(CHANGELOG\.md|ROADMAP\.md|scripts\/goal-check\.sh|\.agents\/(decisions\/|review-|roadmap-))/
+    const history = /^(CHANGELOG\.md|ROADMAP\.md|\.pace\/plan\.json|scripts\/goal-check\.sh|\.agents\/(decisions\/|review-|roadmap-))/
     const named = files.filter(f => !history.test(f) && read(f).toLowerCase().includes(name))
     expect(named).toEqual([])
   })

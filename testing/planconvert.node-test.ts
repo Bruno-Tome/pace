@@ -17,6 +17,8 @@ const textOf = (file: string) => readFileSync(join(ROOT, file), 'utf8')
 
 /** The words of a text that are four characters or more, lower case: enough to tell a line that was dropped from one that was kept */
 const words = (s: string) => (s.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}._/-]{3,}/gu) ?? []).map(w => w.replace(/[._/-]+$/, ''))
+/** The line a rendered ROADMAP.md opens with, saying where it comes from: it is no step of the plan */
+const GENERATED = /^<!--.*generated from .*-->\s*$/
 const KEYS = /^\s*(check timeout|check|reviewers|never auto-answer|done when):?\s*/i
 
 describe('the plans of the repo', () => {
@@ -59,7 +61,7 @@ describe('the plans of the repo', () => {
         const kept = new Set(words(`${JSON.stringify(plan).replace(/\\n/g, ' ')} ${unconverted.map(u => u.text).join(' ')}`))
         const lost = markdown.split('\n')
           .map((line, i) => ({ line: i + 1, text: line.replace(KEYS, '') }))
-          .filter(l => l.text.trim() && !/^#{1,6}\s/.test(l.text))
+          .filter(l => l.text.trim() && !/^#{1,6}\s/.test(l.text) && !GENERATED.test(l.text))
           .map(l => ({ line: l.line, missing: words(l.text).filter(w => !kept.has(w)) }))
           .filter(l => l.missing.length > 0)
         expect(lost.slice(0, 5)).toEqual([])
@@ -71,8 +73,8 @@ describe('the plans of the repo', () => {
     })
   }
 
-  test('ROADMAP.md is 87 steps, all ticked, with its 100 dated revisions, and no group is parallel', () => {
-    const { plan, done } = convertMarkdown(textOf('ROADMAP.md'))
+  test('the archived 1.0 roadmap is 87 steps, all ticked, with its 100 dated revisions, and no group is parallel', () => {
+    const { plan, done } = convertMarkdown(textOf('.agents/roadmap-1.0.md'))
     expect([plan.steps.length, done.length, plan.revisions.length]).toEqual([87, 87, 100])
     expect(plan.steps.some(s => s.parallel)).toBe(false)
   })

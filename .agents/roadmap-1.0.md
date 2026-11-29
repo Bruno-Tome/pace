@@ -4,7 +4,7 @@ Run with ultra pace from this worktree (a sibling folder of the live checkout, b
 `/pace ultra ROADMAP.md 300` (resume with `/pace ultra resume`). It also works with `/pace auto ROADMAP.md 300`.
 The pace that drives the run is the live checkout (`main`), which Claude Code loads through
 `CLAUDE_CODE_PLUGIN_DIRS`; this worktree is the one being changed, so a half-done step never reaches a live session.
-The plan before this one is archived in [.agents/roadmap-0.x.md](.agents/roadmap-0.x.md).
+The plan before this one is archived in [.agents/roadmap-0.x.md](roadmap-0.x.md).
 
 ## Goal
 
@@ -96,7 +96,7 @@ Check timeout: 10m (the Check runs in about 2 minutes on this machine)
   use a scratch home. Read the user's data for measurements only, through a script in the scratchpad.
 - **Authorised:** a commit on `harden-for-sharing` after each green step, one concern a commit, message as the
   playbook says. Never push, never merge into `main`, never open a PR, never delete a branch or the worktree.
-- **The guardrails:** [.agents/README.md](.agents/README.md) and [.agents/playbook.md](.agents/playbook.md), red
+- **The guardrails:** [.agents/README.md](README.md) and [.agents/playbook.md](playbook.md), red
   first, every step. A test that has to change says why in its commit.
 - **The order:** steps top to bottom; a later step may be pulled forward only when the one before waits on the user.
   Steps marked `(parallel)` touch only their own files.
