@@ -1,0 +1,149 @@
+// The status line, the row, the state file and the feed this session publishes
+import type { PaceWarmMode, PacePrefs } from '../../types'
+import { type EngineInterface as Engine, read, atom } from 'claude-code'
+import { paneOfEnv } from '../../core/tmux.ts'
+import { type Snapshot, snapshotOf } from '../../core/model.ts'
+import { lineText, toAnsi, statusRow, type Feed } from '../../core/view.ts'
+import { ROW_FILE, stateFile, KEY_FILE, ACCOUNTS_FILE } from '../files.ts'
+import { underway, planState } from '../../core/api.ts'
+import { DEFAULT_PLAN } from '../../core/command.ts'
+import { accountId, type Accounts, numbered } from '../../core/account.ts'
+import { type PaceFeed, feedFile } from '../../core/host.ts'
+import { slimSnapshot } from '../../core/log.ts'
+import { DEFAULT_PREFS, MIN } from './state.ts'
+import { refreshShared, snapshot } from './logs.ts'
+import { announce } from './samples.ts'
+import { planIO, shownPlans } from './runhost.ts'
+import { feedSt, runhostSt, samplesSt } from './state.ts'
+
+const prefsA = atom({ plugin: 'pace', key: 'prefs' } as const, DEFAULT_PREFS)
+
+export const WARM_NEXT: Record<PaceWarmMode, PaceWarmMode> = { off: 'ping', ping: 'compact', compact: 'off' }
+
+/** Columns the status-line row is laid out for: the command is not told the terminal's width */
+export const ROW_COLS = 120
+
+/** Samples the window gets: its charts show current windows, a week at most */
+export const STATE_SPAN = 8 * 24 * 60 * MIN
+
+export async function homeOf($: Engine): Promise<string | undefined> {
+  return feedSt.homeDir === null ? (feedSt.homeDir = await $.env.get('HOME')) : feedSt.homeDir
+}
+
+/** The tmux pane the session runs in, the feed's terminal; none outside tmux */
+export async function terminalOf($: Engine): Promise<string | undefined> {
+  return feedSt.terminalId === null ? (feedSt.terminalId = paneOfEnv(await $.env.get('TMUX_PANE'))) : feedSt.terminalId
+}
+
+export const EMPTY: Snapshot = { samples: [], prompts: [], cache: null }
+
+/**
+ * The status-line entry, the status-line row, the window's state and `$.pace`'s snapshot, each written only when it changed,
+ * from the other harnesses' feeds read again if the last read is over a minute old (`force`: whatever it was)
+ */
+export async function refreshLine($: Engine, at?: number, force = false): Promise<void> {
+  const prefs = (await read($, prefsA)) ?? DEFAULT_PREFS
+  const now = at ?? (await $.clock.now())
+  await refreshShared($, now, force)
+  const s = await snapshot($, now)
+  feedSt.published = snapshotOf(s, now)
+  try { await announce($, feedSt.published) } catch {}
+  const text = prefs.line ? lineText(s, now) : undefined
+  try { await refreshRow($, s, prefs, now) } catch {}
+  try { await writeState($, s, now) } catch {}
+  try { await writeFeed($, s, now) } catch {}
+  if (text === feedSt.lastLine) return
+  feedSt.lastLine = text
+  $.ui.status(text)
+}
+
+/** The row the status line prints: the band in ANSI under placement `status`, empty otherwise so the row disappears */
+export async function refreshRow($: Engine, s: Snapshot, prefs: PacePrefs, now: number): Promise<void> {
+  const text = feedSt.placement === 'status' && prefs.band ? toAnsi(statusRow(s, now, ROW_COLS)) : ''
+  if (text === feedSt.lastRow) return
+  const home = await homeOf($)
+  if (!home) return
+  await $.fs.write(`${home}/${ROW_FILE}`, text)
+  feedSt.lastRow = text
+}
+
+/** What the split draws: the snapshot, its samples cut to the last week, when it was taken, and the plan's steps */
+export async function feedOf($: Engine, s: Snapshot, now: number): Promise<Feed> {
+  const shown = await shownPlans($)
+  const timelines = await Promise.all(shown.map(async ({ plan, auto }) => {
+    const steps = underway((await planState(planIO($), plan)).steps, auto != null && !auto.paused)
+    return steps.length ? { name: plan, steps } : undefined
+  }))
+  const [plan, also] = timelines
+  const prefs = (await read($, prefsA)) ?? DEFAULT_PREFS
+  const feed: Feed = {
+    ...s, samples: s.samples.filter(x => x.at >= now - STATE_SPAN), at: now,
+    ...(plan ? { plan } : {}), ...(also ? { also } : {}),
+    prefs: { band: prefs.band, line: prefs.line },
+    known: [...new Set([DEFAULT_PLAN, ...(s.auto ? [s.auto.plan] : []), ...shown.map(x => x.plan)])],
+    ...(samplesSt.lastNotice ? { notice: samplesSt.lastNotice } : {}),
+  }
+  return feed
+}
+
+/** Writes the window's feed while a window or split is open */
+export async function writeState($: Engine, s: Snapshot, now: number): Promise<void> {
+  if (!feedSt.feeding) return
+  const text = JSON.stringify(await feedOf($, s, now))
+  if (text === feedSt.lastState) return
+  const home = await homeOf($)
+  if (!home) return
+  await $.fs.write(`${home}/${stateFile(feedSt.spendId)}`, text)
+  feedSt.lastState = text
+}
+
+export async function accountOf($: Engine, home: string, now?: number): Promise<string | undefined> {
+  if (now !== undefined && feedSt.accountSeen && now - feedSt.accountSeen.at < MIN && now >= feedSt.accountSeen.at) return feedSt.accountSeen.id
+  const id = await readAccount($, home)
+  if (now !== undefined) feedSt.accountSeen = { at: now, id }
+  return id
+}
+
+export async function readAccount($: Engine, home: string): Promise<string | undefined> {
+  const root = await $.fs.read(`${home}/.claude.json`).then(t => JSON.parse(String(t)) as { oauthAccount?: { emailAddress?: unknown } }).catch(() => null)
+  const email = root?.oauthAccount?.emailAddress
+  if (typeof email !== 'string' || !email.includes('@')) return undefined
+  if (feedSt.accountCache?.email === email) return feedSt.accountCache.id
+  const keyPath = `${home}/${KEY_FILE}`
+  let key = String(await $.fs.read(keyPath).catch(() => '')).trim()
+  if (!/^[0-9a-f]{64}$/.test(key)) {
+    key = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('')
+    await $.fs.write(keyPath, key)
+    await $.process.run(['/bin/chmod', '600', keyPath]).catch(() => null)
+  }
+  const id = accountId(email, key)
+  const accountsPath = `${home}/${ACCOUNTS_FILE}`
+  const before = await $.fs.read(accountsPath).then(t => JSON.parse(String(t)) as Accounts).catch((): Accounts => ({}))
+  const after = numbered(before && typeof before === 'object' ? before : {}, 'claude', id)
+  if (after !== before) await $.fs.write(accountsPath, JSON.stringify(after))
+  feedSt.accountCache = { email, id }
+  return id
+}
+
+export async function writeFeed($: Engine, s: Snapshot, now: number): Promise<void> {
+  const terminal = await terminalOf($)
+  const home = await homeOf($)
+  if (!home) return
+  const account = await accountOf($, home, now)
+  const feed: Omit<PaceFeed, 'at'> = {
+    version: 1, host: 'claude', provider: 'claude', ...(account ? { account } : {}), session: feedSt.spendId,
+    ...(terminal ? { terminal } : {}),
+    ...(s.model ? { model: s.model } : {}),
+    cwd: runhostSt.cwd,
+    // Its history is in its log (core/log.ts)
+    snapshot: slimSnapshot(s),
+    ...(s.cache ? { context: { tokens: s.cache.tokens, window: s.cache.window } } : {}),
+  }
+  const text = JSON.stringify(feed)
+  if (text === feedSt.lastFeed && now - feedSt.lastFeedAt < MIN) return
+  const path = `${home}/${feedFile('claude', feedSt.spendId)}`
+  await $.fs.write(`${path}.tmp`, JSON.stringify({ ...feed, at: now }))
+  await $.process.run(['/bin/mv', `${path}.tmp`, path])
+  feedSt.lastFeed = text
+  feedSt.lastFeedAt = now
+}
