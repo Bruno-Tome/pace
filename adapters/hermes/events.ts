@@ -4,9 +4,7 @@
 // bin/pace-hermes.ts, which runs the core. Pure; times in ms.
 
 import type { PaceCacheTtl, PaceReading, PaceSample } from '../../types'
-import type { Host } from '../../core/api.ts'
-import type { PaceProvider } from '../../core/host.ts'
-import { readingOf } from '../../core/quota.ts'
+import { type Host, type PaceProvider, readingOf } from '../../core/api.ts'
 
 /** Hermes's providers whose subscription sign-in spends a quota pace knows */
 const QUOTA_OF: Record<string, PaceProvider> = { anthropic: 'claude', 'openai-codex': 'codex' }

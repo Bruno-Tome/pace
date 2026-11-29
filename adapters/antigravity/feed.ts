@@ -7,9 +7,7 @@
 // and its hooks write its root conversation's feed.
 
 import type { PaceSample } from '../../types'
-import type { PaceFeed } from '../../core/host.ts'
-import { appendSample, mergeSamples } from '../../core/quota.ts'
-import { mergePrompts } from '../../core/rate.ts'
+import { type PaceFeed, appendSample, mergeSamples, mergePrompts } from '../../core/api.ts'
 
 /** The hook events the adapter runs on; the payload does not name its event, so the hook's command line does */
 export type HookEvent = 'PreInvocation' | 'Stop'

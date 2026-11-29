@@ -3,10 +3,8 @@
 
 import { execFileSync } from 'node:child_process'
 import { statSync } from 'node:fs'
+import { sendCommand, type SendRequest, commandLine, focusCommands, listPanesCommand, parsePanes, setOptionCommand, splitCommand, VIEW_OPTION, viewPaneOf, splitOf, type PaceView } from '../core/api.ts'
 
-import { sendCommand, type SendRequest } from '../core/send.ts'
-import { commandLine, focusCommands, listPanesCommand, parsePanes, setOptionCommand, splitCommand, VIEW_OPTION, viewPaneOf } from '../core/tmux.ts'
-import { splitOf, type PaceView } from '../core/viewspec.ts'
 
 /** How long tmux gets to answer: it answers at once, and a hook or a command is waiting on it */
 const TMUX_MS = 5000

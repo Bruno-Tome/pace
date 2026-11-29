@@ -4,8 +4,7 @@
 // appends to the inbox. The server answers from the run file with the inbox's unapplied events stepped over it, so several calls in a row see one another.
 // Files are injected (a `Files` port), so this module and its tests run everywhere.
 
-import { step, type Run, type RunEvent, type RunHost, type Runner, type Step } from '../../core/api.ts'
-import type { Room } from '../../core/throttle.ts'
+import { step, type Run, type RunEvent, type RunHost, type Runner, type Step, type Room } from '../../core/api.ts'
 
 export type Files = { read(path: string): string | undefined; write(path: string, text: string): void; append(path: string, text: string): void }
 

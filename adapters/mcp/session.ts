@@ -2,8 +2,7 @@
 // PACE_CWD where it knows them (bin/pace-acp.ts does); a config a person wrote (Codex, Hermes) names only PACE_MCP_KEY, so the host comes from the key and the rest from defaults.
 // The pane is TMUX_PANE, which the agent's process hands to the server it starts.
 
-import type { PaceFeed } from '../../core/host.ts'
-import { modeOfSession } from '../../core/api.ts'
+import { modeOfSession, type PaceFeed } from '../../core/api.ts'
 import type { At } from './server.ts'
 
 /**

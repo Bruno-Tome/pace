@@ -6,7 +6,7 @@
 // on it, so a week's last five hours are not taken for a 5-hour window.
 
 import type { PaceReading, PaceSample } from '../../types'
-import { readingOf } from '../../core/quota.ts'
+import { readingOf } from '../../core/api.ts'
 
 /** The language server's RPC that answers each model's quota, posted as Connect JSON on loopback */
 export const GET_USER_STATUS = '/exa.language_server_pb.LanguageServerService/GetUserStatus'

@@ -8,15 +8,10 @@ import { existsSync } from 'node:fs'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 
-import { boardtools, patchPlan, planState, tickPlan, verifiedOf, type PlanIO, type Ticker, idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem } from '../../core/api.ts'
-import { isJsonPlan } from '../../core/paths.ts'
-import type { HostMode } from '../../core/spawn.ts'
+import { boardtools, patchPlan, planState, tickPlan, verifiedOf, type PlanIO, type Ticker, idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem, isJsonPlan, type HostMode, type PaceFeed, snapshotOf, roomOf, type Room } from '../../core/api.ts'
 import { assignBoard, boardReading, closeBoard, type Session } from '../board-port.ts'
 import { nodeReapPort } from '../reap.ts'
 import { nodeRunCheck } from '../run-host.ts'
-import type { PaceFeed } from '../../core/host.ts'
-import { snapshotOf } from '../../core/model.ts'
-import { roomOf, type Room } from '../../core/throttle.ts'
 
 /**
  * Who Codex is on the board: the one identity the MCP server registers its board tools under (adapters/mcp/session.ts: host and provider from its key, no session id, the tmux pane),

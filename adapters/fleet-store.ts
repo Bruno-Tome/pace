@@ -6,9 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { fleetfile } from '../core/api.ts'
-import { FLEET_FILE, MACHINE_FLEET_FILE } from '../core/paths.ts'
-import { problemsText, type Checked, type Problem } from '../core/schema.ts'
+import { fleetfile, FLEET_FILE, MACHINE_FLEET_FILE, problemsText, type Checked, type Problem } from '../core/api.ts'
 
 type Fleet = fleetfile.Fleet
 type Clipped = fleetfile.Clipped

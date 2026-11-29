@@ -3,10 +3,8 @@
 
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { PREV_SUFFIX, sealedSave, sealedState, type Loaded, type Reader, type Problem } from '../core/api.ts'
 
-import { PREV_SUFFIX } from '../core/paths.ts'
-import { sealedSave, sealedState, type Loaded, type Reader } from '../core/sealedfile.ts'
-import type { Problem } from '../core/schema.ts'
 
 export type { Loaded }
 

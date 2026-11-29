@@ -5,9 +5,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { liveOf, ownsFeed } from '../../core/api.ts'
-import { feedFile, harnessIdOf, type PaceFeed } from '../../core/host.ts'
-import { hostKeyOf } from '../../core/viewspec.ts'
+import { liveOf, ownsFeed, feedFile, harnessIdOf, type PaceFeed, hostKeyOf } from '../../core/api.ts'
 import { readFeeds } from '../log.ts'
 import { showInSplit } from '../tmux.ts'
 

@@ -1,3 +1,4 @@
+import { type Capacities, type PaceFeed, type PaceProvider, type Tokens, meter, type Metered } from '../../core/api.ts'
 // pi's session, read into pace's feed. Pure; times in ms.
 //
 // pi tells an extension nothing of the quotas: on a ChatGPT sign-in neither the response headers nor the stream carry
@@ -6,10 +7,6 @@
 // harness's whole history, and its prompt cache, from the replies that touched it. Real readings of other feeds on its provider (Codex's, Claude's) are kept when there are
 // any: they teach the estimate what a window holds, and a fresh one stands in its place.
 
-import type { Capacities } from '../../core/estimate.ts'
-import type { PaceFeed, PaceProvider } from '../../core/host.ts'
-import type { Tokens } from '../../core/log.ts'
-import { meter, type Metered } from '../../core/meter.ts'
 
 /** What the extension tells the feed after an event: the session, the quota it spends, a prompt, the context */
 export type PiEvent = {

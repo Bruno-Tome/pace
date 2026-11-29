@@ -9,11 +9,7 @@ import { appendFileSync, closeSync, linkSync, mkdirSync, openSync, readdirSync, 
 import { homedir } from 'node:os'
 import { basename, dirname, resolve } from 'node:path'
 
-import { board as boards } from '../core/api.ts'
-import { paceFiles, type PaceFiles } from '../core/paths.ts'
-import { sealed } from '../core/seal.ts'
-import type { Problem } from '../core/schema.ts'
-import { problemsText } from '../core/schema.ts'
+import { board as boards, paceFiles, type PaceFiles, sealed, type Problem, problemsText } from '../core/api.ts'
 import { loadSealed, saveSealed, type Loaded } from './filestore.ts'
 
 type Board = boards.Board

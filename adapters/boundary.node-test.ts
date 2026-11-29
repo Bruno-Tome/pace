@@ -1,16 +1,14 @@
-// The boundary of the core (the audit's refactor): adapters, hooks and bin reach the core through core/api.ts alone. Every
-// import of another core module from them is a violation. Today's violations are listed in adapters/boundary.baseline.json,
-// which may only shrink: a new violation fails, and so does a listed one that is gone (delete its line). When it is empty the
-// refactor's last step deletes the file and this test reads none. Node-only: it reads every file's imports.
+// The boundary of the core (the audit's refactor): adapters, hooks and bin reach the core through core/api.ts alone. An import of any other core module from them is a
+// violation, and there is none: the baseline of today's violations that this test began with (the audit's first measurement) was taken down file by file, hooks, then bin, then
+// adapters, and is gone. A new import of core internals fails here at once. Node-only: it reads every file's imports.
 // Run by Node: `node --test adapters/boundary.node-test.ts`.
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 
 const ROOT = join(import.meta.dirname, '..')
-const BASELINE = join(import.meta.dirname, 'boundary.baseline.json')
 
 /** The .ts and .tsx files under a folder of the repo */
 function sources(dir: string): string[] {
@@ -30,17 +28,8 @@ function violations(): string[] {
   return [...new Set(found)].sort()
 }
 
-/** Today's violations, or none once the file is deleted */
-const baseline = (): string[] => existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf8')) as string[] : []
-
 describe('the core\'s one way in', () => {
-  test('no adapter, hook or bin imports a core module but core/api.ts, beyond the baseline', () => {
-    const allowed = new Set(baseline())
-    expect(violations().filter(v => !allowed.has(v))).toEqual([])
-  })
-
-  test('the baseline lists only what is still imported: it may only shrink', () => {
-    const now = new Set(violations())
-    expect(baseline().filter(v => !now.has(v))).toEqual([])
+  test('no adapter, hook or bin imports a core module but core/api.ts', () => {
+    expect(violations()).toEqual([])
   })
 })

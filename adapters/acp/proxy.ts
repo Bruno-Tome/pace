@@ -1,9 +1,9 @@
+import { paceArgsOf } from '../../core/api.ts'
 // pace between an ACP client and an ACP agent (.agents/decisions/0019-acp-adapter.md): every message passes through,
 // and what pace needs of it comes out as metered events for core/meter.ts. A `/pace` prompt never reaches the agent:
 // pace answers it as the turn's message. Auto mode's prompts and ultra pace's gears go to the agent on ids of pace's
 // own, whose answers reach no client. JSON-RPC 2.0, ACP v1. Pure; the shell (bin/pace-acp.ts) does the I/O.
 
-import { paceArgsOf } from '../../core/command.ts'
 
 /** A JSON-RPC message, as much of it as pace reads */
 export type Rpc = { jsonrpc: '2.0'; id?: number | string; method?: string; params?: any; result?: any; error?: any }

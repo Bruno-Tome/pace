@@ -6,11 +6,7 @@
 // context. Prompts come from the UserPromptSubmit hook, not the rollout.
 
 import type { PaceReading, PaceSample } from '../../types'
-import type { PaceContext, PaceFeed } from '../../core/host.ts'
-import { meter, type Metered } from '../../core/meter.ts'
-import type { Tokens } from '../../core/log.ts'
-import { readingOf } from '../../core/quota.ts'
-import { goesToModel, paceArgsOf } from '../../core/api.ts'
+import { goesToModel, paceArgsOf, type PaceContext, type PaceFeed, meter, type Metered, type Tokens, readingOf } from '../../core/api.ts'
 
 /** The hook events the adapter runs on */
 export type HookEvent = 'SessionStart' | 'UserPromptSubmit' | 'PostToolUse' | 'Stop' | 'Interrupt'

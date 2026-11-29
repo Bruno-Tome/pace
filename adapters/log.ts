@@ -6,11 +6,8 @@ import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync
 import { execFileSync } from 'node:child_process'
 import { dirname, join } from 'node:path'
 
-import { FEED_STALE, FEEDS_DIR, feedOf, type PaceFeed, type PaceHost } from '../core/host.ts'
-import { Activity, activityOf } from '../core/activity.ts'
-import { repoOfGitDir } from '../core/dims.ts'
-import { checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, History, LOG_DIR, logDay, logDays, logFile, logText, parseLog, slim, type Checkpoint, type LogEntry, type LogEvent, type LogHead } from '../core/log.ts'
 import { writeAtomically } from './fsutil.ts'
+import { FEED_STALE, FEEDS_DIR, feedOf, type PaceFeed, type PaceHost, Activity, activityOf, repoOfGitDir, checkpointDays, checkpointFrom, checkpointOf, expiredDays, headLine, History, LOG_DIR, logDay, logDays, logFile, logText, parseLog, slim, type Checkpoint, type LogEntry, type LogEvent, type LogHead } from '../core/api.ts'
 
 /** A finished day's checkpoint, in its folder (core/log.ts) */
 const CHECKPOINT = 'checkpoint.json'

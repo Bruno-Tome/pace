@@ -5,8 +5,7 @@
 
 import { execFileSync } from 'node:child_process'
 
-import { board as boards, type boardtools, type fleetfile } from '../core/api.ts'
-import { agentOptionOf, killPaneCommand, listPanesCommand, parsePanes, serverOfEnv } from '../core/tmux.ts'
+import { board as boards, type boardtools, type fleetfile, agentOptionOf, killPaneCommand, listPanesCommand, parsePanes, serverOfEnv } from '../core/api.ts'
 
 type BoardPort = boardtools.BoardPort
 type Fleet = fleetfile.Fleet

@@ -2,8 +2,7 @@
 // core/tools.ts and the board's seven (a board call goes through `serve`), written out here rather than taken from an SDK, as adapters/acp/ writes ACP. A call is read by `callOf`, answered by stepping the run the
 // host last stored (adapters/mcp/state.ts) and queued for the host's runner, which carries out what the step asks. Pure over its ports: it runs everywhere.
 
-import type { HostMode } from '../../core/spawn.ts'
-import { BOARD_TOOLS, boardCallOf, callOf, isBoardTool, NO_RUN, step, TOOLS, type BoardToolCall, type RunEvent, type ToolResult } from '../../core/api.ts'
+import { BOARD_TOOLS, boardCallOf, callOf, isBoardTool, NO_RUN, step, TOOLS, type BoardToolCall, type RunEvent, type ToolResult, type HostMode } from '../../core/api.ts'
 import { enqueue, seenRun, type Files } from './state.ts'
 
 export type Rpc = { jsonrpc: '2.0'; id?: number | string | null; method?: string; params?: any; result?: unknown; error?: { code: number; message: string } }

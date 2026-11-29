@@ -6,8 +6,8 @@
 import { randomBytes } from 'node:crypto'
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { accountId, numbered, type Accounts } from '../core/api.ts'
 
-import { accountId, numbered, type Accounts } from '../core/account.ts'
 
 export const KEY_FILE = '.local/state/pace/key'
 export const ACCOUNTS_FILE = '.local/state/pace/accounts.json'
