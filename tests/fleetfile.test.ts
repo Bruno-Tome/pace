@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { CLAUDE_LADDER } from '../core/pacing/gears.ts'
-import { Fleet as FleetSchema, defaultFleet, mergeFleet, readFleet, readRepoFleet, type Fleet, type RepoFleet, type Template } from '../core/fleetfile.ts'
+import { Fleet as FleetSchema, defaultFleet, mergeFleet, readFleet, readRepoFleet, type Fleet, type RepoFleet, type Template } from '../core/fleet/fleetfile.ts'
 import type { Static } from '../core/schema.ts'
 
 const MACHINE: Fleet = {

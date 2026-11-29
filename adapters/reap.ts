@@ -1,4 +1,4 @@
-// The machine's side of an agent ending (ADR 0031): what a look at tmux and git says of the board's agents is put on the board (core/board.ts's `reap`, the rule), the panes it names
+// The machine's side of an agent ending (ADR 0031): what a look at tmux and git says of the board's agents is put on the board (core/fleet/board.ts's `reap`, the rule), the panes it names
 // are closed, and the worktree of an agent that was closed is removed only when git says it has no changes: one with changes, one git cannot say anything of and one that cannot be
 // removed are left where they are, and a task for the person on the board says which and why. Every outside effect goes through a `ReapPort` (tmux and git, each an argv and never a
 // shell string), so that a test answers for them and closes nothing.
@@ -14,7 +14,7 @@ type Outcome = { ok: true } | { ok: false; why: string }
 
 /** What reaping needs of the machine */
 export type ReapPort = {
-  /** tmux's listing of its panes (core/tmux.ts's format); none where tmux cannot answer, and then nothing is concluded from a pane */
+  /** tmux's listing of its panes (core/fleet/tmux.ts's format); none where tmux cannot answer, and then nothing is concluded from a pane */
   panes(): string | null
   closePane(pane: string): void
   /** Whether the worktree at `path` has changes (`git status` says something); none where git cannot say */

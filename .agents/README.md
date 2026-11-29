@@ -111,7 +111,7 @@ core/run/run-host.ts     the RunHost over a narrow engine: Claude Code's, and th
 core/run.ts         the run as a state machine, step(state, event, room) → { state, effects }: auto mode's and ultra pace's rules, and a step for the fleet (effects assign, verify), pure
 core/run/tools.ts       the seven tools a run is driven by, and beside them the seven of the board (the seventh, pace_spawn, asks for another agent): names, JSON Schema inputs, descriptions, how a call is read, a step named, the answers
 core/run/waits.ts       what a run can wait on, as data: each kind's probe, its reading parsed, what clears it by an event; a wait on the board (a message, a task delegated, an agent) is read off a BoardReading (it carries each delegated task, for the check)
-core/spawn.ts       whether an agent may be started, as a rule (canSpawn: the template, the approval and the harness's mode, the gear, an idle agent to reuse, the limits, the room, the child's mode; hostModeOf reads the harness's), and the pure builders of carrying one out: safe names, the worktree's folder and branch, the host's argv with the first prompt
+core/fleet/spawn.ts       whether an agent may be started, as a rule (canSpawn: the template, the approval and the harness's mode, the gear, an idle agent to reuse, the limits, the room, the child's mode; hostModeOf reads the harness's), and the pure builders of carrying one out: safe names, the worktree's folder and branch, the host's argv with the first prompt
 core/schema.ts      strict validation of the JSON pace reads on the vendored TypeBox: every object closed, every fault named by its path, no coercion (ADR 0029)
 core/plan/runfile.ts     the run file's schema (the plan it follows, each step by its id, the waits, the checks, a log of 500) and how a run maps onto it and back: the durable part, not a turn under way, and how the file follows a plan a person edited (`reseedRun`, `readRunFileOn`)
 core/plan/planfile.ts    the plan file's schema (goal, checks, the run's policy, steps with their needs, groups, sub-steps and agents) and `planProblems`: what a schema cannot say
@@ -125,9 +125,9 @@ core/run/runstore.ts   a run kept in its run file and read back from it: what a 
 core/run/checkrun.ts   a Check run as data: the argv or shell line, the folder inside the worktree, the environment it sees (the basics and the names it lists), the argv for a host that cannot clear its environment (ADR 0028)
 core/plan/policy.ts     a plan file's policy read where the flags and defaults are: what a start takes (turns, models, who ends the run, burst, ignored weeks), what the run keeps to read as it goes, the gear held within it and the git note of a prompt (ADR 0030)
 core/checks.ts      a Check as data, and `checkOf`: what a run owes its checks (start, stop, a stale pass, a fail's tail, parked, done), pure
-core/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused
-core/board.ts       the board agents talk and hand work through: its shape, a strict read, and the pure transitions (say, delegate, claim, report, cancel; a spawn that will not start cancels a plan step's task), and the person on it (what agents asked them, their say and their task)
-core/boardtools.ts  the board's seven tools as a session uses them (pace_spawn decides canSpawn on the board inside the update that registers the caller, through a SpawnSide the host gives): the caller registered on its first call, one call as one change of the board through a port a host gives, assignTool (a plan step handed to the fleet) with assignBrief, taskBack, the answers, the protocol text, the lint for keys, what a waiting session reads of the board, and when a message wakes it
+core/fleet/fleetfile.ts   the fleet file's types and `mergeFleet`: the repo's layer can only tighten the machine's, and what it asked and was refused
+core/fleet/board.ts       the board agents talk and hand work through: its shape, a strict read, and the pure transitions (say, delegate, claim, report, cancel; a spawn that will not start cancels a plan step's task), and the person on it (what agents asked them, their say and their task)
+core/fleet/boardtools.ts  the board's seven tools as a session uses them (pace_spawn decides canSpawn on the board inside the update that registers the caller, through a SpawnSide the host gives): the caller registered on its first call, one call as one change of the board through a port a host gives, assignTool (a plan step handed to the fleet) with assignBrief, taskBack, the answers, the protocol text, the lint for keys, what a waiting session reads of the board, and when a message wakes it
 core/pacing/alerts.ts      warnings, keyed so each is said once per window
 core/api.ts         the one surface hosts call, the driver and RunHost/runEffects too (ADRs 0018, 0022): a host declares its surfaces and what it can do
                     to its agent; route() turns a /pace command into what it does there, stepOf() auto mode's
@@ -141,7 +141,7 @@ core/pacing/gears.ts       ultra pace's ladders: each provider's models and thin
 core/command.ts     /pace's arguments as a command, read once for every host; its defaults and usage
 core/pacing/estimate.ts    quotas a host is told nothing of, estimated from its spend: windows, capacities learned
 core/pacing/host.ts        the feed every host writes (PaceFeed), and the fleet: one row per quota, provider and account
-core/fleet.ts       the fleet's model: agents (from tmux's panes and the feeds, `liveAgentsOf`) joined to pace's and ql's feeds, by provider, repo and urgency, and where work goes
+core/fleet/fleet.ts       the fleet's model: agents (from tmux's panes and the feeds, `liveAgentsOf`) joined to pace's and ql's feeds, by provider, repo and urgency, and where work goes
 core/history/activity.ts    activity (ADR 0025): the log as hourly rows by provider, account, harness, repo and model, every
                     metric; an Activity kept like a History; a question as bins, groups and totals; its chips
 core/history/dims.ts        what views slice by and how each value is named, for the fleet and activity alike
@@ -156,9 +156,9 @@ core/view/fleet.ts  the fleet view
 core/view/activity.ts the activity view
 core/view/registry.ts VIEWS: each view's name and drawing, by kind
 core/view/chart.ts       braille burn-up charts
-core/tmux.ts        tmux as data: the commands pace builds, the pane listing it parses, an agent's `@brnt_agent` option
+core/fleet/tmux.ts        tmux as data: the commands pace builds, the pane listing it parses, an agent's `@brnt_agent` option
 core/view/viewspec.ts    the views /pace opens: the key each view's split carries (`@pace_view`) and where it goes
-core/send.ts        Send work: the form, its keys, its screen, and the `tmux new-window` that starts the agent
+core/fleet/send.ts        Send work: the form, its keys, its screen, and the `tmux new-window` that starts the agent
 core/readme.ts      the README as a typed document: validate and render (README.json to README.md)
 core/plan.ts        the plan's checklist as steps on a timeline
 core/view/timeline.ts    the plan timeline's animation as frames, shared by the pane and the sidebar
@@ -184,7 +184,7 @@ adapters/spawn.ts   carrying an approved spawn out through a SpawnPort (git work
 adapters/reap.ts    the machine's side of an agent ending: tmux's panes and git's word on a worktree put on the board through core's reap, the panes it names closed, a worktree removed only when clean and otherwise left with a task for the person; run by every Node host's board call (once in 15 seconds) and by the fleet view's read
 adapters/plan-steps.ts the steps and revision of a plan as ACP and Hermes need them where a call cannot wait: the last reading of a plan by its kind, refreshed and stored in the order the calls came, kept when a plan file is briefly unreadable, with the plan state's ticks and why a read failed, and whether a refresh changed it
 adapters/views.ts   a view opened where the core routed it, for the Node bridges
-adapters/tmux.ts    a view in a tmux split, marked `@pace_view` and found again, for the Node hosts (core/tmux.ts builds the commands)
+adapters/tmux.ts    a view in a tmux split, marked `@pace_view` and found again, for the Node hosts (core/fleet/tmux.ts builds the commands)
 adapters/codex/     rollout.ts: Codex's rollout and hook input, pure; hook.ts: the hook that writes the feed;
                     run.ts: the run in a hook, one event at a time, carrying assign and verify; fixtures.ts: rollout lines for tests;
                     open.ts: /pace's views opened in a tmux split; pace.md and skill/: /prompts:pace and $pace

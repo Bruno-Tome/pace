@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { fleetModel, liveAgentsOf, type QlSession } from '../core/fleet.ts'
+import { fleetModel, liveAgentsOf, type QlSession } from '../core/fleet/fleet.ts'
 import { FEED_STALE, type PaceFeed } from '../core/pacing/host.ts'
-import { parsePanes } from '../core/tmux.ts'
+import { parsePanes } from '../core/fleet/tmux.ts'
 
 const NOW = Date.UTC(2026, 10, 5, 12, 0, 0)
 const MIN = 60_000
@@ -10,7 +10,7 @@ const H = 60 * MIN
 const DAY = 24 * H
 const TAB = '\t'
 
-/** A pane as `list-panes` prints it (core/tmux.ts's PANE_FORMAT), on made-up values */
+/** A pane as `list-panes` prints it (core/fleet/tmux.ts's PANE_FORMAT), on made-up values */
 const line = (id: string, cwd: string, title: string, agent = '', view = '', dead = '0') => [id, cwd, title, agent, view, '@1', 'main', dead].join(TAB)
 const listing = (...lines: string[]) => parsePanes(lines.join('\n'))
 

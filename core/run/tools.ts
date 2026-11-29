@@ -4,8 +4,8 @@
 // what to do next, and a refusal says why and that nothing was changed. Versioned with PACE_API (core/api.ts): a change to a
 // schema is additive, and tests/tools.test.ts pins the shapes of the version before it.
 
-import type { MessageKind } from '../board.ts'
-import { BOARD_PROTOCOL } from '../boardtools.ts'
+import type { MessageKind } from '../fleet/board.ts'
+import { BOARD_PROTOCOL } from '../fleet/boardtools.ts'
 import type { CheckResult } from '../checks.ts'
 import type { Step, SubStep } from '../plan.ts'
 import type { Room } from '../pacing/throttle.ts'
@@ -39,7 +39,7 @@ export type ToolName = 'pace_step_done' | 'pace_replan' | 'pace_room' | 'pace_wa
 
 export type ToolDef = { name: ToolName; description: string; input: Schema }
 
-/** The seven tools of the board (ADR 0031), apart from the seven a run is driven by: they are answered from the board (core/boardtools.ts), with or without a run */
+/** The seven tools of the board (ADR 0031), apart from the seven a run is driven by: they are answered from the board (core/fleet/boardtools.ts), with or without a run */
 export type BoardToolName = 'pace_say' | 'pace_inbox' | 'pace_delegate' | 'pace_claim' | 'pace_report' | 'pace_board' | 'pace_spawn'
 
 export type BoardToolDef = { name: BoardToolName; description: string; input: Schema }

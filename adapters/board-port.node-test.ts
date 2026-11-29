@@ -12,7 +12,7 @@ import { answerBoardSpawn, assignBoard, boardReading, callBoard, closeBoard, tel
 import { readBoardStore } from './board-store.ts'
 import type { ReapPort } from './reap.ts'
 import type { SpawnPort } from './spawn.ts'
-import { defaultFleet } from '../core/fleetfile.ts'
+import { defaultFleet } from '../core/fleet/fleetfile.ts'
 import { MACHINE_FLEET_FILE } from '../core/paths.ts'
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8' })
@@ -251,7 +251,7 @@ describe('pace_spawn on a Node host', () => {
 
 describe('a board call looks at the machine first, when the host asks for it', () => {
   const OTHER = { host: 'claude', provider: 'claude', session: 's-9', pane: '%9' }
-  /** tmux's listing of panes, a line each, in the format core/tmux.ts asks for */
+  /** tmux's listing of panes, a line each, in the format core/fleet/tmux.ts asks for */
   const listing = (...ids: string[]) => ids.map(id => [id, '/tmp', 'claude', '', '', '@1', 'main', '0'].join('\t')).join('\n') + '\n'
   function tmuxPort(panes: () => string | null) {
     let asked = 0

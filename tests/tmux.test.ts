@@ -4,7 +4,7 @@ import type { PaceFeed } from '../core/pacing/host.ts'
 import {
   agentOptionOf, agentStatusOf, commandLine, paneOfEnv, focusCommands, listPanesCommand, PANE_FORMAT, paneExistsCommand, killPaneCommand, parsePanes,
   setOptionCommand, shellQuote, splitCommand, viewPaneOf, VIEW_OPTION, windowCommand,
-} from '../core/tmux.ts'
+} from '../core/fleet/tmux.ts'
 
 const NOW = 1_000_000_000_000
 const TAB = '\t'

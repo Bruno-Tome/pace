@@ -17,7 +17,7 @@ import { readRunFile, readRunFileOn, reseedRun, type RunFile } from './runfile.t
 import { sealed } from './seal.ts'
 import { loadSealedVia, saveSealedVia, sealedState, sealedText, type Loaded, type SealedIO } from './sealedfile.ts'
 import type { Problem } from '../schema.ts'
-import { shellWord } from '../tmux.ts'
+import { shellWord } from '../fleet/tmux.ts'
 import type { PlanPatch } from '../run/tools.ts'
 
 /** What a run asks of files: a path's text ('' when it is not there), a whole-file write, and, when the host can, a removal and whether a path is there (see SealedIO) */

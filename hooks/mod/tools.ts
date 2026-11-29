@@ -29,7 +29,7 @@ export async function paceTool($: Engine, name: string, e: Record<string, unknow
   return answer.result.ok ? { result: answer.result.text } : { deny: answer.result.text }
 }
 
-/** What a board tool answers the model, a refusal saying nothing was changed (the board's own refusals say it, core/boardtools.ts) */
+/** What a board tool answers the model, a refusal saying nothing was changed (the board's own refusals say it, core/fleet/boardtools.ts) */
 export const refusedBoard = (words: string): { ok: boolean; text: string } => ({ ok: false, text: words + ' Nothing was changed.' })
 
 /**

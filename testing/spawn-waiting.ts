@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { boardCallOf } from '../core/api.ts'
-import { defaultFleet } from '../core/fleetfile.ts'
+import { defaultFleet } from '../core/fleet/fleetfile.ts'
 import { MACHINE_FLEET_FILE } from '../core/paths.ts'
 import { callBoard } from '../adapters/board-port.ts'
 import type { SpawnPort } from '../adapters/spawn.ts'

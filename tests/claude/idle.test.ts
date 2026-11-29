@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { emptyBoard } from '../../core/board.ts'
+import { emptyBoard } from '../../core/fleet/board.ts'
 import { sealed } from '../../core/plan/seal.ts'
 import { BAND, NOW, reply, world } from './world.ts'
 

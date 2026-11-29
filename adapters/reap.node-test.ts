@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { board as boards } from '../core/api.ts'
-import { defaultFleet, type Fleet } from '../core/fleetfile.ts'
+import { defaultFleet, type Fleet } from '../core/fleet/fleetfile.ts'
 import { nodeBoardPort } from './board-port.ts'
 import { reapBoard, type ReapPort } from './reap.ts'
 
@@ -24,7 +24,7 @@ function repo(): string {
 }
 const fleet = (over: (f: Fleet) => void = () => {}): Fleet => { const f = defaultFleet(); over(f); return f }
 
-/** tmux's listing of panes, a line each, in the format core/tmux.ts asks for */
+/** tmux's listing of panes, a line each, in the format core/fleet/tmux.ts asks for */
 const pane = (id: string, agent = '', dead = false) => [id, '/tmp', 'claude', agent, '', '@1', 'main', dead ? '1' : '0'].join('\t')
 const listing = (...lines: string[]) => lines.join('\n') + '\n'
 

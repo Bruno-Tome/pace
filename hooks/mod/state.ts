@@ -145,9 +145,9 @@ export const toolsSt = {
   boardSeen: undefined as { text: string; who: string; reading: Awaited<ReturnType<NonNullable<RunEngine['board']>>> } | undefined,
   /** The session's id as the board's tools register it, asked of the engine once: the wake polls every 15 s, and a session at rest asks the engine for little (tests/claude/idle.test.ts) */
   boardSession: undefined as string | null | undefined,
-  /** The ids of the unread messages the session was last woken for (core/boardtools.ts wakeOf), and whether the board is being read now */
+  /** The ids of the unread messages the session was last woken for (core/fleet/boardtools.ts wakeOf), and whether the board is being read now */
   wakeTold: '',
-  /** The ids of the questions the person was last told of (core/boardtools.ts askOf) */
+  /** The ids of the questions the person was last told of (core/fleet/boardtools.ts askOf) */
   askTold: '',
   waking: false,
   wakeTimer: undefined as { cancel: () => void } | undefined,

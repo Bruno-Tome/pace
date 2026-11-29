@@ -45,7 +45,7 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - **Waits** — typed wait items (process, pr, file, time, task, subagent, shell, check, message, delegated, agent, spawn), probes built from fields, 10s..24h — core/run/waits.ts, core/prefs.ts STORED_WAIT_KINDS — all
 - **Checks as data** — argv/shell, cwd confined to worktree, env allow-list, pass rule (exit/contains), gate, when, retries, tail, streaks — core/checks.ts, core/run/checkrun.ts, core/run/run-host.ts (checkEnd, verifiedOf) — claude host runs them; others via api
 - **Policy block** — reviewEvery, checkFailLimit, subagents, effort floor/ceiling, git commit policy captured at start, overridden by flags — core/plan/policy.ts — all
-- **Fleet-assigned steps** — a step handed to the fleet by template, verified with the plan's check in the task's worktree — core/run.ts (assign, verify effects), core/boardtools.ts assignTool — all with a board
+- **Fleet-assigned steps** — a step handed to the fleet by template, verified with the plan's check in the task's worktree — core/run.ts (assign, verify effects), core/fleet/boardtools.ts assignTool — all with a board
 
 ### Plans
 - **Plan reading (Markdown)** — steps, substeps, Check lines, goal, never-auto-answer, similar names, revisions, tick — core/plan.ts — all
@@ -59,15 +59,15 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 
 ### Tools given to the model
 - **Run tools** — pace_step_done, pace_replan, pace_room, pace_wait, pace_block, pace_goal, pace_check — core/run/tools.ts (TOOLS, callOf, results) — claude native, pi, others via MCP
-- **Board tools** — pace_say, pace_inbox, pace_delegate, pace_claim, pace_report, pace_board, pace_spawn — core/run/tools.ts (BOARD_TOOLS), core/boardtools.ts — claude, pi, mcp, tmux
+- **Board tools** — pace_say, pace_inbox, pace_delegate, pace_claim, pace_report, pace_board, pace_spawn — core/run/tools.ts (BOARD_TOOLS), core/fleet/boardtools.ts — claude, pi, mcp, tmux
 
 ### Fleet, board, spawn, send
-- **Fleet model** — tmux panes joined to feeds and ql feeds; grouped by provider/repo/urgency; recommend lines "who has room"; fleet screen — core/fleet.ts, core/tmux.ts — tmux (all hosts' agents)
-- **Fleet file** — machine layer defines templates and caps, repo layer may only tighten — core/fleetfile.ts — all
-- **Board** — per repo agents, tasks, messages, spawns, claims, heartbeat/expire/reap, user say/task; sealed — core/board.ts — all
-- **Spawn rules** — start / reuse idle / ask person / refuse by template, limits, room, host permission mode; worktree names, argv, first prompt — core/spawn.ts — claude, codex (mode known); others "unknown" so ask
-- **Send work form** — host, folder, task, keys, tmux command — core/send.ts — tmux
-- **tmux command builders** — argv lists, pane parse, @brnt_agent status, view split keys — core/tmux.ts, core/view/viewspec.ts — tmux
+- **Fleet model** — tmux panes joined to feeds and ql feeds; grouped by provider/repo/urgency; recommend lines "who has room"; fleet screen — core/fleet/fleet.ts, core/fleet/tmux.ts — tmux (all hosts' agents)
+- **Fleet file** — machine layer defines templates and caps, repo layer may only tighten — core/fleet/fleetfile.ts — all
+- **Board** — per repo agents, tasks, messages, spawns, claims, heartbeat/expire/reap, user say/task; sealed — core/fleet/board.ts — all
+- **Spawn rules** — start / reuse idle / ask person / refuse by template, limits, room, host permission mode; worktree names, argv, first prompt — core/fleet/spawn.ts — claude, codex (mode known); others "unknown" so ask
+- **Send work form** — host, folder, task, keys, tmux command — core/fleet/send.ts — tmux
+- **tmux command builders** — argv lists, pane parse, @brnt_agent status, view split keys — core/fleet/tmux.ts, core/view/viewspec.ts — tmux
 
 ### Drawing
 - **View lines/screens** — band, status row, pane, full-screen, plan lines, fleet lines, activity screen, compact layout, ANSI — core/view.ts — all
@@ -88,7 +88,7 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - Auto-answer logic split: core/run/auto.ts, core/plan.ts neverAutoAnswerOf, and the hook in register.tsx.
 - Run commands split: hooks/register.tsx handles them for Claude, core/run/driver.ts for others.
 - Hand-rolled sha256 in core/pacing/account.ts and core/plan/seal.ts sumOf (check whether seal reuses it).
-- Spawn mode tables: hostModeOf and hookModeOf in core/spawn.ts translate the same permission words.
+- Spawn mode tables: hostModeOf and hookModeOf in core/fleet/spawn.ts translate the same permission words.
 
 ### Gaps
 - PacePolicy.subagents.max and .model are validated and captured but only `.allowed` is read (planfile.ts); gearing uses the gear's own count and model.
@@ -142,7 +142,7 @@ Host key: claude = Claude Code plugin (hooks/register.tsx), codex, pi, acp (bin/
 - **Codex rollout reader** — token_count -> 5h/week readings, context from last_token_usage — adapters/codex/rollout.ts — codex — tested on Codex 0.161 to 0.166 shapes; unstable interface.
 - **Codex opener** — `node adapters/codex/open.ts [band|fleet|activity]` opens/finds a tmux split; fallback when hook did not answer — adapters/codex/open.ts — codex+tmux.
 - **Codex run machine in a hook** — lifts stored run, steps on events (command, turn start/end, MCP inbox, wait probes, hold over), carries out effects synchronously — adapters/codex/run.ts — codex — separate from the shared Node run host.
-- **Codex permission word** — hook's permission_mode drives hookModeOf so spawn knows auto/ask — core/spawn.ts, codex/hook.ts — codex.
+- **Codex permission word** — hook's permission_mode drives hookModeOf so spawn knows auto/ask — core/fleet/spawn.ts, codex/hook.ts — codex.
 - **pi extension** — band widget above editor, footer status, overlay charts, notifications, auto mode, on-pace (lower thinking level while the rate would gas out; compact when cache warm), warm compact, native tools, board wake — adapters/pi/extension.ts, feed.ts, commands.ts — pi — installs as one line in ~/.pi/agent/extensions/pace.ts.
 - **pi quota estimation** — pi is told no quotas, so windows are estimated from spend and learned from limits reached or other live feeds; shown with a "~" — adapters/pi/feed.ts, core/pacing/estimate.ts, ~/.local/state/pace/pi/<provider>.json — pi.
 - **pi thinking-level lowering** — one step down while runsOut, never below minimal — adapters/pi/commands.ts thinkingFor — pi.
@@ -167,9 +167,9 @@ Host key: claude = Claude Code plugin (hooks/register.tsx), codex, pi, acp (bin/
 
 - **Board store** — per-repo board.json in the git common dir (shared by worktrees), O_EXCL lock (30 s stale), rev recheck, sealed with sum, .prev kept, bad file put aside as .rejected, messages past 1000 archived — adapters/board-store.ts, filestore.ts (core/plan/sealedfile.ts, seal.ts) — all.
 - **Board port** — one answer rule for tool calls, /pace say|task|approve|deny, wake reads, plan-step assignment, close — adapters/board-port.ts — all.
-- **Spawn** — approved spawn becomes git worktree (own branch) + tmux window running host argv with the task as first prompt, registered on the board; never removes a worktree; model/effort never heavier, mode never looser than the harness — adapters/spawn.ts, core/spawn.ts — hosts claude, codex, pi startable; acp and hermes refused ("cannot be given a first prompt").
+- **Spawn** — approved spawn becomes git worktree (own branch) + tmux window running host argv with the task as first prompt, registered on the board; never removes a worktree; model/effort never heavier, mode never looser than the harness — adapters/spawn.ts, core/fleet/spawn.ts — hosts claude, codex, pi startable; acp and hermes refused ("cannot be given a first prompt").
 - **Reap** — notes ended agents from tmux and git, closes panes, removes the worktree only if clean, else raises a task for the person; silent > 30 min — adapters/reap.ts — all (nodeReapPort).
-- **Fleet file (two layers)** — ~/.config/pace/fleet.json machine, <worktree>/.pace/fleet.json repo; repo can only tighten; read-only for pace; broken layer named and skipped — adapters/fleet-store.ts, core/fleetfile.ts — all. (~/.config/pace does not exist on this machine now.)
+- **Fleet file (two layers)** — ~/.config/pace/fleet.json machine, <worktree>/.pace/fleet.json repo; repo can only tighten; read-only for pace; broken layer named and skipped — adapters/fleet-store.ts, core/fleet/fleetfile.ts — all. (~/.config/pace does not exist on this machine now.)
 - **Fleet reader** — tmux panes, pace feeds and ql feeds (changed-file keyed), branch per agent, board — adapters/fleet.ts — tmux.
 - **Fleet screen** — tabs provider, repo, urgency; chips, arrows, click, enter goes to an agent's pane; recommendation of where the next work goes — bin/fleet.ts — tmux, any terminal.
 - **Send work form** — host, folder, task, one confirmation, starts a new tmux window with task as first prompt — bin/send.ts, adapters/tmux.ts startWork — tmux 3.0+.

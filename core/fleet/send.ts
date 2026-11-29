@@ -1,10 +1,10 @@
 // Send work, the fleet's dispatch: the form it shows (the host to start, the folder to start it in, the task), what the keys and clicks do to it, the screen it
 // is drawn as, and the tmux command that starts the work. Pure.
 
-import { oneOf, type ChipRow } from './chips.ts'
-import { PROVIDER_NAME, type PaceProvider } from './pacing/host.ts'
+import { oneOf, type ChipRow } from '../chips.ts'
+import { PROVIDER_NAME, type PaceProvider } from '../pacing/host.ts'
 import { windowCommand } from './tmux.ts'
-import { chipLines, type Hit, type Line } from './view.ts'
+import { chipLines, type Hit, type Line } from '../view.ts'
 
 /** The hosts Send work can start */
 export type SendHost = Extract<PaceProvider, 'claude' | 'codex'>

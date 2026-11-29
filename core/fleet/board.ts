@@ -3,8 +3,8 @@
 // transitions, each taking the board and a call and returning the next board, or why the call is refused (the board
 // is then untouched). Time comes in as a call's "at"; ids come from the board's own rev, so they are unique and need no clock.
 
-import { Type, strict, validate, type Checked, type Problem, type Schema, type Static } from './schema.ts'
-import { sealProblem } from './plan/seal.ts'
+import { Type, strict, validate, type Checked, type Problem, type Schema, type Static } from '../schema.ts'
+import { sealProblem } from '../plan/seal.ts'
 
 export const MAX_MESSAGES = 1000
 /** an agent with no pane that has not been heard from for this long is gone */
@@ -88,7 +88,7 @@ export const emptyBoard = (repo: Board['repo']): Board => ({ v: 1, rev: 0, repo,
 const LIVE: TaskState[] = ['open', 'claimed', 'running', 'review']
 const HELD: TaskState[] = ['claimed', 'running']
 
-/** a path claims itself and everything under it: "core/" holds "core/board.ts" */
+/** a path claims itself and everything under it: "core/" holds "core/fleet/board.ts" */
 const dir = (p: string) => p.replace(/\/+$/, '')
 export const overlaps = (a: string, b: string): boolean => {
   const x = dir(a), y = dir(b)
@@ -466,7 +466,7 @@ export function requestSpawn(b: Board, c: SpawnCall): Next | Refused {
 
 /** The id a host's name makes: letters and digits only, since an agent's id is a-<host>-<n> */
 const hostName = (host: string) => host.toLowerCase().replace(/[^a-z0-9]/g, '') || 'agent'
-/** A fresh agent id for a host: the same as a session that registers itself gets (core/boardtools.ts keeps its own copy of this rule). */
+/** A fresh agent id for a host: the same as a session that registers itself gets (core/fleet/boardtools.ts keeps its own copy of this rule). */
 export function newAgentId(b: Board, host: string): string {
   const n = 1 + Math.max(0, ...Object.keys(b.agents).map(k => Number(/-(\d+)$/.exec(k)?.[1] ?? 0)))
   return 'a-' + hostName(host) + '-' + n

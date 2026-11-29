@@ -145,7 +145,7 @@ export async function callBoard(call: BoardToolCall, who: Session, cwd: string, 
   return boardtools.boardTool(call, caller, { ...port, spawning })
 }
 
-/** Asks the fleet for a step of a plan for the session in \`cwd\` (core/boardtools.ts's assignTool): on the board of that folder's repo, with the spawn side callBoard gives; what comes of it is the task, the spawn that waits for the person, or why it could not go */
+/** Asks the fleet for a step of a plan for the session in \`cwd\` (core/fleet/boardtools.ts's assignTool): on the board of that folder's repo, with the spawn side callBoard gives; what comes of it is the task, the spawn that waits for the person, or why it could not go */
 export async function assignBoard(step: { plan: string; id: string; title: string; brief: string; use: string }, who: Session, cwd: string, now: number = Date.now(), host: SpawnHost = {}): Promise<boardtools.Assigned> {
   const at = whereIs(cwd)
   const caller = { ...who, tmux: tmuxOf(who), worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }
@@ -155,7 +155,7 @@ export async function assignBoard(step: { plan: string; id: string; title: strin
   return boardtools.assignTool(step, caller, { ...port, spawning })
 }
 
-/** Closes the task a plan step went as, as the session in \`cwd\` that delegated it, once its check passed (core/boardtools.ts's closeTool): the task is done on the board of that folder's repo, and its agent is the reaping's to close */
+/** Closes the task a plan step went as, as the session in \`cwd\` that delegated it, once its check passed (core/fleet/boardtools.ts's closeTool): the task is done on the board of that folder's repo, and its agent is the reaping's to close */
 export async function closeBoard(task: string, who: Session, cwd: string, now: number = Date.now()): Promise<{ ok: true } | { ok: false; why: string }> {
   const at = whereIs(cwd)
   const caller = { ...who, tmux: tmuxOf(who), worktree: at?.worktree ?? cwd, branch: at?.branch ?? null, now }

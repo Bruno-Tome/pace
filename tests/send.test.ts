@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { NEW_SEND, sendCommand, sendForm, sendKey, sendPress, sendScreen, type SendForm, type SendState } from '../core/send.ts'
+import { NEW_SEND, sendCommand, sendForm, sendKey, sendPress, sendScreen, type SendForm, type SendState } from '../core/fleet/send.ts'
 
 const model = (provider: 'claude' | 'codex' | 'antigravity' | null, cwds: (string | null)[]) => ({
   recommended: provider ? { provider } : null,

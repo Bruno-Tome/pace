@@ -1,10 +1,10 @@
 import { expect, test } from 'claude-code/testing'
 
-import { emptyBoard } from '../../core/board.ts'
+import { emptyBoard } from '../../core/fleet/board.ts'
 import { sealed } from '../../core/plan/seal.ts'
 import { NOW, world } from './world.ts'
 
-// A message on the board wakes this session, once, when no turn is under way (core/boardtools.ts wakeOf); a wait on the board reads the same board as this session
+// A message on the board wakes this session, once, when no turn is under way (core/fleet/boardtools.ts wakeOf); a wait on the board reads the same board as this session
 const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
 const turnStarts = ($: any) => $.turn.start({ turnId: `t${Math.random()}`, prompt: 'go' } as any)
 const turnEnds = ($: any) => $.turn.complete({ answer: 'ok', durationMs: 1000, isAborted: false, turnId: `t${Math.random()}`, reason: 'answer' } as any)

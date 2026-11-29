@@ -102,7 +102,7 @@ export class FleetReader {
     return branch
   }
 
-  /** ql's feeds by their shape (core/fleet.ts's `qlFeedOf`); a file that is not one is skipped */
+  /** ql's feeds by their shape (core/fleet/fleet.ts's `qlFeedOf`); a file that is not one is skipped */
   private readQl(): QlSession[] {
     const dir = join(this.home, QL_FEEDS_DIR)
     let names: string[]

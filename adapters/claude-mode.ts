@@ -2,7 +2,7 @@
 // from Claude Code would wait for the person, in `auto` too; but Claude Code writes the mode into the session's transcript, ~/.claude/projects/<folder>/<session>.jsonl:
 // an entry of its own, `{"type":"permission-mode","permissionMode":"auto"}`, as a mode is set, and the same word on the prompts that run under it. The last one is the mode
 // the session is under. The transcript is not an interface Claude Code promises, as Codex's rollout is not: what cannot be read says nothing, and nothing is a harness
-// that cannot say its mode, which asks the person (core/spawn.ts).
+// that cannot say its mode, which asks the person (core/fleet/spawn.ts).
 
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync } from 'node:fs'
 import { join } from 'node:path'

@@ -277,7 +277,7 @@ trusted to tick it: pace ticks on its report and the step's `verify`.
 
 ## 7. pace.fleet.json: the fleet's configuration
 
-Today the fleet is only a view (`core/fleet.ts`) with a few constants (`CONTEXT_FULL = 80`, the tabs). This file makes it a roster
+Today the fleet is only a view (`core/fleet/fleet.ts`) with a few constants (`CONTEXT_FULL = 80`, the tabs). This file makes it a roster
 with limits, so a run or an agent can ask for another agent and pace can say yes, no or "ask the user".
 
 Two layers, merged by pace with the repo's file **only able to tighten** the machine's (a repo cannot raise a cap or add a host
@@ -288,7 +288,7 @@ command, so a cloned repo cannot make pace run a program of its choosing):
 ```ts
 const Host = z.strictObject({
   kind: z.enum(['claude', 'codex', 'pi', 'acp', 'hermes']),
-  argv: z.array(z.string()).min(1),                         // the program and its arguments, never a shell string (core/tmux.ts quotes it)
+  argv: z.array(z.string()).min(1),                         // the program and its arguments, never a shell string (core/fleet/tmux.ts quotes it)
   provider: z.string(),                                     // whose quotas it draws on: how the room is asked
   models: z.array(z.string()), efforts: z.array(z.string()),// its ladder (core/pacing/gears.ts ladderFor), lightest first
 })
@@ -399,7 +399,7 @@ has ended, the same wake a cleared wait uses today.
 **Spawning**, end to end: an agent (or the driver, for a `where: 'fleet'` step) calls `pace_spawn` → pace checks, in order: the template exists;
 the limits (`agents`, `perProvider`, `perRole`, `spawnDepth`, `spawnsPerHour`); the room of that provider (`requireRoom`); an idle agent of
 that role it can reuse; the approval policy (a `pending` spawn raises a task for you, answered by `/pace fleet` or a toast).
-When approved it builds the pane with `core/tmux.ts` (a worktree from the template if asked), starts the host's argv with the task's brief as
+When approved it builds the pane with `core/fleet/tmux.ts` (a worktree from the template if asked), starts the host's argv with the task's brief as
 its first prompt, registers the agent, and answers the caller with the agent's id and a `wait` it can sleep on.
 
 **Trust.** A board message is data from another agent, not an instruction from you: the protocol prompt says an agent acts on a
@@ -437,11 +437,11 @@ The fleet's four joins (§6) are the board's consumers: the row's run, the `agen
 4. `ROADMAP.md` rendered from the two files; a check like `readme.ts --check`.
 5. `core/run.ts` reads steps from the plan and ticks into `run.json`; `pace_replan` carries a patch (additive in `PACE_API`).
 6. Hosts move onto the files through `core/api.ts`; the Markdown plan stays readable for a release, then goes.
-7. `core/fleetfile.ts`: the fleet schema, the two layers merged with "the repo may only tighten", the limits as pure functions (`canSpawn`), red first.
-8. `core/board.ts`: the schema, the pure transitions (`say`, `delegate`, `claim`, `report`, `spawn`) as `step`-style functions returning the next board, and invariants on seeded random sequences like the run's (an agent holds at most one task; a path is claimed by at most one live task; a spawn never exceeds a limit; `rev` only grows; every message has a sender or is yours).
+7. `core/fleet/fleetfile.ts`: the fleet schema, the two layers merged with "the repo may only tighten", the limits as pure functions (`canSpawn`), red first.
+8. `core/fleet/board.ts`: the schema, the pure transitions (`say`, `delegate`, `claim`, `report`, `spawn`) as `step`-style functions returning the next board, and invariants on seeded random sequences like the run's (an agent holds at most one task; a path is claimed by at most one live task; a spawn never exceeds a limit; `rev` only grows; every message has a sender or is yours).
 9. `adapters/board-store.ts`: the lock, compare-and-swap and recovery from a stale lock and a crashed writer; tested with two real processes writing at once.
 10. The six board tools in `core/run/tools.ts`, the three new wait kinds, the contract suite on every host.
-11. Spawn: `core/tmux.ts` builds the pane, `adapters/spawn.ts` carries it out through a narrow port, with a fake in tests; approvals as a task for the user.
+11. Spawn: `core/fleet/tmux.ts` builds the pane, `adapters/spawn.ts` carries it out through a narrow port, with a fake in tests; approvals as a task for the user.
 12. The fleet view reads the board and the run (rows, tasks, who waits on whom); the four joins in order, each red first.
 13. A live trial with two real agents (yours: it needs two hosts and quota).
 

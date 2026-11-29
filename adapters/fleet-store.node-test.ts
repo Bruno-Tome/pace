@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
-import { defaultFleet, type Fleet } from '../core/fleetfile.ts'
+import { defaultFleet, type Fleet } from '../core/fleet/fleetfile.ts'
 import { FLEET_FILE, MACHINE_FLEET_FILE } from '../core/paths.ts'
 import { fleetSaid, readFleetFiles } from './fleet-store.ts'
 

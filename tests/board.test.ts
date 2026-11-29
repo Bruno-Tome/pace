@@ -3,7 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import {
   MAX_MESSAGES, Board as BoardSchema, asks, cancel, claim, decideSpawn, delegate, failedSpawn, newAgentId, spawned, emptyBoard, expire, heartbeat, reap, inbox, invariants, read, readBoard, readBoardFile, report, requestSpawn, say, userSay, userTask,
   type AgentInfo, type Board, type PaneState, type ReapCall,
-} from '../core/board.ts'
+} from '../core/fleet/board.ts'
 import { problemsText, validate, type Static } from '../core/schema.ts'
 import { sealed } from '../core/plan/seal.ts'
 
@@ -207,14 +207,14 @@ describe('tasks', () => {
 
   test('a path is claimed by one live task: a second on it, or inside it, is refused until the first ends', () => {
     let b = ok(delegate(two(), { at: T0, from: null, title: 'a', brief: 'b', to: 'a-codex-2', files: ['core/'] }))
-    b = ok(delegate(b, { at: T0, from: null, title: 'b', brief: 'b', to: 'a-claude-1', files: ['core/board.ts'] }))
+    b = ok(delegate(b, { at: T0, from: null, title: 'b', brief: 'b', to: 'a-claude-1', files: ['core/fleet/board.ts'] }))
     const [a, c] = Object.keys(b.tasks)
     b = ok(claim(b, { at: T0, agent: 'a-codex-2', task: a! }))
-    expect(claim(b, { at: T0, agent: 'a-claude-1', task: c! })).toEqual({ ok: false, error: 'core/board.ts is claimed by ' + a })
+    expect(claim(b, { at: T0, agent: 'a-claude-1', task: c! })).toEqual({ ok: false, error: 'core/fleet/board.ts is claimed by ' + a })
     b = ok(report(b, { at: T0, agent: 'a-codex-2', task: a!, state: 'done', result: { summary: 's', evidence: 'e', commit: null, artifacts: [] } }))
     expect(b.claims).toEqual([])
     b = ok(claim(b, { at: T0, agent: 'a-claude-1', task: c! }))
-    expect(b.claims.map(x => x.path)).toEqual(['core/board.ts'])
+    expect(b.claims.map(x => x.path)).toEqual(['core/fleet/board.ts'])
   })
 
   test('a report moves the task along; done and failed need a result and free the agent and the paths', () => {
@@ -424,7 +424,7 @@ describe('the board holds its invariants on random sequences of calls', () => {
   /** Seeds `from` to `to`, each a sequence of 80 calls, checked after every call: the 150 are split over three tests so that none outruns the engine's limit of 5 s, the strict read being slower than the hand-written one was */
   const sequences = (from: number, to: number) => {
     const AGENTS = ['a-claude-1', 'a-codex-2', 'a-pi-3', 'a-claude-4']
-    const PATHS = ['core/', 'core/board.ts', 'tests/', 'tests/board.test.ts', 'adapters/x.ts', 'README.md']
+    const PATHS = ['core/', 'core/fleet/board.ts', 'tests/', 'tests/board.test.ts', 'adapters/x.ts', 'README.md']
     for (let seed = from; seed <= to; seed++) {
       const r = rng(seed)
       const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!

@@ -1,5 +1,5 @@
 // tmux for the Node hosts: a view opened in a split of this pane, marked with the view it shows (`@pace_view`) so the next /pace finds it and brings it to
-// the front instead of opening another. The commands are core/tmux.ts's; this runs them, so a test puts a tmux of its own on the PATH (testing/fake-tmux.ts).
+// the front instead of opening another. The commands are core/fleet/tmux.ts's; this runs them, so a test puts a tmux of its own on the PATH (testing/fake-tmux.ts).
 
 import { execFileSync } from 'node:child_process'
 import { statSync } from 'node:fs'
@@ -23,7 +23,7 @@ export class NotAFolder extends Error {}
 /** Whether `path` is a directory */
 const isFolder = (path: string): boolean => { try { return statSync(path).isDirectory() } catch { return false } }
 
-/** Starts the work Send work was asked for: a new window of this tmux running the agent on the task (core/send.ts's `sendCommand`). Throws `NotAFolder` for a folder that is not there, and where tmux cannot */
+/** Starts the work Send work was asked for: a new window of this tmux running the agent on the task (core/fleet/send.ts's `sendCommand`). Throws `NotAFolder` for a folder that is not there, and where tmux cannot */
 export function startWork(work: SendRequest): void {
   if (!isFolder(work.folder)) throw new NotAFolder(`${work.folder} is not a directory`)
   tmux(sendCommand(work.host, work.folder, work.task))

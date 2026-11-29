@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { byRepo, fleetModel, fleetScreen, type FleetModel, type LiveAgent, type QlSession } from '../core/fleet.ts'
+import { byRepo, fleetModel, fleetScreen, type FleetModel, type LiveAgent, type QlSession } from '../core/fleet/fleet.ts'
 import type { PaceFeed } from '../core/pacing/host.ts'
 import type { Line } from '../core/view.ts'
 

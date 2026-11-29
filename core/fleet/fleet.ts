@@ -5,17 +5,17 @@
 // context; ql's feeds say its repo, how long it has held its state and the files it touched. A feed from outside
 // tmux (no pane) is an agent too. ql's feed is read here by its shape, not imported: pace and ql share no code.
 
-import { repoOf } from './history/dims.ts'
-import { providerOfHost } from './pacing/hosts.ts'
-import type { PaceRun } from '../types'
+import { repoOf } from '../history/dims.ts'
+import { providerOfHost } from '../pacing/hosts.ts'
+import type { PaceRun } from '../../types'
 import { asks, type Board } from './board.ts'
-import { FEED_STALE, fleetOf, type FeedRun, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from './pacing/host.ts'
-import type { Step } from './plan.ts'
-import { formatDuration } from './format.ts'
-import { FIVE_HOURS } from './pacing/quota.ts'
+import { FEED_STALE, fleetOf, type FeedRun, type FleetRow, type PaceFeed, type PaceProvider, PROVIDER_NAME } from '../pacing/host.ts'
+import type { Step } from '../plan.ts'
+import { formatDuration } from '../format.ts'
+import { FIVE_HOURS } from '../pacing/quota.ts'
 import { agentOptionOf, agentStatusOf, type Pane } from './tmux.ts'
-import { chipLines, fittedLayout, paneLines, providerLines, STATUS_LOOK, type AgentStatus, type Hit, type Line, type Seg } from './view.ts'
-import { oneOf, type ChipRow } from './chips.ts'
+import { chipLines, fittedLayout, paneLines, providerLines, STATUS_LOOK, type AgentStatus, type Hit, type Line, type Seg } from '../view.ts'
+import { oneOf, type ChipRow } from '../chips.ts'
 
 /** What the fleet reads of an agent live in a terminal pane: what it reports of itself, joined with the pane's folder and branch */
 export type LiveAgent = { terminal: string; status: string; app: string | null; title: string; cwd: string | null; branch: string | null }

@@ -39,7 +39,7 @@ const planBaseFile = (session: string) => cursorFile(session).replace(/\.json$/,
 /** Where the hook keeps the refusals already said in a session (a run file refused, a tick refused), so each is said once */
 const toldFile = (session: string) => cursorFile(session).replace(/\.json$/, '.told.json')
 
-/** Where the hook keeps what the board has already told the session (the told of core/boardtools.ts wakeOf): the unread messages it was woken for, so each is told once */
+/** Where the hook keeps what the board has already told the session (the told of core/fleet/boardtools.ts wakeOf): the unread messages it was woken for, so each is told once */
 const boardToldFile = (session: string) => cursorFile(session).replace(/\.json$/, '.board-told.json')
 const askToldFile = (session: string) => cursorFile(session).replace(/\.json$/, '.ask-told.json')
 

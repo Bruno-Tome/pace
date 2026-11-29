@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { harnessLines } from '../core/fleet.ts'
+import { harnessLines } from '../core/fleet/fleet.ts'
 import { fleetOf, type PaceFeed } from '../core/pacing/host.ts'
 import type { Line } from '../core/view.ts'
 

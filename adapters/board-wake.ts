@@ -1,4 +1,4 @@
-// The idle poll that wakes a session for what is on the board, for the persistent Node hosts (pi, ACP, Hermes): every so often it reads the board for the session (adapters/board-port.ts), asks core/boardtools.ts's
+// The idle poll that wakes a session for what is on the board, for the persistent Node hosts (pi, ACP, Hermes): every so often it reads the board for the session (adapters/board-port.ts), asks core/fleet/boardtools.ts's
 // `wakeOf` whether there is something to tell it, and, when the session is idle, tells it once. A session that is busy is told when it is idle, not before: the message waits on the board, unread, and nothing is lost.
 // Pure of any host: the host says whether its session is idle and how it is spoken to.
 

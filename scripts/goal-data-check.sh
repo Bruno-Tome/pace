@@ -15,7 +15,7 @@ sh scripts/goal-check.sh || fail "scripts/goal-check.sh"
 grep -q '"dependencies"' package.json && fail "package.json lists runtime dependencies"
 
 # The modules, their tests and the ADRs
-for f in core/checks.ts core/schema.ts core/plan/planfile.ts core/plan/runfile.ts core/plan/planconvert.ts core/paths.ts core/fleetfile.ts core/board.ts \
+for f in core/checks.ts core/schema.ts core/plan/planfile.ts core/plan/runfile.ts core/plan/planconvert.ts core/paths.ts core/fleet/fleetfile.ts core/fleet/board.ts \
   adapters/filestore.ts adapters/board-store.ts adapters/spawn.ts scripts/plan.ts \
   tests/checks.test.ts tests/schema.test.ts tests/planfile.test.ts tests/runfile.test.ts tests/fleetfile.test.ts tests/board.test.ts; do
   [ -f "$f" ] || fail "$f is missing"

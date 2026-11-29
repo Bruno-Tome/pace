@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { commandLine } from '../core/tmux.ts'
+import { commandLine } from '../core/fleet/tmux.ts'
 
 const root = join(import.meta.dirname, '..')
 

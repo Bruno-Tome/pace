@@ -901,10 +901,10 @@ core/view.ts           every drawing as lines of styled segments: band, status l
    ├─ bin/band.ts      the band, or a harness's charts (every live session of it together), live, in any terminal
    └─ bin/fleet.ts     the fleet full screen: every agent tmux runs, by provider, repo or urgency
 core/pacing/host.ts           the feed every host writes, and the fleet: providers side by side
-core/fleet.ts          the fleet across hosts: tmux's agents joined to pace's and ql's feeds, three views, a pick
-core/tmux.ts           tmux as data: the commands pace builds, the listing it parses, an agent's `@brnt_agent` option
+core/fleet/fleet.ts          the fleet across hosts: tmux's agents joined to pace's and ql's feeds, three views, a pick
+core/fleet/tmux.ts           tmux as data: the commands pace builds, the listing it parses, an agent's `@brnt_agent` option
 core/view/viewspec.ts       the key and the place of each view's split, so a view is found again, never opened twice
-core/send.ts           Send work: the form, its keys, and the tmux command that starts the agent
+core/fleet/send.ts           Send work: the form, its keys, and the tmux command that starts the agent
 core/history/log.ts            the history as an append-only log, a file a day a session, checkpoints kept for good
 core/history/activity.ts       activity: the log as hourly rows, a question asked of them, the chips that ask it
 core/history/dims.ts           what views slice by (provider, account, harness, repo, model) and how each is named
@@ -915,9 +915,9 @@ core/readme.ts         the README as a typed document: validate and render (READ
 core/pacing/alerts.ts         the once-per-window warnings
 core/schema.ts         the one strict validator (TypeBox, vendored) behind every file below; core/paths.ts names the files
 core/plan/planfile.ts       .pace/plan.json and its rules; core/plan/runfile.ts .pace/run.json; core/plan/sealedfile.ts the rules for a file only pace writes
-core/fleetfile.ts      the fleet file's two layers and their merge; adapters/fleet-store.ts reads them
-core/board.ts          the board as pure transitions (agents, tasks, messages, spawns, claims, reaping); core/boardtools.ts, the board's tools
-core/spawn.ts          whether an agent may be started and how; adapters/spawn.ts and adapters/reap.ts carry it out and end it, on git and tmux
+core/fleet/fleetfile.ts      the fleet file's two layers and their merge; adapters/fleet-store.ts reads them
+core/fleet/board.ts          the board as pure transitions (agents, tasks, messages, spawns, claims, reaping); core/fleet/boardtools.ts, the board's tools
+core/fleet/spawn.ts          whether an agent may be started and how; adapters/spawn.ts and adapters/reap.ts carry it out and end it, on git and tmux
 adapters/board-store.ts the board on disk, under a lock; adapters/board-port.ts and board-wake.ts reach it for the Node hosts
 core/run/run-host.ts       Claude Code as a run's host; adapters/run-host.ts the same for pi, ACP and Hermes
 hooks/usage.ts         Claude Code's usage readings: the usage endpoint and ~/.claude.json

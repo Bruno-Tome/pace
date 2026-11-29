@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { askOf, assignBrief, assignTool, BOARD_PROTOCOL, boardTool, closeTool, readingOf, secretIn, taskBack, wakeOf, type BoardPort, type Caller, type SpawnSide } from '../core/boardtools.ts'
+import { askOf, assignBrief, assignTool, BOARD_PROTOCOL, boardTool, closeTool, readingOf, secretIn, taskBack, wakeOf, type BoardPort, type Caller, type SpawnSide } from '../core/fleet/boardtools.ts'
 import type { BoardReading } from '../core/run/waits.ts'
-import { decideSpawn, emptyBoard, heartbeat, requestSpawn, say, userSay, type AgentInfo, type Board } from '../core/board.ts'
-import { defaultFleet, type Fleet } from '../core/fleetfile.ts'
-import type { HostMode, SpawnRoom } from '../core/spawn.ts'
+import { decideSpawn, emptyBoard, heartbeat, requestSpawn, say, userSay, type AgentInfo, type Board } from '../core/fleet/board.ts'
+import { defaultFleet, type Fleet } from '../core/fleet/fleetfile.ts'
+import type { HostMode, SpawnRoom } from '../core/fleet/spawn.ts'
 import { BOARD_TOOLS, TOOLS, boardCallOf, isBoardTool, type BoardToolCall } from '../core/run/tools.ts'
 
 const T0 = Date.UTC(2026, 10, 24, 12)
@@ -492,7 +492,7 @@ describe('an agent asks the person', () => {
   })
 })
 
-// ---- pace_spawn: an agent asks for another, and canSpawn says (core/spawn.ts) ----
+// ---- pace_spawn: an agent asks for another, and canSpawn says (core/fleet/spawn.ts) ----
 
 describe('pace_spawn', () => {
   const spawnCall = (input: unknown) => boardCallOf('pace_spawn', input)

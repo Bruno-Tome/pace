@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../../core/pacing/account.ts'
-import { emptyBoard } from '../../core/board.ts'
+import { emptyBoard } from '../../core/fleet/board.ts'
 import { lineCheck } from '../../core/checks.ts'
 import { convertMarkdown, planText, seedRun } from '../../core/plan/planconvert.ts'
 import { sealed } from '../../core/plan/seal.ts'

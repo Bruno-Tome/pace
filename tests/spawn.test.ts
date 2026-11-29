@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { emptyBoard, type Agent, type Board, type Spawn, type Task } from '../core/board.ts'
-import { defaultFleet, type Fleet, type Host, type Template } from '../core/fleetfile.ts'
-import { canSpawn, firstPrompt, hookModeOf, hostModeOf, safeName, startArgv, worktreeOf, type Started, type HostMode, type SpawnDecision, type SpawnRequest, type SpawnRoom } from '../core/spawn.ts'
+import { emptyBoard, type Agent, type Board, type Spawn, type Task } from '../core/fleet/board.ts'
+import { defaultFleet, type Fleet, type Host, type Template } from '../core/fleet/fleetfile.ts'
+import { canSpawn, firstPrompt, hookModeOf, hostModeOf, safeName, startArgv, worktreeOf, type Started, type HostMode, type SpawnDecision, type SpawnRequest, type SpawnRoom } from '../core/fleet/spawn.ts'
 
 const NOW = Date.UTC(2026, 10, 25, 12)
 const HOUR = 3600_000

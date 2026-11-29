@@ -18,7 +18,7 @@ import type { Room } from '../core/pacing/throttle.ts'
 import { newHostState } from '../core/run/run-host.ts'
 import { boardReading, closeBoard, nodeBoardPort } from './board-port.ts'
 import { reapBoard } from './reap.ts'
-import { defaultFleet } from '../core/fleetfile.ts'
+import { defaultFleet } from '../core/fleet/fleetfile.ts'
 import { readBoardStore, updateBoard } from './board-store.ts'
 import { nodeEngine, nodeRunCheck, nodeRunHost } from './run-host.ts'
 

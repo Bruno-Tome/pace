@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { fakeTmux } from '../testing/fake-tmux.ts'
 import { board as boards } from '../core/api.ts'
-import { defaultFleet, type Fleet } from '../core/fleetfile.ts'
+import { defaultFleet, type Fleet } from '../core/fleet/fleetfile.ts'
 import { nodeBoardPort } from './board-port.ts'
 import { answerSpawn, nodeSpawnPort, startSpawn, type SpawnPort } from './spawn.ts'
 

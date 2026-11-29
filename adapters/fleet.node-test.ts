@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { board } from '../core/api.ts'
-import { QL_FEEDS_DIR } from '../core/fleet.ts'
+import { QL_FEEDS_DIR } from '../core/fleet/fleet.ts'
 import { idle } from '../core/run.ts'
 import { feedFile, type PaceFeed } from '../core/pacing/host.ts'
 import { updateBoard } from './board-store.ts'
@@ -42,7 +42,7 @@ function world() {
   }
 }
 
-/** tmux's listing of panes, a line each, in the format core/tmux.ts asks for; `tmux` counts how often it was asked */
+/** tmux's listing of panes, a line each, in the format core/fleet/tmux.ts asks for; `tmux` counts how often it was asked */
 const panes = (...lines: string[][]) => lines.map(l => l.join('\t')).join('\n')
 const pane = (id: string, cwd: string, title: string, agent = '') => [id, cwd, title, agent, '', '@1', 'main', '0']
 

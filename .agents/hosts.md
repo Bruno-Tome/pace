@@ -103,7 +103,7 @@ Codex has hooks but no custom prompt area, status line or pane (its `tui.status_
   for every session of it; the band and the plan are one session's; the fleet and activity are everyone's).
 - A split is marked in the pane option `@pace_view` and the next `/pace` finds it with `tmux list-panes -a` and focuses it (`select-window`,
   `select-pane`, `switch-client`) rather than open another; a pane that is gone, or whose program ended, is opened anew. `adapters/tmux.ts`'s `showInSplit` does
-  it for the Node hosts, `openMarked` in `hooks/register.tsx` for Claude Code. A host hands `showInSplit` the program as an argv and `core/tmux.ts`'s `commandLine` quotes it
+  it for the Node hosts, `openMarked` in `hooks/register.tsx` for Claude Code. A host hands `showInSplit` the program as an argv and `core/fleet/tmux.ts`'s `commandLine` quotes it
   for the shell tmux hands it to, so a path with a quote or a space is one word; the launcher scripts quote the same way, and the install scripts write a path as a string of
   the language it lands in (`JSON.stringify` for JavaScript, TOML and YAML, `shellWord` for a shell). No module has a quoting of its own (`testing/seams.node-test.ts`).
 - `/pace` opens a view beside the session. Claude's shell runs the commands; the Codex hook does for a `/pace` or `$pace` prompt
@@ -113,14 +113,14 @@ Codex has hooks but no custom prompt area, status line or pane (its `tui.status_
 
 ## The fleet across hosts
 
-- `core/fleet.ts`: `liveAgentsOf(panes, …)` turns `tmux list-panes` into the agents: a pane runs one when its `@brnt_agent` option says so (`state=working:app=claude-code`) or a live pace or
+- `core/fleet/fleet.ts`: `liveAgentsOf(panes, …)` turns `tmux list-panes` into the agents: a pane runs one when its `@brnt_agent` option says so (`state=working:app=claude-code`) or a live pace or
   ql feed names it as its terminal, each pane once, a shell none, a pane whose program ended none. `fleetModel({pace, ql, agents, now})`, pure, makes one member per agent, joined by pane to the newest live pace and ql
   feed of it; a live feed with no pane is a member outside tmux, pace's and ql's of one session together. The pane's status wins over a feed's. ql's feed is read by its shape (`qlFeedOf`): pace and ql share no code.
 - Providers come from `fleetOf`, each with its 5-hour and weekly use, the room left in the tighter one, its agents
   and how many work. Stale: its newest reading is older than the 5-hour window. The pick: live first, then
   headroom, then room left, then fewer agents working.
 - Views: `byProvider`, `byRepo` (a clash: two agents on one repo and branch), `byUrgency`; `fleetScreen` draws them with view.ts's segments and takes the focus and the scroll, and `bin/fleet.ts` reads the keys and the mouse.
-- Send work (`bin/send.ts`, `core/send.ts`) never types into a running agent: it starts the host in a new tmux window in the folder chosen (`tmux new-window -n <name> -c <folder> <agent> -- <task>`, the task an argument of its own), after a second confirm.
+- Send work (`bin/send.ts`, `core/fleet/send.ts`) never types into a running agent: it starts the host in a new tmux window in the folder chosen (`tmux new-window -n <name> -c <folder> <agent> -- <task>`, the task an argument of its own), after a second confirm.
 
 ## pi
 

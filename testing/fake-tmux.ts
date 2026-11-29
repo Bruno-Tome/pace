@@ -1,6 +1,6 @@
 // A `tmux` of the test's own, for the Node tests: a program on the PATH that records every call and keeps a list of panes, so a view opened by one
 // call is listed by the next, as tmux would. Node-only (it writes files): a *.node-test.ts imports it. The panes are tmux's: `split-window` and `new-window` make
-// one (%20, %21, …) and print its id when asked, `set-option -p` marks it, `list-panes` lists them in the format core/tmux.ts asks for (a pane has a
+// one (%20, %21, …) and print its id when asked, `set-option -p` marks it, `list-panes` lists them in the format core/fleet/tmux.ts asks for (a pane has a
 // folder, a title, an `@brnt_agent` word and may be dead, as seeded), `kill-pane` closes one; every other command succeeds and does nothing but get recorded.
 
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'

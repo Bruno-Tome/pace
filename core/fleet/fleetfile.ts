@@ -3,8 +3,8 @@
 // program to run or raise a cap. Pure: `mergeFleet` takes both layers already read and validated, and returns the merged
 // file and what the repo asked for and was refused.
 
-import { CLAUDE_LADDER } from './pacing/gears.ts'
-import { Type, childPath, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from './schema.ts'
+import { CLAUDE_LADDER } from '../pacing/gears.ts'
+import { Type, childPath, readStrict, sortProblems, strict, type Checked, type Problem, type Schema, type Static } from '../schema.ts'
 
 const nullable = <T extends Schema>(schema: T) => Type.Union([schema, Type.Null()])
 /** One of these words: a union of constants, so a fault says which they are */

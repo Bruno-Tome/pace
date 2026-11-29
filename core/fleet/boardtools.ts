@@ -1,14 +1,14 @@
 // The board's tools as a session uses them (ADR 0031): what a call says on the board, who is calling, what it answers. Pure: the board is reached through a `BoardPort` a host gives (an update that takes
-// one transition of core/board.ts, and a read), so the same rules run on a Node host that writes the file under its lock and on one that goes through another process. A call is the caller's registration (a
+// one transition of core/fleet/board.ts, and a read), so the same rules run on a Node host that writes the file under its lock and on one that goes through another process. A call is the caller's registration (a
 // heartbeat: found again by its host and session, or numbered after the highest on the board) and its transition in one write; a call that is refused changes nothing, not even the registration.
 
 import { asks, cancel, claim, decideSpawn, delegate, heartbeat, inbox, read, report, requestSpawn, say, type AgentInfo, type Board, type Message, type Next, type Refused } from './board.ts'
 import type { Fleet } from './fleetfile.ts'
 import { canSpawn, type ChildMode, type HostMode, type SpawnDecision, type SpawnRoom } from './spawn.ts'
-import type { Loaded } from './plan/sealedfile.ts'
-import { problemsText, type Problem } from './schema.ts'
-import type { BoardToolCall, ToolResult } from './run/tools.ts'
-import { spanText, type BoardReading } from './run/waits.ts'
+import type { Loaded } from '../plan/sealedfile.ts'
+import { problemsText, type Problem } from '../schema.ts'
+import type { BoardToolCall, ToolResult } from '../run/tools.ts'
+import { spanText, type BoardReading } from '../run/waits.ts'
 
 /** What the tools that carry words between agents tell the one who reads them: a message is a request, never a command, and carries no secret */
 export const BOARD_PROTOCOL =
@@ -268,7 +268,7 @@ const SPAWN_WAIT_S = 3600
 const waitOn = (item: object) => 'pace_wait ' + JSON.stringify({ items: [{ ...item, max: SPAWN_WAIT_S }] })
 
 /**
- * A request for another agent (core/spawn.ts's `canSpawn` decides, on the board as the one update finds it, so that two requests at once do not both pass a limit). A refusal, and an idle agent of the role to use instead, change
+ * A request for another agent (core/fleet/spawn.ts's `canSpawn` decides, on the board as the one update finds it, so that two requests at once do not both pass a limit). A refusal, and an idle agent of the role to use instead, change
  * nothing, not even the caller's registration; the other two record the request: approved by policy and carried out where the harness approves, left pending for the user where it asks.
  */
 async function spawnTool(call: Extract<BoardToolCall, { tool: 'pace_spawn' }>, who: Caller, port: BoardPort): Promise<ToolResult> {

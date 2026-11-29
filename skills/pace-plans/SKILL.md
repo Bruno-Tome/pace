@@ -97,7 +97,7 @@ A plan.json that is formatted right looks like the toy plan: one key per line, s
 
 ## Check before you hand it over
 
-1. Validate: `node -e` with `planProblems` from `core/plan/planfile.ts` returns `[]`, and `readRepoFleet` from `core/fleetfile.ts` returns `ok: true` for a repo `fleet.json`.
+1. Validate: `node -e` with `planProblems` from `core/plan/planfile.ts` returns `[]`, and `readRepoFleet` from `core/fleet/fleetfile.ts` returns `ok: true` for a repo `fleet.json`.
 2. Every `doneWhen` has a step and a check; every `verify` and `needs` id exists; a fleet `use` exists in the fleet file.
 3. The first step is runnable now, and a run of `maxTurns` is realistic for the step count.
 4. Writing a plan is a plan turn: no production code.
