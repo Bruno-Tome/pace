@@ -4,16 +4,18 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/planconvert.ts'
 import { tickPlan, type PlanIO } from '../core/plan/planread.ts'
 import { readPlan } from '../core/plan/planfile.ts'
 import { keepRun, recallRun } from '../core/run/runstore.ts'
 import { idle, step, type Run } from '../core/run.ts'
 import { readRunFile } from '../core/plan/runfile.ts'
 import { SEEDS, events } from '../testing/run-sequences.ts'
+import { planOf } from '../testing/planfixture.ts'
 
+// A Markdown plan, which pace keeps no run for
 const MARKDOWN = '# T\n\n## Goal\nShip it.\n\nDone when:\n- it builds\n\nCheck: true\n\n## Steps\n- [x] **Write the ADR.**\n- [ ] **Add the test.**\n- [ ] **Ship it.**\n'
-const { plan } = convertMarkdown(MARKDOWN)
+const plan = planOf({ title: 'T', goal: 'Ship it.', doneWhen: ['it builds'], check: 'true', steps: ['Write the ADR.', 'Add the test.', 'Ship it.'] })
 const JSON_TEXT = planText(plan)
 const P = '.pace/plan.json'
 const RUN_FILE = '.pace/run.json'

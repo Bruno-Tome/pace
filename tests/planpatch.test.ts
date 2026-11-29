@@ -3,14 +3,14 @@
 
 import { describe, expect, test } from 'claude-code/testing'
 
-import { convertMarkdown, seedRun } from '../core/plan/planconvert.ts'
+import { seedRun } from '../core/plan/planconvert.ts'
 import { applyPatch, type Patched } from '../core/plan/planpatch.ts'
 import type { PlanPatch } from '../core/run/tools.ts'
+import { planOf } from '../testing/planfixture.ts'
 
 const AT = Date.UTC(2026, 10, 24, 12)
-const MD = '# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [x] **One.**\n- [ ] **Two.**\n- [ ] **Three.**\n- [ ] **Four.**\n'
-const { plan, done } = convertMarkdown(MD)
-const run = seedRun(plan, done, AT)
+const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['One.', 'Two.', 'Three.', 'Four.'] })
+const run = seedRun(plan, ['one'], AT)
 const WHY = 'the plan was missing a step'
 const apply = (patch: PlanPatch, from = run): Patched => applyPatch(plan, patch, from, { why: WHY, at: AT })
 const taken = (patch: PlanPatch) => {
@@ -97,7 +97,7 @@ describe('a patch that is refused', () => {
   test('refuses a patch that leaves the plan invalid, with the plan\'s own paths: a need on a later step, a need on a step that is gone, no steps left', () => {
     expect(refused([{ kind: 'edit', id: 'two', needs: ['four'] }]).some(p => p.path.startsWith('$.steps'))).toBe(true)
     expect(refused([{ kind: 'remove', id: 'three' }, { kind: 'edit', id: 'four', needs: ['three'] }]).some(p => p.path.startsWith('$.steps'))).toBe(true)
-    const only = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n').plan
+    const only = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['One.'] })
     const r = applyPatch(only, [{ kind: 'remove', id: 'one' }], null, { why: WHY, at: AT })
     expect(r.ok).toBe(false)
   })

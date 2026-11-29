@@ -7,7 +7,8 @@ import { lineCheck, type Check } from '../core/checks.ts'
 import { checkEnd, engineRunHost, newHostState, type RunEngine, type RunPorts } from '../core/run/run-host.ts'
 import { runContract, tee } from '../testing/run-contract.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planOf } from '../testing/planfixture.ts'
 import { readPlan } from '../core/plan/planfile.ts'
 import { readRunFile } from '../core/plan/runfile.ts'
 
@@ -15,8 +16,8 @@ const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null
 const PLAN = '- [x] a\n- [ ] b\n- [ ] c'
 
 /** The same three steps as a JSON plan, the first done in its run file */
-const CONTRACT_MD = '# Contract\n\n## Goal\nship\n\nDone when:\n- shipped\n\nCheck: npm test\n\n## Steps\n- [x] **Read the feed**\n- [ ] **Draw the band**\n- [ ] **Ship it**\n\n## Revisions\n- 2026-11-24 · written\n'
-const { plan: JSON_PLAN, done: JSON_DONE } = convertMarkdown(CONTRACT_MD)
+const JSON_PLAN = { ...planOf({ title: 'Contract', goal: 'ship', doneWhen: ['shipped'], check: 'npm test', steps: ['Read the feed', 'Draw the band', 'Ship it'] }), revisions: [{ at: '2026-11-24', by: 'model' as const, text: 'written' }] }
+const JSON_DONE = ['read-the-feed']
 const JSON_PLAN_TEXT = planText(JSON_PLAN)
 const runText = (ids: string[], rev = 1) => JSON.stringify(seedRun(JSON_PLAN, ids, 1, rev, sha256Hex(JSON_PLAN_TEXT)), null, 2) + '\n'
 const jsonFiles = (ids: string[] = JSON_DONE): Record<string, string> => ({ '.pace/plan.json': JSON_PLAN_TEXT, '.pace/run.json': runText(ids) })

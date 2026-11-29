@@ -7,7 +7,8 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
 import type { Step } from '../core/plan.ts'
-import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planOf } from '../testing/planfixture.ts'
 import { sealed } from '../core/plan/seal.ts'
 import { keepSteps, readSteps, type Reading } from './plan-steps.ts'
 
@@ -66,7 +67,8 @@ describe('readSteps, on files', () => {
   /** A folder with a plan file (two steps) and a run file whose own count of ticks is `ticks` */
   function folder(ticks: number): { dir: string; plan: string } {
     const dir = mkdtempSync(join(tmpdir(), 'pace-readsteps-'))
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['One.', 'Two.'] })
+    const done: string[] = []
     const text = planText(plan)
     mkdirSync(join(dir, '.pace'))
     writeFileSync(join(dir, '.pace/plan.json'), text)

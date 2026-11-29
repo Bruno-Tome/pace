@@ -4,76 +4,84 @@ import type { PaceAuto } from '../types'
 import { drive, type DriverCtx } from '../core/run/driver.ts'
 import { idle } from '../core/run.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planFiles, planOf, type PlanSpec } from '../testing/planfixture.ts'
 
 const GOAL = ['## Goal', 'pace ships.', 'Done when:', '- CI runs', 'Check: `npm test`', 'Check timeout: 20m', 'Reviewers: code-reviewer', 'Never auto-answer: pricing', '## Steps', '- [ ] one'].join('\n')
 const PLAIN = '- [ ] one\n- [ ] two'
+/** The same goal as a plan file (auto, and ultra with its Check) */
+const GOAL_SPEC: PlanSpec = { goal: 'pace ships.', doneWhen: ['CI runs'], check: 'npm test', checkTimeout: 20, reviewers: ['code-reviewer'], neverAnswer: ['pricing'], steps: ['one'] }
+const GOAL_FILES = planFiles(GOAL_SPEC)
+const FILE = '.pace/plan.json'
 
 function ctx(files: Record<string, string>, more: Partial<DriverCtx> = {}): DriverCtx {
-  return { cwd: '/w', now: 1000, stored: null, model: 'opus', list: async dir => (dir === '/w' ? Object.keys(files) : []), read: async p => files[p.replace('/w/', '')] ?? '', ...more }
+  return { cwd: '/w', now: 1000, stored: null, model: 'opus', list: async dir => {
+      const under = dir === '/w' ? '' : dir.startsWith('/w/') ? dir.slice('/w/'.length) + '/' : null
+      return under === null ? [] : [...new Set(Object.keys(files).filter(k => k.startsWith(under)).map(k => k.slice(under.length).split('/')[0]!))]
+    }, read: async p => files[p.replace('/w/', '')] ?? '', ...more }
 }
-const AUTO = (over: Partial<PaceAuto> = {}): PaceAuto => ({ plan: 'PLAN.md', turns: 1, max: 40, ...over })
+const AUTO = (over: Partial<PaceAuto> = {}): PaceAuto => ({ plan: FILE, turns: 1, max: 40, ...over })
 const ULTRA_STORED = { goal: 'pace ships.', check: 'npm test', phase: 'work' as const, sinceReview: 0, quietReviews: 0, checkFails: 2, models: { floor: 'sonnet', ceiling: 'opus' }, headroomStreak: 0, gear: { model: 'opus', effort: 'high' as const, subagents: 2, subagentModel: 'sonnet', fanout: false } }
 
 describe('a run command for a host with no commands of its own', () => {
   test('a plan that is not there is refused with the files it could mean, and starts nothing', async () => {
-    const r = (await drive({ kind: 'auto', plan: 'ROADMAP', max: 40 }, ctx({ 'PLAN.md': PLAIN })))!
+    const r = (await drive({ kind: 'auto', plan: '.pace/missing.json', max: 40 }, ctx(planFiles({ steps: ['one', 'two'] }))))!
     expect(r.events).toEqual([])
-    expect(r.say).toContain('ROADMAP')
+    expect(r.say).toContain('.pace/missing.json')
   })
   test('a plan is started by its name on disk, whatever case it was typed in', async () => {
-    const r = (await drive({ kind: 'auto', plan: 'plan.MD', max: 40 }, ctx({ 'PLAN.md': PLAIN })))!
-    expect(r.events).toMatchObject([{ kind: 'start', plan: 'PLAN.md', max: 40, lacks: null }])
-    expect(r.say).toBe('Auto mode on: PLAN.md')
+    const r = (await drive({ kind: 'auto', plan: '.PACE/Plan.JSON', max: 40 }, ctx(planFiles({ steps: ['one', 'two'] }))))!
+    expect(r.events).toMatchObject([{ kind: 'start', plan: FILE, max: 40, lacks: null }])
+    expect(r.say).toBe('Auto mode on: .pace/plan.json')
   })
   test('a plan with no step left, or an ultra plan with no goal, is refused with what it needs', async () => {
-    expect((await drive({ kind: 'auto', plan: 'PLAN.md', max: 40 }, ctx({ 'PLAN.md': '- [x] done' })))!.events).toEqual([])
+    expect((await drive({ kind: 'auto', plan: FILE, max: 40 }, ctx(planFiles({ steps: ['done'] }, ['done']))))!.events).toEqual([])
     const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80 }, ctx({ 'PLAN.md': PLAIN })))!
     expect(r.events).toEqual([])
     expect(r.say).toContain('## Goal')
   })
   test("the plan's Never auto-answer topics are captured with the start, like the Check", async () => {
-    const r = (await drive({ kind: 'auto', plan: 'PLAN.md', max: 40 }, ctx({ 'PLAN.md': GOAL })))!
+    const r = (await drive({ kind: 'auto', plan: FILE, max: 40 }, ctx(GOAL_FILES)))!
     expect((r.events[0] as any).neverAnswer).toEqual(['pricing'])
   })
   test("an ultra run carries the goal, the Check and its timeout, the reviewers and the models' bounds", async () => {
-    const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80, floor: 'sonnet' }, ctx({ 'PLAN.md': GOAL })))!
+    const r = (await drive({ kind: 'ultra', plan: FILE, max: 80, floor: 'sonnet' }, ctx(GOAL_FILES)))!
     const u = (r.events[0] as any).ultra
     expect(u).toMatchObject({ check: 'npm test', checkTimeout: 20, reviewers: ['code-reviewer'], phase: 'plan', models: { floor: 'sonnet', ceiling: 'opus' } })
     expect(u.goal).toContain('pace ships.')
     expect(u.gear.model).toBe('opus')
     // The Check runs through sh when the goal is claimed: the answer names it
-    expect(r.say).toBe('Ultra pace on: PLAN.md (Check: npm test)')
+    expect(r.say).toBe('Ultra pace on: .pace/plan.json (Check: npm test)')
   })
   test("an auto mode run runs no Check, so its answer names none; an ultra run's names each it will run", async () => {
-    expect((await drive({ kind: 'auto', plan: 'PLAN.md', max: 40 }, ctx({ 'PLAN.md': GOAL })))!.say).toBe('Auto mode on: PLAN.md')
-    expect((await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80 }, ctx({ 'PLAN.md': GOAL.replace('Check: `npm test`\n', '') })))!.say).toBe('Ultra pace on: PLAN.md')
+    expect((await drive({ kind: 'auto', plan: FILE, max: 40 }, ctx(GOAL_FILES)))!.say).toBe('Auto mode on: .pace/plan.json')
+    expect((await drive({ kind: 'ultra', plan: FILE, max: 80 }, ctx(planFiles({ ...GOAL_SPEC, check: null }))))!.say).toBe('Ultra pace on: .pace/plan.json')
   })
 
   test('status says the last result of each check the run has run', async () => {
     const checks = { goal: { last: { result: 'fail' as const, revision: 2, ticks: 0, attempt: 1, at: 900, output: 'x' }, running: null, runs: 2, streak: 2 } }
-    const run = { ...idle(), mode: 'ultra' as const, plan: 'PLAN.md', phase: 'running' as const, checks }
-    const s = (await drive({ kind: 'status' }, ctx({ 'PLAN.md': GOAL }, { stored: AUTO({ ultra: ULTRA_STORED, run }) })))!
+    const run = { ...idle(), mode: 'ultra' as const, plan: FILE, phase: 'running' as const, checks }
+    const s = (await drive({ kind: 'status' }, ctx(GOAL_FILES, { stored: AUTO({ ultra: ULTRA_STORED, run }) })))!
     expect(s.say).toContain('check goal failed 2× in a row')
   })
 
   test('a start while a run is stored says which it stopped', async () => {
-    const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80 }, ctx({ 'PLAN.md': GOAL }, { stored: AUTO() })))!
-    expect(r.say).toBe('Auto mode stopped. Ultra pace on: PLAN.md (Check: npm test)')
+    const r = (await drive({ kind: 'ultra', plan: FILE, max: 80 }, ctx(GOAL_FILES, { stored: AUTO() })))!
+    expect(r.say).toBe('Auto mode stopped. Ultra pace on: .pace/plan.json (Check: npm test)')
   })
   test('resume on a plan that has gone says so, and on a plan that lost its steps says what it needs; neither resumes', async () => {
     const gone = (await drive({ kind: 'resume' }, ctx({}, { stored: AUTO() })))!
     expect(gone.events).toEqual([])
     expect(gone.say).toContain('/pace auto off')
-    const lacks = (await drive({ kind: 'resume' }, ctx({ 'PLAN.md': '- [x] done' }, { stored: AUTO() })))!
+    const lacks = (await drive({ kind: 'resume' }, ctx(planFiles({ steps: ['done'] }, ['done']), { stored: AUTO() })))!
     expect(lacks.events).toEqual([])
   })
   test('resume with no run stored says how to start one; with one, resumes it on the name on disk', async () => {
-    expect((await drive({ kind: 'resume' }, ctx({ 'PLAN.md': PLAIN })))!.say).toContain('/pace auto <plan file>')
-    const r = (await drive({ kind: 'resume' }, ctx({ 'PLAN.md': PLAIN }, { stored: AUTO({ plan: 'plan.md' }) })))!
+    expect((await drive({ kind: 'resume' }, ctx(planFiles({ steps: ['one', 'two'] }))))!.say).toContain('/pace auto <plan file>')
+    const r = (await drive({ kind: 'resume' }, ctx(planFiles({ steps: ['one', 'two'] }), { stored: AUTO({ plan: '.PACE/Plan.JSON' }) })))!
     expect(r.events).toMatchObject([{ kind: 'resume', lacks: null }])
-    expect(r.plan).toBe('PLAN.md')
-    expect(r.say).toBe('Auto mode resumed: PLAN.md')
+    expect(r.plan).toBe(FILE)
+    expect(r.say).toBe('Auto mode resumed: .pace/plan.json')
   })
   test('stop, burst and ignore are events, the last two refused while no run is on; status changes nothing', async () => {
     expect((await drive({ kind: 'stop', ultra: true, text: '' } as any, ctx({})))!.events).toMatchObject([{ kind: 'stop' }])
@@ -81,9 +89,9 @@ describe('a run command for a host with no commands of its own', () => {
     expect((await drive({ kind: 'ignore', model: 'fable', on: true }, ctx({})))!.events).toEqual([])
     expect((await drive({ kind: 'burst', on: true }, ctx({}, { stored: AUTO() })))!.events).toMatchObject([{ kind: 'burst', on: true }])
     expect((await drive({ kind: 'ignore', model: 'fable', on: false }, ctx({}, { stored: AUTO() })))!.events).toMatchObject([{ kind: 'ignore', model: 'fable', on: false }])
-    const s = (await drive({ kind: 'status' }, ctx({ 'PLAN.md': PLAIN }, { stored: AUTO() })))!
+    const s = (await drive({ kind: 'status' }, ctx(planFiles({ steps: ['one', 'two'] }), { stored: AUTO() })))!
     expect(s.events).toEqual([])
-    expect(s.say).toContain('PLAN.md')
+    expect(s.say).toContain('.pace/plan.json')
   })
   test('any other command is not a run command', async () => {
     expect(await drive({ kind: 'say', text: 'x' }, ctx({}))).toBeNull()
@@ -92,7 +100,7 @@ describe('a run command for a host with no commands of its own', () => {
 
 // A plan file, JSON, is read by its kind: the goal, the checks, what it lacks and the steps come from plan.json and the run file beside it
 
-const { plan: JSON_PLAN } = convertMarkdown(GOAL + '\n- [ ] two\n')
+const JSON_PLAN = planOf({ ...GOAL_SPEC, title: 'Plan', mode: 'ultra', run: { maxTurns: 80 }, steps: ['one', 'two'] })
 const JSON_TEXT = planText(JSON_PLAN)
 const runWith = (ids: string[]) => JSON.stringify(seedRun(JSON_PLAN, ids, 1, 1, sha256Hex(JSON_TEXT)), null, 2) + '\n'
 const jsonFiles = (ids: string[] = []): Record<string, string> => ({ '.pace/plan.json': JSON_TEXT, '.pace/run.json': runWith(ids) })

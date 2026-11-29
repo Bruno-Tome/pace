@@ -2,6 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { emptyBoard } from '../../core/fleet/board.ts'
 import { sealed } from '../../core/plan/seal.ts'
+import { planFiles } from '../../testing/planfixture.ts'
 import { NOW, world } from './world.ts'
 
 // A message on the board wakes this session, once, when no turn is under way (core/fleet/boardtools.ts wakeOf); a wait on the board reads the same board as this session
@@ -91,9 +92,9 @@ test('a wait on a message is cleared by one on the board, read as this session',
   const w = world(on)
   w.git.commonDir = COMMON
   w.stored.prefs = { band: true, line: true, onboarded: true }
-  w.files['/tmp/ROADMAP.md'] = '- [x] one\n- [ ] two'
+  for (const [p, text] of Object.entries(planFiles({ steps: ['one', 'two'] }, ['one']))) w.files['/tmp/' + p] = text
   await start($)
-  await $.command.run({ command: 'pace', args: 'auto ROADMAP.md' } as any)
+  await $.command.run({ command: 'pace', args: 'auto .pace/plan.json' } as any)
   await w.clock.advance(1)
   await $.tool.call({ tool: 'mcp__pace__pace_wait', tool_use_id: 'u1', items: [{ kind: 'message', max: 3600 }], any: false } as any)
   await turnEnds($)

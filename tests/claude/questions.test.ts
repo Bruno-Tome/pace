@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { planFiles } from '../../testing/planfixture.ts'
 import { world } from './world.ts'
 
 // What pace never answers while it works alone: it declines, and tells Claude to give the user a task and keep working
@@ -8,10 +9,12 @@ const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', is
 const pace = ($: any, args: string) => $.command.run({ command: 'pace', args } as any)
 const ask = ($: any, question: string, ...labels: string[]): any =>
   $.tool.call({ tool: 'AskUserQuestion', questions: [{ question, header: 'h', multiSelect: false, options: (labels.length ? labels : ['A (Recommended)', 'B']).map(label => ({ label })) }] } as any)
-const GOAL = ['## Goal', 'Ship it.', 'Done when:', '- CI is green', 'Check: `claude plugin test .`', 'Never auto-answer: database', '## Steps', '- [ ] a step'].join('\n')
+const putPlan = (w: ReturnType<typeof world>, ...spec: Parameters<typeof planFiles>) => { for (const [p, text] of Object.entries(planFiles(...spec))) w.files['/tmp/' + p] = text }
+const GOAL = { goal: 'Ship it.', doneWhen: ['CI is green'], check: 'claude plugin test .', neverAnswer: ['database'], mode: 'ultra' as const, steps: ['a step'] }
 
-/** Auto mode on the roadmap, the first-run pane accepted */
-async function running($: any, w: ReturnType<typeof world>, args = 'auto ROADMAP.md'): Promise<void> {
+/** Auto mode on the plan file (one step unless the test put its own), the first-run pane accepted */
+async function running($: any, w: ReturnType<typeof world>, args = 'auto .pace/plan.json'): Promise<void> {
+  if (!w.files['/tmp/.pace/plan.json']) putPlan(w, { steps: ['a step'] })
   await start($)
   await pace($, args)
   const pane = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'Pane', requestId: 'pace-auto', props: { bodyColumns: 80 } as any } as any)
@@ -48,7 +51,7 @@ test('any other question is answered with the recommended option, as before', as
 
 test('a plan names more under Never auto-answer:, and pace declines those too', async ($, on) => {
   const w = world(on)
-  w.files['/tmp/ROADMAP.md'] = '- [ ] a step\nNever auto-answer: database, deploys'
+  putPlan(w, { steps: ['a step'], neverAnswer: ['database', 'deploys'] })
   await running($, w)
   declined(await ask($, 'Which database engine?'), 'database')
   declined(await ask($, 'Ship the deploys tonight?'), 'deploys')
@@ -63,23 +66,23 @@ test('with no such line, a database question is answered: only what a plan names
 
 test('the topics are captured at the start, like the Check: an edited line changes nothing', async ($, on) => {
   const w = world(on)
-  w.files['/tmp/ROADMAP.md'] = '- [ ] a step\nNever auto-answer: database'
+  putPlan(w, { steps: ['a step'], neverAnswer: ['database'] })
   await running($, w)
-  w.files['/tmp/ROADMAP.md'] = '- [ ] a step'
+  putPlan(w, { steps: ['a step'] })
   declined(await ask($, 'Which database engine?'), 'database')
 })
 
 test('ultra pace declines them too, from its plan\'s goal', async ($, on) => {
   const w = world(on)
-  w.files['/tmp/PLAN.md'] = GOAL
-  await running($, w, 'ultra PLAN.md')
+  putPlan(w, GOAL)
+  await running($, w, 'ultra .pace/plan.json')
   declined(await ask($, 'Which database engine?'), 'database')
   declined(await ask($, 'Merge the PR?'), 'merge')
 })
 
 test('a run that holds for pacing still declines: the topics are the run\'s, not a moment\'s', async ($, on) => {
   const w = world(on)
-  w.files['/tmp/ROADMAP.md'] = '- [ ] a step\nNever auto-answer: database'
+  putPlan(w, { steps: ['a step'], neverAnswer: ['database'] })
   await running($, w)
   await $.session.measure({ context: { window: 1_000_000 }, rateLimits: [{ kind: 'five_hour', percentUsed: 100, resetsAt: new Date(Date.UTC(2026, 9, 17, 12, 0, 0) + 3_600_000).toISOString() }], changed: ['rateLimits'] } as any)
   await $.turn.complete({ answer: 'PACE: NEXT', durationMs: 1000, isAborted: false, turnId: 'held', reason: 'answer' } as any)

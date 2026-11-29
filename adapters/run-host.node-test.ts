@@ -12,7 +12,8 @@ import { sha256Hex } from '../core/pacing/account.ts'
 import { board, idle, runner, type Run, type RunEvent } from '../core/api.ts'
 import { lineCheck, type Check } from '../core/checks.ts'
 import { checkStart, confinedArgv } from '../core/run/checkrun.ts'
-import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planFiles, planOf } from '../testing/planfixture.ts'
 import { readRunFile } from '../core/plan/runfile.ts'
 import type { Room } from '../core/pacing/throttle.ts'
 import { newHostState } from '../core/run/run-host.ts'
@@ -124,12 +125,18 @@ describe('the Check on Node', () => {
   })
 })
 
+/** A folder's plan file and its run file, the steps of these titles, none done */
+function putPlan(dir: string, steps: string[]): void {
+  mkdirSync(join(dir, '.pace'), { recursive: true })
+  for (const [name, text] of Object.entries(planFiles({ steps }))) writeFileSync(join(dir, name), text)
+}
+
 describe('several Checks at once on Node', () => {
   test('the goal\'s Check and another of the plan both run for real and end independently, each as its own Check finished', async () => {
     const dir = scratch()
-    writeFileSync(join(dir, 'PLAN.md'), '- [ ] a\n- [ ] b')
+    putPlan(dir, ['a', 'b'])
     const lint: Check = { ...lineCheck('sleep 0.3; echo lint-ran; exit 1', 1), id: 'lint', gate: 'step', when: 'each-step' }
-    const run: Run = { ...idle(), mode: 'ultra', plan: 'PLAN.md', phase: 'running', max: 40, planChecks: [lineCheck('echo goal-ran', 1), lint], ultra: { goal: 'ship', check: 'echo goal-ran', phase: 'work', sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0, models: { floor: 'sonnet', ceiling: 'opus' }, gear: { model: 'opus', effort: 'high', subagents: 2, subagentModel: 'sonnet', fanout: true } } }
+    const run: Run = { ...idle(), mode: 'ultra', plan: '.pace/plan.json', phase: 'running', max: 40, planChecks: [lineCheck('echo goal-ran', 1), lint], ultra: { goal: 'ship', check: 'echo goal-ran', phase: 'work', sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0, models: { floor: 'sonnet', ceiling: 'opus' }, gear: { model: 'opus', effort: 'high', subagents: 2, subagentModel: 'sonnet', fanout: true } } }
     const events: RunEvent[] = []
     const st = newHostState()
     const host = nodeRunHost(options(dir), { run: () => run, save: async () => {}, dispatch: e => { events.push(e) }, answer: () => {} }, st)
@@ -230,20 +237,20 @@ describe('a run on the Node host', () => {
   test('a start sends its first prompt through the host, after the run is stored', async () => {
     sent.length = 0; said.length = 0
     const dir = scratch()
-    writeFileSync(join(dir, 'PLAN.md'), '- [ ] a\n- [ ] b')
+    putPlan(dir, ['a', 'b'])
     const stored: string[] = []
     let run = idle()
     const host = nodeRunHost(options(dir), { run: () => run, save: async r => { run = r; stored.push(r.phase) }, dispatch: e => { void r.dispatch(e) }, answer: () => {} })
     const r = runner(host, () => ROOM, idle())
-    await r.dispatch({ at: Date.now(), kind: 'start', plan: 'PLAN.md', max: 5, lacks: null })
+    await r.dispatch({ at: Date.now(), kind: 'start', plan: '.pace/plan.json', max: 5, lacks: null })
     await new Promise(res => setTimeout(res, 50))
     expect(stored[0]).toBe('running')
     expect(sent.length).toBe(1)
-    expect(sent[0]).toContain('PLAN.md')
-    // a step done is ticked in the file on disk
+    expect(sent[0]).toContain('.pace/plan.json')
+    // a step done is ticked in the run file on disk
     await r.dispatch({ at: Date.now(), kind: 'turn.start', owner: 'pace' })
     await r.dispatch({ at: Date.now(), kind: 'tool', call: { tool: 'pace_step_done', step: 1, evidence: 'x' }, steps: [{ text: 'a', state: 'now', section: '' }, { text: 'b', state: 'next', section: '' }] })
-    expect(readFileSync(join(dir, 'PLAN.md'), 'utf8')).toContain('- [x] a')
+    expect(JSON.parse(readFileSync(join(dir, '.pace/run.json'), 'utf8')).steps.a.state).toBe('done')
   })
 })
 
@@ -251,7 +258,8 @@ describe('a run on the Node host, on a JSON plan', () => {
   test('the run is kept in run.json on disk, a step done is said to be done in it, with its evidence, and plan.json is left byte for byte; the .prev holds the file before', async () => {
     sent.length = 0; said.length = 0
     const dir = scratch()
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [x] **Read the feed.**\n- [ ] **Draw the band.**\n- [ ] **Ship it.**\n')
+    const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['Read the feed.', 'Draw the band.', 'Ship it.'] })
+    const done = ['read-the-feed']
     const text = planText(plan)
     const first = JSON.stringify(seedRun(plan, done, 1, 1, sha256Hex(text)), null, 2) + '\n'
     mkdirSync(join(dir, '.pace'))
@@ -284,7 +292,8 @@ describe('a step for the fleet that comes back, on the Node host', () => {
     for (const a of [['init', '-q', '-b', 'trunk'], ['commit', '-q', '--allow-empty', '-m', 'x']]) execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.co', ...a], { cwd: dir, stdio: 'ignore' })
     const tree = join(realpathSync(scratch()), 'tree')
     execFileSync('git', ['worktree', 'add', '-q', '-b', 'feat', tree], { cwd: dir })
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [x] **Read the feed.**\n- [ ] **Draw the band.**\n- [ ] **Ship it.**\n')
+    const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['Read the feed.', 'Draw the band.', 'Ship it.'] })
+    const done = ['read-the-feed']
     plan.steps[1]!.agent = { where: 'fleet', use: 'impl', type: null, model: null, effort: null, host: null } as never
     plan.steps[1]!.verify = 'tests'
     plan.checks.push({ id: 'tests', command: { argv: ['node', '-e', 'process.exit(require("fs").existsSync("marker.txt") ? 0 : 3)'] }, cwd: null, timeoutMinutes: 1, env: [], pass: { exit: 0, contains: null }, gate: 'step', when: 'manual', retries: 0 } as never)

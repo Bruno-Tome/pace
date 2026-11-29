@@ -4,15 +4,18 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planOf } from '../testing/planfixture.ts'
 import { applyPatch } from '../core/plan/planpatch.ts'
 import { patchPlan, planState, runFileOf, type PlanIO } from '../core/plan/planread.ts'
 import { readRunFile, reseedRun } from '../core/plan/runfile.ts'
 import type { PlanPatch } from '../core/run/tools.ts'
 
 const AT = Date.UTC(2026, 10, 24, 12)
+/** A Markdown plan, which a patch refuses with a word that says so */
 const MD = '# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [x] **One.**\n- [ ] **Two.**\n- [ ] **Three.**\n- [ ] **Four.**\n'
-const { plan, done } = convertMarkdown(MD)
+const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['One.', 'Two.', 'Three.', 'Four.'] })
+const done = ['one']
 const TEXT = planText(plan)
 const run = seedRun(plan, done, AT, 3, sha256Hex(TEXT))
 const WHY = 'the plan was missing a step'

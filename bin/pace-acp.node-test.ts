@@ -8,7 +8,8 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { feedOf } from '../core/pacing/host.ts'
-import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planFiles, planOf, type PlanSpec } from '../testing/planfixture.ts'
 import { readRunFile } from '../core/plan/runfile.ts'
 import { sealed } from '../core/plan/seal.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
@@ -20,6 +21,12 @@ import { callBoard } from '../adapters/board-port.ts'
 import { readBoardStore, updateBoard } from '../adapters/board-store.ts'
 import { board as boards } from '../core/api.ts'
 import { fleetWith, waitingSpawn } from '../testing/spawn-waiting.ts'
+
+/** A folder's plan file and its run file, built by the plan fixture */
+function putPlan(dir: string, spec: PlanSpec): void {
+  mkdirSync(join(dir, '.pace'), { recursive: true })
+  for (const [name, text] of Object.entries(planFiles(spec))) writeFileSync(join(dir, name), text)
+}
 
 const BIN = join(import.meta.dirname, 'pace-acp.ts')
 
@@ -142,14 +149,14 @@ describe('pace between an ACP client and an agent', () => {
 
   test('/pace ultra on a plan with a goal starts the run; the agent gets the protocol and the plan', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
-    writeFileSync(join(dir, 'PLAN.md'), '## Goal\nShip it.\nDone when:\n- ok\nCheck: `true`\n## Steps\n- [ ] one\n- [ ] two\n')
+    putPlan(dir, { mode: 'ultra', goal: 'Ship it.', doneWhen: ['ok'], check: 'true', run: { maxTurns: 10 }, steps: ['one', 'two'] })
     const start = [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }]
-    const got = await session(dir, ['--host', 'antigravity', '--provider', 'antigravity'], [...start, ask(3, '/pace ultra plan.md 10')], 800, { FAKE_OPTIONS: '1' })
+    const got = await session(dir, ['--host', 'antigravity', '--provider', 'antigravity'], [...start, ask(3, '/pace ultra .pace/plan.json 10')], 800, { FAKE_OPTIONS: '1' })
     const said = got.find(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').params.update.content.text
-    expect(said).toBe('Ultra pace on: PLAN.md (Check: true)')
+    expect(said).toBe('Ultra pace on: .pace/plan.json (Check: true)')
     const log = readFileSync(join(dir, 'agent.log'), 'utf8')
     expect(log).toContain('# Ultra pace (pace)')
-    expect(log).toContain('PLAN.md')
+    expect(log).toContain('.pace/plan.json')
   })
 
   test('says ultra pace needs a plan with a goal, and starts nothing', async () => {
@@ -162,14 +169,14 @@ describe('pace between an ACP client and an agent', () => {
 
   test('/pace auto refuses a plan that is not there, resolves one by its name on disk, and sends the protocol with the first prompt', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
-    writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
+    putPlan(dir, { steps: ['one', 'two'] })
     const start = [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }]
     const text = (got: any[]) => got.find(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').params.update.content.text
-    const missing = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...start, ask(3, '/pace auto ROADMAP')])
-    expect(text(missing)).toContain('ROADMAP')
+    const missing = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...start, ask(3, '/pace auto .pace/missing.json')])
+    expect(text(missing)).toContain('.pace/missing.json')
     expect(readFileSync(join(dir, 'agent.log'), 'utf8')).not.toContain('session/prompt')
-    const ok = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...start, ask(3, '/pace auto plan.md')])
-    expect(text(ok)).toBe('Auto mode on: PLAN.md')
+    const ok = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...start, ask(3, '/pace auto .pace/plan.json')])
+    expect(text(ok)).toBe('Auto mode on: .pace/plan.json')
     const log = readFileSync(join(dir, 'agent.log'), 'utf8')
     expect(log).toContain('# Auto mode (pace)')
     expect(log).toContain('pace_step_done')
@@ -177,8 +184,8 @@ describe('pace between an ACP client and an agent', () => {
 
   test('a turn that ends with no pace call is nudged once, through the run', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
-    writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
-    await session(dir, ['--host', 'codex', '--provider', 'codex'], [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }, ask(3, '/pace auto PLAN.md')], 1500)
+    putPlan(dir, { steps: ['one', 'two'] })
+    await session(dir, ['--host', 'codex', '--provider', 'codex'], [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }, ask(3, '/pace auto .pace/plan.json')], 1500)
     const prompts = readFileSync(join(dir, 'agent.log'), 'utf8').split('\n').filter(l => l.startsWith('session/prompt'))
     expect(prompts.length).toBe(2)
     expect(prompts[1]).toContain('Say what you did with a pace tool')
@@ -186,7 +193,7 @@ describe('pace between an ACP client and an agent', () => {
 
   test('every session is given pace\'s tools as an MCP server, and a call on it ticks the plan through the run', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
-    writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
+    putPlan(dir, { steps: ['one', 'two'] })
     const child = spawn(process.execPath, [BIN, '--host', 'codex', '--provider', 'codex', '--', process.execPath, fakeAgent(dir)], { env: { ...process.env, HOME: dir } })
     let out = ''
     child.stdout.on('data', d => { out += d })
@@ -198,7 +205,7 @@ describe('pace between an ACP client and an agent', () => {
     const pace = servers.find((s: any) => s.name === 'pace')
     expect(pace.command).toBe(process.execPath)
     const env = Object.fromEntries(pace.env.map((e: any) => [e.name, e.value]))
-    send(ask(3, '/pace auto PLAN.md'))
+    send(ask(3, '/pace auto .pace/plan.json'))
     await until(() => out.includes('"id":3,'))
     // The agent's own call: the server, as the agent starts it
     const mcp = spawn(process.execPath, pace.args, { env: { ...process.env, ...env } })
@@ -207,14 +214,16 @@ describe('pace between an ACP client and an agent', () => {
     mcp.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'pace_step_done', arguments: { step: 1, evidence: 'did it' } } }) + '\n')
     await until(() => reply.includes('"id":9,'))
     expect(reply).toContain('Ticked step 1')
-    await until(() => readFileSync(join(dir, 'PLAN.md'), 'utf8').includes('[x] one'))
-    expect(readFileSync(join(dir, 'PLAN.md'), 'utf8')).toContain('- [x] one')
+    const ticked = () => JSON.parse(readFileSync(join(dir, '.pace/run.json'), 'utf8')).steps.one.state === 'done'
+    await until(ticked)
+    expect(ticked()).toBe(true)
     mcp.kill(); child.stdin.end(); child.kill()
   })
 
   test('on a plan file a call on the tools ticks into run.json (its rev up) and plan.json is not written; a refused run file is said and not written over', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['Read the feed.', 'Draw the band.'] })
+    const done: string[] = []
     const text = planText(plan)
     mkdirSync(join(dir, '.pace'))
     writeFileSync(join(dir, '.pace/plan.json'), text)
@@ -267,17 +276,17 @@ describe('pace between an ACP client and an agent', () => {
 
   test('burst and ignore are refused with no run, a run is stopped by off, and status says where it is', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
-    writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
+    putPlan(dir, { steps: ['one', 'two'] })
     const start = [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }]
     // The fake agent's own reply to a prompt of pace's is 'ok'
     const said = (got: any[]) => got.filter(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').map(m => m.params.update.content.text).filter((t: string) => t !== 'ok')
     const none = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...start, ask(3, '/pace auto burst'), ask(4, '/pace auto ignore fable')], 300)
     expect(said(none).every(t => t.includes('not running'))).toBe(true)
-    const run = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...start, ask(3, '/pace auto PLAN.md'), ask(4, '/pace status'), ask(5, '/pace auto off'), ask(6, '/pace status')], 300)
+    const run = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...start, ask(3, '/pace auto .pace/plan.json'), ask(4, '/pace status'), ask(5, '/pace auto off'), ask(6, '/pace status')], 300)
     const t = said(run)
-    expect(t[0]).toBe('Auto mode on: PLAN.md')
+    expect(t[0]).toBe('Auto mode on: .pace/plan.json')
     expect(t[1]).toContain('Auto mode')
-    expect(t[1]).toContain('PLAN.md')
+    expect(t[1]).toContain('.pace/plan.json')
     expect(t.includes('Auto mode off')).toBe(true)
     expect(t.at(-1)).toContain('No run under way')
   })
@@ -301,7 +310,7 @@ describe('a plan file in ACP, past its first read', () => {
   /** The proxy on a plan file (two steps) whose run file has its own count of ticks; the pace tools' server is started as the agent would, and a call on it answered */
   async function planRun(ticks: number, agentEnv: (dir: string, text: string) => Record<string, string> = () => ({}), own = false, fleetStep: boolean | 'first' = false, checked = false) {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
-    const { plan } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['Read the feed.', 'Draw the band.'] })
     // The models the agent behind the proxy offers are its own ids, which a plan may name
     if (own) plan.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
     // The second step is the fleet's, in a repository whose home has a fleet with the template it names

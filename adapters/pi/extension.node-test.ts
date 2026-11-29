@@ -13,7 +13,8 @@ import { logFile } from '../../core/history/log.ts'
 import { fakeTmux } from '../../testing/fake-tmux.ts'
 import { shellWords } from '../../testing/shell.ts'
 import { sha256Hex } from '../../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../../core/plan/planconvert.ts'
+import { planText, seedRun } from '../../core/plan/planconvert.ts'
+import { planFiles, planOf } from '../../testing/planfixture.ts'
 import { readRunFile } from '../../core/plan/runfile.ts'
 import { sealed } from '../../core/plan/seal.ts'
 import { board, boardCallOf, type BoardToolCall } from '../../core/api.ts'
@@ -343,7 +344,7 @@ describe('the pi extension', () => {
 
   test('/pace plan in tmux runs as written when the home holds a quote or a space: the path of the plan feed is one argument', async () => {
     const dir = home(true, "pace it's pi ")
-    writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n')
+    putPlan(dir, { steps: ['one'] })
     const tmux = fakeTmux()
     Object.assign(process.env, tmux.env, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%9' })
     try {
@@ -351,7 +352,7 @@ describe('the pi extension', () => {
       extension(pi)
       await fire('session_start', { reason: 'startup' })
       await fire('input', { source: 'interactive' })
-      await pace('plan PLAN.md')
+      await pace('plan .pace/plan.json')
       const words = shellWords(tmux.calls().find(c => c[0] === 'split-window')!.at(-1)!)
       expect(words.length).toBe(3)
       expect(words[1]!.endsWith('bin/plan-viewer.ts')).toBe(true)
@@ -421,13 +422,19 @@ describe('the pi extension', () => {
   })
 })
 
+/** A plan file in a folder (.pace/plan.json and its run file), `done` of its steps ticked */
+function putPlan(dir: string, spec: Parameters<typeof planFiles>[0], done: string[] = []): void {
+  mkdirSync(join(dir, '.pace'), { recursive: true })
+  for (const [p, text] of Object.entries(planFiles(spec, done))) writeFileSync(join(dir, p), text)
+}
+
 /** A folder with a plan in it, which is where pi runs */
-function work(plan = '- [ ] one\n- [ ] two\n'): string {
+function work(plan: Parameters<typeof putPlan>[1] = { steps: ['one', 'two'] }): string {
   const dir = mkdtempSync(join(tmpdir(), 'pace-work-'))
-  writeFileSync(join(dir, 'PLAN.md'), plan)
+  putPlan(dir, plan)
   return dir
 }
-const GOAL = '## Goal\nShip it.\nDone when:\n- ok\nCheck: `true`\n## Steps\n- [ ] one\n- [ ] two\n'
+const GOAL = { goal: 'Ship it.', doneWhen: ['ok'], check: 'true', mode: 'ultra' as const, steps: ['one', 'two'] }
 /** The message a promise rejects with, or '' when it does not */
 const failure = (p: Promise<unknown>): Promise<string> => p.then(() => '', e => String(e instanceof Error ? e.message : e))
 /** Waits until what a test expects is there, up to a second */
@@ -440,11 +447,11 @@ describe('auto mode in pi', () => {
     const cwd = work()
     const { pi, fire, drawn, pace } = fakePi({ cwd })
     extension(pi)
-    await pace('auto plan.md')
+    await pace('auto .pace/plan.json')
     expect(drawn.sent.length).toBe(1)
-    expect(drawn.sent[0]).toContain('PLAN.md')
-    expect(drawn.notes).toContain('Auto mode on: PLAN.md')
-    expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: 'PLAN.md', max: 40, run: { phase: 'running' } })
+    expect(drawn.sent[0]).toContain('.pace/plan.json')
+    expect(drawn.notes).toContain('Auto mode on: .pace/plan.json')
+    expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: '.pace/plan.json', max: 40, run: { phase: 'running' } })
     const r = (await fire('before_agent_start', { systemPrompt: 'You are pi.' })) as { systemPrompt: string }
     expect(r.systemPrompt).toContain('You are pi.')
     expect(r.systemPrompt).toContain('# Auto mode (pace)')
@@ -467,12 +474,12 @@ describe('auto mode in pi', () => {
     const dir = home()
     const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
-    await pace('auto PLAN.md')
+    await pace('auto .pace/plan.json')
     await settle(fire, reply({ text: 'Ticked step 1.\nPACE: NEXT' }))
-    expect(drawn.sent.at(-1)).toBe('Continue with the next unfinished step of PLAN.md.')
+    expect(drawn.sent.at(-1)).toBe('Continue with the next unfinished step of .pace/plan.json. The plan\'s git policy: commit after each step, never push.')
     expect(feedIn(dir).snapshot.auto).toMatchObject({ turns: 2 })
     await settle(fire, reply({ text: 'PACE: DONE' }))
-    expect(drawn.notes.some(n => n.includes('Plan done: PLAN.md'))).toBe(true)
+    expect(drawn.notes.some(n => n.includes('Plan done: .pace/plan.json'))).toBe(true)
     expect(feedIn(dir).snapshot.auto ?? null).toBeNull()
     expect(drawn.sent.length).toBe(2)
     await fire('session_shutdown', { reason: 'quit' })
@@ -482,7 +489,7 @@ describe('auto mode in pi', () => {
     home()
     const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
-    await pace('auto PLAN.md')
+    await pace('auto .pace/plan.json')
     await settle(fire, reply({ text: 'Thought about it.' }))
     expect(drawn.sent.at(-1)).toContain('Say what you did with a pace tool')
     const n = drawn.sent.length
@@ -499,11 +506,11 @@ describe('auto mode in pi', () => {
     expect([...tools.keys()]).toEqual(['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal', 'pace_check', 'pace_say', 'pace_inbox', 'pace_delegate', 'pace_claim', 'pace_report', 'pace_board', 'pace_spawn'])
     for (const t of tools.values()) expect(t.description.length).toBeGreaterThan(80)
     expect(await failure(tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'x' }))).toContain('No pace run is on')
-    await pace('auto PLAN.md')
+    await pace('auto .pace/plan.json')
     await fire('input', { source: 'extension' })
     const r = await tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'did it' })
     expect(r.content[0]!.text).toContain('Ticked step 1')
-    expect(readFileSync(join(cwd, 'PLAN.md'), 'utf8')).toContain('- [x] one')
+    expect(JSON.parse(readFileSync(join(cwd, '.pace/run.json'), 'utf8')).steps.one.state).toBe('done')
     expect(await failure(tools.get('pace_step_done')!.execute('2', { step: 1 }))).toContain('evidence is required')
     // The machine's own refusal is an error too, and changes nothing
     expect(await failure(tools.get('pace_step_done')!.execute('3', { step: 9, evidence: 'x' }))).toContain('no step 9')
@@ -533,11 +540,11 @@ describe('auto mode in pi', () => {
     home()
     const { pi, fire, drawn, pace, tools } = fakePi({ cwd: work() })
     extension(pi)
-    await pace('auto PLAN.md')
+    await pace('auto .pace/plan.json')
     await fire('input', { source: 'extension' })
     await tools.get('pace_step_done')!.execute('1', { step: 1, evidence: 'ok' })
     await settle(fire, reply({ text: 'Done with one.' }))
-    expect(drawn.sent.at(-1)).toBe('Continue with the next unfinished step of PLAN.md.')
+    expect(drawn.sent.at(-1)).toBe('Continue with the next unfinished step of .pace/plan.json. The plan\'s git policy: commit after each step, never push.')
     await fire('session_shutdown', { reason: 'quit' })
   })
 
@@ -545,13 +552,13 @@ describe('auto mode in pi', () => {
     const dir = home()
     const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
-    await pace('auto PLAN.md')
+    await pace('auto .pace/plan.json')
     await settle(fire, reply({ aborted: true }))
     expect(feedIn(dir).snapshot.auto).toMatchObject({ paused: true })
     await pace('auto resume')
-    expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: 'PLAN.md' })
+    expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: '.pace/plan.json' })
     expect(feedIn(dir).snapshot.auto!.paused).toBeUndefined()
-    expect(drawn.sent.at(-1)).toBe('Continue with the next unfinished step of PLAN.md.')
+    expect(drawn.sent.at(-1)).toBe('Continue with the next unfinished step of .pace/plan.json. The plan\'s git policy: commit after each step, never push.')
     await fire('session_shutdown', { reason: 'quit' })
   })
 
@@ -560,9 +567,9 @@ describe('auto mode in pi', () => {
     const { pi, fire, drawn, pace } = fakePi({ cwd: work(GOAL) })
     extension(pi)
     await fire('session_start', { reason: 'startup' })
-    await pace('ultra PLAN.md 10')
-    expect(drawn.notes).toContain('Ultra pace on: PLAN.md (Check: true)')
-    expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: 'PLAN.md', max: 10, ultra: { phase: 'plan' } })
+    await pace('ultra .pace/plan.json 10')
+    expect(drawn.notes.some(n => n.startsWith('Ultra pace on: .pace/plan.json (Check: true)'))).toBe(true)
+    expect(feedIn(dir).snapshot.auto).toMatchObject({ plan: '.pace/plan.json', max: 10, ultra: { phase: 'plan' } })
     expect(drawn.sent.length).toBe(1)
     const r = (await fire('before_agent_start', { systemPrompt: 'You are pi.' })) as { systemPrompt: string }
     expect(r.systemPrompt).toContain('# Ultra pace (pace)')
@@ -571,7 +578,10 @@ describe('auto mode in pi', () => {
 
   test('/pace ultra on a plan with no goal says what it needs', async () => {
     home()
-    const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
+    // A Markdown plan: only it can lack a goal
+    const cwd = mkdtempSync(join(tmpdir(), 'pace-work-'))
+    writeFileSync(join(cwd, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
+    const { pi, fire, drawn, pace } = fakePi({ cwd })
     extension(pi)
     await pace('ultra PLAN.md')
     expect(drawn.notes.at(-1)).toContain('## Goal')
@@ -585,7 +595,7 @@ describe('auto mode in pi', () => {
     extension(pi)
     await pace('auto burst')
     expect(drawn.notes.at(-1)).toContain('not running')
-    await pace('auto PLAN.md')
+    await pace('auto .pace/plan.json')
     await pace('auto burst')
     expect(drawn.notes.at(-1)).toContain('Burst on')
     await fire('session_shutdown', { reason: 'quit' })
@@ -597,7 +607,7 @@ describe('auto mode in pi', () => {
     writeFileSync(path, readFileSync(path, 'utf8').replace('"percent":40', '"percent":100'))
     const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
-    await pace('auto PLAN.md')
+    await pace('auto .pace/plan.json')
     await settle(fire, reply({ text: 'PACE: NEXT' }))
     expect(drawn.sent.length).toBe(1)
     expect(drawn.notes.some(n => n.includes('Auto mode holding until'))).toBe(true)
@@ -615,7 +625,7 @@ describe('auto mode in pi', () => {
     writeFileSync(path, JSON.stringify(codex))
     const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
-    await pace('auto PLAN.md')
+    await pace('auto .pace/plan.json')
     await pace('auto ignore gpt')
     expect(feedIn(dir).snapshot.auto).toMatchObject({ ignore: ['gpt'] })
     expect(drawn.notes.at(-1)).toBe('The run ignores the gpt week: auto mode and ultra pace decide without it. /pace auto ignore gpt off puts it back')
@@ -636,9 +646,9 @@ describe('auto mode in pi', () => {
     extension(pi)
     await pace('status')
     expect(drawn.notes.at(-1)).toContain('No run under way. /pace auto [plan file] [turns] starts auto mode')
-    await pace('auto PLAN.md')
+    await pace('auto .pace/plan.json')
     await pace('status')
-    expect(drawn.notes.at(-1)).toContain('Auto mode ▶ PLAN.md')
+    expect(drawn.notes.at(-1)).toContain('Auto mode ▶ .pace/plan.json')
     expect(drawn.sent.length).toBe(1)
     await fire('session_shutdown', { reason: 'quit' })
   })
@@ -647,7 +657,7 @@ describe('auto mode in pi', () => {
     const dir = home()
     const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
-    await pace('auto PLAN.md')
+    await pace('auto .pace/plan.json')
     await pace('auto off')
     expect(feedIn(dir).snapshot.auto ?? null).toBeNull()
     expect(drawn.notes.at(-1)).toBe('Auto mode off')
@@ -658,10 +668,10 @@ describe('auto mode in pi', () => {
 describe('the plan\'s timeline in pi', () => {
   test('/pace plan draws the plan\'s steps over pi', async () => {
     const dir = home()
-    writeFileSync(join(dir, 'PLAN.md'), '# Plan\n\n- [x] Read the feed\n- [ ] Draw the band\n')
+    putPlan(dir, { steps: ['Read the feed', 'Draw the band'] }, ['read-the-feed'])
     const { pi, fire, drawn, pace } = fakePi({ cwd: dir })
     extension(pi)
-    await pace('plan PLAN.md')
+    await pace('plan .pace/plan.json')
     const text = drawn.overlay!.join('\n').replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
     expect(text).toContain('Read the feed')
     expect(text).toContain('Draw the band')
@@ -683,10 +693,10 @@ describe('the plan\'s timeline in pi', () => {
 /** A folder with a plan file and its run file */
 function planFolder() {
   const cwd = mkdtempSync(join(tmpdir(), 'pace-planfile-'))
-  const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+  const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['One.', 'Two.'] }), done: string[] = []
   const mine = plan
   const text = planText(mine)
-  mkdirSync(join(cwd, '.pace'))
+  mkdirSync(join(cwd, '.pace'), { recursive: true })
   writeFileSync(join(cwd, '.pace/plan.json'), text)
   writeFileSync(join(cwd, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
   return { cwd, text, plan: mine }
@@ -696,11 +706,11 @@ describe('a plan file whose models are pi\'s own ids, in pi', () => {
   /** A folder with a plan file whose run names the models pi offers, and its run file */
   function ownFolder() {
     const cwd = mkdtempSync(join(tmpdir(), 'pace-planfile-own-'))
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['One.', 'Two.'] }), done: string[] = []
     const own = structuredClone(plan)
     own.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
     const text = planText(own)
-    mkdirSync(join(cwd, '.pace'))
+    mkdirSync(join(cwd, '.pace'), { recursive: true })
     writeFileSync(join(cwd, '.pace/plan.json'), text)
     writeFileSync(join(cwd, '.pace/run.json'), JSON.stringify(seedRun(own, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
     return { cwd, plan: own }
@@ -897,7 +907,10 @@ describe('a plan file guarded in pi', () => {
     await settle(a.fire, reply({ aborted: true }))
     expect(await a.fire('tool_call', { toolName: 'write', input: { path: PLAN } })).toBeUndefined()
     await a.fire('session_shutdown', { reason: 'quit' })
-    const md = fakePi({ cwd: work() })
+    // A Markdown plan, which the guard is not for
+    const mdDir = mkdtempSync(join(tmpdir(), 'pace-work-'))
+    writeFileSync(join(mdDir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
+    const md = fakePi({ cwd: mdDir })
     extension(md.pi)
     await md.pace('auto PLAN.md')
     expect(await md.fire('tool_call', { toolName: 'write', input: { path: 'PLAN.md' } })).toBeUndefined()
@@ -998,7 +1011,7 @@ describe('the board wakes pi', () => {
     const root = repoWork()
     const { pi, fire, drawn, pace, tools } = fakePi({ cwd: root })
     extension(pi)
-    await pace('auto PLAN.md')
+    await pace('auto .pace/plan.json')
     await fire('input', { source: 'extension' })
     await tools.get('pace_say')!.execute('1', { to: 'all', body: 'register me' })
     await tools.get('pace_wait')!.execute('2', { items: [{ kind: 'message', max: 600 }] })
@@ -1143,11 +1156,11 @@ describe('a plan step that goes to the fleet, in pi', () => {
     const h = home()
     fleetWith(h, 8)
     const root = repoWork()
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['One.', 'Two.'] }), done: string[] = []
     const mine = structuredClone(plan)
     mine.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
     const text = planText(mine)
-    mkdirSync(join(root, '.pace'))
+    mkdirSync(join(root, '.pace'), { recursive: true })
     writeFileSync(join(root, '.pace/plan.json'), text)
     writeFileSync(join(root, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
     const { pi, fire, pace, tools } = fakePi({ cwd: root })
@@ -1168,11 +1181,11 @@ describe('a plan step that goes to the fleet, in pi', () => {
     const h = home()
     fleetWith(h, 8)
     const root = repoWork()
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['One.', 'Two.'] }), done: string[] = []
     const mine = structuredClone(plan)
     mine.steps[0]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
     const text = planText(mine)
-    mkdirSync(join(root, '.pace'))
+    mkdirSync(join(root, '.pace'), { recursive: true })
     writeFileSync(join(root, '.pace/plan.json'), text)
     writeFileSync(join(root, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
     const { pi, fire, pace } = fakePi({ cwd: root })
@@ -1194,13 +1207,13 @@ describe('a plan step that goes to the fleet, in pi', () => {
     const tree = join(mkdtempSync(join(tmpdir(), 'pace-tree-')), 'tree')
     execFileSync('git', ['worktree', 'add', '-q', '-b', 'feat', tree], { cwd: root })
     writeFileSync(join(tree, 'marker.txt'), 'x')
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n- [ ] **Three.**\n')
+    const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['One.', 'Two.', 'Three.'] }), done: string[] = []
     const mine = structuredClone(plan)
     mine.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
     mine.steps[1]!.verify = 'tests'
     mine.checks.push({ id: 'tests', command: { shell: 'test -f marker.txt' }, cwd: null, timeoutMinutes: 1, env: [], pass: { exit: 0, contains: null }, gate: 'step', when: 'manual', retries: 0 } as never)
     const text = planText(mine)
-    mkdirSync(join(root, '.pace'))
+    mkdirSync(join(root, '.pace'), { recursive: true })
     writeFileSync(join(root, '.pace/plan.json'), text)
     writeFileSync(join(root, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
     const { pi, fire, pace, tools } = fakePi({ cwd: root })

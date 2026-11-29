@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { planFiles } from '../../testing/planfixture.ts'
 import { textOf, world } from './world.ts'
 
 const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'desktop', isInteractive: true } as any)
@@ -55,13 +56,13 @@ test('auto… in the desktop split picks a plan from a list, or a typed path, to
 test('a path typed in the desktop split starts the run on that file', async ($, on) => {
   const { files, opens } = world(on)
   // Ultra pace works toward the plan's goal, checked by its command
-  files['/tmp/PLAN.md'] = '## Goal\nShip it.\nDone when:\n- it ships\nCheck: `true`\n## Steps\n- [ ] One\n'
+  for (const [p, text] of Object.entries(planFiles({ goal: 'Ship it.', doneWhen: ['it ships'], check: 'true', mode: 'ultra', steps: ['One'] }))) files['/tmp/' + p] = text
   await start($)
   await pace($, '')
   const pane: any = await paneOn($)
   await pane.press({ key: 'pace-u' })
   expect(textOf(await pane.drawn())).toContain('Start ultra pace on')
-  await pane.input({ key: 'pace-path', text: 'PLAN.md' })
+  await pane.input({ key: 'pace-path', text: '.pace/plan.json' })
   expect(opens.map(o => o.id)).toContain('pace-auto')
 })
 

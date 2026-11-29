@@ -3,7 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import { sha256Hex } from '../../core/pacing/account.ts'
 import { emptyBoard } from '../../core/fleet/board.ts'
 import { lineCheck } from '../../core/checks.ts'
-import { convertMarkdown, planText, seedRun } from '../../core/plan/planconvert.ts'
+import { planText, seedRun } from '../../core/plan/planconvert.ts'
+import { planOf } from '../../testing/planfixture.ts'
 import { sealed } from '../../core/plan/seal.ts'
 import { NOW, textOf, world } from './world.ts'
 
@@ -16,11 +17,11 @@ const call = ($: any, name: string, input: object = {}) => $.tool.call({ tool: `
 const mountOnboarding = ($: any) => $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'Pane', requestId: 'pace-auto', props: { bodyColumns: 80 } as any } as any)
 const runOf = (w: ReturnType<typeof world>) => (w.stored['session:session-a'] as any)?.auto
 
-const MD = [
-  '## Goal', 'pace ships 1.0 with CI green.', 'Done when:', '- CI runs on every push', 'Check: sh scripts/check.sh', 'Check timeout: 20m', 'Reviewers: code-reviewer',
-  '## Steps', '- [ ] **Write the ADR.** No code.', '- [ ] **Add the test.**', '- [ ] **Bump the version.**',
-].join('\n')
-const { plan } = convertMarkdown(MD)
+const plan = planOf({
+  title: 'Plan', mode: 'ultra', run: { maxTurns: 80 },
+  goal: 'pace ships 1.0 with CI green.', doneWhen: ['CI runs on every push'], check: 'sh scripts/check.sh', checkTimeout: 20, reviewers: ['code-reviewer'],
+  steps: [{ title: 'Write the ADR.', detail: 'No code.' }, 'Add the test.', 'Bump the version.'],
+})
 const PLAN_TEXT = planText(plan)
 const ids = plan.steps.map(s => s.id)
 const runText = (done: string[], text = PLAN_TEXT) => JSON.stringify(seedRun(plan, done, 1, 1, sha256Hex(text)), null, 2) + '\n'

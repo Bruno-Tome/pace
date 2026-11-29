@@ -13,6 +13,7 @@ import { idle } from '../core/run.ts'
 import { feedFile, type PaceFeed } from '../core/pacing/host.ts'
 import { updateBoard } from './board-store.ts'
 import { FleetReader, REAL, type FleetDeps } from './fleet.ts'
+import { planFiles } from '../testing/planfixture.ts'
 
 const MIN = 60_000
 /** Ten seconds into a minute, so a test that moves the clock a few seconds stays in it */
@@ -227,13 +228,21 @@ describe('the fleet looks at the machine for the boards it reads', () => {
 })
 
 describe('the run of a feed that carries one in its snapshot', () => {
-  const runState = { ...idle(), plan: 'PLAN.md', phase: 'running' as const, turns: 1, max: 9 }
+  const runState = { ...idle(), plan: '.pace/plan.json', phase: 'running' as const, turns: 1, max: 9 }
 
   test('is read from its plan, once the plan has been read: the steps done of all and the step now; a feed that already says it keeps what it says', async () => {
     const w = world()
     const dir = mkdtempSync(join(tmpdir(), 'pace-fleet-plan-'))
-    writeFileSync(join(dir, 'PLAN.md'), '# Plan\n\n- [x] **First.**\n- [ ] **Second.**\n- [ ] **Third.**\n')
-    const auto = { plan: 'PLAN.md', turns: 1, max: 9, run: runState } as never
+    const steps = ['First.', 'Second.', 'Third.']
+    const putPlan = (done: string[], at?: Date) => {
+      mkdirSync(join(dir, '.pace'), { recursive: true })
+      for (const [p, text] of Object.entries(planFiles({ steps }, done))) {
+        writeFileSync(join(dir, p), text)
+        if (at) utimesSync(join(dir, p), at, at)
+      }
+    }
+    putPlan(['first'])
+    const auto = { plan: '.pace/plan.json', turns: 1, max: 9, run: runState } as never
     const base = feed('a', { cwd: dir })
     w.paceFeed({ ...base, snapshot: { ...base.snapshot, auto } })
     const same = feed('b', { cwd: dir, terminal: '%2', run: { plan: 'X.md', phase: 'done', done: 1, total: 1 } })
@@ -244,14 +253,13 @@ describe('the run of a feed that carries one in its snapshot', () => {
     await reader.ready()
     const second = reader.read(NOW + 1000)
     const byId = (i: typeof second) => Object.fromEntries(i.pace.map(f => [f.session, f.run]))
-    expect(byId(second)).toEqual({ a: { plan: 'PLAN.md', phase: 'running', done: 1, total: 3, step: 'Second.' }, b: { plan: 'X.md', phase: 'done', done: 1, total: 1 } })
+    expect(byId(second)).toEqual({ a: { plan: '.pace/plan.json', phase: 'running', done: 1, total: 3, step: 'Second.' }, b: { plan: 'X.md', phase: 'done', done: 1, total: 1 } })
     expect(second.key).not.toBe(first.key)
     // the plan ticked: the next read says so
-    writeFileSync(join(dir, 'PLAN.md'), '# Plan\n\n- [x] **First.**\n- [x] **Second.**\n- [ ] **Third.**\n')
-    utimesSync(join(dir, 'PLAN.md'), new Date(NOW + 5000), new Date(NOW + 5000))
+    putPlan(['first', 'second'], new Date(NOW + 5000))
     reader.read(NOW + 5000)
     await reader.ready()
-    expect(byId(reader.read(NOW + 6000)).a).toEqual({ plan: 'PLAN.md', phase: 'running', done: 2, total: 3, step: 'Third.' })
+    expect(byId(reader.read(NOW + 6000)).a).toEqual({ plan: '.pace/plan.json', phase: 'running', done: 2, total: 3, step: 'Third.' })
   })
 })
 

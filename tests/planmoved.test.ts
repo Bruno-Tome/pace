@@ -5,7 +5,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planOf as planFixture } from '../testing/planfixture.ts'
 import { readPlan } from '../core/plan/planfile.ts'
 import { planMoved, planState, runFileOf, tickPlan, type PlanIO } from '../core/plan/planread.ts'
 import { idle } from '../core/run.ts'
@@ -13,8 +14,8 @@ import { readRunFile } from '../core/plan/runfile.ts'
 import { keepRun, recallRun } from '../core/run/runstore.ts'
 
 const AT = Date.UTC(2026, 10, 24, 12)
-const MD = '# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [x] **One.**\n- [ ] **Two.**\n- [ ] **Three.**\n- [ ] **Four.**\n'
-const { plan, done } = convertMarkdown(MD)
+const plan = planFixture({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['One.', 'Two.', 'Three.', 'Four.'] })
+const done = ['one']
 const TEXT = planText(plan)
 const PLAN_PATH = '.pace/plan.json'
 const RUN_PATH = runFileOf(PLAN_PATH)

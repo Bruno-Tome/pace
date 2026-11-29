@@ -8,11 +8,13 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { live } from '../testing/live.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planOf } from '../testing/planfixture.ts'
 
 const ROOT = join(import.meta.dirname, '..')
+/** The same plan as Markdown, which the sidebar still reads where a feed names one */
 const MARKDOWN = '# Contract\n\n## Goal\nship\n\nDone when:\n- shipped\n\nCheck: npm test\n\n## Steps\n- [x] **Read the feed.**\n- [ ] **Draw the band.**\n- [ ] **Ship it.**\n'
-const { plan } = convertMarkdown(MARKDOWN)
+const plan = planOf({ title: 'Contract', goal: 'ship', doneWhen: ['shipped'], check: 'npm test', steps: ['Read the feed.', 'Draw the band.', 'Ship it.'] })
 const PLAN_TEXT = planText(plan)
 const run = (ids: string[], rev: number) => JSON.stringify(seedRun(plan, ids, 1, rev, sha256Hex(PLAN_TEXT)), null, 2) + '\n'
 

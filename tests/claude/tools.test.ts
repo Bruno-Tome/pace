@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { autoOfRun, idle, step, type RunEvent } from '../../core/api.ts'
+import { planFiles } from '../../testing/planfixture.ts'
 import { NOW, world } from './world.ts'
 
 const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
@@ -10,14 +11,18 @@ const call = ($: any, name: string, input: object = {}, more: object = {}) => $.
 const NAMES = ['pace_step_done', 'pace_replan', 'pace_room', 'pace_wait', 'pace_block', 'pace_goal', 'pace_check']
 // The board's seven, registered after the seven (tests/claude/boardtools.test.ts)
 const BOARD_NAMES = ['pace_say', 'pace_inbox', 'pace_delegate', 'pace_claim', 'pace_report', 'pace_board', 'pace_spawn']
-const PLAN = '- [x] one\n- [ ] two\n- [ ] three'
+const SPEC = { steps: ['one', 'two', 'three'] }
+const PLAN_FILE = '/tmp/.pace/plan.json'
+const putPlan = (w: ReturnType<typeof world>, ...spec: Parameters<typeof planFiles>) => { for (const [p, text] of Object.entries(planFiles(...spec))) w.files['/tmp/' + p] = text }
+/** The ids of the steps the run file says are done */
+const doneIn = (w: ReturnType<typeof world>): string[] => Object.entries(JSON.parse(w.files['/tmp/.pace/run.json']!).steps as Record<string, { state: string }>).filter(([, s]) => s.state === 'done').map(([id]) => id)
 
-/** A run started on /tmp/ROADMAP.md, its first prompt out */
-async function running($: any, w: ReturnType<typeof world>) {
+/** A run started on the plan file in /tmp, its first prompt out */
+async function running($: any, w: ReturnType<typeof world>, plan = '.pace/plan.json') {
   w.stored.prefs = { band: true, line: true, onboarded: true }
-  w.files['/tmp/ROADMAP.md'] = PLAN
+  if (plan === '.pace/plan.json') putPlan(w, SPEC, ['one'])
   await start($)
-  await pace($, 'auto ROADMAP.md')
+  await pace($, 'auto ' + plan)
   await w.clock.advance(1)
 }
 
@@ -34,24 +39,26 @@ test('the seven tools are registered at session start, listed from the first pro
 
 test('with no run on, a call is refused with how to start one, and changes nothing', async ($, on) => {
   const w = world(on)
-  w.files['/tmp/ROADMAP.md'] = PLAN
+  putPlan(w, SPEC, ['one'])
   await start($)
   for (const name of NAMES) {
     const r: any = await call($, name, name === 'pace_step_done' ? { step: 2, evidence: 'x' } : name === 'pace_replan' ? { why: 'x' } : name === 'pace_wait' ? { items: [{ kind: 'time', max: 60 }] } : name === 'pace_block' ? { task: 't', why: 'x' } : name === 'pace_goal' ? { summary: 's' } : {})
     expect(r.deny).toContain('No pace run is on')
     expect(r.deny).toContain('/pace auto')
   }
-  expect(w.files['/tmp/ROADMAP.md']).toBe(PLAN)
+  expect(w.files[PLAN_FILE]).toBe(planFiles(SPEC)['.pace/plan.json'])
+  expect(doneIn(w)).toEqual(['one'])
 })
 
-test('pace_step_done ticks the step in the plan file itself and says what is next', async ($, on) => {
+test('pace_step_done ticks the step in the run file and says what is next', async ($, on) => {
   const w = world(on)
   await running($, w)
   const r: any = await call($, 'pace_step_done', { step: 'two', evidence: 'ran the suite' })
   expect(r.deny).toBeUndefined()
   expect(String(r.result)).toContain('Ticked step 2')
   expect(String(r.result)).toContain('Next: three')
-  expect(w.files['/tmp/ROADMAP.md']).toBe('- [x] one\n- [x] two\n- [ ] three')
+  expect(doneIn(w)).toEqual(['one', 'two'])
+  expect(w.files[PLAN_FILE]).toBe(planFiles(SPEC)['.pace/plan.json'])
   expect((w.stored['session:session-a'] as any).auto.run.done).toBe(2)
 })
 
@@ -60,7 +67,7 @@ test('pace_step_done is refused for a step the plan does not have, and for a cal
   await running($, w)
   expect(((await call($, 'pace_step_done', { step: 'nine', evidence: 'x' })) as any).deny).toContain('No step of the plan starts with "nine"')
   expect(((await call($, 'pace_step_done', { step: 2 })) as any).deny).toContain('evidence is required')
-  expect(w.files['/tmp/ROADMAP.md']).toBe(PLAN)
+  expect(doneIn(w)).toEqual(['one'])
 })
 
 test('a step already ticked answers that and changes nothing', async ($, on) => {
@@ -68,7 +75,7 @@ test('a step already ticked answers that and changes nothing', async ($, on) => 
   await running($, w)
   const r: any = await call($, 'pace_step_done', { step: 1, evidence: 'x' })
   expect(String(r.result)).toContain('already ticked')
-  expect(w.files['/tmp/ROADMAP.md']).toBe(PLAN)
+  expect(doneIn(w)).toEqual(['one'])
 })
 
 test('a subagent\'s call is refused: only the main loop moves the run', async ($, on) => {
@@ -76,7 +83,7 @@ test('a subagent\'s call is refused: only the main loop moves the run', async ($
   await running($, w)
   const r: any = await call($, 'pace_step_done', { step: 2, evidence: 'x' }, { agentId: 'agent-1' })
   expect(r.deny).toContain('report to the main conversation')
-  expect(w.files['/tmp/ROADMAP.md']).toBe(PLAN)
+  expect(doneIn(w)).toEqual(['one'])
 })
 
 test('pace_replan owes a review, which the next prompt carries with its why', async ($, on) => {
@@ -85,7 +92,7 @@ test('pace_replan owes a review, which the next prompt carries with its why', as
   const r: any = await call($, 'pace_replan', { why: 'a step is missing' })
   expect(String(r.result)).toContain('review')
   await turnEnds($, 'Noted the gap.')
-  expect(w.submitted.at(-1)).toContain('Review the plan in ROADMAP.md')
+  expect(w.submitted.at(-1)).toContain('Review the plan in .pace/plan.json')
   expect(w.submitted.at(-1)).toContain('a step is missing')
 })
 
@@ -283,12 +290,12 @@ test('a run parked on a task waits, and the turn started for its answer resumes 
 test('a wait stored before a reload is armed again with what was left of it; one past its maximum times out at once', async ($, on) => {
   const w = world(on)
   w.stored.prefs = { band: true, line: true, onboarded: true }
-  w.files['/tmp/ROADMAP.md'] = PLAN
+  putPlan(w, SPEC, ['one'])
   // A run that set a wait 300 seconds before the module loads: the time has 300 seconds left, the process is past its maximum
   const room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0, cache: null, cold: false, notes: '' } as const
   let run = idle()
   for (const e of [
-    { at: NOW - 300_000, kind: 'start', plan: 'ROADMAP.md', max: 40, lacks: null }, { at: NOW - 300_000, kind: 'turn.start', owner: 'pace' },
+    { at: NOW - 300_000, kind: 'start', plan: '.pace/plan.json', max: 40, lacks: null }, { at: NOW - 300_000, kind: 'turn.start', owner: 'pace' },
     { at: NOW - 300_000, kind: 'tool', call: { tool: 'pace_wait', items: [{ kind: 'time', max: 600 }, { kind: 'process', pid: 9, max: 100 }], any: false }, steps: [] },
     { at: NOW - 300_000, kind: 'turn.end', why: 'answer', running: false },
   ] as RunEvent[]) run = step(run, e, room as never).state
@@ -328,12 +335,12 @@ test('a compaction leaves the run as it was: no plan prompt, the next turn goes 
   expect(w.submitted.at(-1)).toContain('Continue with the next unfinished step')
 })
 
-const GOAL_PLAN = ['## Goal', 'pace ships.', 'Done when:', '- CI runs', 'Check: `claude plugin test .`', '## Steps', '- [ ] one'].join('\n')
+const GOAL_PLAN = { goal: 'pace ships.', doneWhen: ['CI runs'], check: 'claude plugin test .', mode: 'ultra' as const, steps: ['one'] }
 async function ultraRunning($: any, w: ReturnType<typeof world>) {
   w.stored.prefs = { band: true, line: true, onboarded: true }
-  w.files['/tmp/PLAN.md'] = GOAL_PLAN
+  putPlan(w, GOAL_PLAN, ['one'])
   await start($)
-  await pace($, 'ultra PLAN.md')
+  await pace($, 'ultra .pace/plan.json')
   await w.clock.advance(1)
 }
 
@@ -409,7 +416,8 @@ test('a turn that ends with a cron set is waiting on the cron: no nudge', async 
 
 test('a turn that ends with nothing in flight is nudged as before', async ($, on) => {
   const w = world(on)
-  await running($, w)
+  w.files['/tmp/ROADMAP.md'] = '- [x] one\n- [ ] two\n- [ ] three'
+  await running($, w, 'ROADMAP.md')
   await stop($, { background_tasks: [], session_crons: [] })
   await turnEnds($, 'Thought.')
   expect(w.submitted.at(-1)).toContain('Say what you did with a pace tool')

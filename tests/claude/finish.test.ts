@@ -2,8 +2,9 @@ import { expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../../core/pacing/account.ts'
 import { lineCheck } from '../../core/checks.ts'
-import { convertMarkdown, planText, seedRun } from '../../core/plan/planconvert.ts'
+import { planText, seedRun } from '../../core/plan/planconvert.ts'
 import { readRunFile } from '../../core/plan/runfile.ts'
+import { planOf } from '../../testing/planfixture.ts'
 import { world } from './world.ts'
 
 // The unattended finish on a plan file (Done-when 1): with run.finish 'pace' (the default) the last tick starts the goal checks, and the run ends on a pass at the plan's current
@@ -18,8 +19,7 @@ const mountOnboarding = ($: any) => $.ui.mount({ plugin: 'pace', surface: 'termi
 const runOf = (w: ReturnType<typeof world>) => (w.stored['session:session-a'] as any)?.auto ?? null
 const fileOf = (w: ReturnType<typeof world>) => JSON.parse(w.files['/tmp/.pace/run.json']!)
 
-const MD = ['## Goal', 'ship it.', 'Done when:', '- shipped', 'Check: sh scripts/check.sh', 'Check timeout: 20m', '## Steps', '- [ ] **One.**', '- [ ] **Two.**', '- [ ] **Three.**'].join('\n')
-const { plan: base } = convertMarkdown(MD)
+const base = planOf({ goal: 'ship it.', doneWhen: ['shipped'], check: 'sh scripts/check.sh', checkTimeout: 20, steps: ['One.', 'Two.', 'Three.'] })
 const LINT = { ...lineCheck('sh scripts/lint.sh', 5), id: 'lint', gate: 'goal' as const, when: 'last-step' as const }
 
 /** A world whose folder holds `plan` and its run file, no step done */

@@ -2,12 +2,13 @@
 // in a scratch home. Run by Node: `node --test adapters/hermes/plugin.node-test.ts`; needs python3.
 
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { describe, expect, test } from '../../testing/node.ts'
 import { readFeeds } from '../log.ts'
+import { planFiles } from '../../testing/planfixture.ts'
 
 /** The session's feed as a reader sees it: its history filled in from the log */
 const feedIn = (home: string) => readFeeds(home, Date.now()).find(f => f.host === 'hermes' && f.session === 'h1' && f.provider === 'codex')!
@@ -21,7 +22,8 @@ function run(body: string, env: Record<string, string> = {}): { home: string; ou
   const plugins = join(home, 'plugins')
   cpSync(join(import.meta.dirname, 'plugin'), join(plugins, 'pace'), { recursive: true })
   writeFileSync(join(plugins, 'pace', 'pace.json'), JSON.stringify({ node: process.execPath, bridge: join(import.meta.dirname, '../../bin/pace-hermes.ts') }))
-  writeFileSync(join(home, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
+  mkdirSync(join(home, '.pace'))
+  for (const [name, text] of Object.entries(planFiles({ steps: ['one', 'two'] }))) writeFileSync(join(home, name), text)
   const script = `
 import json, sys, time
 sys.path.insert(0, ${JSON.stringify(plugins)})
@@ -67,13 +69,13 @@ out['answer'] = ctx.commands['pace']('hide')
     const { out } = run(`
 ctx.hooks['pre_llm_call'](session_id='h1', user_message='hi')
 ctx.hooks['post_api_request'](session_id='h1', provider='openai-codex', model='gpt-5.6-sol', ${USAGE})
-out['answer'] = ctx.commands['pace']('auto PLAN.md')
+out['answer'] = ctx.commands['pace']('auto .pace/plan.json')
 time.sleep(0.5)
 out['injected'] = ctx.injected
 `, { HERMES_SESSION_PLATFORM: 'telegram', HERMES_SESSION_KEY: 'agent:main:telegram:dm:42' })
-    expect(out.answer).toBe('Auto mode on: PLAN.md')
+    expect(out.answer).toBe('Auto mode on: .pace/plan.json')
     expect(out.injected[0].key).toBe('agent:main:telegram:dm:42')
-    expect(out.injected[0].text).toContain('Work through the plan in PLAN.md')
+    expect(out.injected[0].text).toContain('Work through the plan in .pace/plan.json')
   })
 
   test('a subagent\'s turns are not prompts of yours, its calls are its parent\'s, and /pace still answers for your session', () => {

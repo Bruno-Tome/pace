@@ -17,10 +17,15 @@ import { fakeTmux } from '../../testing/fake-tmux.ts'
 import { shellWords } from '../../testing/shell.ts'
 import { readFeeds } from '../log.ts'
 import { sha256Hex } from '../../core/pacing/account.ts'
-import { convertMarkdown, planText, seedRun } from '../../core/plan/planconvert.ts'
+import { planText, seedRun } from '../../core/plan/planconvert.ts'
+import type { Plan } from '../../core/plan/planfile.ts'
+import { planOf as planFixture, planFiles } from '../../testing/planfixture.ts'
 import { readRunFile } from '../../core/plan/runfile.ts'
 import { sealed } from '../../core/plan/seal.ts'
 import { hookInput, tokenCount, tokenCountNoInfo } from './fixtures.ts'
+
+/** A plan file of these steps (nothing done), as the plan fixture builds it */
+const stepsOf = (titles: string[]) => ({ plan: planFixture({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: titles }), done: [] as string[] })
 
 const SESSION = '01a1aa40-0781-75c2-a5ae-6367b424026e'
 const hook = join(import.meta.dirname, 'hook.ts')
@@ -260,21 +265,23 @@ describe('/pace\'s commands in Codex', () => {
   })
 
   test('/pace ultra says plainly that Codex cannot run it', () => {
-    expect(out(run(homeWith(), prompt('/pace ultra PLAN.md'))).reason).toContain('Ultra pace is not in Codex')
+    expect(out(run(homeWith(), prompt('/pace ultra .pace/plan.json'))).reason).toContain('Ultra pace is not in Codex')
   })
 })
 
 /** A folder with a plan in it, which is where the session runs */
-function work(plan = '- [ ] one\n- [ ] two\n'): string {
+function work(steps = ['one', 'two']): string {
   const dir = mkdtempSync(join(tmpdir(), 'pace-work-'))
-  writeFileSync(join(dir, 'PLAN.md'), plan)
+  mkdirSync(join(dir, '.pace'))
+  for (const [name, text] of Object.entries(planFiles({ steps }))) writeFileSync(join(dir, name), text)
   return dir
 }
 /** A hook input as Codex sends it from `cwd` */
 const at = (stdin: string, cwd: string, more: object = {}) => JSON.stringify({ ...JSON.parse(stdin), cwd, ...more })
 const stopAt = (cwd: string, answer: string | null) => at(hookInput('Stop', null), cwd, { last_assistant_message: answer })
 const promptAt = (cwd: string, text: string) => at(prompt(text), cwd)
-const planOf = (cwd: string) => readFileSync(join(cwd, 'PLAN.md'), 'utf8')
+/** The state of the plan file's step `id` in a folder's run.json */
+const stepState = (cwd: string, id: string): string => JSON.parse(readFileSync(join(cwd, '.pace/run.json'), 'utf8')).steps[id].state
 const mcpDir = (home: string) => join(home, '.local/state/pace/mcp')
 
 /** The agent's calls on pace's MCP server, as Codex starts it: the messages in, the replies out */
@@ -288,39 +295,39 @@ describe('a run in Codex, on the machine', () => {
   test('a plan that is not there is refused, and no run starts', () => {
     const dir = work()
     const home = homeWith()
-    const r = out(run(home, promptAt(dir, '/pace auto ROADMAP')))
+    const r = out(run(home, promptAt(dir, '/pace auto .pace/missing.json')))
     expect(r.decision).toBe('block')
-    expect(r.reason).toContain('ROADMAP')
+    expect(r.reason).toContain('.pace/missing.json')
     expect(feedIn(home).snapshot.auto ?? null).toBeNull()
   })
 
   test('/pace auto starts a run on the plan by its name on disk: the prompt goes on to Codex with the instructions, the tools named', () => {
     const dir = work()
     const home = homeWith()
-    const r = out(run(home, promptAt(dir, '/pace auto plan.md')))
+    const r = out(run(home, promptAt(dir, '/pace auto .pace/plan.json')))
     expect(r.decision).toBeUndefined()
     expect(r.hookSpecificOutput.hookEventName).toBe('UserPromptSubmit')
     expect(r.hookSpecificOutput.additionalContext).toContain('# Auto mode (pace)')
     expect(r.hookSpecificOutput.additionalContext).toContain('pace_step_done')
-    expect(r.hookSpecificOutput.additionalContext).toContain('PLAN.md')
-    expect(feedIn(home).snapshot.auto).toMatchObject({ plan: 'PLAN.md', max: 40, run: { phase: 'running' } })
+    expect(r.hookSpecificOutput.additionalContext).toContain('.pace/plan.json')
+    expect(feedIn(home).snapshot.auto).toMatchObject({ plan: '.pace/plan.json', max: 40, run: { phase: 'running' } })
     // The run is shared with the MCP server, which the hook is the one writer of
-    expect(JSON.parse(readFileSync(join(mcpDir(home), 'codex.run.json'), 'utf8')).run.plan).toBe('PLAN.md')
+    expect(JSON.parse(readFileSync(join(mcpDir(home), 'codex.run.json'), 'utf8')).run.plan).toBe('.pace/plan.json')
   })
 
   test('a turn that ends with the next step to do keeps Codex going with the next prompt', () => {
     const dir = work()
     const home = homeWith()
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
     const r = out(run(home, stopAt(dir, 'Ticked step 1.\nPACE: NEXT')))
-    expect(r).toEqual({ decision: 'block', reason: 'Continue with the next unfinished step of PLAN.md.' })
-    expect(feedIn(home).snapshot.auto).toMatchObject({ plan: 'PLAN.md', turns: 2 })
+    expect(r).toEqual({ decision: 'block', reason: 'Continue with the next unfinished step of .pace/plan.json. The plan\'s git policy: commit after each step, never push.' })
+    expect(feedIn(home).snapshot.auto).toMatchObject({ plan: '.pace/plan.json', turns: 2 })
   })
 
   test('a turn that made no pace call is nudged once, then read as no progress', () => {
     const dir = work()
     const home = homeWith()
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
     expect(out(run(home, stopAt(dir, 'Thought about it.'))).reason).toContain('Say what you did with a pace tool')
     // Nothing more is sent: the run says it waits
     expect(out(run(home, stopAt(dir, 'Still thinking.'))).decision).toBeUndefined()
@@ -329,19 +336,19 @@ describe('a run in Codex, on the machine', () => {
   test('the agent\'s tool calls reach the run: a step done is ticked in the plan, and the turn is not nudged', () => {
     const dir = work()
     const home = homeWith()
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
     const r = mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did it' })
     expect(r.content[0].text).toContain('Ticked step 1')
     const stopped = out(run(home, stopAt(dir, 'Done with one.')))
-    expect(planOf(dir)).toContain('- [x] one')
-    expect(stopped.reason).toContain('Continue with the next unfinished step of PLAN.md')
+    expect(stepState(dir, 'one')).toBe('done')
+    expect(stopped.reason).toContain('Continue with the next unfinished step of .pace/plan.json')
   })
 
   test('a wait that clears within the hook\'s budget wakes the next prompt in the same Stop', () => {
     const dir = work()
     const home = homeWith()
     writeFileSync(join(dir, 'ready.txt'), 'x')
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
     expect(mcpCall(home, 'pace_wait', { items: [{ kind: 'file', path: join(dir, 'ready.txt'), max: 60 }] }).isError).toBe(false)
     const r = out(run(home, stopAt(dir, 'Waiting for the build.'), { PACE_HOOK_BUDGET_MS: '4000' }))
     expect(r.decision).toBe('block')
@@ -351,7 +358,7 @@ describe('a run in Codex, on the machine', () => {
   test('a wait still open when the budget is spent is said at the next turn, once it has cleared', () => {
     const dir = work()
     const home = homeWith()
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
     mcpCall(home, 'pace_wait', { items: [{ kind: 'file', path: join(dir, 'later.txt'), max: 600 }] })
     expect(out(run(home, stopAt(dir, 'Waiting.'), { PACE_HOOK_BUDGET_MS: '500' }))).toEqual({})
     writeFileSync(join(dir, 'later.txt'), 'x')
@@ -362,15 +369,15 @@ describe('a run in Codex, on the machine', () => {
   test('a plan done ends the run, said in Codex\'s UI', () => {
     const dir = work()
     const home = homeWith()
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
-    expect(out(run(home, stopAt(dir, 'PACE: DONE'))).systemMessage).toContain('PLAN.md')
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    expect(out(run(home, stopAt(dir, 'PACE: DONE'))).systemMessage).toContain('.pace/plan.json')
     expect(feedIn(home).snapshot.auto ?? null).toBeNull()
   })
 
   test('a quota gassed out for longer than the hook may wait holds the run until /pace auto resume', () => {
     const dir = work()
     const home = homeWith()
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
     // The quota fills after the run has started (a feed written slim keeps its readings in the log, which this fixture has none of)
     const path = join(home, feedFile('codex', SESSION))
     const feed = JSON.parse(readFileSync(path, 'utf8'))
@@ -384,18 +391,18 @@ describe('a run in Codex, on the machine', () => {
   test('/pace auto resume picks a paused run back up with the next prompt, on the plan\'s name on disk', () => {
     const dir = work()
     const home = homeWith()
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
     run(home, at(hookInput('Stop', null).replace('"Stop"', '"Interrupt"'), dir))
     expect(feedIn(home).snapshot.auto).toMatchObject({ paused: true })
     const r = out(run(home, promptAt(dir, '/pace auto resume')))
-    expect(r.hookSpecificOutput.additionalContext).toContain('Continue with the next unfinished step of PLAN.md.')
+    expect(r.hookSpecificOutput.additionalContext).toContain('Continue with the next unfinished step of .pace/plan.json.')
   })
 
   test('resume says so when the plan has gone, and starts nothing', () => {
     const dir = work()
     const home = homeWith()
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
-    rmSync(join(dir, 'PLAN.md'))
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    rmSync(join(dir, '.pace/plan.json'))
     const r = out(run(home, promptAt(dir, '/pace auto resume')))
     expect(r.decision).toBe('block')
     expect(r.reason).toContain('/pace auto off')
@@ -404,7 +411,7 @@ describe('a run in Codex, on the machine', () => {
   test('/pace auto ignore <model> sets the run\'s ignored week and says so; off takes it away; with no run it says there is none', () => {
     const dir = work()
     const home = homeWith()
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
     expect(out(run(home, promptAt(dir, '/pace auto ignore Fable'))).reason).toContain('The run ignores the fable week')
     expect(feedIn(home).snapshot.auto).toMatchObject({ ignore: ['fable'] })
     expect(out(run(home, promptAt(dir, '/pace auto ignore fable off'))).reason).toContain('The run counts the fable week again')
@@ -415,17 +422,17 @@ describe('a run in Codex, on the machine', () => {
   test('/pace status says where the run is, or how to start one, and sends the model nothing', () => {
     const dir = work()
     const home = homeWith()
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
     const r = out(run(home, promptAt(dir, '/pace status')))
     expect(r.decision).toBe('block')
-    expect(r.reason).toContain('Auto mode ▶ PLAN.md')
+    expect(r.reason).toContain('Auto mode ▶ .pace/plan.json')
     expect(out(run(homeWith(), promptAt(dir, '/pace status'))).reason).toContain('No run under way')
   })
 
   test('/pace auto off ends it', () => {
     const dir = work()
     const home = homeWith()
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
     expect(out(run(home, promptAt(dir, '/pace auto off'))).reason).toBe('Auto mode off')
     expect(feedIn(home).snapshot.auto ?? null).toBeNull()
   })
@@ -441,16 +448,16 @@ describe('warnings in Codex', () => {
 
 describe('a run in Codex, on a plan file', () => {
   /** A folder with a plan file (two steps) and its run file, which is where the session runs */
-  function workJson(): { dir: string; plan: ReturnType<typeof convertMarkdown>['plan']; text: string } {
+  function workJson(): { dir: string; plan: Plan; text: string } {
     const dir = mkdtempSync(join(tmpdir(), 'pace-work-'))
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const { plan, done } = stepsOf(['Read the feed.', 'Draw the band.'])
     const text = planText(plan)
     mkdirSync(join(dir, '.pace'))
     writeFileSync(join(dir, '.pace/plan.json'), text)
     writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(plan, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
     return { dir, plan, text }
   }
-  const runFileOf = (dir: string, plan: ReturnType<typeof convertMarkdown>['plan']) => {
+  const runFileOf = (dir: string, plan: Plan) => {
     const r = readRunFile(readFileSync(join(dir, '.pace/run.json'), 'utf8'), plan)
     if (!r.ok) throw new Error('run.json is refused')
     return r.value
@@ -483,7 +490,7 @@ describe('a run in Codex, on a plan file', () => {
 describe('sub-steps, in Codex', () => {
   test('a sub-step done is ticked in run.json by the Stop that carries it, the step with its last; plan.json is left byte for byte', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-sub-'))
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const { plan, done } = stepsOf(['Read the feed.', 'Draw the band.'])
     const withSubs = structuredClone(plan)
     withSubs.steps[0]!.substeps = [{ id: 'a', title: 'Part A' }, { id: 'b', title: 'Part B' }]
     const text = planText(withSubs)
@@ -510,7 +517,7 @@ describe('sub-steps, in Codex', () => {
 describe('a plan file whose models are Codex\'s own ids, in Codex', () => {
   test('/pace auto starts a run on it: Codex ranks no model, and the first prompt goes on', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-own-'))
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const { plan, done } = stepsOf(['Read the feed.', 'Draw the band.'])
     const own = structuredClone(plan)
     own.run.models = { floor: 'gpt-5.4-mini', main: 'gpt-5.6-sol', ceiling: 'gpt-5.6-sol' }
     const text = planText(own)
@@ -527,7 +534,7 @@ describe('a patch to a plan file, in Codex', () => {
   /** A folder with a plan file (two steps) and its run file */
   function workJson(): { dir: string } {
     const dir = mkdtempSync(join(tmpdir(), 'pace-patch-'))
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const { plan, done } = stepsOf(['Read the feed.', 'Draw the band.'])
     const text = planText(plan)
     mkdirSync(join(dir, '.pace'))
     writeFileSync(join(dir, '.pace/plan.json'), text)
@@ -568,7 +575,7 @@ describe('a patch to a plan file, in Codex', () => {
 describe('the plan state\'s ticks, in Codex', () => {
   test('are what the run counts from: the run file\'s own count, which is not the steps done once a step was reopened or dropped', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-ticks-'))
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const { plan, done } = stepsOf(['Read the feed.', 'Draw the band.'])
     const text = planText(plan)
     mkdirSync(join(dir, '.pace'))
     writeFileSync(join(dir, '.pace/plan.json'), text)
@@ -587,7 +594,7 @@ describe('the plan state\'s ticks, in Codex', () => {
 describe('a plan file that breaks mid-run, in Codex', () => {
   function brokenJson(): string {
     const dir = mkdtempSync(join(tmpdir(), 'pace-broken-'))
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const { plan, done } = stepsOf(['Read the feed.', 'Draw the band.'])
     const text = planText(plan)
     mkdirSync(join(dir, '.pace'))
     writeFileSync(join(dir, '.pace/plan.json'), text)
@@ -617,7 +624,7 @@ describe('a run file that is refused, in Codex', () => {
   /** A plan file whose run file is then hand-edited into something the reader refuses */
   function refusedJson(): string {
     const dir = mkdtempSync(join(tmpdir(), 'pace-work-'))
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const { plan, done } = stepsOf(['Read the feed.', 'Draw the band.'])
     const text = planText(plan)
     mkdirSync(join(dir, '.pace'))
     writeFileSync(join(dir, '.pace/plan.json'), text)
@@ -684,7 +691,7 @@ describe('a plan file changed during a turn, in Codex', () => {
   /** A folder with a plan file (two steps) and its run file */
   function workJson(): { dir: string; text: string; file: string } {
     const dir = mkdtempSync(join(tmpdir(), 'pace-guard-'))
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **Read the feed.**\n- [ ] **Draw the band.**\n')
+    const { plan, done } = stepsOf(['Read the feed.', 'Draw the band.'])
     const text = planText(plan)
     mkdirSync(join(dir, '.pace'))
     writeFileSync(join(dir, '.pace/plan.json'), text)
@@ -829,7 +836,7 @@ describe('the board in Codex', () => {
     const dir = repoWork()
     const home = homeWith()
     await callBoard(boardCall('pace_say', { to: 'all', body: 'register me' }), CODEX, dir, Date.now())
-    run(home, promptAt(dir, '/pace auto PLAN.md'))
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
     expect(mcpCall(home, 'pace_wait', { items: [{ kind: 'message', max: 60 }] }).isError).toBe(false)
     await callBoard(boardCall('pace_say', { to: 'a-codex-1', body: 'ping' }), FROM_PI, dir, Date.now())
     const r = out(run(home, stopAt(dir, 'Waiting.'), { PACE_HOOK_BUDGET_MS: '4000' }))
@@ -925,12 +932,12 @@ describe('a plan step that goes to the fleet, in Codex', () => {
     const home = homeWith()
     fleetWith(home, 8)
     const dir = repoWork()
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const { plan, done } = stepsOf(['One.', 'Two.'])
     const mine = structuredClone(plan)
     mine.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
     mine.steps[1]!.substeps = [{ id: 'bars', title: 'the bars' }, { id: 'legend', title: 'the legend' }]
     const text = planText(mine)
-    mkdirSync(join(dir, '.pace'))
+    mkdirSync(join(dir, '.pace'), { recursive: true })
     writeFileSync(join(dir, '.pace/plan.json'), text)
     writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
     run(home, promptAt(dir, '/pace auto .pace/plan.json'))
@@ -958,11 +965,11 @@ describe('a plan step that goes to the fleet, in Codex', () => {
     const home = homeWith()
     fleetWith(home, 8)
     const dir = repoWork()
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const { plan, done } = stepsOf(['One.', 'Two.'])
     const mine = structuredClone(plan)
     mine.steps[0]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
     const text = planText(mine)
-    mkdirSync(join(dir, '.pace'))
+    mkdirSync(join(dir, '.pace'), { recursive: true })
     writeFileSync(join(dir, '.pace/plan.json'), text)
     writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
     const started = out(run(home, promptAt(dir, '/pace auto .pace/plan.json')))
@@ -985,11 +992,11 @@ describe('a plan step for the fleet follows the policy Codex runs under, in Code
     const tmux = fakeTmux(home)
     const env = { ...tmux.env, TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%4', PACE_HOOK_BUDGET_MS: '1500' }
     const dir = repoWork()
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const { plan, done } = stepsOf(['One.', 'Two.'])
     const mine = structuredClone(plan)
     mine.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
     const text = planText(mine)
-    mkdirSync(join(dir, '.pace'))
+    mkdirSync(join(dir, '.pace'), { recursive: true })
     writeFileSync(join(dir, '.pace/plan.json'), text)
     writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
     run(home, at(prompt('/pace auto .pace/plan.json'), dir, { permission_mode: word }), env)
@@ -1014,11 +1021,11 @@ describe('a check of the plan, in Codex, which runs no check as data', () => {
   test('the check a tick asks for is ended as unstarted, with why: the run records it, shows none running, and the model is told', () => {
     const home = homeWith()
     const dir = repoWork()
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n')
+    const { plan, done } = stepsOf(['One.', 'Two.'])
     const mine = structuredClone(plan)
     mine.checks.push({ id: 'each', command: { shell: 'true' }, cwd: null, timeoutMinutes: 1, env: [], pass: { exit: 0, contains: null }, gate: 'step', when: 'each-step', retries: 0 } as never)
     const text = planText(mine)
-    mkdirSync(join(dir, '.pace'))
+    mkdirSync(join(dir, '.pace'), { recursive: true })
     writeFileSync(join(dir, '.pace/plan.json'), text)
     writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
     run(home, promptAt(dir, '/pace auto .pace/plan.json'))
@@ -1036,20 +1043,20 @@ describe('a check of the plan, in Codex, which runs no check as data', () => {
 
 describe('a step for the fleet that comes back, in Codex', () => {
   /** A repo with the plan file (the second step the fleet's, checked by "tests": the marker is in the worktree the agent works in) and a linked worktree for the agent */
-  function checkedWork(): { dir: string; tree: string; home: string; mine: ReturnType<typeof convertMarkdown>['plan'] } {
+  function checkedWork(): { dir: string; tree: string; home: string; mine: Plan } {
     const home = homeWith()
     fleetWith(home, 8)
     const dir = repoWork()
     const tree = join(mkdtempSync(join(tmpdir(), 'pace-tree-')), 'tree')
     execFileSync('git', ['worktree', 'add', '-q', '-b', 'feat', tree], { cwd: dir })
     // a third step, so that the run goes on after the second and says what became of it
-    const { plan, done } = convertMarkdown('# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [ ] **One.**\n- [ ] **Two.**\n- [ ] **Three.**\n')
+    const { plan, done } = stepsOf(['One.', 'Two.', 'Three.'])
     const mine = structuredClone(plan)
     mine.steps[1]!.agent = { where: 'fleet', use: 'review', type: null, model: null, effort: null, host: null } as never
     mine.steps[1]!.verify = 'tests'
     mine.checks.push({ id: 'tests', command: { shell: 'test -f marker.txt' }, cwd: null, timeoutMinutes: 1, env: [], pass: { exit: 0, contains: null }, gate: 'step', when: 'manual', retries: 0 } as never)
     const text = planText(mine)
-    mkdirSync(join(dir, '.pace'))
+    mkdirSync(join(dir, '.pace'), { recursive: true })
     writeFileSync(join(dir, '.pace/plan.json'), text)
     writeFileSync(join(dir, '.pace/run.json'), JSON.stringify(seedRun(mine, done, 1, 1, sha256Hex(text)), null, 2) + '\n')
     return { dir, tree, home, mine }

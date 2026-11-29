@@ -23,7 +23,7 @@ const KEYS = /^\s*(check timeout|check|reviewers|never auto-answer|done when):?\
 
 describe('the plans of the repo', () => {
   test('are ROADMAP.md and this run\'s plan at least', () => {
-    expect(PLANS).toContain('ROADMAP.md')
+    // ROADMAP.md was the audit refactor's plan; it is archived under .agents/ now that the plan file is the only plan
     expect(PLANS).toContain('PLAN-DATA.md')
   })
 
