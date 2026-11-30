@@ -63,7 +63,7 @@ describe('pace-mcp over stdio', () => {
 
   test('with a run stored, a call is answered and queued in the inbox the host reads', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-mcp-'))
-    const run = step(idle(), { at: 1, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null }, ROOM).state
+    const run = step(idle(), { at: 1, kind: 'start', plan: '.pace/plan.json', max: 40, lacks: null }, ROOM).state
     writeFileSync(join(dir, 'k1.run.json'), JSON.stringify({ run, room: ROOM, steps: STEPS, applied: 0 }))
     const r = await client(dir, [...init, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'pace_step_done', arguments: { step: 1, evidence: 'ran' } } }])
     const answer = r.find(m => m.id === 2).result

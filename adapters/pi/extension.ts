@@ -267,7 +267,7 @@ export default function pace(pi: Pi): void {
     }
   }
 
-  /** The plans a timeline shows: those named, else auto mode's, else the roadmap */
+  /** The plans a timeline shows: those named, else the run's, else the plan file */
   const plansOf = (files: readonly string[]) => (files.length ? [...files] : [prev?.snapshot.auto?.plan ?? PLAN_FILE])
 
   /** The plan feed bin/plan-viewer.ts reads: the plans shown, and auto mode's run on each; written, its path returned */

@@ -283,12 +283,11 @@ export type ShownPlan = { plan: string; path: string; auto: PaceAuto | null }
 
 /**
  * The plans the timeline shows, each with its full path and auto mode's run when it is on that plan: the one or two
- * `/pace plan` named, else the roadmap beside an ultra run's own plan, else auto mode's plan or the roadmap
+ * `/pace plan` named, else the run's plan, else the plan file
  */
 export async function shownPlans($: Engine): Promise<ShownPlan[]> {
   const run = await autoOf($)
   const names = runhostSt.planShown ? runhostSt.planShown.split(/\s+/).slice(0, 2)
-    : run?.ultra && run.plan !== PLAN_FILE ? [PLAN_FILE, run.plan]
     : [run?.plan ?? PLAN_FILE]
   return names.map(plan => ({ plan, path: plan.startsWith('/') ? plan : `${runhostSt.cwd}/${plan}`, auto: run?.plan === plan ? run : null }))
 }

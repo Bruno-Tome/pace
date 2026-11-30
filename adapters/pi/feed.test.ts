@@ -139,7 +139,7 @@ describe('a pi session\'s prompt cache', () => {
 describe('a pi session\'s auto mode run', () => {
   test('is carried from one feed to the next, as the band and the fleet read it', () => {
     const prev = nextFeed(null, event({}), [])
-    const running = { ...prev, snapshot: { ...prev.snapshot, auto: { plan: 'PLAN.md', turns: 2, max: 40 } } }
-    expect(nextFeed(running, event({ prompted: true }), []).snapshot.auto).toEqual({ plan: 'PLAN.md', turns: 2, max: 40 })
+    const running = { ...prev, snapshot: { ...prev.snapshot, auto: { plan: '.pace/plan.json', turns: 2, max: 40 } } }
+    expect(nextFeed(running, event({ prompted: true }), []).snapshot.auto).toEqual({ plan: '.pace/plan.json', turns: 2, max: 40 })
   })
 })

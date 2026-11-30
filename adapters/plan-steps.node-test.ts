@@ -90,7 +90,7 @@ describe('readSteps, on files', () => {
     expect(read.steps).toEqual([])
     expect(read.error).toContain('is refused')
     expect(read.error).toContain('$.v')
-    expect((await readSteps(join(tmpdir(), 'pace-no-such-plan.md'))).error).not.toBeNull()
+    expect((await readSteps(join(tmpdir(), 'pace-no-such-plan.json'))).error).not.toBeNull()
   })
 })
 /** The plan file's text with its version spoiled */

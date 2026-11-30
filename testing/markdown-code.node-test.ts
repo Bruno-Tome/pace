@@ -28,4 +28,17 @@ describe('Markdown plans are not read', () => {
     const found = ['core', 'hooks', 'adapters', 'bin', 'scripts'].flatMap(sources).filter(f => /kind:\s*'markdown'|===\s*'markdown'|Markdown plan/.test(readFileSync(join(ROOT, f), 'utf8')))
     expect(found.sort()).toEqual([])
   })
+
+  test('no host, and no test of one, names a Markdown plan or the roadmap as a plan, but the tests of its refusal', () => {
+    const all = (dir: string): string[] =>
+      readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap(e => (e.isDirectory() ? (e.name === 'node_modules' ? [] : all(join(dir, e.name))) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : []))
+    const MARKDOWN = /\b(PLAN|ROADMAP)\.md\b|\broadmap\b/i
+    const found = ['hooks', 'adapters', 'bin'].flatMap(all).flatMap(f => {
+      const lines = readFileSync(join(ROOT, f), 'utf8').split('\n')
+      // A test of the refusal names the Markdown file it refuses, a few lines under its title
+      const refusal = (i: number) => lines.slice(Math.max(0, i - 8), i + 1).some(l => /test\(.*Markdown plan/.test(l))
+      return lines.flatMap((l, i) => (MARKDOWN.test(l) && !refusal(i) ? [f + ':' + (i + 1)] : []))
+    })
+    expect(found.sort()).toEqual([])
+  })
 })

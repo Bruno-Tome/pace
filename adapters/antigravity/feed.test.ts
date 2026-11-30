@@ -44,7 +44,7 @@ describe('pace\'s own prompt', () => {
   test('is /pace, alone or with its arguments', () => {
     expect(paceArgOf('/pace')).toBe('')
     expect(paceArgOf('  /pace fleet ')).toBe('fleet')
-    expect(paceArgOf('/pace auto ROADMAP.md 20')).toBe('auto ROADMAP.md 20')
+    expect(paceArgOf('/pace auto .pace/plan.json 20')).toBe('auto .pace/plan.json 20')
   })
 
   test('is the pace plugin\'s skill too, as agy names it: /pace:pace', () => {

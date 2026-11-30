@@ -110,7 +110,7 @@ export const runhostSt = {
   cwd: '',
   /** The plan and the handoff file as the last turn left them; null before one was read */
   progressMark: null as string | null,
-  /** The plan the timeline shows; null for auto mode's, else ROADMAP.md */
+  /** The plan the timeline shows; null for the run's, else the plan file */
   planShown: null as string | null,
   /**
   * The run: core/run.ts's machine, carried out by Claude Code's host (core/run/run-host.ts). The commands are its events; the turn hooks still decide through

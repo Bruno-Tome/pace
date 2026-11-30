@@ -22,7 +22,7 @@ function memory(): Files & { map: Map<string, string> } {
   const map = new Map<string, string>()
   return { map, read: p => map.get(p), write: (p, t) => { map.set(p, t) }, append: (p, t) => { map.set(p, (map.get(p) ?? '') + t) } }
 }
-const started = (): Run => step(idle(), { at: T, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null }, ROOM).state
+const started = (): Run => step(idle(), { at: T, kind: 'start', plan: '.pace/plan.json', max: 40, lacks: null }, ROOM).state
 const put = (f: Files, run: Run, applied = 0) => f.write(runPath(D, K), JSON.stringify({ run, room: ROOM, steps: STEPS, applied }))
 const rpc = (f: Files, method: string, params?: unknown, id: number | undefined = 1) => handle(f, D, K, JSON.stringify({ jsonrpc: '2.0', id, method, params }), T)
 const tool = (f: Files, name: string, args: unknown = {}, id = 1): any => rpc(f, 'tools/call', { name, arguments: args }, id)!.result
@@ -205,7 +205,7 @@ describe('the plan state\'s ticks, in the run file', () => {
     let ticks = 2
     const filed = fileHost(f, D, K, host, { room: () => ROOM, steps: () => STEPS, applied: () => 0, refused: () => refused, ticks: () => ticks })
     const r = runner(filed, () => ROOM, idle())
-    await r.dispatch({ at: T, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null })
+    await r.dispatch({ at: T, kind: 'start', plan: '.pace/plan.json', max: 40, lacks: null })
     expect(readRunFile(f, D, K)).toMatchObject({ ticks: 2 })
     expect('refused' in readRunFile(f, D, K)!).toBe(false)
     refused = '.pace/plan.json is refused: $.v is not 1'
@@ -234,7 +234,7 @@ describe('the run file', () => {
     const f = memory()
     const { host } = recorder()
     const r = runner(fileHost(f, D, K, host, { room: () => ROOM, steps: () => STEPS, applied: () => 0 }), () => ROOM, idle())
-    await r.dispatch({ at: T, kind: 'start', plan: 'PLAN.md', max: 40, lacks: null })
+    await r.dispatch({ at: T, kind: 'start', plan: '.pace/plan.json', max: 40, lacks: null })
     expect(readRunFile(f, D, K)).toEqual({ run: r.state(), room: ROOM, steps: STEPS, applied: 0 })
   })
   test('one that does not read is no run', () => {
