@@ -12,6 +12,10 @@ Fable wk ███████████░░░░░░░░░░░│�
 cache    ██████████████████████████░░░░░░░░   55m 120k ctx   next ≈12k tk · $0.04
 ```
 
+- **See your quotas against the clock:** a band above the prompt with the 5-hour and weekly bars, each with its pace status, where the rate lands at reset, and what the next prompt costs.
+- **Let long work run on its own:** `/pace auto` works through a plan, and `/pace ultra` works toward a goal, pacing itself by your quotas and stopping when it needs you.
+- **Watch it all in one window:** `/pace` draws the quotas, the run under way (its state, steps, checks and config), the plan and its revisions, and the fleet of agents beside it.
+
 Inspired by [weektoken](https://github.com/3dnow/claude-mods/tree/main/weektoken), a quota-pace chart for Claude
 Code. pace is its own take on the idea: a terminal-first port with its own quota model, pacing across parallel
 sessions, and modes that keep a long run on pace with no one at the keyboard.
@@ -61,6 +65,16 @@ The band appears above the prompt after the first reply. Then:
 - `/pace on` keeps a long session on pace.
 - `/pace auto` works through `.pace/plan.json` unattended.
 
+### Your first unattended run
+
+Auto mode and ultra pace run on a **plan file**, `.pace/plan.json`, in your repo: strict JSON with a goal, steps and the checks that say it is done. pace refuses anything else as a plan, and only pace writes `.pace/run.json` beside it.
+
+- Ask Claude to write the plan: *"write a pace plan for ..."* (the `pace-plans` skill teaches it the format), or start from [`examples/toy/plan.json`](examples/toy/plan.json), a small plan that shows every feature.
+- Start it: `/pace ultra` (a goal to reach) or `/pace auto` (steps to work through). Both take the plan file by name and default to `.pace/plan.json`.
+- Open `/pace` to watch it: press `c` for the config the run captured, `e` for its steps. It stops by itself when the goal's check passes or it needs you, and says why.
+
+Nothing is sent anywhere: pace runs on your machine, and the plan, the run and the handoff note are files in your repo's `.pace/` folder.
+
 ### Where it runs
 
 | Feature | Needs |
@@ -104,7 +118,7 @@ What pace does, in one place. The sections after this say how; [the feature inve
 - **`/pace`:** the whole mod in one view. Inside tmux it opens full-screen in a split beside Claude, marked so that `/pace` again
   finds it (even after Claude restarts) and focuses it instead of opening another, and opens a fresh one once it is closed: a command bar
   under the title, then the run under way (its plan, turn, gear, goal, phase and check), burn-up charts for every
-  quota (two columns on wide splits), the plans' timelines (the roadmap beside an ultra run's own plan), the
+  quota (two columns on wide splits), the plans' timelines (two side by side when `/pace plan` names two), the
   prompting rate, the cache and the suggestions. What does not fit scrolls under the bar (↑ ↓, PgUp PgDn, the
   mouse wheel); the charts are never squeezed to make room.
   Every `/pace` command is a button there: press its key or click it. The bar has three rows: `on` lists the
