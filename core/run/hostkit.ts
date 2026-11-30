@@ -46,7 +46,7 @@ export function viewLines(view: PaceView, i: ViewInput): Line[] {
   if (view === 'plan') {
     return i.plans.flatMap(({ plan, text, run }, n) => [
       ...(n ? [[] as Line] : []),
-      ...planSection(planInfoOf(text) ?? {}, planLines(stepsOfFiles(text, run), { plan, auto: feed.snapshot.auto?.plan === plan ? feed.snapshot.auto : null, cols, now }), cols),
+      ...planSection(planInfoOf(text) ?? {}, planLines(stepsOfFiles(text, run), { plan, auto: feed.snapshot.auto?.plan === plan ? feed.snapshot.auto : null, cols, now }), cols, !(feed.snapshot.auto?.ultra && feed.snapshot.auto.plan === plan)),
     ])
   }
   return [agentLine(agentOf(feed), now), ...paneLines(snapshotFor(feed), now, paneLayout(cols))]

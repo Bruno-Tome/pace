@@ -48,3 +48,12 @@ describe('the plan section', () => {
     expect(text).not.toContain('Revision 2')
   })
 })
+
+test('with an ultra run on the plan the goal is said by the summary and the timeline, not a third time by the section', () => {
+  const info = planInfoOf(TEXT)!
+  const steps = [{ text: 'One.', state: 'done', section: null }, { text: 'Two.', state: 'now', section: null }]
+  const ultra = { goal: 'The window draws the run.', check: null, phase: 'work', models: { floor: 'sonnet', ceiling: 'opus' }, gear: { model: 'opus', effort: 'high', subagents: 1, subagentModel: null, fanout: false }, sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0 }
+  const feed = { at: NOW, samples: [], prompts: [], cache: null, plan: { name: '.pace/plan.json', steps, ...info }, auto: { plan: '.pace/plan.json', turns: 2, max: 40, ultra } } as unknown as Feed
+  const text = plain(screenOf(feed, NOW, 120, 90).text)
+  expect(text.split('The window draws the run.').length - 1).toBe(2)
+})

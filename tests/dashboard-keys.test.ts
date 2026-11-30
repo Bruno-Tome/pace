@@ -34,7 +34,7 @@ describe('key c: the run config', () => {
 
   test('lists what the run captured at its start, each from its policy, and says a plan edit changes nothing for it', () => {
     const text = plain(screenOf(FEED, NOW, 120, 80, { open: 'config' }).text)
-    for (const said of ['floor sonnet', 'main opus', 'ceiling opus', 'effort low..high', 'up to 2 on sonnet', 'every 4 steps', '5 failed checks in a row', 'commit per-step', 'push never', 'finish: pace', 'turns 300', 'a plan edit changes nothing'])
+    for (const said of ['floor sonnet', 'main opus', 'ceiling opus', 'low..high', 'up to 2 on sonnet', 'every 4 steps', '5 failed checks in a row', 'commit per-step', 'push never', 'finish: pace', 'turns 300', 'a plan edit changes nothing'])
       expect(text).toContain(said)
   })
 
@@ -65,8 +65,8 @@ describe('key e: the steps', () => {
 
   test('lists each step with its state, its owner or agent, and the commit it was ticked at', () => {
     const text = plain(screenOf(feed(), NOW, 120, 80, { open: 'steps' }).text)
-    expect(text).toMatch(/✓ +1 +Write the ADR.*b977276/)
-    expect(text).toMatch(/▶ +2 +Draw the summary.*under way/)
+    expect(text).toMatch(/✔ +1 +Write the ADR.*b977276/)
+    expect(text).toMatch(/◉ +2 +Draw the summary.*under way/)
     expect(text).toMatch(/3 +Port the band.*fleet impl \(codex\)/)
     expect(text).toMatch(/4 +Try it live.*you/)
     expect(text).toMatch(/5 +Review.*subagent on sonnet/)
@@ -83,7 +83,7 @@ describe('key e: the steps', () => {
     const long = Array.from({ length: 40 }, (_, i) => ({ text: 'Step ' + (i + 1), state: i < 30 ? 'done' : i === 30 ? 'now' : 'next', section: null }))
     const text = plain(screenOf({ ...feed(), plan: { name: '.pace/plan.json', steps: long } } as unknown as Feed, NOW, 120, 80, { open: 'steps' }).text)
     expect(text).toContain('Step 31')
-    expect(text).not.toMatch(/✓ +1 +Step 1\b/)
+    expect(text).not.toMatch(/✔ +1 +Step 1\b/)
     expect(text).toMatch(/\d+ done/)
   })
 

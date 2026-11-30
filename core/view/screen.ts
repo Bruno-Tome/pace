@@ -162,7 +162,7 @@ const NOTICE_MS = 10_000
 export function planBlock(f: Feed, now: number, cols: number): Line[] {
   const plans = [f.plan, f.also].filter((p): p is NonNullable<Feed['plan']> => !!p && Array.isArray(p.steps) && p.steps.length > 0)
   if (!plans.length) return []
-  const lines = (p: NonNullable<Feed['plan']>, w: number) => planSection(p, planLines(p.steps, { plan: p.name, auto: f.auto?.plan === p.name ? f.auto : null, cols: w, now, rows: PLAN_ROWS }), w)
+  const lines = (p: NonNullable<Feed['plan']>, w: number) => planSection(p, planLines(p.steps, { plan: p.name, auto: f.auto?.plan === p.name ? f.auto : null, cols: w, now, rows: PLAN_ROWS }), w, !(f.auto?.ultra && f.auto.plan === p.name))
   if (plans.length === 2 && cols >= TWO_PLANS) return [[{ t: 'Plan', bold: true }], ...sideBySide(lines(plans[0]!, pairWidth(cols)), lines(plans[1]!, pairWidth(cols)), pairWidth(cols)), []]
   return plans.flatMap(p => [[{ t: 'Plan', bold: true }], ...lines(p, cols), []])
 }

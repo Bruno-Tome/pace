@@ -330,19 +330,21 @@ test('/pace inside tmux opens the viewer in a split beside Claude, once, and clo
   expect(runs).toContainEqual(['tmux', 'kill-pane', '-t', '%7'])
 })
 
-test('/pace split feeds the viewer the plan file\'s steps, read from .pace/plan.json', async ($, on) => {
+test('/pace split feeds the viewer the plan file\'s steps, title, goal and revisions, read from .pace/plan.json', async ($, on) => {
   const { files } = world(on, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%3' })
   putPlan(files, { steps: [{ title: 'Fix the reset', tags: ['Roadmap'] }, { title: 'Write CI', tags: ['Roadmap'] }] }, ['fix-the-reset'])
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
   await $.command.run({ command: 'pace', args: 'split' } as any)
   const state = JSON.parse(files['/home/u/.claude/pace-state-session-a.json'] ?? 'null')
-  expect(state.plan).toEqual({
-    name: '.pace/plan.json',
-    steps: [
-      { text: 'Fix the reset', state: 'done', section: 'Roadmap' },
-      { text: 'Write CI', state: 'next', section: 'Roadmap' },
-    ],
-  })
+  expect(state.plan.name).toBe('.pace/plan.json')
+  expect(state.plan.steps).toEqual([
+    { text: 'Fix the reset', state: 'done', section: 'Roadmap' },
+    { text: 'Write CI', state: 'next', section: 'Roadmap' },
+  ])
+  // The plan section: the title, the goal and the last revisions, read from the same plan
+  expect(typeof state.plan.title).toBe('string')
+  expect(typeof state.plan.goal).toBe('string')
+  expect(Array.isArray(state.plan.revisions)).toBe(true)
 })
 
 test('/pace outside tmux opens a pane here, docked wide beside a fullscreen transcript', async ($, on) => {

@@ -154,12 +154,15 @@ export function planLines(steps: readonly Step[], o: PlanLayout): Line[] {
   return [...head, ...timeline(steps, lo, hi, o.cols, marks)]
 }
 
-/** The plan section around a plan's timeline: its title and goal above, its last revisions, newest first, under it (each with its date and who made it) */
-export function planSection(info: { title?: string; goal?: string; revisions?: readonly { at: string; by: string; text: string }[] }, timeline: Line[], cols: number): Line[] {
+/**
+ * The plan section around a plan's timeline: its title and goal above, its last revisions, newest first, under it (each with its date and who made it).
+ * `withGoal`: false where a run on the plan draws its goal already (the timeline's own goal line), so it is said once
+ */
+export function planSection(info: { title?: string; goal?: string; revisions?: readonly { at: string; by: string; text: string }[] }, timeline: Line[], cols: number, withGoal = true): Line[] {
   const cut = (t: string, w: number) => ([...t].length > w ? [...t].slice(0, Math.max(1, w - 1)).join('') + '…' : t)
   const head: Line[] = [
     ...(info.title ? [[{ t: cut(info.title, cols), bold: true }]] : []),
-    ...(info.goal ? [[{ t: cut(info.goal, cols), dim: true }]] : []),
+    ...(info.goal && withGoal ? [[{ t: cut(info.goal, cols), dim: true }]] : []),
   ]
   const revs = info.revisions ?? []
   const tail: Line[] = revs.length ? [[], [{ t: 'Revisions', bold: true }], ...revs.map(r => [{ t: r.at + '  ', dim: true }, { t: r.by.padEnd(6) + ' ', dim: true }, { t: cut(r.text, Math.max(10, cols - 20)) }])] : []

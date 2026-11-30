@@ -170,7 +170,7 @@ export function configBlock(a: PaceAuto, cols: number): Line[] {
   const lines: Line[] = [[{ t: 'config', bold: true }, { t: '      captured at the start of the run: a plan edit changes nothing for it', dim: true }]]
   if (u) lines.push([label('models'), { t: 'floor ' + u.models.floor + ' · main ' + u.gear.model + ' · ceiling ' + u.models.ceiling }])
   if (p) {
-    lines.push([label('effort'), { t: 'effort ' + p.effort.floor + '..' + p.effort.ceiling }])
+    lines.push([label('effort'), { t: p.effort.floor + '..' + p.effort.ceiling }])
     lines.push([label('subagents'), { t: p.subagents.allowed ? 'up to ' + p.subagents.max + (p.subagents.model ? ' on ' + p.subagents.model : '') : 'none' }])
     lines.push([label('reviews'), { t: 'every ' + p.reviewEvery + ' steps · after ' + p.checkFailLimit + ' failed checks in a row the run parks' }])
     lines.push([label('git'), { t: 'commit ' + p.git.commit + ' · push ' + p.git.push }, ...(u?.finish ? [{ t: '   finish: ' + u.finish + (u.finish === 'pace' ? ', on a pass of the goal check' : ', when the model says it is done'), dim: true }] : [])])
@@ -192,14 +192,18 @@ export function stepsBlock(f: { plan?: { name: string; steps: readonly Step[] };
   const from = steps.length <= STEP_ROWS ? 0 : Math.max(0, Math.min(now - 3, steps.length - STEP_ROWS))
   const to = Math.min(steps.length, from + STEP_ROWS)
   const numW = String(steps.length).length
-  const textW = Math.max(16, Math.min(48, cols - 40))
+  // The who column as wide as its widest entry shown, the text taking what is left
+  const whoOf = (s: Step) => (s.owner === 'user' ? 'you' : s.by ?? '')
+  const whoW = Math.max(0, ...steps.slice(from, to).map(s => whoOf(s).length))
+  const textW = Math.max(12, Math.min(56, cols - 6 - numW - (whoW ? whoW + 2 : 0) - 12))
   const row = (s: Step, i: number): Line => {
     const atFleet = fleet && (fleet.id === s.id || fleet.step === s.text)
     const state = s.state === 'done' ? null : atFleet ? (fleet.verifying ? 'verifying' : 'waiting on ' + fleet.use) : s.state === 'now' || i === now ? 'under way' : null
-    const glyph: Seg = s.state === 'done' ? { t: '✓', color: 'success' } : state === 'under way' ? { t: '▶', color: 'success' } : state ? { t: '◌', color: 'suggestion' } : { t: '○', dim: true }
-    const who = s.owner === 'user' ? 'you' : s.by ?? ''
+    // The timeline's glyphs: done, under way, at the fleet, ahead
+    const glyph: Seg = s.state === 'done' ? { t: '✔', color: 'success' } : state === 'under way' ? { t: '◉', color: 'success' } : state ? { t: '◌', color: 'suggestion' } : { t: '○', dim: true }
+    const who = whoOf(s)
     const text = [...s.text].length > textW ? [...s.text].slice(0, textW - 1).join('') + '…' : s.text
-    return fit([{ t: '  ' }, glyph, { t: ' ' + String(i + 1).padStart(numW) + '  ' }, { t: text.padEnd(textW), bold: state === 'under way' }, { t: '  ' + who.padEnd(20), dim: !who }, ...(state ? [{ t: '  ' + state, color: state === 'under way' ? 'success' : 'suggestion' }] : []), ...(s.commit ? [{ t: '  ' + s.commit, dim: true }] : [])], cols)
+    return fit([{ t: '  ' }, glyph, { t: ' ' + String(i + 1).padStart(numW) + '  ' }, { t: text.padEnd(textW), bold: state === 'under way' }, ...(whoW ? [{ t: '  ' + who.padEnd(whoW), dim: !who }] : []), ...(state ? [{ t: '  ' + state, color: state === 'under way' ? 'success' : 'suggestion' }] : []), ...(s.commit ? [{ t: '  ' + s.commit, dim: true }] : [])], cols)
   }
   const lines: Line[] = [head]
   if (from > 0) lines.push([{ t: '  … ' + from + ' done', dim: true }])
