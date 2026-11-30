@@ -1,5 +1,5 @@
 // The goal's own lines (scripts/goal-lines.ts, which scripts/goal-check.sh runs): each is proved to fail on a tree that breaks it, and none fails on this one. A tree is a copy of
-// core, hooks, adapters, bin, scripts and testing in a temporary folder, with one violation seeded. Node-only. Run by Node: `node --test scripts/goal-lines.node-test.ts`.
+// core, hooks, adapters, bin, scripts, testing and skills in a temporary folder, with one violation seeded. Node-only. Run by Node: `node --test scripts/goal-lines.node-test.ts`.
 
 import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -15,7 +15,7 @@ const ROOT = join(import.meta.dirname, '..')
 function inCopy<T>(body: (root: string) => T): T {
   const root = mkdtempSync(join(tmpdir(), 'pace-goal-'))
   try {
-    for (const d of ['core', 'hooks', 'adapters', 'bin', 'scripts', 'testing']) cpSync(join(ROOT, d), join(root, d), { recursive: true })
+    for (const d of ['core', 'hooks', 'adapters', 'bin', 'scripts', 'testing', 'skills']) cpSync(join(ROOT, d), join(root, d), { recursive: true })
     return body(root)
   } finally { rmSync(root, { recursive: true, force: true }) }
 }
@@ -163,5 +163,23 @@ describe('the goal\'s lines', () => {
   test('the script runs the lines (alone, with GOAL_LINES_ONLY) and says PASS on this tree', () => {
     const out = execFileSync('sh', ['scripts/goal-check.sh'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, GOAL_LINES_ONLY: '1' } })
     expect(out.trim().split('\n').at(-1)).toBe('PASS')
+  })
+})
+
+describe('a Markdown plan does not come back', () => {
+  // The seeds are written in pieces: testing/markdown-fixtures.node-test.ts reads this file for a Markdown plan
+  const heading = ['##', 'Steps'].join(' ')
+  test('a checkbox parser fails', () => {
+    inCopy(r => { put(r, 'core/box.ts', 'export const box = /^- \\[([ xX])\\] /\n'); expect(lines(r)).toContain('core/box.ts parses a checkbox') })
+  })
+  test('the code of a Markdown plan fails, by its name', () => {
+    inCopy(r => { put(r, 'hooks/kind.ts', 'export const isJsonPlan = (p: string) => p.endsWith(".json")\n'); expect(lines(r)).toContain('hooks/kind.ts names isJsonPlan') })
+  })
+  test('ROADMAP.md as a plan fails in the code and in the skills', () => {
+    inCopy(r => { put(r, 'adapters/dflt.ts', "export const PLAN = 'ROADMAP.md'\n"); expect(lines(r)).toContain('adapters/dflt.ts names a Markdown plan') })
+    inCopy(r => { put(r, 'skills/pace-plans/SKILL.md', 'Write the steps in PLAN.md.\n'); expect(lines(r)).toContain('skills/pace-plans/SKILL.md names a Markdown plan') })
+  })
+  test('a prompt that says the Markdown heading fails', () => {
+    inCopy(r => { put(r, 'core/ask.ts', "export const ask = 'Tick it under " + heading + "'\n"); expect(lines(r)).toContain('core/ask.ts says ' + heading) })
   })
 })
