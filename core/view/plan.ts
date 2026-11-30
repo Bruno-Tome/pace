@@ -22,7 +22,7 @@ export type PlanLayout = {
   rows?: number
 }
 
-const NO_STEPS = 'No checklist in this plan yet: write its steps as - [ ] items and auto mode ticks them off as it goes.'
+const NO_STEPS = 'No steps in this plan yet: write them in .pace/plan.json (the pace-plans skill says how), and the run ticks them off as it goes.'
 
 /** What auto mode is doing on the plan, in a few words */
 function runText(a: PaceAuto | null, now: number): Seg {

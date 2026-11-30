@@ -13,39 +13,31 @@ fan-out while one is over.
 
 ## The plan file
 
-```md
-## Goal
-pace ships 1.0 with CI green.
-Done when:
-- CI runs tsc, validate and test on every push
-- CHANGELOG has a 1.0.0 section
-Check: `tsc -p . && claude plugin validate . && claude plugin test .`
-Check timeout: 20m (the Check runs in about 12 minutes on this machine)
-
-## Steps
-- [x] Write the CI workflow
-- [ ] Pin Node in CI
-- [ ] Bump plugin.json (parallel)
-- [ ] Move Unreleased under 1.0.0 (parallel)
-
-## Revisions
-- turn 7 · added "Pin Node in CI": the workflow failed on Node 20
-- turn 9 · reopened "Write the CI workflow": the check failed on the cache key
+```json
+{
+  "v": 1,
+  "title": "Ship 1.0",
+  "goal": {
+    "text": "pace ships 1.0 with CI green.",
+    "doneWhen": ["CI runs tsc, validate and test on every push", "CHANGELOG has a 1.0.0 section"],
+    "reviewers": []
+  },
+  "checks": [{ "id": "tests", "command": { "shell": "tsc -p . && claude plugin validate . && claude plugin test ." }, "timeoutMinutes": 20, "gate": "goal", "when": "last-step" }],
+  "steps": ["Write the CI workflow", "Pin Node in CI", "Bump plugin.json (parallel)", "Move Unreleased under 1.0.0 (parallel)"]
+}
 ```
 
-- *Done when* lines are plain bullets, never checkboxes, so they never count as steps. `stepsOf` skips the `Goal`
-  and `Revisions` sections.
-- `Reviewers:` names the subagent types that are quality gates (`code-reviewer`, `security-review`; a plugin's agent by its
+- `goal.doneWhen` lines say what must hold; they are never steps. The run's ticks and revisions are in `.pace/run.json`, written only by pace.
+- `goal.reviewers` names the subagent types that are quality gates (`code-reviewer`, `security-review`; a plugin's agent by its
   short name too). pace lets them run on the model they ask for and leaves them out of the gear's subagent count (at the
   ease gear that is one, on haiku, and the reviews used to run inline); the work prompt names them. Captured at the start.
 - `Check timeout:` is how long the Check may run (`20m`, `1h`, `90s`; words after it are ignored): 10 minutes when the
   line is missing, 60 at most. It is captured at the start with the check, and the planner times the Check and sets it.
 - `(parallel)` marks a step that does not depend on its neighbours and touches its own files: pace may hand it to a
   subagent (see [Fan-out](#fan-out)).
-- **The check command is captured when the user starts the run.** On a Markdown plan it is kept in the prefs; on a plan
-  file the run keeps the plan's checks as data (`planChecks` in run.json). pace runs only that copy, outside
-  Claude Code's permission prompts, so an agent that edits the `Check:` line, or a check in the plan, changes nothing
-  of what that run runs; pace says so.
+- **The check command is captured when the user starts the run.** The run keeps the plan's checks as data
+  (`planChecks` in run.json). pace runs only that copy, outside Claude Code's permission prompts, so an agent that
+  edits a check in the plan changes nothing of what that run runs; pace says so.
 - A plan with no `## Goal` does not start. The goal comes from the user.
 
 ### The plan as a file
@@ -58,12 +50,11 @@ evidence. A tick goes to run.json and never into plan.json.
 
 - **A Check is data.** An argv or a shell line, a timeout (60 minutes at most), what counts as a pass (an exit, and
   optionally a word in the output), what it gates (`goal`, `step`, `none`), when it runs (`last-step`, `each-step`,
-  `review`, `manual`) and how many times it is run again at once after a fail (3 at most). A `Check:` line is the same
-  Check with the goal gate, run at the last step, with no retries.
+  `review`, `manual`) and how many times it is run again at once after a fail (3 at most).
 - **The policy sets the numbers** (core/plan/policy.ts): `maxTurns`, `reviewEvery`, `checkFailLimit`, the models and effort the
   run may use, `subagents`, `burst`, `ignoreWeeks` and the git commit policy. `run.finish` says who ends the run: with
   `'pace'`, pace starts the goal checks at the last tick and a pass at the current revision ends it; with `'model'` it
-  waits for `pace_goal`. A Markdown plan has fixed defaults: a review every 5 steps, 3 failed checks in a row, 3 reviews
+  waits for `pace_goal`. Where the policy says nothing the defaults are a review every 5 steps, 3 failed checks in a row, 3 reviews
   in a row with no new step done.
 - **The plan changes only through `pace_replan`** with a patch of ops (`add`, `remove`, `move`, `edit`) over the steps that
   are not done (core/plan/planpatch.ts). pace validates it, applies it to a copy and either takes it whole or refuses it
@@ -73,8 +64,7 @@ evidence. A tick goes to run.json and never into plan.json.
   run.json is refused, and the file is not written over.
 - **Sub-steps.** A step may have sub-steps. `pace_step_done` takes an optional `substep`; a step with sub-steps is ticked
   one sub-step at a time, and the last one ticks the step.
-- A Markdown plan still works. `node scripts/plan.ts convert` makes the two files from it, and `render` (with `--check`)
-  writes a Markdown roadmap from them.
+- `node scripts/plan.ts --check` validates the plan file and its run file.
 
 ## Phases
 
@@ -90,10 +80,10 @@ a gassed-out quota or a rate that would gas one out (the meter's room), a wait, 
 | `review`    | Re-read the goal and the plan; add, split, drop or reorder; log each change.     | `work` |
 | `verify`    | (no check command) Each *Done when* line against the code, with evidence.        | stop on a second `GOAL`, else `work` |
 
-**Review triggers:** every `reviewEvery` steps done (the plan's policy; `REVIEW_EVERY = 5` on a Markdown plan), a failed check, a stall (auto mode's count), `pace_replan`,
+**Review triggers:** every `reviewEvery` steps done (the plan's policy; 5 where it says nothing), a failed check, a stall (auto mode's count), `pace_replan`,
 a broken lock.
 
-**Tools:** `pace_goal` asks for the goal check now; `pace_check` runs it without claiming the goal; `pace_replan` asks for a review, and may carry a patch that pace applies to the plan file (a step that is done is never changed); `pace_step_done`, `pace_wait`, `pace_block` and `pace_room` as in auto mode (core/run/tools.ts, [ADR 0027](decisions/0027-meter-driver-tools.md)). The `PACE:` last lines are a deprecated fallback that `markerEvents` (core/run.ts) maps onto the same events: `GOAL` is `pace_goal`, `REPLAN` is `pace_replan`, and in ultra pace `DONE` reads as `GOAL`.
+**Tools:** `pace_goal` asks for the goal check now; `pace_check` runs it without claiming the goal; `pace_replan` asks for a review, and may carry a patch that pace applies to the plan file (a step that is done is never changed); `pace_step_done`, `pace_wait`, `pace_block` and `pace_room` as in auto mode (core/run/tools.ts, [ADR 0027](decisions/0027-meter-driver-tools.md)). The run moves on these tool calls alone.
 
 **The goal check:** pace starts the goal Check itself when the last step is ticked (`finish: 'pace'`, the default; `'model'` waits for `pace_goal`), and on `pace_goal` or `pace_check` now. `checkOf` (core/checks.ts, [ADR 0028](decisions/0028-checks-first-class.md)) says what is owed: a pass belongs to the plan revision it ran on, and a revision logged while it ran makes it **stale**, so it runs again; a failure, a timeout and a Check that could not start are told apart. `step` (core/run.ts) emits a `check` effect. The host runs the stored command
 as a spawned child (`$.process.spawn`, not `$.process.run`, which the engine stops at ten minutes) on pace's own timer
@@ -104,8 +94,8 @@ could not start says why.
 
 A run the model asked for with `pace_check` is kept as the check's last run, wakes the session with its verdict (how it ended, the exit, how long it took, the end of its output) and counts for nothing against the guards; with every step ticked, its pass is still the goal reached.
 
-**Guards,** each a stop with its reason: `checkFailLimit` failed checks in a row (3 on a Markdown plan), the same number of timeouts in a row or 2 Checks that could not start; 3 reviews in a row with no new tick; the turn cap
-(`maxTurns` in the plan's policy, `ULTRA_TURNS = 80` on a Markdown plan; `/pace ultra resume` extends it).
+**Guards,** each a stop with its reason: `checkFailLimit` failed checks in a row (3 where the policy says nothing), the same number of timeouts in a row or 2 Checks that could not start; 3 reviews in a row with no new tick; the turn cap
+(`maxTurns` in the plan's policy, 80 where it says nothing; `/pace ultra resume` extends it).
 
 ## The lock
 
@@ -146,7 +136,7 @@ see it. The 5-hour window and the all-models week stay, and the band still draws
 `gearFor(headroom, bounds, current)` returns a `PaceGear = { model, effort, subagents, subagentModel, fanout }`.
 
 - **Bounds are the user's.** `models: { floor, ceiling }` defaults to `sonnet` up to the model the session runs at
-  start: ultra pace never climbs above what you chose unless you say so (`/pace ultra plan.md 80 sonnet..opus`).
+  start: ultra pace never climbs above what you chose unless you say so (`/pace ultra .pace/plan.json 80 sonnet..opus`).
 - **Hysteresis.** A gear changes only after the new headroom has held for 2 decisions in a row, and goes up at most
   one notch per decision; it goes down at once on `ease`. Flapping costs more than either gear.
 - **A model switch only where the cache is cold.** Switching the main model rewrites the prompt cache. The gear's
@@ -176,7 +166,7 @@ waiting: the decision is `wait` until every subagent has reported (a subagent en
 
 ### Contract
 
-`PaceAuto` gains `ultra?: PaceUltra`, additive and read defensively (older prefs read as plain auto mode). On a plan file the run's state is in `.pace/run.json` and the prefs hold a mirror of it for the views and the hooks; on a Markdown plan the run stays in the prefs (ADR 0030):
+`PaceAuto` gains `ultra?: PaceUltra`, additive and read defensively (older prefs read as plain auto mode). On a plan file the run's state is in `.pace/run.json` and the prefs hold a mirror of it for the views and the hooks (ADR 0030):
 
 ```ts
 type PaceGear = { model: string; effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max'; subagents: number; subagentModel: string; fanout: boolean }

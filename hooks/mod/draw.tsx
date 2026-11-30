@@ -110,7 +110,7 @@ export async function drawSplit($: Engine, e: RenderInput<'Pane'>, f: Feed, now:
   )
 }
 
-/** The plan's timeline: its checklist from the file as it stands, animated where the surface runs surface modules */
+/** The plan's timeline: its steps from the plan file and its run file as they stand, animated where the surface runs surface modules */
 export async function drawPlan($: Engine, e: RenderInput<'Pane'>): Promise<RenderElement> {
   const els = $.ui.resolve(e)
   const { Box, Text } = els

@@ -57,7 +57,7 @@ describe('the run carries the plan\'s checks', () => {
     expect(checkOfRun(state, 'tests')).toEqual(GOAL)
     expect(checkOfRun(state, 'lint')).toEqual(LINT)
     expect(checkOfRun(state, 'nope')).toBeNull()
-    // A Markdown plan carries none: the goal's Check is its line, as captured
+    // A run that holds no plan checks: the goal's Check is the one captured at the start
     const line = play([{ kind: 'start', plan: 'PLAN.md', max: 40, lacks: null, ultra: ULTRA }]).state
     expect(line.planChecks).toBeUndefined()
     expect(checkOfRun(line)).toEqual(lineCheck('npm test', 10))

@@ -52,7 +52,7 @@ export function similarNames(entries: readonly string[], typed: string): string[
 
 /**
  * A plan file as a run keeps it: the name it has on disk, in every folder of the path (a case-insensitive disk says
- * `ROADMAP.MD` exists, and a run must name one plan one way), or why there is none, with the files it could mean. The
+ * `PLAN.JSON` exists, and a run must name one plan one way), or why there is none, with the files it could mean. The
  * path stays as it was typed, relative to `cwd` or absolute. The folder listing is the host's: `list(dir)` answers the
  * names in a folder, and a listing that fails is a folder with nothing in it.
  */

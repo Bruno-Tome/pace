@@ -67,10 +67,10 @@ const ITEMS: Record<string, WaitItem> = {
 }
 
 /**
- * The plan a host's files hold for the scenarios, when it has files behind its port: the path the run follows, its kind, which of its three steps are done, and whether the plan file itself was
- * edited (a Markdown plan has its line ticked, a JSON plan is left as it is and its run file says it)
+ * The plan a host's files hold for the scenarios, when it has files behind its port: the path the run follows, which of its three steps are done, and whether the plan file itself was
+ * edited (the plan file is left as it is and its run file says the ticks)
  */
-export type PlanFixture = { kind: 'markdown' | 'json'; path: string; ticked(): Promise<number[]>; edited(): Promise<boolean> }
+export type PlanFixture = { path: string; ticked(): Promise<number[]>; edited(): Promise<boolean> }
 
 /** Runs the scenarios on a host: `make` builds its runner around the port it is given, the room being what `room` says; `plan`, when the host has files behind the port, lets the scenarios read them */
 export function runContract(host: string, make: (port: RunHost) => Runner, plan?: PlanFixture): void {
@@ -99,11 +99,11 @@ export function runContract(host: string, make: (port: RunHost) => Runner, plan?
     })
 
     if (plan) {
-      test('a step done is ticked in the plan the run follows: a ' + plan.kind + ' plan ' + (plan.kind === 'markdown' ? 'has its line ticked' : 'is left as it is, and its run file says the step is done'), async () => {
+      test('a step done is ticked in the run file: the plan file is left as it is', async () => {
         await scene(START, PACE_TURN, call({ tool: 'pace_step_done', step: 2, evidence: 'ran it' }))
         // The first of the three steps was done already
         expect(await plan.ticked()).toEqual([0, 1])
-        expect(await plan.edited()).toBe(plan.kind === 'markdown')
+        expect(await plan.edited()).toBe(false)
       })
     }
 

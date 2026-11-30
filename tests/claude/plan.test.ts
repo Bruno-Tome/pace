@@ -96,7 +96,7 @@ describe('the plan timeline', () => {
   })
 
   test('a plan with no steps says how to write them', () => {
-    expect(draw(null, null)).toContain('- [ ]')
+    expect(draw(null, null)).toContain('write them in .pace/plan.json (the pace-plans skill says how)')
   })
 })
 

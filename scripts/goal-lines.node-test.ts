@@ -205,3 +205,14 @@ describe('no legacy reader comes back', () => {
     })
   })
 })
+
+describe('no Markdown plan is taught or named', () => {
+  // The seeds in pieces: testing/markdown-fixtures.node-test.ts reads this file for a Markdown plan
+  const box = ['- [', ' ]'].join('')
+  test('a checkbox in a string fails, as in a message that says to write one', () => {
+    inCopy(r => { put(r, 'core/view/empty.ts', "export const EMPTY = 'Write its steps as " + box + " items'\n"); expect(lines(r)).toContain('core/view/empty.ts writes a checkbox') })
+  })
+  test('the roadmap named in the code fails', () => {
+    inCopy(r => { put(r, 'hooks/shown.ts', '/** the ' + ['road', 'map'].join('') + ' beside the run */\nexport const x = 1\n'); expect(lines(r)).toContain('hooks/shown.ts names the roadmap') })
+  })
+})

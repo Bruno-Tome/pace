@@ -17,13 +17,13 @@ import { modesLine } from './band.ts'
  */
 export type Feed = Snapshot & {
   at: number
-  /** The plan the timeline shows; absent without a checklist */
+  /** The plan the timeline shows; absent without steps */
   plan?: { name: string; steps: readonly Step[] }
-  /** A second plan drawn beside it: the roadmap beside an ultra run's own plan */
+  /** A second plan drawn beside it: /pace plan named two */
   also?: { name: string; steps: readonly Step[] }
   /** What the band and status-line buttons toggle */
   prefs?: { band: boolean; line: boolean }
-  /** Plan files a run can start on, the roadmap first */
+  /** Plan files a run can start on, the plan file first */
   known?: readonly string[]
   /** The last command's answer, shown for 10 seconds from `at` */
   notice?: { id: number; text: string; at: number }
@@ -180,7 +180,7 @@ function modesBlock(f: Feed, now: number, cols: number): Line[] {
   return out
 }
 
-/** The plans' timelines under the charts: two side by side on a wide terminal, else one under the other; nothing without a checklist */
+/** The plans' timelines under the charts: two side by side on a wide terminal, else one under the other; nothing without steps */
 export function planBlock(f: Feed, now: number, cols: number): Line[] {
   const plans = [f.plan, f.also].filter((p): p is NonNullable<Feed['plan']> => !!p && Array.isArray(p.steps) && p.steps.length > 0)
   if (!plans.length) return []
@@ -269,7 +269,7 @@ export type SplitParts = {
   bar: BarRow[]
   /** What a plan is being picked for, said before the picker; absent while none is */
   picking?: string
-  /** The plans a run can start on, the roadmap first */
+  /** The plans a run can start on, the plan file first */
   known: readonly string[]
   body: Line[]
 }

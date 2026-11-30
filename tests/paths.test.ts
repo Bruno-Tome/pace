@@ -3,12 +3,11 @@
 
 import { describe, expect, test } from 'claude-code/testing'
 
-import { BOARD_FILE, FLEET_FILE, HANDOFF_FILE, MACHINE_FLEET_FILE, PLAN_FILE, ROADMAP_FILE, RUN_FILE, inside, paceFiles, resolveFrom } from '../core/paths.ts'
+import { BOARD_FILE, FLEET_FILE, HANDOFF_FILE, MACHINE_FLEET_FILE, PLAN_FILE, RUN_FILE, inside, paceFiles, resolveFrom } from '../core/paths.ts'
 
 describe('the names', () => {
   test('are the ones the decision on the four files gives', () => {
     expect([PLAN_FILE, RUN_FILE, FLEET_FILE, HANDOFF_FILE]).toEqual(['.pace/plan.json', '.pace/run.json', '.pace/fleet.json', '.pace/handoff.md'])
-    expect(ROADMAP_FILE).toBe('.pace/roadmap.md')
     expect(BOARD_FILE).toBe('pace/board.json')
     expect(MACHINE_FLEET_FILE).toBe('.config/pace/fleet.json')
   })

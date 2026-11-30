@@ -14,7 +14,7 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - **Host prefs** — band, line, onPace, warm per host — core/api.ts HOST_PREFS — acp/pi/hermes/codex (Claude keeps its own in prefs.ts)
 - **Driver for hosts without own commands** — /pace auto, ultra, resume, off, burst, ignore, status read into run events — core/run/driver.ts — acp/pi/hermes/codex (Claude Code uses hooks/register.tsx)
 - **Feeds** — each session writes a feed (provider, account, quotas, run phase, terminal) that the fleet and band read; stale after 6h — core/pacing/host.ts (feedOf, feedFor, fleetOf, snapshotFor) — all
-- **Paths** — names of .pace/plan.json, run.json, fleet.json, handoff note, ROADMAP, board in git common dir, machine fleet.json — core/paths.ts — all
+- **Paths** — names of .pace/plan.json, run.json, fleet.json, handoff note, board in git common dir, machine fleet.json — core/paths.ts — all
 - **Per-session prefs by reach** — shared prefs (band, line, onboarding) vs session-keyed modes (warm, on pace, auto run) that survive claude --resume — core/prefs.ts — claude (mainly), others via feed
 
 ### Quotas, rate, meter
@@ -48,11 +48,11 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 - **Fleet-assigned steps** — a step handed to the fleet by template, verified with the plan's check in the task's worktree — core/run.ts (assign, verify effects), core/fleet/boardtools.ts assignTool — all with a board
 
 ### Plans
-- **Plan reading (Markdown)** — steps, substeps, Check lines, goal, never-auto-answer, similar names, revisions, tick — core/plan.ts — all
+- **Plan types and names** — the step types, the check limits, the name walk that resolves a plan file (a Markdown name is refused) — core/plan.ts — all
 - **Plan file (.pace/plan.json)** — strict schema, id/dependency/parallel-group rules — core/plan/planfile.ts, core/schema.ts — all (ADR 0029/0030)
-- **Plan <-> Markdown conversion and ROADMAP rendering** — core/plan/planconvert.ts — all
+- **Plan file seed** — a plan file written from its steps, step ids, the seed run file — core/plan/seed.ts — all
 - **Run file (.pace/run.json)** — durable run state beside the plan, reseed — core/plan/runfile.ts, core/run/runstore.ts — all
-- **Unified plan reader** — Markdown or JSON, guard against manual edits, put-back, patch, tick — core/plan/planread.ts — all
+- **Plan reader** — the plan file with its run file: steps, facts, progress mark, guard against manual edits, put-back, patch, tick — core/plan/planread.ts — all
 - **pace_replan patch** — ops over not-done steps, whole-or-nothing — core/plan/planpatch.ts — all
 - **Sealed files** — rev + sha256 sum, .prev fallback, never overwrite a refused file — core/plan/seal.ts, core/plan/sealedfile.ts — all (Node store in adapters/filestore.ts, Claude via port in hooks)
 - **README as data** — README.json -> README.md validate/render — core/readme.ts — repo tooling only
@@ -158,8 +158,8 @@ Host key: claude = Claude Code plugin (hooks/register.tsx), codex, pi, acp (bin/
 - **Node run host** — real timers, files, child_process for the shared run machine; each host gives send/clear/say/spawnAgent/board — adapters/run-host.ts — pi, acp, hermes (Codex has its own run.ts).
 - **Goal Check runner** — runs the plan's Check spawned, killed at the plan limit — adapters/run-host.ts nodeRunCheck, core/run/checkrun.ts — pi, acp, hermes, codex (via codex/run.ts), claude (own).
 - **Plan guard** — remembers the plan file as a turn begins, puts back any edit not made by pace_replan at turn end (kept in <plan>.rejected), denies a call whose target is the plan file — adapters/plan-guard.ts, core/api guardPlanText/planEditDenied — pi, acp, hermes; codex keeps baseline in its own file; claude has its own.
-- **Plan steps reader** — plan by kind (JSON with run file ticks, or Markdown) -> steps, revision, ticks, error — adapters/plan-steps.ts — acp, hermes.
-- **Plan CLI** — convert Markdown to .pace/plan.json + seed run.json, render roadmap.md, --check — scripts/plan.ts — any.
+- **Plan steps reader** — the plan file with its run file's ticks -> steps, revision, ticks, error — adapters/plan-steps.ts — acp, hermes.
+- **Plan CLI** — --check — scripts/plan.ts — any.
 - **Board wake poll** — every 15 s, if idle, tells the session of board messages once; toast/notification of open asks — adapters/board-wake.ts — pi, acp, hermes (claude via own poll; Codex cannot be woken).
 - **ULTRA gear on ACP** — an ultra run's gear is set on the agent's own model/thought options where it offers a matching value — bin/pace-acp.ts:227 — acp.
 
@@ -195,12 +195,12 @@ Host key: claude = Claude Code plugin (hooks/register.tsx), codex, pi, acp (bin/
 ### 8. Skills and plugin-facing docs
 
 - **pace-modes skill** — how auto and ultra run and which tool to call when — skills/pace-modes/SKILL.md — claude (plugin skill).
-- **pace-plans skill** — how to write a plan (plan.json or Markdown) for auto/ultra, pace_replan, converting — skills/pace-plans/SKILL.md — claude.
+- **pace-plans skill** — how to write a plan file for auto/ultra, pace_replan — skills/pace-plans/SKILL.md — claude.
 - **Codex $pace skill** — fallback opener when the hook did not answer — adapters/codex/skill/SKILL.md — codex.
 
 ### 9. Stored files (adapters' view)
 
-- ~/.local/state/pace/{feeds,log,key,accounts.json,mcp,codex,pi,antigravity,views}; ~/.config/pace/fleet.json (absent here); <worktree>/.pace/{plan.json,plan.json.rejected,roadmap.md,fleet.json,run.json(.prev),handoff.md,fanout/<n>.md}; <git-common-dir>/pace/{board.json,.prev,.rejected,board.archive.jsonl,board.lock}; ~/.claude/pace-* (mod); ~/.codex, ~/.pi/agent/extensions, ~/.hermes/plugins/pace, ~/.gemini/config/plugins/pace (installers only). Present in this repo's .pace: fanout/1.md, 2.md, handoff.md only.
+- ~/.local/state/pace/{feeds,log,key,accounts.json,mcp,codex,pi,antigravity,views}; ~/.config/pace/fleet.json (absent here); <worktree>/.pace/{plan.json,plan.json.rejected,fleet.json,run.json(.prev),handoff.md,fanout/<n>.md}; <git-common-dir>/pace/{board.json,.prev,.rejected,board.archive.jsonl,board.lock}; ~/.claude/pace-* (mod); ~/.codex, ~/.pi/agent/extensions, ~/.hermes/plugins/pace, ~/.gemini/config/plugins/pace (installers only). Present in this repo's .pace: fanout/1.md, 2.md, handoff.md only.
 
 ### Overlaps
 

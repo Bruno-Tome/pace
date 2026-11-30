@@ -1,4 +1,4 @@
-// Ultra pace's words: auto mode given a goal instead of a checklist. Its decisions are core/run.ts's (ADR 0027); this holds what it says to the
+// Ultra pace's words: auto mode given a goal to reach, not only steps to work through. Its decisions are core/run.ts's (ADR 0027); this holds what it says to the
 // model (the prompts for planning, work, a review, integrating a fan-out, verifying the goal and closing, the gear note, the subagent's brief and the
 // instructions). Pure.
 //

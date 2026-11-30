@@ -635,7 +635,7 @@ describe('Claude Code\'s run host: a fan-out', () => {
     r = runner(tee(host, port), () => ROOM, idle())
     return r
   }, {
-    kind: 'json', path,
+    path,
     ticked: async () => {
       const run = readRunFile(s.files['.pace/run.json']!, JSON_PLAN)
       return run.ok ? JSON_PLAN.steps.flatMap((x, i) => (run.value.steps[x.id]?.state === 'done' ? [i] : [])) : []

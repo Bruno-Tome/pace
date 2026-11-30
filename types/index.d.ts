@@ -259,9 +259,9 @@ export type PaceRun = {
   check: { revision: number; probe?: true } | null
   /** Each Check's state by id (ADR 0028); absent in a run stored before, which reads as none */
   checks?: Record<string, PaceCheckState>
-  /** The plan file's checks as data, captured at the start like the `Check:` line (an edit of the plan changes nothing of what this run runs); a Markdown plan has none, and the goal's Check is its line */
+  /** The plan file's checks as data, captured at the start (an edit of the plan changes nothing of what this run runs) */
   planChecks?: PaceCheckData[]
-  /** The plan file's policy as the run reads it as it goes, captured at the start; a Markdown plan has none, and the defaults stand */
+  /** The plan file's policy as the run reads it as it goes, captured at the start; where it says nothing the defaults stand */
   policy?: PacePolicy
   /** The plan's revision and ticks as the run last saw them, for a check that starts where no event carries them (a review) */
   seen?: { revision: number; ticks: number }
