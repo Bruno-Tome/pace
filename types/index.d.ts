@@ -296,3 +296,6 @@ export type PaceWaitItem =
   | { kind: 'delegated'; task: string; max: number }
   | { kind: 'agent'; agent: string; max: number }
   | { kind: 'spawn'; spawn: string; max: number }
+
+/** The plan section the window's feed carries: the plan's title and goal, and its last revisions, newest first. */
+export type PacePlanSection = { title: string; goal: string; revisions: { at: string; by: string; text: string }[] }

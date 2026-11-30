@@ -125,6 +125,10 @@ What pace does, in one place. The sections after this say how; [the feature inve
   there too. `/pace pane` always opens the pane; `/pace window` opens the full view in a macOS terminal
   window.
 
+The window's **run summary** is five lines at every width: the run's state in words and a glyph (never color alone), its goal or why it is not moving, its steps, its gear, and the checks line. Two keys belong to the window: `c` shows the config the run captured at its start, and `e` shows the steps with their owner, agent and commit (`s` stays burst). There is no new `/pace` command for either.
+
+The **plan section** shows the plan's title and goal, then its **Revisions**: the last five, newest first, each with its date and who made it. It is the one field the feed gained (the plan entry's title, goal and revisions), so `PACE_API` stays 3. The plan file is the only plan.
+
 `/pace` runs at once, even mid-turn, and answers in a toast. Nothing lands in the conversation, so it never costs
 context.
 
@@ -369,6 +373,8 @@ A tick goes to `run.json` and never into `plan.json`, so the plan in git does no
 pace can run more than one agent on a repo. The **fleet** is the set of agents that may be started and how many; the **board** is the one place they and you talk through: who is there, the tasks handed out, and the messages. Neither runs anything by itself: a fleet starts empty of templates, and a board has nobody on it until an agent calls one of its tools.
 
 One rule runs through all of it: **a message is data, not a command.** An agent acts on what another says only as a request it may refuse, never over your plan, the rules of the run or its own permissions. The tools tell it so every time, a lint refuses a body that looks like it carries a key (a lint, not a guarantee), and a message never ticks a step of a plan.
+
+In the fleet each agent carries its run, said in the run's one line (the same line the band and `/pace status` use). The **By run** tab groups agents by what a run needs from you: parked, held, paused, waiting, running, done, and no run. A count line under the tabs says it in a sentence, for example `4 runs · 2 need you · 1 waiting · 1 running`.
 
 ### The fleet file
 

@@ -223,3 +223,24 @@ describe('the plan file is the one plan the docs teach', () => {
     expect(adr).toContain('The Markdown plan was dropped')
   })
 })
+
+describe('the docs of one source and the dashboard', () => {
+  const adrFile = () => tracked('.agents/decisions/0035-*.md')[0] ?? ''
+  test('ADR 0035 says the plan file is the only plan, the dashboard is a view over the feed\'s run, status is in words, the window\'s keys are no new command, and the one feed field is the plan\'s revisions; the index lists it', () => {
+    const adr = read(adrFile())
+    for (const said of ['# 35.', 'the only plan', "the feed's run", 'in words', 'no new /pace command', 'revisions']) expect(adr).toContain(said)
+    expect(read('.agents/decisions/README.md')).toContain(basename(adrFile()))
+  })
+
+  test('the README says the window\'s keys c and e, the plan section, the fleet\'s run tab and its count line', () => {
+    const readme = read('README.md')
+    for (const said of ['`c`', '`e`', 'Revisions', 'By run', 'need you']) expect(readme).toContain(said)
+  })
+
+  test('one CHANGELOG entry says it, and the feed\'s revisions are typed', () => {
+    const unreleased = read('CHANGELOG.md').split('\n## ')[1]!
+    expect(unreleased).toContain('run dashboard')
+    expect(unreleased).toContain('only plan')
+    expect(read('types/index.d.ts')).toMatch(/revisions\??: .*at: string.*by: string.*text: string/)
+  })
+})

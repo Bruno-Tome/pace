@@ -2,6 +2,7 @@
 // file beside it, which says which are done: the steps a run is given have a title for their text and their state from the run. Everything a host asks of a plan goes through here: its steps and
 // revision at each event, its facts at a start (goal, checks, what is never answered, what it lacks), whether a turn moved it, and the tick, which says in run.json that the step is done. Pure over the port it is given.
 
+import type { PacePlanSection } from '../../types'
 import { sha256Hex } from '../pacing/account.ts'
 import type { Check } from '../checks.ts'
 import { PREV_SUFFIX } from '../paths.ts'
@@ -109,7 +110,7 @@ export function underway(steps: readonly Step[], active: boolean): Step[] {
 }
 
 /** What the plan section draws of a plan file besides its steps: its title, its goal in a line and its last five revisions, newest first */
-export type PlanInfo = { title: string; goal: string; revisions: { at: string; by: string; text: string }[] }
+export type PlanInfo = PacePlanSection
 
 /** The revisions the plan section shows */
 const SHOWN_REVISIONS = 5
