@@ -265,7 +265,12 @@ export const EVENT_ROWS: { [K in RunEvent['kind']]: (s: Run, e: Extract<RunEvent
   },
   'plan.patched': (s, e) => {
     // The review owed is the model's replan: what came of its patch is said there, and where no review is owed there is nothing to say it in
-    if (!live(s) || !s.due) return s
+    if (!live(s)) return s
+    // In a review the patch was its answer: an applied one owes nothing more, a refused one owes a review that says why
+    if (!s.reviews && (s.ultra?.phase === 'review' || s.ultra?.phase === 'plan')) {
+      return e.ok ? s : { ...s, reviews: 1, due: { reason: 'Your patch was refused and nothing was changed: ' + e.why + '. Send it again, corrected' } }
+    }
+    if (!s.due) return s
     const said = e.ok ? 'Your patch was applied: ' + e.summary + '; the plan is at revision ' + e.revision : 'Your patch was refused and nothing was changed: ' + e.why + '. Send it again, corrected'
     return { ...s, due: { ...s.due, reason: s.due.reason + '. ' + said } }
   },

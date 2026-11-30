@@ -508,12 +508,30 @@ describe('ultra pace, reviews', () => {
     expect(sent(later.effects)[0]!.prompt).toContain('Review the plan')
   })
 
-  test('three reviews in a row with no new step done stop the run as stuck', () => {
+  test('a replan made in a review turn owes no other review: the next prompt is the work', () => {
+    const replan = { kind: 'tool', call: { tool: 'pace_replan', why: 'x' }, steps: STEPS }
+    const reviewing = play([PACE_TURN, replan, END], room(), play([U_START]).state)
+    expect(reviewing.state.ultra!.phase).toBe('review')
+    let s = reviewing.state
+    for (let i = 0; i < 3; i++) s = play([PACE_TURN, replan, { kind: 'plan.patched', ok: true, summary: 'added a step', revision: 2 + i }, END], room(), s).state
+    expect(s.phase).not.toBe('paused')
+    expect(s.reviews).toBe(0)
+    expect(s.ultra!.phase).toBe('work')
+  })
+
+  test('a patch refused in a review turn owes a review that says why', () => {
+    const reviewing = play([PACE_TURN, { kind: 'tool', call: { tool: 'pace_replan', why: 'x' }, steps: STEPS }, END], room(), play([U_START]).state).state
+    const out = play([PACE_TURN, { kind: 'tool', call: { tool: 'pace_replan', why: 'y', patch: [] }, steps: STEPS }, { kind: 'plan.patched', ok: false, why: 'no step has the id zz' }, END], room(), reviewing)
+    expect(sent(out.effects)[0]!.prompt).toContain('Your patch was refused and nothing was changed: no step has the id zz')
+    expect(out.state.ultra!.phase).toBe('review')
+  })
+
+  test('three reviews in a row that pace asked for, with no new step done, stop the run as stuck', () => {
     let s = play([U_START]).state
     const replan = { kind: 'tool', call: { tool: 'pace_replan', why: 'x' }, steps: STEPS }
     let last: Effect[] = []
     for (let i = 0; i < 3; i++) {
-      const out = play([PACE_TURN, replan, END], room(), s)
+      const out = play([PACE_TURN, replan, END], room(), i === 0 ? s : { ...s, reviews: 1, due: { reason: 'the check goal failed' } })
       s = out.state
       last = out.effects
     }
@@ -920,7 +938,7 @@ describe('ultra pace, what its own decision tests held (ported from tests/ultra.
 
   test('a tick clears the quiet reviews', () => {
     let s = play([U_START]).state
-    for (let i = 0; i < 2; i++) s = play([PACE_TURN, replan, END], room(), s).state
+    for (let i = 0; i < 2; i++) s = play([PACE_TURN, replan, END], room(), i === 0 ? s : { ...s, reviews: 1, due: { reason: 'the check goal failed' } }).state
     expect(s.ultra!.quietReviews).toBe(2)
     s = play([PACE_TURN, TICK(2), { ...END, steps: STEPS }], room(), s).state
     expect(s.ultra!.quietReviews).toBe(0)

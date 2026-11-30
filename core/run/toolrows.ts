@@ -62,7 +62,10 @@ export const TOOL_ROWS: { [K in ToolCall['tool']]: (c: ToolCtx<Extract<ToolCall,
   'pace_replan': ({ s, call, fx, counted }) => {
     // The patch is applied before the model is told it is; what came of it returns as an event and goes into the review this call owes
     if (call.patch) fx.push({ kind: 'replan', why: call.why, patch: call.patch })
-    fx.push({ kind: 'answer', result: replanResult(call.patch !== undefined) })
+    // A replan in a review is the review's answer: it owes no other, or reviews that replan would pause the run as stuck. A refused patch still owes one, to say why
+    const reviewing = s.ultra?.phase === 'review' || s.ultra?.phase === 'plan'
+    fx.push({ kind: 'answer', result: replanResult(call.patch !== undefined, reviewing) })
+    if (reviewing) return counted(s)
     return counted({ ...s, reviews: s.reviews + 1, due: { reason: call.why } })
   },
   'pace_room': ({ s, room, at, fx, counted }) => {

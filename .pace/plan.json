@@ -156,6 +156,21 @@
       "tags": []
     },
     {
+      "id": "a-replan-made-in-a-review-turn-owes-no-other-rev",
+      "title": "A replan made in a review turn owes no other review, so reviews do not pause the run as stuck",
+      "detail": "Red first: in tests/run.test.ts (or tests/claude/tools.test.ts), a review turn that calls pace_replan is followed by the next work prompt, not another review; three review turns in a row that replan do not pause the run. A replan in a work turn still owes a review. Green: core/run/toolrows.ts pace_replan adds a review only when the turn is not a review (ultra phase plan/review); the stuck-plan guard (QUIET_REVIEWS, core/run/moves.ts) still pauses reviews the run itself asked for that tick nothing.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "a-turn-that-changed-only-the-run-s-own-bookkeepi"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
+    },
+    {
       "id": "hosts-json-only",
       "title": "Every host reads a plan file alone",
       "detail": "Red first: the same list for hooks/ (state, feed, commands, runhost, register), adapters/plan-guard.ts (the guard that puts a changed plan back reads the file's text and its seal, not a Markdown diff), adapters/run-host.ts, adapters/pi, adapters/codex and bin/: a test fails while any names a Markdown plan, ROADMAP.md as a plan, or a checkbox. Green: they are removed, the suites of Codex, pi, ACP, Hermes and Antigravity pass on plan files, and the window's plan picker lists plan files.",
@@ -544,6 +559,11 @@
       "at": "2026-11-30",
       "by": "model",
       "text": "core-json-only, still being finished, already did half of scripts-docs-json-only: the conversion and render are deleted with core/plan/planconvert.ts (planText, seedRun and idFor are in core/plan/seed.ts) and scripts/plan.ts is --check alone, because the core's Markdown functions could not go while convert and render still used them. That step keeps the docs part only; and hosts-json-only, whose call sites the compiler forced in the same commit, is reviewed once core-json-only is committed. (edited scripts-docs-json-only)"
+    },
+    {
+      "at": "2026-11-30",
+      "by": "model",
+      "text": "The user asked for it: every pace_replan owes a review, so a review that replans owes another, and three reviews with no tick paused the run as stuck. (added a-replan-made-in-a-review-turn-owes-no-other-rev)"
     }
   ]
 }

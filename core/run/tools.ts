@@ -414,8 +414,10 @@ function subsLeft(s: Step): string {
   return subs.length && left.length ? ' (' + left.length + ' of ' + subs.length + ' sub-steps left: ' + left.map(x => brief(x.title, 40)).join('; ') + ')' : ''
 }
 
-export const replanResult = (patch = false): ToolResult =>
-  ok('Noted: a review of the plan is owed. It starts when this turn is over and no wait is set; until then, carry on with the step in hand.' + (patch ? ' Your patch is applied at once if it is valid, and the review says what came of it: a patch that is refused changes nothing.' : ''))
+export const replanResult = (patch = false, reviewing = false): ToolResult =>
+  reviewing
+    ? ok('Noted: this review is its answer, and no other review is owed.' + (patch ? ' Your patch is applied at once if it is valid; a patch that is refused changes nothing, and a review that says why follows.' : ''))
+    : ok('Noted: a review of the plan is owed. It starts when this turn is over and no wait is set; until then, carry on with the step in hand.' + (patch ? ' Your patch is applied at once if it is valid, and the review says what came of it: a patch that is refused changes nothing.' : ''))
 
 export function waitResult(waitId: string, items: readonly WaitItem[], any: boolean): ToolResult {
   const on = items.map(i => (i.kind === 'time' ? 'in ' + describeItem(i) : describeItem(i) + ' (up to ' + spanText(i.max) + ')')).join(', ')
