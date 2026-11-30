@@ -151,7 +151,8 @@ export const EVENT_ROWS: { [K in RunEvent['kind']]: (s: Run, e: Extract<RunEvent
       return n
     }
     if (t && t.owner !== 'pace') return proceed(n, room, at, fx, { running: e.running, progressed: true, ...(e.waitingOn ? { waitingOn: e.waitingOn } : {}) })
-    const progressed = !!t?.progressed || e.progressed === true
+    // A plan the turn edited by hand was put back, so its text reads unchanged: the turn did work, and the review it owes goes next
+    const progressed = !!t?.progressed || e.progressed === true || !!e.edited
     const ticked = !!t.ticked || e.ticked === true
     const waiting = !!n.wait || e.running || !!n.block || !!n.wake
     const stalls = progressed ? 0 : waiting ? n.stalls : n.stalls + 1

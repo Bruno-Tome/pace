@@ -710,9 +710,9 @@ describe('a plan file changed during a turn, in Codex', () => {
     expect(readFileSync(file, 'utf8')).toBe(text)
     expect(readFileSync(file + '.rejected', 'utf8')).toBe(edited(text))
     expect(saidOf(stopped)).toContain('.pace/plan.json was edited during the turn and pace put it back')
-    const kept = JSON.parse(readFileSync(join(mcpDir(home), 'codex.run.json'), 'utf8'))
-    expect(kept.run.reviews).toBe(1)
-    expect(kept.run.due.reason).toContain('was edited during the turn')
+    // The review it owes is the Stop's next prompt: the turn's edit is work, not a stall to nudge
+    expect(stopped.reason).toContain('Review the plan in .pace/plan.json')
+    expect(stopped.reason).toContain('was edited during the turn')
   })
 
   test('a replan queued in the turn is applied by the Stop and is not put back', () => {

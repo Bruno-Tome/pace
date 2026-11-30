@@ -59,7 +59,7 @@ export function goalOfPlan(plan: Plan): Goal {
 }
 
 /**
- * The plan as a run sees it at a moment: its steps and revision; `mark`, the text of what it is made of, which a turn that changed none of it made no progress on;
+ * The plan as a run sees it at a moment: its steps and revision; `mark`, the plan's text and its steps' states from the run file (not pace's own bookkeeping: turns, rev, phase, waits), which a turn that changed none of it made no progress on;
  * `ticks`, how many times a step was ticked, reopened or dropped, which makes a pass of a check stale; `refused`, why the run file is refused
  * (edited by hand, or cut short) when it is: the steps are then the .prev's, or none, and no tick is read from them.
  */
@@ -84,10 +84,10 @@ export async function planState(io: PlanReader, plan: string): Promise<PlanState
   const text = await io.read(plan)
   const read = readPlan(text, NO_LADDER)
   if (!read.ok) return { steps: [], revision: 0, ticks: 0, mark: `${text}\0${await io.read(runFileOf(plan))}`, refused: `${plan} is refused: ${said(read.problems)}` }
-  const { text: runText, loaded } = await runOf(io, plan, read.value, text)
+  const { loaded } = await runOf(io, plan, read.value, text)
   const run = loaded.state === 'ok' || loaded.state === 'prev' ? loaded.value : null
   const steps = stepsOfPlan(read.value, run)
-  return { steps, revision: read.value.revisions.length, ticks: run?.ticks ?? doneCount(steps), mark: `${text}\0${runText}`, refused: refusal(runFileOf(plan), loaded) }
+  return { steps, revision: read.value.revisions.length, ticks: run?.ticks ?? doneCount(steps), mark: `${text}\0${JSON.stringify(run?.steps ?? null)}`, refused: refusal(runFileOf(plan), loaded) }
 }
 
 /** The steps with the first one not done marked as the one under way, when the plan is being worked on; the steps given are not changed */

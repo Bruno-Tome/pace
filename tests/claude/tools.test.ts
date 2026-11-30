@@ -401,3 +401,20 @@ test('a turn that ends with a cron set is waiting on the cron: no nudge', async 
   expect(w.submitted.length).toBe(n)
 })
 
+test('a turn that made no pace call is nudged once to say what it did, then read as no progress', async ($, on) => {
+  const w = world(on)
+  await running($, w)
+  await turnEnds($, 'Thought about it.')
+  expect(w.submitted.at(-1)).toContain('Say what you did with a pace tool')
+  const n = w.submitted.length
+  await turnEnds($, 'Still thinking.')
+  expect(w.submitted.length).toBe(n)
+})
+
+test('a turn that ends with nothing in flight is nudged as before', async ($, on) => {
+  const w = world(on)
+  await running($, w)
+  await stop($, { background_tasks: [], session_crons: [] })
+  await turnEnds($, 'Thought.')
+  expect(w.submitted.at(-1)).toContain('Say what you did with a pace tool')
+})

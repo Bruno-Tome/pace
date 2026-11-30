@@ -174,8 +174,8 @@
     },
     {
       "id": "scripts-docs-json-only",
-      "title": "The tools, the skills and the docs say the plan file is the only source",
-      "detail": "Red first: tests in testing/docs.node-test.ts and scripts/plan.ts's own fail while `render`, `convert` and the generated roadmap (.pace/roadmap.md and ROADMAP.md as a render) are there, and while the skills (skills/pace-plans, skills/pace-modes), the README, .agents/README.md and the playbook teach a Markdown plan. Green: scripts/plan.ts keeps `--check` alone (a plan file that is valid, a run file not edited by hand); core/plan/planconvert.ts's conversion and render go with their tests; the skills and the docs teach .pace/plan.json alone; ADR 0030 says where it moved.",
+      "title": "The skills, the docs and the ADRs say the plan file is the only source",
+      "detail": "Red first: tests in testing/docs.node-test.ts fail while the skills (skills/pace-plans, skills/pace-modes), the README, .agents/README.md, the playbook or the decisions teach a Markdown plan, a checklist, ROADMAP.md as a plan, or name `convert`, `render` or the generated roadmap (.pace/roadmap.md). Green: they teach .pace/plan.json alone, with pace_replan and pace_step_done; ADR 0030 says the Markdown plan was dropped (the user is the only user) and that core/plan/seed.ts, not planconvert.ts, holds planText, seedRun and idFor; scripts/plan.ts is `--check` alone (already so).",
       "owner": "model",
       "kind": "work",
       "needs": [
@@ -539,6 +539,11 @@
       "at": "2026-11-30",
       "by": "model",
       "text": "core-json-only now follows the prompts step it was split from. (edited core-json-only)"
+    },
+    {
+      "at": "2026-11-30",
+      "by": "model",
+      "text": "core-json-only, still being finished, already did half of scripts-docs-json-only: the conversion and render are deleted with core/plan/planconvert.ts (planText, seedRun and idFor are in core/plan/seed.ts) and scripts/plan.ts is --check alone, because the core's Markdown functions could not go while convert and render still used them. That step keeps the docs part only; and hosts-json-only, whose call sites the compiler forced in the same commit, is reviewed once core-json-only is committed. (edited scripts-docs-json-only)"
     }
   ]
 }

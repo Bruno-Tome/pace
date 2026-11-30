@@ -249,6 +249,27 @@ test('auto mode checks in on background work that has not reported in 15 minutes
 })
 
 
+test('auto mode stops prompting turns that make no progress on a plan file, and backs off', async ($, on) => {
+  const { submitted, clock, files } = world(on)
+  putPlan(files, { steps: ['step one'] })
+  await start($)
+  await pace($, 'auto .pace/plan.json')
+  await onboard($, clock)
+  await turnEnds($, 'Still waiting on the test run.')
+  expect(submitted.length).toBe(2)
+  // A second turn in a row with the plan, its steps and the handoff file unchanged: no third prompt, though pace rewrote its run file
+  await turnEnds($, 'Still waiting.')
+  expect(submitted.length).toBe(2)
+  await clock.advance(5 * 60_000)
+  expect(submitted.length).toBe(3)
+  // Still nothing: twice as long this time
+  await turnEnds($, 'Still waiting.')
+  await clock.advance(5 * 60_000)
+  expect(submitted.length).toBe(3)
+  await clock.advance(5 * 60_000)
+  expect(submitted.length).toBe(4)
+})
+
 const compose = ($: any) => $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: ['terminal'], tools: [], outputStyle: null, traits: [] } as any)
 
 test('auto mode stays in the session that started it: a run stored where every session reads it drives none', async ($, on) => {

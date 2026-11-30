@@ -74,12 +74,19 @@ describe('the steps of a plan file', () => {
 })
 
 describe('the state of the plan a run follows', () => {
-  test('of a JSON plan with no run file yet: every step to do, the plan\'s revisions, and the two files as the mark', async () => {
+  test('of a JSON plan with no run file yet: every step to do, the plan\'s revisions, and the plan with no step states as the mark', async () => {
     const m = memory({ '.pace/plan.json': JSON_TEXT })
     const s = await planState(m.io, '.pace/plan.json')
     expect(s.steps.map(x => x.state)).toEqual(['next', 'next', 'next', 'next'])
     expect(s.revision).toBe(2)
-    expect(s.mark).toBe(JSON_TEXT + '\0')
+    expect(s.mark).toBe(JSON_TEXT + '\0null')
+  })
+
+  test('a run file pace rewrote with its own bookkeeping alone leaves the mark as it was', async () => {
+    const m = memory({ '.pace/plan.json': JSON_TEXT, '.pace/run.json': withRun(['write-the-adr'], 1, 2) })
+    const a = await planState(m.io, '.pace/plan.json')
+    m.files['.pace/run.json'] = withRun(['write-the-adr'], 1, 7)
+    expect((await planState(m.io, '.pace/plan.json')).mark).toBe(a.mark)
   })
 
   test('of a JSON plan with a run file: the steps it says are done, and a mark that moves with either file', async () => {
