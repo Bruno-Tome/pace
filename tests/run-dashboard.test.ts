@@ -111,3 +111,29 @@ describe('a run that is not moving says why and what clears it', () => {
     expect(screen).toContain('[x] stop')
   })
 })
+
+describe('the Checks line', () => {
+  const line = (over: Record<string, unknown>) => plain(runSummary(feedIn('running', over), NOW, 120))[4]!
+  const ran = (result: string, revision: number, streak = 1) => ({ last: { result, revision, ticks: 3, attempt: 1, at: NOW - 60_000, output: '' }, running: null, runs: streak, streak })
+
+  test('says which check passed at which revision and which failed, how often', () => {
+    const l = line({ checks: { goal: ran('pass', 6), lint: ran('fail', 7, 2) } })
+    expect(l).toContain('goal ✓ rev 6')
+    expect(l).toContain('lint ✗ rev 7 · 2× in a row')
+  })
+
+  test('says a check under way', () => {
+    expect(line({ checks: { goal: { last: null, running: { startedAt: NOW - 30_000, revision: 7, ticks: 3 }, runs: 0, streak: 0 } } })).toContain('goal running')
+  })
+
+  test('says the goal check failures against the limit the policy sets', () => {
+    const f = feedIn('running', { checks: { goal: ran('fail', 7, 2) }, policy: { reviewEvery: 4, checkFailLimit: 5, subagents: { allowed: true, max: 2, model: null }, effort: { floor: 'low', ceiling: 'high' }, git: { commit: 'per-step', push: 'never' } } })
+    ;(f.auto as any).ultra = { ...ULTRA, checkFails: 2 }
+    expect(plain(runSummary(f, NOW, 120))[4]).toContain('2 of 5 failures')
+  })
+
+  test('says when the next review is due, and a review owed with its reason', () => {
+    expect(line({})).toContain('review in 4 steps')
+    expect(line({ reviews: 1, due: { reason: 'the check goal failed' } })).toContain('review owed: the check goal failed')
+  })
+})

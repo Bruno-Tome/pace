@@ -96,6 +96,33 @@ export function reasonOf(a: PaceAuto, now: number): string | null {
   }
 }
 
+/** Steps between reviews, and fails in a row that park the run, where the plan's policy says nothing (core/run/ultra.ts REVIEW_EVERY, core/run/base.ts CHECK_FAILS) */
+const REVIEW_EVERY = 5
+const CHECK_FAILS = 3
+
+/** The Checks line: each check's state (passed at which revision, failed how often in a row, under way), the goal check's failures against the limit, the review owed or when the next is due */
+export function checksLine(a: PaceAuto): Seg[] {
+  const r = a.run
+  const u = a.ultra
+  const sep: Seg = { t: ' · ', dim: true }
+  const out: Seg[] = []
+  const add = (...segs: Seg[]) => { if (out.length) out.push(sep); out.push(...segs) }
+  for (const [id, c] of Object.entries(r?.checks ?? {})) {
+    if (c.running) add({ t: id + ' running', color: 'suggestion' })
+    else if (!c.last) continue
+    else if (c.last.result === 'pass') add({ t: id + ' ✓ rev ' + c.last.revision, color: 'success' })
+    else add({ t: id + ' ✗ rev ' + c.last.revision + (c.last.result === 'unstarted' ? ' · could not start' : c.last.result === 'timeout' ? ' · timed out' : '') + (c.streak > 1 ? ' · ' + c.streak + '× in a row' : ''), color: 'error' })
+  }
+  if (!out.length) add(u?.check ? { t: u.check + ' · not run yet', dim: true } : { t: u ? 'none' : 'auto mode runs no check', dim: true })
+  if (u?.checkFails) add({ t: u.checkFails + ' of ' + (r?.policy?.checkFailLimit ?? CHECK_FAILS) + ' failures', color: 'warning' })
+  if (r?.reviews) add({ t: 'review owed' + (r.due ? ': ' + r.due.reason : ''), color: 'warning' })
+  else if (u) {
+    const left = Math.max(0, (r?.policy?.reviewEvery ?? REVIEW_EVERY) - u.sinceReview)
+    add({ t: 'review in ' + left + ' step' + (left === 1 ? '' : 's'), dim: true })
+  }
+  return out
+}
+
 /** The summary of the run under way, or the empty state that says what starts one */
 export function runSummary(f: { auto?: PaceAuto | null; known?: readonly string[] }, now: number, cols: number): Line[] {
   const narrow = cols < NARROW
@@ -125,9 +152,7 @@ export function runSummary(f: { auto?: PaceAuto | null; known?: readonly string[
   const gear: Line = u
     ? [label('gear', 'gear'), { t: gearText(u.gear), bold: true }, { t: ' · ' + u.models.floor + '..' + u.models.ceiling, dim: true }, sep, { t: 'phase ', dim: true }, { t: u.phase }]
     : [label('gear', 'gear'), { t: [r?.model, r?.effort].filter(Boolean).join(' ') || "the session's model", dim: !r?.model }]
-  const check: Line = u?.check
-    ? [label('check', 'check'), { t: u.check }, ...(u.checkFails ? [{ t: ' · failed ' + u.checkFails + '×', color: 'warning' }] : [])]
-    : [label('check', 'check'), { t: u ? 'none' : 'auto mode runs no check', dim: true }]
+  const check: Line = [label('check', 'check'), ...checksLine(a)]
   // A run that is not moving says why on the goal's line, so the height stays
   const reason = reasonOf(a, now)
   const goal: Line = reason ? [label(st.word, st.word.slice(0, 6)), { t: reason, color: st.color }]
