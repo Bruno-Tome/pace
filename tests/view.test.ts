@@ -197,14 +197,15 @@ test('the command bar follows the run: auto lit and burst while one runs, resume
   expect(running).toContain('[s] burst')
   expect(raw).not.toContain(lit('[s] burst'))
   expect(screenOf({ ...FULL, auto: { plan: 'ROADMAP.md', turns: 3, max: 20, burst: true } }, NOW, 100, 60, UI).text).toContain(lit('[s] burst'))
-  expect(running).toContain('auto mode  ▶ ROADMAP.md · turn 3/20')
+  expect(running).toContain('▶ running · ROADMAP.md')
+  expect(running).toContain('turn 3/20')
   const paused = plain(screenOf({ ...FULL, auto: { plan: 'ROADMAP.md', turns: 3, max: 20, paused: true } }, NOW, 100, 60, UI).text)
   expect(paused).toContain('[a] resume')
   const ultra = plain(screenOf({ ...FULL, auto: ULTRA_RUN }, NOW, 100, 60, UI).text)
   expect(screenOf({ ...FULL, auto: ULTRA_RUN }, NOW, 100, 60, UI).text).toContain(lit('[u] ultra'))
-  expect(ultra).toContain('goal  pace ships 1.0 with CI green.')
-  expect(ultra).toContain('gear  push · opus xhigh · 3 agents')
-  expect(ultra).toContain('check  claude plugin test .')
+  expect(ultra).toMatch(/goal +pace ships 1\.0 with CI green\./)
+  expect(ultra).toMatch(/gear +push · opus xhigh · 3 agents/)
+  expect(ultra).toMatch(/check +claude plugin test \./)
 })
 
 test('picking a plan: a lists the plans the session knows, a digit starts the run on one, t takes a typed path, esc cancels', () => {
@@ -266,7 +267,7 @@ test('the split draws two plans side by side when wide, one under the other when
   const also = { name: 'PLAN.md', steps: [{ text: 'Ship it', state: 'now' as const, section: null }] }
   const wide = plain(screenOf({ ...FULL, plan: PLAN, also }, NOW, 180, 70, UI).text).split('\n')
   expect(wide.some(l => l.includes('ROADMAP.md') && l.includes('PLAN.md'))).toBe(true)
-  const narrow = plain(screenOf({ ...FULL, plan: PLAN, also }, NOW, 80, 70, UI).text)
+  const narrow = plain(screenOf({ ...FULL, plan: PLAN, also }, NOW, 80, 80, UI).text)
   expect(narrow).toContain('ROADMAP.md')
   expect(narrow).toContain('Ship it')
 })

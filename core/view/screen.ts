@@ -4,12 +4,11 @@ import type { PaceWarmMode } from '../../types'
 import type { Step } from '../plan.ts'
 import { runsOut } from '../pacing/throttle.ts'
 import { rowsOf, snapshotOf, type Row, type Snapshot } from '../pacing/model.ts'
-import { clockAt } from '../format.ts'
-import { gearText } from '../pacing/gearing.ts'
 import { type Hit, type Line, MIN, type Seg, compact, toAnsi, width, wrapSegs } from './shared.ts'
 import { planLines } from './plan.ts'
 import { type PaneLayout, noUsage, quotaBlock, restLines } from './pane.ts'
 import { modesLine } from './band.ts'
+import { runSummary } from './rundash.ts'
 
 /**
  * The window's state: a snapshot, when the session wrote it, the plans' steps, what the buttons toggle, the plans a
@@ -158,28 +157,6 @@ const TWO_PLANS = 120
 /** Seconds a command's answer stays under the title */
 const NOTICE_MS = 10_000
 
-/** The run under way with its figures; nothing without one, the buttons saying which modes are on */
-function modesBlock(f: Feed, now: number, cols: number): Line[] {
-  const a = f.auto
-  const label = (t: string): Seg => ({ t: `${t}  `, dim: true })
-  const sep: Seg = { t: ' · ', dim: true }
-  const out: Line[] = []
-  if (!a) return out
-  const u = a.ultra
-  const where: Seg = a.paused ? { t: '⏸ paused · ', color: 'warning', bold: true }
-    : a.heldUntil != null ? { t: `⏸ held until ${clockAt(a.heldUntil, a.heldUntil - now >= 86400_000)} · `, color: 'warning', bold: true }
-    : { t: '▶ ', color: 'success', bold: true }
-  const turn: Seg = { t: `${a.plan} · turn ${a.turns}/${a.max}${a.burst ? ' · burst' : ''}${a.why && a.heldUntil != null ? ` · ${a.why}` : ''}`, dim: true }
-  out.push(...wrapSegs([label(u ? 'ultra pace' : 'auto mode'), where, turn], cols))
-  if (u) {
-    out.push(...wrapSegs([label('goal'), { t: u.goal }], cols))
-    out.push(...wrapSegs([label('gear'), { t: gearText(u.gear), bold: true }, { t: ` · ${u.models.floor}..${u.models.ceiling}`, dim: true }, sep, label('phase'), { t: u.phase }, { t: u.fanout ? ` · ${u.fanout.reported?.length ?? 0} of ${u.fanout.agentIds.length} subagents reported` : '', dim: true }], cols))
-    if (u.check) out.push(...wrapSegs([label('check'), { t: u.check }, { t: u.checkFails ? ` · failed ${u.checkFails}×` : '', color: 'warning' }], cols))
-  }
-  out.push([])
-  return out
-}
-
 /** The plans' timelines under the charts: two side by side on a wide terminal, else one under the other; nothing without steps */
 export function planBlock(f: Feed, now: number, cols: number): Line[] {
   const plans = [f.plan, f.also].filter((p): p is NonNullable<Feed['plan']> => !!p && Array.isArray(p.steps) && p.steps.length > 0)
@@ -252,7 +229,7 @@ function splitBody(f: Feed, now: number, cols: number, room: number, ui: UiState
   const body = (h: number, plans: boolean): Line[] => {
     const blocks = rowsOf(f.samples, now).map(row => quotaBlock(f, row, layout(colW, h)))
     const top = two && !svg ? pairs(blocks, colW) : blocks.flat()
-    return [...modesBlock(f, now, cols), ...(blocks.length ? top : noUsage(true)), ...(plans ? planBlock(f, now, cols) : []), ...restLines(f, now, layout(cols, h))]
+    return [...runSummary(f, now, cols), [], ...(blocks.length ? top : noUsage(true)), ...(plans ? planBlock(f, now, cols) : []), ...restLines(f, now, layout(cols, h))]
   }
   const fixed = body(0, false).length
   return body(Math.max(CHART_MIN, Math.min(16, Math.floor((room - fixed) / Math.max(1, chartRows)))), true)

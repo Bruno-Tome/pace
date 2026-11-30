@@ -257,7 +257,7 @@ export type PaceRun = {
   block: { task: string; why: string } | null
   /** The Check under way, on the plan's revision it started on; `probe`: the model asked for it (`pace_check`), so its end only wakes the session */
   check: { revision: number; probe?: true } | null
-  /** Each Check's state by id (ADR 0028); absent in a run stored before, which reads as none */
+  /** Each Check's state by id (ADR 0028); absent before any Check ran */
   checks?: Record<string, PaceCheckState>
   /** The plan file's checks as data, captured at the start (an edit of the plan changes nothing of what this run runs) */
   planChecks?: PaceCheckData[]
