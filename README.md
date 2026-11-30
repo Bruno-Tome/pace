@@ -59,7 +59,7 @@ The band appears above the prompt after the first reply. Then:
 
 - `/pace` opens the burn-up charts for every quota.
 - `/pace on` keeps a long session on pace.
-- `/pace auto PLAN.md` works through a plan unattended.
+- `/pace auto` works through `.pace/plan.json` unattended.
 
 ### Where it runs
 
@@ -88,7 +88,7 @@ What pace does, in one place. The sections after this say how; [the feature inve
 - **Auto mode (`/pace auto`):** works through a plan unattended: next prompt after each turn, stops when it needs you, waits instead of polling, backs off when nothing moves, ends with a report. `burst` and `ignore <model>` change how it spends.
 - **Ultra pace (`/pace ultra`):** given a goal, it writes and revises its own plan, spends a stronger model and subagents under pace and a lighter one over it, and stops only when the goal's checks pass.
 - **Checks as data:** a tool, `pace_check`, runs each check; with `run.finish: 'pace'` pace ends the run on its own pass. `pace_goal` runs every goal check now.
-- **The plan as a strict file:** `.pace/plan.json` (policy, steps, sub-steps, parallel groups) beside `run.json`, the fleet file and `board.json`, all checked by one schema library, every error naming its path. A Markdown plan converts to JSON and back, and a roadmap is rendered from the files.
+- **The plan as a strict file:** `.pace/plan.json` (policy, steps, sub-steps, parallel groups) beside `run.json`, the fleet file and `board.json`, all checked by one schema library, every error naming its path. Only pace writes `run.json`, where the ticks are kept.
 - **Guarded plan changes:** the plan changes only through `pace_replan` with a validated patch; a direct edit is refused or put back on every host.
 - **The fleet and the board:** one board shared by every worktree of a repo; agents say, delegate, claim, report and ask for agents through tools, and a message wakes its session. A fleet file sets the roster and limits, `pace_spawn` starts agents with an approval policy, and a plan step can go to the fleet.
 - **You in the loop:** `/pace say`, `/pace task`, `/pace approve` and `deny` talk to and direct agents.
@@ -195,7 +195,7 @@ gassed out before it resets, and when it is gassed out.
 
 ## Auto mode
 
-`/pace auto [plan file] [turns]` works through a plan or roadmap with no one at the keyboard, `ROADMAP.md` when no
+`/pace auto [plan file] [turns]` works through a plan with no one at the keyboard, `.pace/plan.json` when no
 file is given. The first time, a
 pane says what it does and that it spends quota on its own; it starts when you press Start.
 
@@ -245,7 +245,7 @@ burst and the weeks it ignores, and the command to resume or stop it; with no ru
 `/pace plan [file]` opens the plan as a timeline in a sidebar, so a long run reads at a glance. Starting auto mode
 opens it too. Inside tmux it is a narrow split on the right of Claude (Node 23.6 or later on your `PATH`; q there
 closes it); elsewhere it is a pane, docked beside the transcript in fullscreen from 110 columns. It shows the steps done (`✔`), the step under way (`◉`) and the step up next (`○`), read from the
-plan's checklist (`- [ ]` and `- [x]` items) each time a turn ends. The header gives how many steps are done, a
+plan file and `run.json` each time a turn ends. The header names the plan file, then gives how many steps are done, a
 progress bar and what auto mode is doing: its turn, a hold, a wait or a pause. A long step wraps under its own text,
 the timeline's line running on beside it, so each step reads whole in a narrow sidebar. A long plan scrolls, and opens
 on the step under way. The pane scrolls with the mouse wheel, or the arrows once it has focus. The tmux sidebar
@@ -256,7 +256,7 @@ It is animated: the steps come in from the top, a dot runs down the line into th
 spins, and a step that gets ticked off pops into a check.
 
 ```
-ROADMAP.md  ·  12 of 20 steps done
+.pace/plan.json  ·  12 of 20 steps done
 ━━━━━━━━━━━━━━━━━━━━━━━━──────────────── 60%  ·  turn 14 of 40
 
   ✔  10 earlier steps done
@@ -279,7 +279,7 @@ refused with how to start one.
 
 | Tool | What it does |
 | --- | --- |
-| `pace_step_done` | Marks a step of the plan done (by its number or first line), or one sub-step of it with `substep` (the last ticks the step); pace ticks it in the Markdown plan, or in `.pace/run.json` for a plan file |
+| `pace_step_done` | Marks a step of the plan done (by its number or first line), or one sub-step of it with `substep` (the last ticks the step); pace records it in `.pace/run.json` |
 | `pace_replan` | Says the plan no longer fits; a review of it is owed once the turn is over. It may carry a patch of 1 to 40 ops (add, remove, move or edit steps that are not done, by their ids), which pace validates, applies to the plan file at once and logs as a revision. It is the only way a plan file changes |
 | `pace_room` | Says what the quotas leave: the headroom, the gear, the subagents allowed, a hold, the context's fill |
 | `pace_wait` | Waits on a process, a PR's checks, a file, a task, a subagent, a shell, a check, a message, a task you delegated, an agent of the fleet, a request to start one or a time, each with a maximum; never blocks |
@@ -304,36 +304,19 @@ Auto mode works through a checklist you wrote. Ultra pace is given a **goal** an
 steps, works them, reviews them against the goal, and stops only once the goal is verified. On top of that it spends
 the quota at the pace the quota allows.
 
-```md
-## Goal
-pace ships 1.0 with CI green.
-Done when:
-- CI runs tsc, validate and test on every push
-- CHANGELOG has a 1.0.0 section
-Check: `tsc -p . && claude plugin validate . && claude plugin test .`
+The plan is a plan file: a goal, its steps and the checks that verify them. The pace-plans skill says how to write one, and `examples/toy/plan.json` is a small one to copy.
 
-## Steps
-- [x] Write the CI workflow
-- [ ] Bump plugin.json (parallel)
-- [ ] Move Unreleased under 1.0.0 (parallel)
-
-## Revisions
-- turn 7 · added "Pin Node in CI": the workflow failed on Node 20
-```
-
-`/pace ultra PLAN.md` starts it; a plan with no `## Goal` does not start. The first turn writes the steps; after that
-each turn is one step of work (red first), a review of the plan (every 5 steps, or as often as a plan file's policy says, after a failed check, a stalled turn
+`/pace ultra` starts it on `.pace/plan.json`, or on the plan file you name; a plan file that does not fit the schema does not start. The first turn writes the steps; after that
+each turn is one step of work (red first), a review of the plan (every 5 steps, or as often as the plan's policy says, after a failed check, a stalled turn
 or a `pace_replan`), or a turn integrating subagents' work.
 
-- **The check.** When the last step is ticked (by `pace_step_done`, or by Claude in the plan file), pace starts the Check itself, as it read the `Check:` command when
-  the run started: in a Markdown plan, editing the line later changes nothing, and pace says so. A plan file has no such line: its checks are data and its goal checks run the same way (see [The plan file](#the-plan-file)). A pass on the plan as it stands stops the run with a closing
+- **The check.** When the last step is ticked (by `pace_step_done`), pace starts the Check itself. The checks are data in the plan file, and pace reads them when the run starts (see [The plan file](#the-plan-file)). A pass on the plan as it stands stops the run with a closing
   report, whatever Claude claims; a pass for a plan revised while it ran is stale and runs again; a failure becomes a review carrying the last 40 lines of its output.
   `pace_goal` runs it now, and `pace_check` runs it without claiming the goal: a run Claude asked for wakes it with the result and counts for nothing against the run. `/pace status`, the plan's timeline and the closing report say how each check last ended.
-  With no `Check:` line, Claude verifies each *Done when* line against the code, and a second claim stops the run.
-- **The lock.** A ticked step stays ticked. Unticking, rewording or dropping one needs a line under `## Revisions`, or
-  the next turn is a review that restores it or logs why. That is a Markdown plan's lock: in a plan file a tick is in `run.json` and `pace_replan` never changes a step that is done. A branch checked out during a turn (or between two) replaces
+  With no check, Claude verifies each *Done when* line of the goal against the code, and a second claim stops the run.
+- **The lock.** A ticked step stays ticked: a tick is in `run.json` and `pace_replan` never changes a step that is done. A branch checked out during a turn (or between two) replaces
   the plan with another branch's, which is no one's edit: the lock stays out of it.
-- **It stops** (the numbers are a Markdown plan's; a plan file's policy sets the failed checks) after 3 failed checks in a row (or 3 timeouts, or 2 that could not start), 3 reviews in a row with no new step done, a turn waiting on you, or 80
+- **It stops** (the policy sets the numbers) after 3 failed checks in a row (or 3 timeouts, or 2 that could not start), 3 reviews in a row with no new step done, a turn waiting on you, or 80
   turns (`/pace ultra resume` gives it more).
 - **The throttle.** The tightest quota the session's model draws on sets the gear:
 
@@ -364,7 +347,7 @@ gassed out. The onboarding pane says so before the first run.
 
 ## The plan file
 
-A plan can be the Markdown file above, or a **plan file**: data in the worktree's `.pace/` folder, checked against a strict schema before pace uses it. A file that does not fit is refused, with where it fails. `/pace ultra .pace/plan.json` starts a run on it, and so does `/pace ultra` with no name when there is no `ROADMAP.md` and `.pace/plan.json` is there.
+A plan is a **plan file**: data in the worktree's `.pace/` folder, checked against a strict schema before pace uses it. A file that does not fit is refused, with where it fails. `/pace ultra .pace/plan.json` starts a run on it, and so does `/pace ultra` with no name. A name that ends in `.md` is refused at every start, with a message saying where a plan lives. The pace-plans skill says how to write a plan file, and `examples/toy/plan.json` is a small one.
 
 | File | What is in it | Who writes it |
 | --- | --- | --- |
@@ -375,13 +358,12 @@ A tick goes to `run.json` and never into `plan.json`, so the plan in git does no
 
 - **Checks are data.** A check has an id, a command (an argv, or a shell line), a folder, a timeout (up to 60 minutes), the names of the environment variables it may see (never their values), what counts as a pass (an exit code and, if you say so, a word the output must contain), what it gates (the goal, a step or nothing), when it runs (`last-step`, `each-step`, `review` or `manual`) and `retries` (up to 3). pace runs it on its own timer, outside the host's permission prompts, and judges the result. A check with retries runs again at once when it fails and says nothing until its last run. A run keeps its own copy of the checks, taken when it starts.
 - **`run.finish`.** With `pace`, pace starts the goal checks when the last step is ticked and ends the run when every check that gates the goal has passed at the plan's current revision, whatever Claude claims; while one goal check has passed and another is still running, the run waits for it and wakes nobody. With `model`, Claude is asked to claim the goal with `pace_goal`, which runs every goal check now. `pace_check` runs one check now, by its id, and wakes the session with the result; a run Claude asked for counts for nothing against the run. Codex runs no check as data (its hook's time is short, and it has no ultra pace): there `pace_check`, and a check that runs on a tick, end as `could not start`, saying so, and a step's `verify` runs in its hook as on the other hosts.
-- **The policy.** The plan's `run` block drives the run: `maxTurns`, `reviewEvery` (steps between reviews), `checkFailLimit` (failed checks in a row that park the run), `models` (floor, main, ceiling), `effort` (floor, ceiling), `subagents` (whether, how many up to 8, on which model), `burst`, `ignoreWeeks` and `git.commit` (`none`, `per-step` or `per-group`; pace never pushes). The run copies what it reads as it goes when it starts, so editing the plan changes nothing of a run that began. A flag of the command that started it overrides the plan's value, and pace says so. A Markdown plan has no policy: a review every 5 steps, a stop after 3 failed checks and after 3 reviews with no new step done.
+- **The policy.** The plan's `run` block drives the run: `maxTurns`, `reviewEvery` (steps between reviews), `checkFailLimit` (failed checks in a row that park the run), `models` (floor, main, ceiling), `effort` (floor, ceiling), `subagents` (whether, how many up to 8, on which model), `burst`, `ignoreWeeks` and `git.commit` (`none`, `per-step` or `per-group`; pace never pushes). The run copies what it reads as it goes when it starts, so editing the plan changes nothing of a run that began. A flag of the command that started it overrides the plan's value, and pace says so.
 - **Steps and sub-steps.** A step has an id, a title, its text, an owner (Claude or you), a kind (work, review or observe), the steps it `needs` and an optional parallel group. A step with sub-steps is ticked one sub-step at a time, by `pace_step_done` with `substep`; the last one ticks the step. Claude ticks its own steps that way; a step for the fleet is ticked by pace, on its check's pass.
 - **A step for another agent.** A step may carry `agent`, with `where` set to `subagent` (a subagent of this session; refused when the plan's `run.subagents.allowed` is false) or `fleet` (an agent from the fleet, by the template named in `use`; refused without a `use`, and refused when the fleet's templates are known and none has that name). A step for you takes no agent. `type`, `model`, `effort` and `host` are accepted, but the run reads only `where` and `use`, and acts on `agent` only for a step for the fleet. A step may also carry `verify`, the id of one of the plan's checks (refused when it names none): the check that must pass for a step that goes to the fleet.
 - **A step that goes to the fleet.** When it is the next step, pace asks the host once to hand it over: the host delegates a task for the step to the template's role and asks for the agent as `pace_spawn` does, so the fleet's limits and the harness's approval mode decide (an idle agent of the role just takes the task), and the run waits on the task. When the task comes back (in review or done), pace runs the step's `verify` check in the task's own worktree and, on a pass, ticks the step itself, recorded in `run.json` as the agent that did it, with the check and the agent's summary as the evidence, and closes the task as done on the board, so the reaping can close the agent. A fail, a timeout or a check that could not run ticks nothing: the next prompt says which agent, which task and what the check said, and when the agent reports again the check runs again. An agent's report alone never ticks a step. A step for the fleet with no `verify` is judged by the session, as any other step. Known limits: a plan step's spawn is always left for you to approve, because no host gives the run's request a harness mode; and `verify` has no fail limit. [The fleet and the board](#the-fleet-and-the-board) has the rest.
-- **Changing the plan.** Only through `pace_replan`, with a patch of 1 to 40 ops over steps by id: `add`, `remove`, `move` and `edit`, never of a step that is done. pace validates the patch, applies it at once and logs it as a revision; a patch that is refused changes nothing. A model's Edit or Write of the plan file is refused in Claude Code and pi. Where a host cannot refuse (Codex, ACP, Hermes, or a shell command), pace puts the plan back when the turn ends, keeps the edit in `.pace/plan.json.rejected` and says in the next review to use `pace_replan`. A person's edit between turns is accepted. On a Markdown plan a patch is refused: change the steps in the review and log it under `## Revisions`.
-- **The roadmap.** `node scripts/plan.ts render` writes `.pace/roadmap.md` from the two files, with a tick for each step `run.json` says is done. `node scripts/plan.ts --check` fails on a plan file that is not valid, a run file edited by hand and a roadmap that is not what the two files render.
-- **The Markdown plan is deprecated.** It keeps working for a release. `node scripts/plan.ts convert PLAN.md` makes the plan file and a `run.json` with the steps already ticked, lists any line that has no place in the file and will not replace a plan or run that is there without `--force`.
+- **Changing the plan.** Only through `pace_replan`, with a patch of 1 to 40 ops over steps by id: `add`, `remove`, `move` and `edit`, never of a step that is done. pace validates the patch, applies it at once and logs it as a revision; a patch that is refused changes nothing. A model's Edit or Write of the plan file is refused in Claude Code and pi. Where a host cannot refuse (Codex, ACP, Hermes, or a shell command), pace puts the plan back when the turn ends, keeps the edit in `.pace/plan.json.rejected` and says in the next review to use `pace_replan`. A person's edit between turns is accepted.
+- **The check script.** `node scripts/plan.ts --check` validates `.pace/plan.json` and its run file, and fails on a plan file that is not valid or a run file edited by hand.
 
 ## The fleet and the board
 
@@ -663,7 +645,7 @@ Two small limits: Codex and Hermes callers of `bin/pace-mcp.ts` carry no session
 | `/pace refresh` | Reads every source again |
 | `/pace status` | Where the run is, in a toast: mode, plan, step, turn, gear, and the command to resume or stop it; with no run, how to start one |
 | `/pace on`, `/pace off` | On pace mode |
-| `/pace auto [plan] [turns]`, `auto off`, `auto resume` | Auto mode; the plan defaults to `ROADMAP.md` |
+| `/pace auto [plan] [turns]`, `auto off`, `auto resume` | Auto mode; the plan defaults to `.pace/plan.json` |
 | `/pace auto burst`, `auto burst off` | Auto mode stops holding for pacing; only a gassed-out quota holds |
 | `/pace auto ignore <model>`, `auto ignore <model> off` | The run decides without that model's own week (`fable`, or a model id); the band still shows it |
 | `/pace say <agent|all> <text>` | Say something to the board as yourself: to one agent by its id, to all, or to a role (`role:reviewer`). To an agent that asked you something, it is the answer. Agents read it with `pace_inbox`, as a request they may refuse |
@@ -671,7 +653,7 @@ Two small limits: Codex and Hermes callers of `bin/pace-mcp.ts` carry no session
 | `/pace approve <spawn>`, `deny <spawn>` | Answer an agent's request for another agent (`s7`) that waits for you: `approve` starts it, in a mode no looser than the harness's, `deny` starts nothing. The agent that asked can wait on it with `pace_wait` |
 | `/pace ultra [plan] [turns] [floor..ceiling]`, `ultra off`, `ultra resume` | Ultra pace: works toward the plan's goal until its check passes |
 | `/pace timeline` | The plans' timelines in a split under the Pace split while one is open (again: closes it), else as `/pace plan` opens them; the split's `[t]` button |
-| `/pace plan [file] [file]` | The plan's timeline in a sidebar (a tmux split, or a pane): the files named, side by side for two; else the roadmap beside an ultra run's plan, auto mode's plan, or `ROADMAP.md` |
+| `/pace plan [file] [file]` | The plan's timeline in a sidebar (a tmux split, or a pane): the plans named, side by side for two; else the run's plan; else `.pace/plan.json` |
 | `/pace ultra preview` | Plays ultra pace's push animation on the band for 20 seconds |
 | `/pace warm ping \| compact \| off` | Keeps an idle cache warm |
 | `/pace hide`, `/pace show` | The band |
@@ -698,7 +680,6 @@ pace keeps its files under your home folder, apart from Claude Code's own per-se
 | `~/.local/state/pace/codex/`, `pi/`, `antigravity/`, `views/` | What a host keeps beside its feed: Codex's read offset and warnings, pi's learned capacities and preferences, Antigravity's shared history, the launcher of a terminal window |
 | `.pace/plan.json` | In the worktree and committed: the plan a run follows (the goal, the checks, the run's policy, the steps), changed only through `pace_replan` or by you |
 | `.pace/plan.json.rejected` | In the worktree, not committed: the last edit of the plan that anything but `pace_replan` or you made, put back and kept here; a `pace_replan` made in the same turn after such an edit is refused, so it cannot adopt the edit as its own |
-| `.pace/roadmap.md` | In the worktree: the plan as Markdown, rendered from `plan.json` and `run.json` by `node scripts/plan.ts render`; do not edit it |
 | `.pace/fleet.json` | In the worktree and committed: the repo's fleet limits, which can only tighten the machine's (lower numbers, fewer allowed, stricter approval, no hosts of its own). You edit it; pace reads it and never writes it, and a file that fails its strict read is refused, with its paths, and not used |
 | `.pace/run.json`, `.pace/run.json.prev` | In the worktree, not committed: where the run stands, with one record for each step (who ticked it and with what evidence), written by pace alone with a rev and a sum; a file edited by hand fails its sum and is refused, and the last good copy, the .prev, stands |
 | `.pace/handoff.md` | In the worktree, not committed: the note a run's agent leaves for its next session |

@@ -1,11 +1,11 @@
 ---
 name: pace-plans
-description: How to write a good pace plan, as .pace/plan.json or as a Markdown PLAN/ROADMAP, for /pace auto or /pace ultra. Use when asked to plan, write or revise a plan or roadmap for pace, to convert a Markdown plan to JSON, to apply pace_replan, or to make a small plan that shows pace's features.
+description: How to write a good pace plan, the plan file .pace/plan.json, for /pace auto or /pace ultra. Use when asked to plan, write or revise a plan for pace, to apply pace_replan, or to make a small plan that shows pace's features.
 ---
 
 # Writing pace plans
 
-Pick the form first. **Auto** wants a checklist; **ultra** wants a goal plus checks it can be verified by. For anything new prefer `.pace/plan.json` (strict, validated, checks as data). A Markdown plan still runs; `node scripts/plan.ts convert` makes the JSON from it and `render` writes a roadmap back. A plan with no goal does not start: the goal comes from the user, never invent it.
+A plan is the plan file, `.pace/plan.json`: strict, validated, checks as data. pace refuses a Markdown file as a plan. **Auto** works through the steps; **ultra** wants a goal plus checks it can be verified by. A plan with no goal does not start: the goal comes from the user, never invent it.
 
 ## What makes a plan good
 
@@ -37,24 +37,7 @@ later[], decisions:[{at:"YYYY-MM-DD",text}], revisions:[{at,by:"user"|"model",te
 
 `run.hosts` limits `agent.host`: a step whose agent names a host outside the list is refused when the plan is read, with the step's path; a step that names no host is unaffected. Ids match `^[a-z0-9][a-z0-9-]{0,47}$`. Always make at least one `gate: "goal"`, `when: "last-step"` check for ultra, so pace can end the run itself.
 
-## Markdown form
-
-```md
-## Goal
-<one sentence>
-Done when:
-- <plain bullet, never a checkbox>
-Check: \`<command that exits 0 only when done>\`
-Check timeout: 10m
-
-## Steps
-- [ ] <step>
-- [ ] <step> (parallel)
-
-## Revisions
-```
-
-Ticks only change `[ ]` to `[x]`; never reword a ticked step. Never put a Done-when line as a checkbox.
+A step is ticked only with `pace_step_done` (pace writes it in `run.json`), and the steps change only through `pace_replan`: never edit `plan.json` by hand during a run, or pace puts it back.
 
 ## How to format the files
 
@@ -68,7 +51,7 @@ All of pace's data files are UTF-8 JSON: 2-space indent, one trailing newline, n
 | `.pace/run.json` | pace only | sealed with a rev and a sum; a hand edit is refused. Never write or "fix" it. |
 | `.pace/board.json` | pace's tools only | the board shared by every worktree of the repo: use `pace_say`, delegate, claim and report. |
 | `.pace/handoff.md` | you, at the end of a turn that changes what the next one needs | Markdown with three headings: `## Done this run`, `## Next`, `## Facts`. Short lines, no secrets. |
-| `.pace/roadmap.md` and `plan.json.rejected` | pace | generated or kept for you to read; do not edit. |
+| `plan.json.rejected` | pace | a hand edit of the plan that pace put back, kept for you to read; do not edit. |
 
 A fleet template (the thing `agent.use` names) looks like:
 

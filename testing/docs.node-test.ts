@@ -199,3 +199,27 @@ describe('the audit refactor is said where it is read', () => {
     }
   })
 })
+
+
+describe('the plan file is the one plan the docs teach', () => {
+  /** What only a Markdown plan has: its names, its headings, its checkbox, its conversion and its rendered roadmap */
+  const MARKDOWN = [/\bROADMAP\.md\b/, /\bPLAN\.md\b/, new RegExp(['## ', 'Steps'].join('')), new RegExp(['## ', 'Goal'].join('')), /plan\.ts (convert|render)/, /\.pace\/roadmap\.md/, /Markdown plan/i, /Markdown PLAN/]
+  // The patterns in pieces: testing/markdown-fixtures.node-test.ts reads this file for a Markdown plan
+  const CHECKBOX = new RegExp(['- ', '\\[[ x]\\]'].join(''))
+  test('the skills, the README and the contributor docs name no Markdown plan', () => {
+    const docs = ['skills/pace-plans/SKILL.md', 'skills/pace-modes/SKILL.md', 'README.json', '.agents/README.md', '.agents/playbook.md']
+    const found = docs.flatMap(f => read(f).split('\n').flatMap((l, i) => {
+      // The contributor checklist of .agents/README.md is a list of what done means, not a plan
+      const box = f !== '.agents/README.md' && CHECKBOX.test(l)
+      return MARKDOWN.some(r => r.test(l)) || box ? [f + ':' + (i + 1)] : []
+    }))
+    expect(found).toEqual([])
+  })
+
+  test('ADR 0030 says the Markdown plan was dropped and where the seed of a plan file is written', () => {
+    const adr = read('.agents/decisions/0030-pace-files.md')
+    expect(adr).toContain('core/plan/seed.ts')
+    expect(adr).not.toContain('planconvert')
+    expect(adr).toContain('The Markdown plan was dropped')
+  })
+})

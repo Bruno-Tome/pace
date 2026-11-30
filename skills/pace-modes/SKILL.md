@@ -11,7 +11,7 @@ pace drives turns for you while nobody is at the keyboard. A prompt that starts 
 
 | | auto | ultra |
 |---|---|---|
-| Given | a checklist someone else wrote | a **goal**; you own the plan |
+| Given | a plan file someone else wrote | a **goal**; you own the plan |
 | You may | tick steps, nothing else | write, add, split, drop, reorder steps, reopen one |
 | Ends when | every step is ticked or the turn cap | the goal is **verified** by its checks |
 | Start | `/pace auto [plan] [turns]` | `/pace ultra [plan or .pace/plan.json]` |

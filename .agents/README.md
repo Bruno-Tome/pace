@@ -160,7 +160,7 @@ core/fleet/tmux.ts        tmux as data: the commands pace builds, the pane listi
 core/view/viewspec.ts    the views /pace opens: the key each view's split carries (`@pace_view`) and where it goes
 core/fleet/send.ts        Send work: the form, its keys, its screen, and the `tmux new-window` that starts the agent
 core/readme.ts      the README as a typed document: validate and render (README.json to README.md)
-core/plan.ts        the plan's checklist as steps on a timeline
+core/plan.ts        the plan's types, its check limits and the name walk that resolves a plan file (resolvePlan): a Markdown name is refused
 core/view/timeline.ts    the plan timeline's animation as frames, shared by the pane and the sidebar
 adapters/account.ts the account a Node adapter's session spends: pace's key made once, the email hashed, numbered
 adapters/acp/       proxy.ts: pace between an ACP client and agent, the traffic as metered events, pure
@@ -207,7 +207,7 @@ testing/            expect.ts: the matchers, host-neutral; node.ts and register.
                     fake-tmux.ts: a tmux of a Node test's own, on the PATH, that records its calls and lists the panes it made;
                     live.ts: a program run as in a terminal, its frames read and its keys sent
 scripts/codex.ts    installs /prompts:pace and the pace skill into ~/.codex
-scripts/plan.ts     plan files from the command line: `convert` writes .pace/plan.json and a seed .pace/run.json from a Markdown plan and lists what it could not convert, `render` writes the roadmap from the plan and the run, `--check` fails on a plan, a run file or a roadmap that is not right and on a Markdown plan that no longer converts
+scripts/plan.ts     `--check`: fails on a plan file or a run file that is not right
 scripts/readme.ts   writes README.md from README.json; `--check` fails when it is stale
 scripts/antigravity.ts installs the Antigravity plugin whose hooks run adapters/antigravity/hook.ts
 scripts/hermes.ts   installs the Hermes plugin into ~/.hermes/plugins and enables it
@@ -297,7 +297,7 @@ npm run lint                            # oxlint (.oxlintrc.json): correctness a
 node --import ./testing/register.ts --test tests/*.test.ts adapters/*/*.test.ts      # the core suite on Node
 node --test testing/*.node-test.ts scripts/*.node-test.ts adapters/*.node-test.ts adapters/*/*.node-test.ts bin/*.node-test.ts  # Node-only
 node scripts/readme.ts --check          # README.md is what README.json renders (edit README.json, then node scripts/readme.ts)
-node scripts/plan.ts --check            # .pace/plan.json is valid, the run file is pace's, the roadmap rendered from them is current, and the repo's Markdown plans still convert
+node scripts/plan.ts --check            # .pace/plan.json is valid and the run file is pace's
 ```
 
 Node 23.6 or later runs these (it strips the types).
