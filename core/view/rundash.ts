@@ -31,6 +31,9 @@ const STATE: Record<Phase, { glyph: string; word: string; color: string }> = {
   done: { glyph: '✓', word: 'done', color: 'success' },
 }
 
+/** A phase's glyph and word, as every view of a run says it (`■ parked`) */
+export const stateText = (phase: Phase): string => STATE[phase].glyph + ' ' + STATE[phase].word
+
 /** The run's state: its own phase, or for a run the feed carries without it, what the view fields say */
 export function phaseOf(a: PaceAuto): Phase {
   if (a.run) return a.run.phase

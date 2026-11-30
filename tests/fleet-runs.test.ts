@@ -57,13 +57,13 @@ describe("the fleet's run tab", () => {
 
   test('groups the agents by what their run needs from you: parked and held first, then paused, waiting, running and done, then no run', () => {
     expect(byRun(model).map(g => [g.title, g.agents.map(a => a.key)])).toEqual([
-      ['Parked', ['%1']], ['Held', ['%2']], ['Paused', ['%3']], ['Waiting', ['%4']], ['Running', ['%5']], ['Done', ['%6']], ['No run', ['%7']],
+      ['■ parked', ['%1']], ['⏸ held', ['%2']], ['⏸ paused', ['%3']], ['⏳ waiting', ['%4']], ['▶ running', ['%5']], ['✓ done', ['%6']], ['No run', ['%7']],
     ])
   })
 
   test('leaves a group out when no agent is in it', () => {
     const few = { ...model, agents: [member('%5', 'running'), member('%7')] } as FleetModel
-    expect(byRun(few).map(g => g.title)).toEqual(['Running', 'No run'])
+    expect(byRun(few).map(g => g.title)).toEqual(['▶ running', 'No run'])
   })
 
   test('is a tab of the fleet screen, with its chip', () => {
@@ -71,7 +71,7 @@ describe("the fleet's run tab", () => {
     const chips = s.chips.flatMap(r => r.chips.map(c => c.label))
     expect(chips).toContain('By run')
     const lines = s.lines.map(text)
-    expect(lines.findIndex(l => l.startsWith('Parked'))).toBeLessThan(lines.findIndex(l => l.startsWith('No run')))
+    expect(lines.findIndex(l => l.startsWith('■ parked'))).toBeLessThan(lines.findIndex(l => l.startsWith('No run')))
   })
 })
 
@@ -99,4 +99,11 @@ describe("the fleet's head says what needs you", () => {
     const m = { ...member('%1', 'parked'), auto: { plan: '.pace/plan.json', turns: 3, max: 40, run: { phase: 'parked', done: 1, total: 3, block: { task: 't3', why: 'which schema?' } } } } as unknown as FleetMember
     expect(text(memberLine(m, NOW))).toContain('auto ■ 1/3 · parked on t3 · asks: which schema?')
   })
+})
+
+test('the run tab cuts each agent line to the columns, and titles its groups with the window\'s glyphs and words', () => {
+  const member = (key: string, phase: string) => ({ key, terminal: key, host: 'claude', provider: 'claude', title: key, state: 'working', since: null, cwd: '/w', repo: 'a-long-repository-name', branch: 'a-long-branch-name', context: 55, edited: 12, read: 40, stale: false, waitsOn: [], run: { plan: 'p', phase, done: 1, total: 3 } }) as unknown as FleetMember
+  const s = fleetScreen({ agents: [member('%1', 'waiting')], providers: [], forYou: [], recommend: null } as unknown as FleetModel, { tab: 'run', cols: 60, rows: 40, now: NOW })
+  for (const l of s.lines.map(text)) expect([...l].length <= 60).toBe(true)
+  expect(s.lines.map(text)).toContain('⏳ waiting')
 })

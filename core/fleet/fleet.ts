@@ -15,7 +15,7 @@ import type { Step } from '../plan.ts'
 import { formatDuration } from '../format.ts'
 import { FIVE_HOURS } from '../pacing/quota.ts'
 import { agentOptionOf, agentStatusOf, type Pane } from './tmux.ts'
-import { chipLines, fittedLayout, paneLines, providerLines, runLine, STATUS_LOOK, type AgentStatus, type Hit, type Line, type Seg } from '../view.ts'
+import { chipLines, fit, fittedLayout, paneLines, providerLines, runLine, stateText, STATUS_LOOK, type AgentStatus, type Hit, type Line, type Seg } from '../view.ts'
 import { oneOf, type ChipRow } from '../chips.ts'
 
 /** What the fleet reads of an agent live in a terminal pane: what it reports of itself, joined with the pane's folder and branch */
@@ -343,9 +343,9 @@ const NEEDS_YOU: readonly string[] = ['parked', 'held', 'paused']
 
 /** The fleet's count line over its tabs: the runs, those that need you, waiting and running, from the run tab's groups; null with no run */
 export function runCountLine(m: FleetModel): Line | null {
-  const groups = byRun(m).filter(g => g.title !== 'No run')
-  const count = (...phases: string[]) => groups.filter(g => phases.includes(g.title.toLowerCase())).reduce((n, g) => n + g.agents.length, 0)
-  const runs = groups.reduce((n, g) => n + g.agents.length, 0)
+  const runners = byRun(m).filter(g => g.title !== 'No run').flatMap(g => g.agents)
+  const count = (...phases: string[]) => runners.filter(a => phases.includes(a.run!.phase)).length
+  const runs = runners.length
   if (!runs) return null
   const needs = count(...NEEDS_YOU)
   const out: Line = [{ t: runs + ' run' + (runs === 1 ? '' : 's'), bold: true }]
@@ -357,7 +357,8 @@ export function runCountLine(m: FleetModel): Line | null {
 /** By run: by what an agent's run needs from you, in RUN_ORDER, then the agents with no run; empty groups left out */
 export function byRun(m: FleetModel): FleetGroup[] {
   return groupsBy(m.agents, [
-    ...RUN_ORDER.map((p): [string, (a: FleetMember) => boolean] => [p[0]!.toUpperCase() + p.slice(1), a => a.run?.phase === p]),
+    // Each group titled as every view of a run says its state: the glyph and the word
+    ...RUN_ORDER.map((p): [string, (a: FleetMember) => boolean] => [stateText(p), a => a.run?.phase === p]),
     ['No run', () => true],
   ])
 }
@@ -462,7 +463,7 @@ export function fleetScreen(m: FleetModel, o: { tab: FleetTab; cols: number; row
       { line: [] as Line }, ...head.map(line => ({ line })),
       ...g.agents.map((a): Entry => {
         const mark: Seg = shown && a.terminal != null && keys[focus] === `agent:${a.terminal}` ? { t: '▸ ', bold: true } : { t: '  ' }
-        return { line: [mark, ...memberLine(a, o.now)], ...(a.terminal != null ? { pane: a.terminal } : {}) }
+        return { line: fit([mark, ...memberLine(a, o.now)], o.cols), ...(a.terminal != null ? { pane: a.terminal } : {}) }
       }),
     ]
   })
