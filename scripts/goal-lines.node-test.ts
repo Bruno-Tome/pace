@@ -183,3 +183,25 @@ describe('a Markdown plan does not come back', () => {
     inCopy(r => { put(r, 'core/ask.ts', "export const ask = 'Tick it under " + heading + "'\n"); expect(lines(r)).toContain('core/ask.ts says ' + heading) })
   })
 })
+
+describe('no legacy reader comes back', () => {
+  // The seeds are written in pieces, so this file does not say the words the guard reads
+  const word = (...p: string[]) => p.join('')
+  for (const [file, line] of [
+    ['core/old.ts', '// the ' + word('leg', 'acy') + ' path for a run with no state\nexport const x = 1\n'],
+    ['hooks/old.ts', '/** ' + word('Depre', 'cated') + ': read the line form too */\nexport const x = 1\n'],
+    ['adapters/old.ts', '// a feed ' + word('stored ', 'before') + ' the checks has none\nexport const x = 1\n'],
+    ['bin/old.ts', '// what ' + word('an older ', 'pace') + ' wrote is read as well\nexport const x = 1\n'],
+    ['scripts/old.ts', '// the ' + word('fall', 'back') + ' for an older file\nexport const x = 1\n'],
+  ] as const) {
+    test('a line that keeps a reader for older data fails: ' + file, () => {
+      inCopy(r => { put(r, file, line); expect(lines(r)).toContain(file + ':1 keeps a reader for older data') })
+    })
+  }
+  test('a line with a legacy-kept: reason, on it or above it, passes', () => {
+    inCopy(r => {
+      put(r, 'core/kept.ts', '// legacy-kept: the board of another worktree may be one write behind\n// what ' + word('an older ', 'pace') + ' wrote is read as well\nexport const x = 1\n')
+      expect(lines(r)).not.toContain('core/kept.ts')
+    })
+  })
+})
