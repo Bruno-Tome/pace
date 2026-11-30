@@ -2,7 +2,7 @@
 // from; the fleet sets the feeds side by side, one row per provider, so work goes where there is room for it.
 // Pure; times in ms.
 
-import type { PaceCacheInfo, PaceQuota, PaceSpend, PaceWarmMode } from '../../types'
+import type { PaceAuto, PaceCacheInfo, PaceQuota, PaceSpend, PaceWarmMode } from '../../types'
 import { accountLabel, numbered, soleAccount, type Accounts } from './account.ts'
 import { snapshotOf, type Snapshot } from './model.ts'
 import { autoOf } from '../prefs.ts'
@@ -157,6 +157,8 @@ export type FleetAgent = {
   at: number
   /** Null where the host has not said */
   context: (PaceContext & { percent: number }) | null
+  /** The run its feed holds (`snapshot.auto`), joined by session; absent with none, or one idle or done */
+  run?: PaceAuto
 }
 
 /**
@@ -183,10 +185,15 @@ function harnessOf(feeds: readonly PaceFeed[]): Snapshot {
 }
 
 /** A feed's agent: where it runs and its context, in percent of its window too */
-export const agentOf = (f: PaceFeed): FleetAgent => ({
-  host: f.host, session: f.session, terminal: f.terminal ?? null, cwd: f.cwd, at: f.at,
-  context: f.context ? { ...f.context, percent: (f.context.tokens / f.context.window) * 100 } : null,
-})
+export const agentOf = (f: PaceFeed): FleetAgent => {
+  const run = f.snapshot.auto
+  const live = !!run && run.run?.phase !== 'idle' && run.run?.phase !== 'done'
+  return {
+    host: f.host, session: f.session, terminal: f.terminal ?? null, cwd: f.cwd, at: f.at,
+    context: f.context ? { ...f.context, percent: (f.context.tokens / f.context.window) * 100 } : null,
+    ...(live ? { run } : {}),
+  }
+}
 
 /**
  * The fleet: one row per quota with a live feed, the one with the most room first. A quota is a provider and an

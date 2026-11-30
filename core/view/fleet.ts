@@ -4,6 +4,7 @@ import { ratedOf, rowsOf } from '../pacing/model.ts'
 import type { FleetAgent, FleetRow } from '../pacing/host.ts'
 import type { Headroom } from '../pacing/throttle.ts'
 import { type Line, type Seg, columns, compact, quotaLine, rateSegs, width } from './shared.ts'
+import { runLine } from './rundash.ts'
 
 // ----------------------------------------------------------------------
 // The fleet: every host's agents, by the provider they draw on
@@ -45,6 +46,11 @@ export function agentLine(a: FleetAgent, now: number, status?: AgentStatus): Lin
   const age = Math.floor((now - a.at) / 1000)
   if (age >= 60) out.push(dot, { t: `${compact(age)} ago`, dim: true })
   if (status) out.push(dot, { t: status, ...STATUS_LOOK[status] })
+  // Its run, in the run's one line; a run parked on a task says what it asks
+  if (a.run) {
+    out.push(dot, ...runLine(a.run, now))
+    if (a.run.run?.phase === 'parked' && a.run.run.block) out.push(dot, { t: 'asks: ' + a.run.run.block.why, color: 'warning' })
+  }
   return out
 }
 
