@@ -159,3 +159,21 @@ export function runSummary(f: { auto?: PaceAuto | null; known?: readonly string[
     : u ? [label('goal', 'goal'), { t: u.goal }] : [label('goal', 'goal'), { t: 'the plan, one step per turn', dim: true }]
   return [head, goal, steps, gear, check].map(l => fit(l, cols))
 }
+
+/** The run's config, as it captured it at its start (key c): the models, the effort, the subagents, the reviews and the check limit, git and the finish, each from the run's own policy and gear */
+export function configBlock(a: PaceAuto, cols: number): Line[] {
+  const r = a.run
+  const u = a.ultra
+  const p = r?.policy
+  const label = (t: string): Seg => ({ t: '  ' + t.padEnd(10), dim: true })
+  const lines: Line[] = [[{ t: 'config', bold: true }, { t: '      captured at the start of the run: a plan edit changes nothing for it', dim: true }]]
+  if (u) lines.push([label('models'), { t: 'floor ' + u.models.floor + ' · main ' + u.gear.model + ' · ceiling ' + u.models.ceiling }])
+  if (p) {
+    lines.push([label('effort'), { t: 'effort ' + p.effort.floor + '..' + p.effort.ceiling }])
+    lines.push([label('subagents'), { t: p.subagents.allowed ? 'up to ' + p.subagents.max + (p.subagents.model ? ' on ' + p.subagents.model : '') : 'none' }])
+    lines.push([label('reviews'), { t: 'every ' + p.reviewEvery + ' steps · after ' + p.checkFailLimit + ' failed checks in a row the run parks' }])
+    lines.push([label('git'), { t: 'commit ' + p.git.commit + ' · push ' + p.git.push }, ...(u?.finish ? [{ t: '   finish: ' + u.finish + (u.finish === 'pace' ? ', on a pass of the goal check' : ', when the model says it is done'), dim: true }] : [])])
+    if (p.overrides?.length) lines.push([label('started'), { t: p.overrides.join(' · ') }])
+  } else lines.push([label('policy'), { t: 'the defaults: the plan says nothing of its own', dim: true }])
+  return [...lines.map(l => fit(l, cols)), []]
+}

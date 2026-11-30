@@ -8,7 +8,7 @@ import { type Hit, type Line, MIN, type Seg, compact, toAnsi, width, wrapSegs } 
 import { planLines } from './plan.ts'
 import { type PaneLayout, noUsage, quotaBlock, restLines } from './pane.ts'
 import { modesLine } from './band.ts'
-import { runSummary } from './rundash.ts'
+import { configBlock, runSummary } from './rundash.ts'
 
 /**
  * The window's state: a snapshot, when the session wrote it, the plans' steps, what the buttons toggle, the plans a
@@ -30,9 +30,9 @@ export type Feed = Snapshot & {
 
 /**
  * What the window's keys chose: `focus` is the 1-based quota drawn alone, `picking` what a plan is being chosen
- * for (a run, or the timeline shown), `typing` the path typed for it, `scroll` the rows of the body scrolled past
+ * for (a run, or the timeline shown), `typing` the path typed for it, `scroll` the rows of the body scrolled past, `open` the run's part shown under its summary (c: its config)
  */
-export type UiState = { focus?: number | undefined; picking?: 'auto' | 'ultra' | 'plan'; typing?: string; scroll?: number }
+export type UiState = { focus?: number | undefined; picking?: 'auto' | 'ultra' | 'plan'; typing?: string; scroll?: number; open?: 'config' }
 
 /**
  * A button: its key, its label and the command it sends; one with no command opens the plan picker. `on` lights it
@@ -144,7 +144,7 @@ function commandBar(f: Feed, ui: UiState, cols: number, charted: number): { line
   return stack([
     on.length ? buttonRows(on, cols, barLead('on')) : { lines: [[barLead('on'), { t: 'nothing', dim: true }]], hits: [] },
     buttonRows(modes.filter(b => !b.on && !b.warn), cols, barLead('off')),
-    buttonRows([...COMMANDS, ...focus, { key: 'q', label: 'quit', cmd: 'quit' }], cols, barLead('do')),
+    buttonRows([...COMMANDS, ...(f.auto ? [{ key: 'c', label: ui.open === 'config' ? 'config ▴' : 'config', on: ui.open === 'config' }] : []), ...focus, { key: 'q', label: 'quit', cmd: 'quit' }], cols, barLead('do')),
   ])
 }
 
@@ -229,7 +229,7 @@ function splitBody(f: Feed, now: number, cols: number, room: number, ui: UiState
   const body = (h: number, plans: boolean): Line[] => {
     const blocks = rowsOf(f.samples, now).map(row => quotaBlock(f, row, layout(colW, h)))
     const top = two && !svg ? pairs(blocks, colW) : blocks.flat()
-    return [...runSummary(f, now, cols), [], ...(blocks.length ? top : noUsage(true)), ...(plans ? planBlock(f, now, cols) : []), ...restLines(f, now, layout(cols, h))]
+    return [...runSummary(f, now, cols), [], ...(ui.open === 'config' && f.auto ? configBlock(f.auto, cols) : []), ...(blocks.length ? top : noUsage(true)), ...(plans ? planBlock(f, now, cols) : []), ...restLines(f, now, layout(cols, h))]
   }
   const fixed = body(0, false).length
   return body(Math.max(CHART_MIN, Math.min(16, Math.floor((room - fixed) / Math.max(1, chartRows)))), true)
@@ -304,10 +304,19 @@ export function press(ui: UiState, key: string, f: Feed): { ui: UiState; send?: 
   if (by) return { ui: { ...ui, scroll: Math.max(0, (ui.scroll ?? 0) + by) } }
   if (key === 'q' || key === 'Q' || key === '\x03') return { ui: {}, quit: true }
   if (/^[1-9]$/.test(key)) return { ui: { ...ui, focus: ui.focus === Number(key) ? undefined : Number(key) } }
+  // The run's own parts open under its summary and close on the same key or esc
+  if (key === 'c' && f.auto) return { ui: withOpen(ui, ui.open === 'config' ? undefined : 'config') }
+  if (key === '\x1b' && ui.open) return { ui: withOpen(ui, undefined) }
   const b = buttons(f).find(x => x.key === key)
   if (!b) return { ui }
   if (b.cmd) return { ui, send: b.cmd }
   return { ui: { ...ui, picking: key === 'u' ? 'ultra' : key === 'f' ? 'plan' : 'auto' } }
+}
+
+/** The UI with this part of the run open, or none */
+function withOpen(ui: UiState, open: UiState['open']): UiState {
+  const { open: _, ...rest } = ui
+  return open ? { ...rest, open } : rest
 }
 
 /** A plan chosen in the picker, by its path: the command that starts the run on it or shows its timeline; a blank path cancels */
