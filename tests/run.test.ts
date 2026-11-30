@@ -560,12 +560,6 @@ describe('ultra pace, the goal and its Check', () => {
     expect(out.state.check).toEqual({ revision: 2 })
   })
 
-  test('a pass on the plan as it stands is the goal reached, whatever steps are left: the plan\'s own Check says the goal holds', () => {
-    const out = finished({ allTicked: false })
-    expect(out.state.phase).toBe('done')
-    expect(sent(out.effects)[0]!.prompt).toContain('closing report')
-  })
-
   test('a failure, a timeout and a Check that could not start each owe a review that says which, with the output', () => {
     const fail = finished({ result: 'fail', output: 'FAIL 3 tests' })
     expect(sent(fail.effects)[0]!.prompt).toContain('the goal\'s check failed')
@@ -855,12 +849,6 @@ describe('turns the run did not start, work left running, and what a hold or a r
     expect(sent(later.effects).length).toBe(1)
   })
 
-  test('ticked steps changed with no revision logged owe a review that names them', () => {
-    const out = play([PACE_TURN, { ...END, progressed: true, lock: ['Read the feed'] }], room(), play([U_START]).state)
-    expect(sent(out.effects)[0]!.prompt).toContain('Review the plan')
-    expect(sent(out.effects)[0]!.prompt).toContain('Read the feed')
-  })
-
   test('a turn the host says ticked a step (a model that edits the plan itself) counts as one: it resets the quiet reviews and can fan out', () => {
     const fan = gearOf('push', CLAUDE_LADDER, { ...ULTRA.models, model: 'opus', effort: 'high' })
     const PARALLEL: Step[] = [{ text: 'Read', state: 'done', section: 'A' }, { text: 'Right', state: 'next', section: 'A', parallel: true }, { text: 'Third', state: 'next', section: 'A', parallel: true }]
@@ -1079,7 +1067,7 @@ describe('ultra pace, ending on its own pass (run.finish: pace)', () => {
     expect(out.state.checks!.goal!.running!.ticks).toBe(9)
   })
 
-  test('on a plan file a pass with a step reopened while it ran is not the goal reached, as the run file says a run is done only with every step: the work goes on, owing no review', () => {
+  test('a pass with a step reopened while it ran is not the goal reached, as the run file says a run is done only with every step: the work goes on, owing no review', () => {
     const waiting = play([{ ...U_START, plan: '.pace/plan.json' }, PACE_TURN, { ...LAST(), ticks: 7 }, END])
     const left = play([finished({ allTicked: false, ticks: 8 })], room(), waiting.state)
     expect(left.state.phase).toBe('running')
@@ -1087,9 +1075,6 @@ describe('ultra pace, ending on its own pass (run.finish: pace)', () => {
     expect(checks(left.effects)).toEqual([])
     expect(sent(left.effects)[0]!.prompt).toContain('passed')
     expect(play([finished({ allTicked: true, ticks: 8 })], room(), waiting.state).state.phase).toBe('done')
-    // A Markdown plan is as ADR 0028 pinned it: the plan's own Check says the goal holds
-    const markdown = play([U_START, PACE_TURN, { ...LAST(), ticks: 7 }, END])
-    expect(play([finished({ allTicked: false, ticks: 8 })], room(), markdown.state).state.phase).toBe('done')
   })
 
   test('a failure goes to the next prompt with the output, the run goes on, and the next last tick starts the Check again', () => {
@@ -1282,11 +1267,9 @@ describe('review after group A: what reading the checks again found', () => {
     expect(checks(again.effects)).toEqual([{ kind: 'check', revision: 2 }])
   })
 
-  test('on a plan file a claim with steps left and a pass already on this plan does not end the run; on a Markdown plan it does', () => {
+  test('a claim with steps left and a pass already on this plan does not end the run', () => {
     const asked = (start: typeof U_START) => play([start, PACE_TURN, { ...CHECK(2), ticks: 5 }, ended({ ticks: 5 }), END]).state
-    const json = asked({ ...U_START, plan: '.pace/plan.json' })
-    expect(play([PACE_TURN, { ...GOAL_NOW(2), ticks: 5 }], room(), json).state.phase).not.toBe('done')
-    expect(play([PACE_TURN, { ...GOAL_NOW(2), ticks: 5 }], room(), asked(U_START)).state.phase).toBe('done')
+    expect(play([PACE_TURN, { ...GOAL_NOW(2), ticks: 5 }], room(), asked(U_START)).state.phase).not.toBe('done')
   })
 
   test('a repeat with no step ticked since still answers with the pass', () => {
@@ -1345,7 +1328,7 @@ describe('review after group A: what reading the checks again found', () => {
     let s = play([U_START, PACE_TURN, TICK3(), END]).state
     for (let i = 0; i < 2; i++) s = play([ended({ result: 'fail', output: 'x' }), PACE_TURN, TICK3(), END], room(), s).state
     expect(s.checks!.goal!.streak).toBe(2)
-    const out = play([ended({ result: 'fail', revision: 2, current: 3, output: 'x' })], room(), s)
+    const out = play([ended({ result: 'fail', revision: 2, current: 3, allTicked: true, output: 'x' })], room(), s)
     expect(out.state.phase).not.toBe('paused')
     expect(checks(out.effects)).toEqual([{ kind: 'check', revision: 3 }])
     expect(out.state.checks!.goal!.streak).toBe(2)
@@ -1463,8 +1446,6 @@ describe('sub-steps, ticked by pace_step_done', () => {
     expect(ticks(none.effects)).toEqual([])
     expect(answered(none.effects)[0]!.ok).toBe(false)
     expect(answered(none.effects)[0]!.text).toContain('has no sub-steps')
-    const markdown = play([START, PACE_TURN, call('x', STEPS)])
-    expect(answered(markdown.effects)[0]!.text).toContain('has no sub-steps')
   })
 
   test('a sub-step the step has not is refused with the ones left; one already ticked changes nothing and says so', () => {
@@ -1852,12 +1833,11 @@ describe('a step for the fleet that comes back', () => {
 })
 
 describe('the review owed to a plan file speaks pace_replan, not a log', () => {
-  test('a plan file is asked for changes with pace_replan; a Markdown plan keeps its words', () => {
+  test('a plan file is asked for changes with pace_replan', () => {
     const owe = (start: In) => play([{ kind: 'tool', call: { tool: 'pace_replan', why: 'a step is missing' }, steps: STEPS }], room(), play([start, PACE_TURN, DONE_STEP]).state).state
     const json = sent(play([END], room(), owe({ ...START, plan: '.pace/plan.json' })).effects)[0]!.prompt
     expect(json).toContain('Review the plan in .pace/plan.json against its goal')
     expect(json).toContain('pace_replan')
     expect(json).not.toContain('log each change')
-    expect(sent(play([END], room(), owe(START)).effects)[0]!.prompt).toContain('add, split, drop or reorder steps, and log each change.')
   })
 })

@@ -1,6 +1,6 @@
 // The /pace commands
 import { type EngineInterface as Engine, read, update, atom } from 'claude-code'
-import { startOf, resumeOf, NOT_RUNNING, burstText, type Run, recallRun, autoOfRun, ignoreText, planState, type Host, type Surface, type PaceAction, ACTIVITY_WHERE, liveOf, actionOf, isJsonPlan, PLAN_FILE, statusText, namedChecks, paneExistsCommand, commandLine, splitKeyOf, paneLines, paneLayout } from '../../core/api.ts'
+import { startOf, resumeOf, NOT_RUNNING, burstText, type Run, recallRun, autoOfRun, ignoreText, planState, type Host, type Surface, type PaceAction, ACTIVITY_WHERE, liveOf, actionOf, PLAN_FILE, statusText, namedChecks, paneExistsCommand, commandLine, splitKeyOf, paneLines, paneLayout } from '../../core/api.ts'
 import { AUTO_PANE, PREVIEW_MS, autoOf, fileText, dropPending, extraOf, inCwd, modelOf, overriddenText, planIO, runCommand, setAuto, shownPlans, startAuto } from './runhost.ts'
 import { DEFAULT_PREFS, PANE } from './state.ts'
 import { refreshAll, setPrefs, tick } from './samples.ts'
@@ -46,7 +46,7 @@ export async function autoCommand($: Engine, typed: string, given: number, turns
 /** `/pace auto resume` and `/pace ultra resume`: a paused or finished run picks back up, with more turns if it ran out */
 /** The run kept in the run file of a plan file: null when there is none to go on from (no plan file, no run, one that ended), the run, or why its file is refused */
 export async function keptRun($: Engine, plan: string): Promise<Run | string | null> {
-  if (!isJsonPlan(plan) || !(await $.fs.exists(inCwd(plan)))) return null
+  if (!(await $.fs.exists(inCwd(plan)))) return null
   const got = await recallRun(planIO($), plan)
   if (got.kind === 'refused') return got.why
   return got.kind === 'ok' && got.run.phase !== 'idle' && got.run.phase !== 'done' ? got.run : null

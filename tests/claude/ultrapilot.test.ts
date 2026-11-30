@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { planFiles, type PlanSpec } from '../../testing/planfixture.ts'
+import { planFiles, planTextOf, type PlanSpec } from '../../testing/planfixture.ts'
 import { H, iso, NOW, reply, shortCache, textOf, world } from './world.ts'
 
 const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
@@ -235,9 +235,8 @@ test('/pace ultra preview plays push on the band for 20 seconds, whatever the qu
   expect(after.includes('▓') || after.includes('push')).toBe(false)
 })
 
-test('/pace plan shows the roadmap and the ultra run\'s plan side by side, each counting its own steps', async ($, on) => {
+test('/pace plan shows the plan file\'s steps, counting how many the run file has done', async ($, on) => {
   const w = world(on)
-  w.files['/tmp/ROADMAP.md'] = '- [x] one\n- [x] two\n- [ ] three'
   putPlan(w, { steps: ['a', 'b', 'c', 'd'] }, ['a'])
   w.stored['session:session-a'] = stored({})
   await start($)
@@ -246,22 +245,20 @@ test('/pace plan shows the roadmap and the ultra run\'s plan side by side, each 
   await pane.advance(3000)
   const tree: any = await pane.drawn({ in: 'pace-plan' })
   const rows: string[] = (tree.children ?? []).map((r: any) => textOf(r))
-  const head = rows.find(r => r.includes('ROADMAP.md'))!
-  expect(head).toContain('2 of 3 steps done')
-  expect(head).toContain('plan.json')
+  const head = rows.find(r => r.includes('plan.json'))!
   expect(head).toContain('1 of 4 steps done')
 })
 
-test('/pace plan takes two files, drawn side by side', async ($, on) => {
+test('/pace plan takes two plan files, drawn side by side', async ($, on) => {
   const w = world(on)
-  w.files['/tmp/A.md'] = '- [x] one\n- [ ] two'
-  w.files['/tmp/B.md'] = '- [ ] x\n- [ ] y\n- [ ] z'
+  w.files['/tmp/a.json'] = planTextOf({ steps: ['one', 'two'] })
+  w.files['/tmp/b.json'] = planTextOf({ steps: ['x', 'y', 'z'] })
   await start($)
-  await pace($, 'plan A.md B.md')
+  await pace($, 'plan a.json b.json')
   const pane: any = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'Pane', requestId: 'pace-plan', props: { bodyColumns: 120 } as any } as any)
   await pane.advance(3000)
   const text = textOf(await pane.drawn({ in: 'pace-plan' }))
-  expect(text).toContain('1 of 2 steps done')
+  expect(text).toContain('0 of 2 steps done')
   expect(text).toContain('0 of 3 steps done')
 })
 

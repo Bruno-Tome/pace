@@ -4,8 +4,7 @@
 
 import type { PaceRun } from '../../types'
 import { sha256Hex } from '../pacing/account.ts'
-import { isJsonPlan } from '../paths.ts'
-import { seedRun } from '../plan/planconvert.ts'
+import { seedRun } from '../plan/seed.ts'
 import { readPlan, type Plan } from '../plan/planfile.ts'
 import { refusal, runFileOf, said, type PlanIO } from '../plan/planread.ts'
 import { fromRunFile, readRunFile, readRunFileOn, toRunFile, type RunFile } from '../plan/runfile.ts'
@@ -32,7 +31,6 @@ export type Kept = { ok: true; wrote: boolean } | { ok: false; why: string }
  * phase is logged. What a tick wrote (the steps done, their evidence, the count of ticks) stays as it is.
  */
 export async function keepRun(io: PlanIO, plan: string, run: PaceRun, at: number): Promise<Kept> {
-  if (!isJsonPlan(plan)) return { ok: false, why: `${plan} is not a plan file: a Markdown plan has no run file` }
   const text = await io.read(plan)
   const read = readPlan(text, { ladder: null })
   if (!read.ok) return { ok: false, why: `${plan} is not a valid plan file: ${said(read.problems)}` }
@@ -70,7 +68,6 @@ export type Recalled = { kind: 'none' } | { kind: 'ok'; run: PaceRun } | { kind:
 
 /** The run kept for the plan file `plan`, read from its run file alone */
 export async function recallRun(io: Pick<PlanIO, 'read' | 'exists'>, plan: string): Promise<Recalled> {
-  if (!isJsonPlan(plan)) return { kind: 'none' }
   const read = readPlan(await io.read(plan), { ladder: null })
   if (!read.ok) return { kind: 'refused', why: `${plan} is not a valid plan file: ${said(read.problems)}` }
   const path = runFileOf(plan)

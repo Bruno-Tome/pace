@@ -197,7 +197,7 @@ function runnerOf(session: string, from?: Run): { runner: Runner; applied: { n: 
     dispatch: e => { void entry.runner.dispatch(e).catch(() => {}) },
     answer: () => {},
   })
-  // The plan read by its kind (a Markdown plan, or a plan file with its run file's ticks): the last reading is what the run file keeps, read again before each store
+  // The plan file read with its run file's ticks: the last reading is what the run file keeps, read again before each store
   const filed = fileHost(files, MCP_DIR, MCP_KEY, inner, { room, steps: entry.kept.steps, applied: () => applied.n, refused: entry.kept.refused, ticks: entry.kept.ticks })
   entry.filed = filed
   const host = { ...filed, store: (s: Run) => entry.kept.store(absolute(session, s.plan), () => filed.store(s)) }

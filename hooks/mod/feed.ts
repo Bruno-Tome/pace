@@ -2,7 +2,7 @@
 import type { PaceWarmMode, PacePrefs } from '../../types'
 import { type EngineInterface as Engine, read, atom } from 'claude-code'
 import { ROW_FILE, stateFile, KEY_FILE, ACCOUNTS_FILE } from '../files.ts'
-import { underway, planState, paneOfEnv, type Snapshot, snapshotOf, lineText, toAnsi, statusRow, type Feed, DEFAULT_PLAN, accountId, accountsOf, isKey, numbered, type PaceFeed, feedFile, slimSnapshot } from '../../core/api.ts'
+import { underway, planState, paneOfEnv, type Snapshot, snapshotOf, lineText, toAnsi, statusRow, type Feed, PLAN_FILE, accountId, accountsOf, isKey, numbered, type PaceFeed, feedFile, slimSnapshot } from '../../core/api.ts'
 import { DEFAULT_PREFS, MIN } from './state.ts'
 import { refreshShared, snapshot } from './logs.ts'
 import { announce } from './samples.ts'
@@ -73,7 +73,7 @@ export async function feedOf($: Engine, s: Snapshot, now: number): Promise<Feed>
     ...s, samples: s.samples.filter(x => x.at >= now - STATE_SPAN), at: now,
     ...(plan ? { plan } : {}), ...(also ? { also } : {}),
     prefs: { band: prefs.band, line: prefs.line },
-    known: [...new Set([DEFAULT_PLAN, ...(s.auto ? [s.auto.plan] : []), ...shown.map(x => x.plan)])],
+    known: [...new Set([PLAN_FILE, ...(s.auto ? [s.auto.plan] : []), ...shown.map(x => x.plan)])],
     ...(samplesSt.lastNotice ? { notice: samplesSt.lastNotice } : {}),
   }
   return feed

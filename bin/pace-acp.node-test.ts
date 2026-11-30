@@ -8,7 +8,7 @@ import { join } from 'node:path'
 
 import { describe, expect, test } from '../testing/node.ts'
 import { feedOf } from '../core/pacing/host.ts'
-import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/seed.ts'
 import { planFiles, planOf, type PlanSpec } from '../testing/planfixture.ts'
 import { readRunFile } from '../core/plan/runfile.ts'
 import { sealed } from '../core/plan/seal.ts'
@@ -161,7 +161,7 @@ describe('pace between an ACP client and an agent', () => {
 
   test('says a Markdown plan is not a plan and where a plan lives, and starts nothing', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
-    writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n')
+    writeFileSync(join(dir, 'PLAN.md'), 'one\n')
     const got = await session(dir, ['--host', 'antigravity', '--provider', 'antigravity'], [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }, ask(3, '/pace ultra PLAN.md')], 800, { FAKE_OPTIONS: '1' })
     expect(got.find(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').params.update.content.text).toContain('.pace/plan.json')
     expect(readFileSync(join(dir, 'agent.log'), 'utf8')).not.toContain('session/prompt')

@@ -45,7 +45,7 @@ export type Started = { plan: string; facts: PlanFacts; policy: PolicyStart | nu
 
 /**
  * `/pace auto` and `/pace ultra`: the plan the user named goes through `resolvePlan`, is read by its kind, and must have what the mode needs; or what to say (a missing plan, one that cannot
- * be read, one that lacks its goal). A plan file's policy drives the run, with what the command gave over it; a Markdown plan has none, and the command's turns and the session's model stand.
+ * be read, one that lacks its goal). A plan file's policy drives the run, with what the command gave over it.
  */
 export async function startOf(a: Extract<PaceAction, { kind: 'auto' | 'ultra' }>, q: Reader & Pick<DriverCtx, 'model' | 'effort'>): Promise<{ say: string } | Started> {
   const ultra = a.kind === 'ultra'
@@ -120,7 +120,7 @@ export async function drive(a: PaceAction, c: DriverCtx): Promise<Driven | null>
       const never = facts.neverAnswer
       const was = c.stored
       const stopped = was && !!was.ultra !== ultra ? (was.ultra ? 'Ultra pace stopped' : 'Auto mode stopped') : undefined
-      let start: Extract<RunEvent, { kind: 'start' }> = { at: c.now, kind: 'start', plan: s.plan, max: s.max, lacks: null, steps: facts.steps, ...(c.turnUnderway ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.kind === 'json' ? { checks: facts.checks } : {}), ...(policy ? { policy: policy.policy, ...(policy.burst ? { burst: true as const } : {}), ...(policy.ignore.length ? { ignore: policy.ignore } : {}) } : {}) }
+      let start: Extract<RunEvent, { kind: 'start' }> = { at: c.now, kind: 'start', plan: s.plan, max: s.max, lacks: null, steps: facts.steps, ...(c.turnUnderway ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), checks: facts.checks, ...(policy ? { policy: policy.policy, ...(policy.burst ? { burst: true as const } : {}), ...(policy.ignore.length ? { ignore: policy.ignore } : {}) } : {}) }
       if (s.ultra) {
         const u = s.ultra
         start = { ...start, ultra: { goal: u.goal, check: u.check, models: u.models, gear: u.gear, phase: 'plan', ...(u.reviewers ? { reviewers: u.reviewers } : {}), ...(u.checkTimeout ? { checkTimeout: u.checkTimeout } : {}), ...(policy ? { finish: policy.finish } : {}) } }

@@ -140,7 +140,7 @@ export function drawOnboarding($: Engine, e: RenderInput<'Pane'>): RenderElement
   const { Box, Text, Button } = $.ui.resolve(e)
   const plan = runhostSt.pendingPlan?.plan ?? 'the plan'
   const u = runhostSt.pendingPlan?.ultra
-  // A plan file says its own numbers; a Markdown plan has the defaults
+  // A plan file says its own numbers
   const policy = runhostSt.pendingPlan?.extra?.policy
   const every = policy?.reviewEvery ?? REVIEW_EVERY
   const fails = policy?.checkFailLimit ?? CHECK_FAILS

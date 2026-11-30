@@ -1,7 +1,7 @@
 // The run host glue: auto and ultra state, the turn hooks, checks and holds
 import type { PacePolicy, PaceAuto, PaceUltra } from '../../types'
 import { type EngineInterface as Engine, read, update, atom } from 'claude-code'
-import { type HostPort, planState, HANDOFF_FILE, type RunEngine, roomRunOf, type Runner, runOfAuto, idle, runner, type RunHost, engineRunHost, autoOfRun, fanoutPrompt, type RunEvent, clearedBy, planFacts, guardPlanText, planMoved, markerEvents, upkeep, checkEnd, CHECK_TAIL_CHARS, type PolicyStart, sessionKey, prefsFrom, resolveFrom, isJsonPlan, type Room, roomOf, snapshotOf, DEFAULT_PLAN, type Check, checkStart, confinedArgv, checkArgv } from '../../core/api.ts'
+import { type HostPort, planState, HANDOFF_FILE, type RunEngine, roomRunOf, type Runner, runOfAuto, idle, runner, type RunHost, engineRunHost, autoOfRun, fanoutPrompt, type RunEvent, clearedBy, planFacts, guardPlanText, planMoved, markerEvents, upkeep, checkEnd, CHECK_TAIL_CHARS, type PolicyStart, sessionKey, prefsFrom, resolveFrom, type Room, roomOf, snapshotOf, PLAN_FILE, type Check, checkStart, confinedArgv, checkArgv } from '../../core/api.ts'
 import { DEFAULT_PREFS } from './state.ts'
 import { refreshAll, setPrefs, tell } from './samples.ts'
 import { openPlan, writePlanFeed } from './planpane.ts'
@@ -272,7 +272,7 @@ export async function startAuto($: Engine, plan: string, max: number, ultra?: Pa
   runhostSt.inCommand = true
   // Last, with nothing awaited after it: a prompt sent while the command's hook still runs is refused and lost (the host sends it once the hook has returned)
   await r.dispatch({
-    at: await $.clock.now(), kind: 'start', plan, max, lacks: null, ...(facts.ok ? { steps: facts.facts.steps } : {}), ...(feedSt.working ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.ok && facts.facts.kind === 'json' ? { checks: facts.facts.checks } : {}), ...(extra ? { policy: extra.policy, ...(extra.burst ? { burst: true as const } : {}), ...(extra.ignore ? { ignore: extra.ignore } : {}) } : {}),
+    at: await $.clock.now(), kind: 'start', plan, max, lacks: null, ...(facts.ok ? { steps: facts.facts.steps } : {}), ...(feedSt.working ? { turnUnderway: true as const } : {}), ...(never.length ? { neverAnswer: never } : {}), ...(facts.ok ? { checks: facts.facts.checks } : {}), ...(extra ? { policy: extra.policy, ...(extra.burst ? { burst: true as const } : {}), ...(extra.ignore ? { ignore: extra.ignore } : {}) } : {}),
     ...(ultra ? { ultra: { goal: ultra.goal, check: ultra.check, models: ultra.models, gear: ultra.gear, phase: 'plan' as const, ...(ultra.reviewers ? { reviewers: ultra.reviewers } : {}), ...(ultra.checkTimeout ? { checkTimeout: ultra.checkTimeout } : {}), ...(ultra.finish ? { finish: ultra.finish } : {}) } } : {}),
   })
   runhostSt.inCommand = false
@@ -288,8 +288,8 @@ export type ShownPlan = { plan: string; path: string; auto: PaceAuto | null }
 export async function shownPlans($: Engine): Promise<ShownPlan[]> {
   const run = await autoOf($)
   const names = runhostSt.planShown ? runhostSt.planShown.split(/\s+/).slice(0, 2)
-    : run?.ultra && run.plan !== DEFAULT_PLAN ? [DEFAULT_PLAN, run.plan]
-    : [run?.plan ?? DEFAULT_PLAN]
+    : run?.ultra && run.plan !== PLAN_FILE ? [PLAN_FILE, run.plan]
+    : [run?.plan ?? PLAN_FILE]
   return names.map(plan => ({ plan, path: plan.startsWith('/') ? plan : `${runhostSt.cwd}/${plan}`, auto: run?.plan === plan ? run : null }))
 }
 
@@ -344,7 +344,7 @@ export async function turnStarted($: Engine): Promise<void> {
   const auto = await storedAutoOf($)
   if (!auto) return
   // A plan file as it stands as the turn begins is what a person left it: an edit between turns is theirs, accepted
-  if (isJsonPlan(auto.plan)) runhostSt.planBaseline = { path: auto.plan, text: await fileText($, auto.plan).catch(() => '') }
+  runhostSt.planBaseline = { path: auto.plan, text: await fileText($, auto.plan).catch(() => '') }
   // A branch checked out since the last turn replaced the plan with another's: what it holds is the new baseline, no one's edit
   if (auto.ultra) {
     const branch = await branchOf($)
@@ -362,7 +362,7 @@ export async function turnStarted($: Engine): Promise<void> {
  */
 export async function guardPlan($: Engine, plan: string): Promise<string | undefined> {
   const base = runhostSt.planBaseline
-  if (!base || base.path !== plan || !isJsonPlan(plan)) return undefined
+  if (!base || base.path !== plan) return undefined
   const said = await guardPlanText({ read: p => fileText($, p), write: (p, text) => $.fs.write(absPath(p), text) }, plan, base.text)
   if (said) $.ui.toast('pace: ' + said)
   return said
@@ -381,10 +381,6 @@ export async function afterTurn($: Engine, answer: string, aborted: boolean, inF
     runhostSt.refusedSaid = now.refused
     const before = runhostSt.planMark ?? now
     runhostSt.planMark = now
-    // A branch checked out during the turn rewrote the plan: that is no one's edit of a ticked step, so the lock stays out of it
-    const branch = auto.ultra ? await branchOf($) : null
-    const checkedOut = runhostSt.branchMark != null && branch != null && branch !== runhostSt.branchMark
-    if (auto.ultra) runhostSt.branchMark = branch
     const moved = await progressed($, auto.plan)
     const turnMoved = planMoved(before, now)
     const r = await runnerOf($)
@@ -393,7 +389,6 @@ export async function afterTurn($: Engine, answer: string, aborted: boolean, inF
     const events = markerEvents(answer, {
       at: await $.clock.now(), steps: now.steps, mode: auto.ultra ? 'ultra' : 'auto', why: aborted ? 'interrupt' : 'answer', revision: now.revision, ticks: now.ticks,
       ...(moved ? { progressed: true } : {}), ticked: turnMoved.ticked, ...(inFlight ? { running: true } : {}), ...(edited ? { edited } : {}),
-      lock: auto.ultra && !checkedOut ? turnMoved.lock : [],
     })
     for (const e of events) await r.dispatch(e.kind === 'turn.end' ? { ...e, ...(model ? { model } : {}), effort: runhostSt.lastEffort } : e)
     // A Check the model started with the tool is detached and wakes the session; one a marker started holds the turn, as it always did
@@ -424,9 +419,9 @@ export async function runCheck($: Engine, check: Check, plan: string, at?: strin
   if (isGoalOf(check) && facts.ok && facts.facts.goal?.check !== command) {
     $.ui.toast(`pace: the plan's Check: line changed; ultra pace runs the one captured at the start: ${command}`)
   }
-  // A Check from a plan file runs in its folder inside the worktree with only the environment it lists; a Markdown plan's `Check:` line keeps the whole environment, as it always did
+  // A Check from a plan file runs in its folder inside the worktree with only the environment it lists
   // The worktree is the session's folder, or the one a step for the fleet is checked in: where its task was done
-  const start = isJsonPlan(plan) ? checkStart(check, at ?? runhostSt.cwd) : null
+  const start = checkStart(check, at ?? runhostSt.cwd)
   if (start && !start.ok) return checkEnd({ code: null, error: start.why }, '', minutes, check.pass)
   const child = $.process.spawn(start?.ok ? { argv: confinedArgv(start.env, start.argv), cwd: start.cwd } : { argv: checkArgv(check) })
   const it = child[Symbol.asyncIterator]()

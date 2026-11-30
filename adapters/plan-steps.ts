@@ -19,7 +19,6 @@ export async function readSteps(plan: string): Promise<Reading> {
   const state = await planState(diskReader, plan).catch(() => null)
   if (!state) return { steps: [], revision: 0, ticks: 0, error: `${plan} could not be read` }
   if (state.refused) return { steps: [], revision: 0, ticks: 0, error: state.refused }
-  if (state.kind === 'markdown' && state.text === '') return { steps: [], revision: 0, ticks: 0, error: `${plan} is not there` }
   return { steps: state.steps, revision: state.revision, ticks: state.ticks, error: null }
 }
 

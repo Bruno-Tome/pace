@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../core/pacing/account.ts'
-import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/seed.ts'
 import { planOf as planFixture } from '../testing/planfixture.ts'
 import { readPlan } from '../core/plan/planfile.ts'
 import { planMoved, planState, runFileOf, tickPlan, type PlanIO } from '../core/plan/planread.ts'
@@ -114,10 +114,10 @@ describe('a plan file that is not valid', () => {
     const good = await planState(m.io, PLAN_PATH)
     m.files[PLAN_PATH] = broken
     const bad = await planState(m.io, PLAN_PATH)
-    expect(planMoved(good, bad)).toEqual({ ticked: false, lock: [] })
+    expect(planMoved(good, bad)).toEqual({ ticked: false })
     m.files[PLAN_PATH] = TEXT
     const again = await planState(m.io, PLAN_PATH)
-    expect(planMoved(bad, again)).toEqual({ ticked: false, lock: [] })
+    expect(planMoved(bad, again)).toEqual({ ticked: false })
     expect(titles(again.steps)).toEqual(titles(good.steps))
   })
 

@@ -6,9 +6,7 @@ export const PACE_DIR = '.pace'
 export const PLAN_FILE = '.pace/plan.json'
 
 /** What every host says to a start on anything but the plan file: the plan file is the only plan */
-export const NOT_A_PLAN_FILE = `A plan is the plan file, ${PLAN_FILE}: a Markdown plan is not read. Write the plan file (the pace-plans skill says how) and start the run on it`
-/** What a start with no name says when there is no plan file */
-export const NO_PLAN_FILE = `There is no plan file: write ${PLAN_FILE} (the pace-plans skill says how), then start the run`
+export const NOT_A_PLAN_FILE = `A plan is the plan file, ${PLAN_FILE}: a Markdown file is not one. Write the plan file (the pace-plans skill says how) and start the run on it`
 export const RUN_FILE = '.pace/run.json'
 export const FLEET_FILE = '.pace/fleet.json'
 /** The note a run's agent leaves for its next session: prose, not data, and not committed */
@@ -29,8 +27,6 @@ export const PREV_SUFFIX = '.prev'
 export const KEY_FILE = '.local/state/pace/key'
 export const ACCOUNTS_FILE = '.local/state/pace/accounts.json'
 
-/** Whether a plan is a plan file: its path ends in .json; any other is a Markdown plan */
-export const isJsonPlan = (plan: string): boolean => /\.json$/i.test(plan)
 
 /** Every file pace keeps for a run in a worktree, as absolute paths */
 export type PaceFiles = {

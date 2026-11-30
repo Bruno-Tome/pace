@@ -3,6 +3,9 @@ import { expect, test } from 'claude-code/testing'
 import { planFiles } from '../../testing/planfixture.ts'
 import { BAND, H, iso, NOW, paceSnapshot, pricedReply, READER, reply, shortCache, textOf, USAGE, world } from './world.ts'
 
+/** A plan file and its run file in the scratch worktree */
+const putPlan = (files: Record<string, string>, ...spec: Parameters<typeof planFiles>) => { for (const [p, text] of Object.entries(planFiles(...spec))) files['/tmp/' + p] = text }
+
 /** The usage endpoint reporting the Fable week alone: the 5-hour window keeps only the reading the session starts with */
 const FABLE_ONLY = { limits: USAGE.limits.filter(l => l.kind === 'weekly_scoped') }
 
@@ -327,14 +330,14 @@ test('/pace inside tmux opens the viewer in a split beside Claude, once, and clo
   expect(runs).toContainEqual(['tmux', 'kill-pane', '-t', '%7'])
 })
 
-test('/pace split feeds the viewer the plan\'s steps, read from ROADMAP.md', async ($, on) => {
+test('/pace split feeds the viewer the plan file\'s steps, read from .pace/plan.json', async ($, on) => {
   const { files } = world(on, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%3' })
-  files['/tmp/ROADMAP.md'] = '# Roadmap\n\n- [x] Fix the reset\n- [ ] Write CI\n'
+  putPlan(files, { steps: [{ title: 'Fix the reset', tags: ['Roadmap'] }, { title: 'Write CI', tags: ['Roadmap'] }] }, ['fix-the-reset'])
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
   await $.command.run({ command: 'pace', args: 'split' } as any)
   const state = JSON.parse(files['/home/u/.claude/pace-state-session-a.json'] ?? 'null')
   expect(state.plan).toEqual({
-    name: 'ROADMAP.md',
+    name: '.pace/plan.json',
     steps: [
       { text: 'Fix the reset', state: 'done', section: 'Roadmap' },
       { text: 'Write CI', state: 'next', section: 'Roadmap' },
@@ -404,11 +407,11 @@ test('the band\'s rows split in one column: figures left of it, the rate or the 
 
 test('each session feeds its own split: another session\'s plan never shows in it, and its buttons never run here', async ($, on) => {
   const { clock, files, stored } = world(on, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%3' }, undefined, 'session-b')
-  files['/tmp/ROADMAP.md'] = '# Roadmap\n\n- [ ] Write CI\n'
+  putPlan(files, { steps: ['Write CI'] })
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
   await $.command.run({ command: 'pace', args: 'split' } as any)
   // The state, the keys and the launcher are under this session's id: none of the files every session shared
-  expect(JSON.parse(files['/home/u/.claude/pace-state-session-b.json'] ?? 'null').plan.name).toBe('ROADMAP.md')
+  expect(JSON.parse(files['/home/u/.claude/pace-state-session-b.json'] ?? 'null').plan.name).toBe('.pace/plan.json')
   expect(files['/home/u/.claude/pace-state.json']).toBeUndefined()
   const script = files['/home/u/.claude/pace-view-session-b.command'] ?? ''
   expect(script).toContain("'/home/u/.claude/pace-state-session-b.json'")
@@ -447,12 +450,12 @@ test('the window\'s keys reach the session: w steps warm mode off → ping → c
 
 test('the split\'s buttons reach the session: any /pace argument runs, and its answer comes back in the feed', async ($, on) => {
   const { clock, files, stored, opens } = world(on, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%3' })
-  files['/tmp/ROADMAP.md'] = '# Roadmap\n\n- [ ] Write CI\n'
+  putPlan(files, { steps: ['Write CI'] })
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
   await $.command.run({ command: 'pace', args: 'split' } as any)
   const state = () => JSON.parse(files['/home/u/.claude/pace-state-session-a.json']!)
   expect(state().prefs).toEqual({ band: true, line: true })
-  expect(state().known).toContain('ROADMAP.md')
+  expect(state().known).toContain('.pace/plan.json')
   let pressed = 0
   const key = async (cmd: string) => {
     files['/home/u/.claude/pace-keys-session-a.json'] = JSON.stringify({ id: NOW + ++pressed, cmd })
@@ -465,7 +468,7 @@ test('the split\'s buttons reach the session: any /pace argument runs, and its a
   await key('hide')
   expect(state().prefs.band).toBe(false)
   // Starting a run from the split goes through the same onboarding as /pace auto
-  for (const [p, text] of Object.entries(planFiles({ steps: ['Write CI'] }))) files['/tmp/' + p] = text
+  putPlan(files, { steps: ['Write CI'] })
   await key('auto .pace/plan.json')
   expect(opens.map(o => o.id)).toContain('pace-auto')
   expect(state().notice.text).toContain('press Start')
@@ -473,7 +476,7 @@ test('the split\'s buttons reach the session: any /pace argument runs, and its a
 
 test('the split\'s timeline button opens the plan\'s timeline in a second split carved under the Pace split', async ($, on) => {
   const { clock, files, runs } = world(on, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%3' })
-  files['/tmp/ROADMAP.md'] = '# Roadmap\n\n- [ ] Write CI\n'
+  putPlan(files, { steps: ['Write CI'] })
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
   await $.command.run({ command: 'pace', args: 'split' } as any)
   files['/home/u/.claude/pace-keys-session-a.json'] = JSON.stringify({ id: NOW + 1, cmd: 'timeline' })
@@ -489,7 +492,7 @@ test('the split\'s timeline button opens the plan\'s timeline in a second split 
 
 test('t again closes the timeline pane, and quitting the split closes it too', async ($, on) => {
   const { clock, files, runs, panes } = world(on, { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%3' })
-  files['/tmp/ROADMAP.md'] = '# Roadmap\n\n- [ ] Write CI\n'
+  putPlan(files, { steps: ['Write CI'] })
   await $.session.start({ cwd: '/tmp', surface: 'terminal', isInteractive: true } as any)
   await $.command.run({ command: 'pace', args: 'split' } as any)
   let pressed = 0

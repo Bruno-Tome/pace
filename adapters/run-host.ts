@@ -6,7 +6,7 @@ import { execFile, spawn } from 'node:child_process'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-import { type HostPort, CHECK_TAIL_CHARS, checkEnd, engineRunHost, fanoutPrompt, newHostState, type BoardReading, type HostState, type RunEngine, type RunHost, type RunPorts, checkArgv, checkStart, isJsonPlan } from '../core/api.ts'
+import { type HostPort, CHECK_TAIL_CHARS, checkEnd, engineRunHost, fanoutPrompt, newHostState, type BoardReading, type HostState, type RunEngine, type RunHost, type RunPorts, checkStart } from '../core/api.ts'
 
 /** What a host hands in: its prompt (after a clear when asked), its voice, and, where it can, a subagent; `cwd` is where the plan and the commands are */
 export type NodeHostOptions = {
@@ -61,15 +61,14 @@ export function nodeEngine(o: NodeHostOptions): RunEngine {
 
 /**
  * Runs a Check as data, spawned and killed (with what it started) at its limit; how it ended is told in words (`checkEnd`, with the Check's own rule). One from a plan file runs in its folder inside the worktree
- * with only the environment it lists (and the basics), and is not started when its folder leaves the worktree; the `Check:` line of a Markdown plan keeps its shell line and the whole environment, as it always did.
+ * with only the environment it lists (and the basics), and is not started when its folder leaves the worktree.
  */
-export const nodeRunCheck = (host: string): RunPorts['runCheck'] => (check, plan, at) =>
+export const nodeRunCheck = (host: string): RunPorts['runCheck'] => (check, _plan, at) =>
   new Promise(done => {
     // A step for the fleet is checked in the worktree of its task: that folder, and not the host's, is the worktree the Check's own folder is inside
     const cwd = at ?? host
     const minutes = check.timeoutMinutes
-    const confined = isJsonPlan(plan)
-    const start = confined ? checkStart(check, cwd) : { ok: true as const, argv: checkArgv(check), cwd, env: null }
+    const start = checkStart(check, cwd)
     if (!start.ok) {
       const r = checkEnd({ code: null, error: start.why }, '', minutes, check.pass)
       return done({ tail: r.tail, ended: r.ended, exit: r.exit })

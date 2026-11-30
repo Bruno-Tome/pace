@@ -4,6 +4,7 @@ import { idle, step, type Effect } from '../core/run.ts'
 import type { PaceFeed } from '../core/pacing/host.ts'
 import { snapshotOf } from '../core/pacing/model.ts'
 import { commandOf } from '../core/command.ts'
+import { planOf, planTextOf, runOf } from '../testing/planfixture.ts'
 
 const H = 3600_000
 const NOW = Date.UTC(2026, 10, 5, 12)
@@ -69,7 +70,7 @@ describe('views go to the surface the host prefers', () => {
 
 describe('what drives the agent goes where the host can carry it out', () => {
   test('auto mode runs where the host can send a prompt', () => {
-    expect(r('auto', codex)).toEqual({ kind: 'auto', plan: 'ROADMAP.md', max: 40 })
+    expect(r('auto', codex)).toEqual({ kind: 'auto', plan: '.pace/plan.json', max: 40 })
     expect(r('auto off', pi)).toEqual({ kind: 'stop', ultra: false, text: 'Auto mode off' })
     expect(r('auto resume', codex)).toEqual({ kind: 'resume' })
     expect(r('auto burst', pi)).toEqual({ kind: 'burst', on: true })
@@ -88,7 +89,7 @@ describe('what drives the agent goes where the host can carry it out', () => {
   })
 
   test('ultra pace runs where the host can change the model', () => {
-    expect(r('ultra', claude)).toEqual({ kind: 'ultra', plan: 'ROADMAP.md', max: 80 })
+    expect(r('ultra', claude)).toEqual({ kind: 'ultra', plan: '.pace/plan.json', max: 80 })
     expect(r('ultra preview', claude)).toEqual({ kind: 'preview' })
     expect(r('ultra', codex)).toEqual({ kind: 'say', text: 'Ultra pace is not in Codex: it changes the model and the effort turn by turn, and pace cannot change them there' })
     expect(r('ultra off', agy)).toEqual({ kind: 'say', text: 'Ultra pace is not in Antigravity: it changes the model and the effort turn by turn, and pace cannot change them there' })
@@ -182,15 +183,15 @@ describe('a view drawn for a surface that shows text', () => {
   })
 
   test('the plan shows each plan named with its steps', () => {
-    const text = plainText(viewLines('plan', { ...base, plans: [{ plan: 'ROADMAP.md', text: '- [x] one\n- [ ] two' }] }))
-    expect(text).toContain('ROADMAP.md')
+    const text = plainText(viewLines('plan', { ...base, plans: [{ plan: '.pace/plan.json', text: planTextOf({ steps: ['one', 'two'] }), run: JSON.stringify(runOf(planOf({ steps: ['one', 'two'] }), ['one'])) }] }))
+    expect(text).toContain('.pace/plan.json')
     expect(text).toContain('two')
   })
 
-  test('the plans a timeline shows: those named, else auto mode\'s, else the roadmap', () => {
+  test('the plans a timeline shows: those named, else auto mode\'s, else the plan file', () => {
     expect(plansFor(feed, ['a.md'])).toEqual(['a.md'])
     expect(plansFor({ ...feed, snapshot: { ...feed.snapshot, auto: { plan: 'P.md', turns: 1, max: 40 } } }, [])).toEqual(['P.md'])
-    expect(plansFor(feed, [])).toEqual(['ROADMAP.md'])
+    expect(plansFor(feed, [])).toEqual(['.pace/plan.json'])
   })
 })
 

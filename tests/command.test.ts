@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { AUTO_TURNS, commandOf, DEFAULT_PLAN, paceArgsOf, ULTRA_TURNS, USAGE } from '../core/command.ts'
+import { AUTO_TURNS, commandOf, paceArgsOf, ULTRA_TURNS, USAGE } from '../core/command.ts'
+import { PLAN_FILE } from '../core/paths.ts'
 
 describe('/pace and its arguments, as a command', () => {
   test('alone or with a place, opens a view', () => {
@@ -33,7 +34,7 @@ describe('/pace and its arguments, as a command', () => {
   })
 
   test('auto mode: a plan file and turns, the roadmap and its turns by default; off, resume and burst', () => {
-    expect(commandOf('auto')).toEqual({ kind: 'auto', plan: DEFAULT_PLAN, max: AUTO_TURNS })
+    expect(commandOf('auto')).toEqual({ kind: 'auto', plan: PLAN_FILE, max: AUTO_TURNS })
     expect(commandOf('auto docs/Plan.md 12')).toEqual({ kind: 'auto', plan: 'docs/Plan.md', max: 12, turnsGiven: true })
     expect(commandOf('auto PLAN.md 0')).toEqual({ kind: 'auto', plan: 'PLAN.md', max: 1, turnsGiven: true })
     expect(commandOf('auto off')).toEqual({ kind: 'stop', ultra: false })
@@ -73,7 +74,7 @@ describe('/pace and its arguments, as a command', () => {
   })
 
   test('ultra pace: a plan, turns and the models it may use; off, resume and preview', () => {
-    expect(commandOf('ultra')).toEqual({ kind: 'ultra', plan: DEFAULT_PLAN, max: ULTRA_TURNS })
+    expect(commandOf('ultra')).toEqual({ kind: 'ultra', plan: PLAN_FILE, max: ULTRA_TURNS })
     expect(commandOf('ultra PLAN.md 20 haiku..opus')).toEqual({ kind: 'ultra', plan: 'PLAN.md', max: 20, turnsGiven: true, floor: 'haiku', ceiling: 'opus' })
     expect(commandOf('ultra off')).toEqual({ kind: 'stop', ultra: true })
     expect(commandOf('ultra resume')).toEqual({ kind: 'resume' })

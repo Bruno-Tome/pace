@@ -1,7 +1,7 @@
 // The plan's policy drives the run (ADR 0030): the `run` block of a plan file is read where the flags and defaults are today, at the start. What the start itself needs (the turns, the models, who ends the
 // run, burst, the weeks ignored) comes back for the host to start with; what the run reads as it goes (the review interval, the fail limit, the subagents, the effort bounds, the git policy) is
 // kept in the run as `PacePolicy`, captured like the checks, so an edit of the plan changes nothing of a run that began. A flag of the command that started the run overrides the plan's value, and the
-// override is said in words, for the answer and the log. A Markdown plan has no policy, and every default stands. Pure.
+// override is said in words, for the answer and the log. Pure.
 
 import type { PaceGear, PacePolicy } from '../../types'
 import type { Plan } from './planfile.ts'

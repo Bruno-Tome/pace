@@ -1,6 +1,5 @@
 // The run's events: one row per kind of event, and `advance`, which looks its row up. Split from core/run.ts (the audit's refactor); core/run.ts re-exports it.
 
-import { isJsonPlan } from '../paths.ts'
 import { AUTO_TURNS, ULTRA_TURNS } from '../command.ts'
 import { ignoreText, withIgnore, startPrompt, STALL_LIMIT } from './auto.ts'
 import { attemptOf, checkOf, recordRun, streakText } from '../checks.ts'
@@ -54,7 +53,7 @@ export function extraFinished(s: Run, e: Extract<RunEvent, { kind: 'check.finish
   const goal = finishCheck(ran)
   if (e.result === 'pass' && e.revision === e.current && check.gate === 'goal' && u && goal) {
     const ticks = e.ticks ?? ran.seen!.ticks
-    const allDone = !isJsonPlan(ran.plan) || e.allTicked
+    const allDone = e.allTicked
     if (checkOf([goal], checksAt(ran, e.current, [], ticks, allDone), at).done && otherGoalsPass(ran, e.current, ticks, allDone, at)) return finish(ran, fx, 'Goal reached: ' + u.goal)
   }
   if (probe || e.revision !== e.current) return wakeWith(ran, detail)
@@ -158,8 +157,7 @@ export const EVENT_ROWS: { [K in RunEvent['kind']]: (s: Run, e: Extract<RunEvent
     const stalls = progressed ? 0 : waiting ? n.stalls : n.stalls + 1
     const u = n.ultra
     const m0: Run = {
-      ...(e.steps ? withProgress(n, progressOf(e.steps)) : n), stalls, ticked, ...(e.steps ? { seen: { revision: e.revision ?? n.seen?.revision ?? 0, ticks: e.ticks ?? doneOf(e.steps) } } : {}), ...(e.lock?.length ? { reviews: n.reviews + 1, due: { reason: 'ticked steps changed with no revision logged (' + e.lock.join('; ') + '): restore them, or log why under ## Revisions' } } : {}),
-      // A plan file the model edited by hand was put back by the host: the review says so, and where the change goes
+      ...(e.steps ? withProgress(n, progressOf(e.steps)) : n), stalls, ticked, ...(e.steps ? { seen: { revision: e.revision ?? n.seen?.revision ?? 0, ticks: e.ticks ?? doneOf(e.steps) } } : {}), // A plan file the model edited by hand was put back by the host: the review says so, and where the change goes
       ...(e.edited ? { reviews: n.reviews + 1, due: { reason: e.edited } } : {}),
       ...(e.steps ? { parallel: e.steps.filter(x => x.state !== 'done' && x.parallel).map(x => x.text), fleet: fleetOf(e.steps, n.fleet) } : {}),
       ...(e.model ? { model: e.model } : {}), ...(e.effort ? { effort: e.effort } : {}),
@@ -217,9 +215,9 @@ export const EVENT_ROWS: { [K in RunEvent['kind']]: (s: Run, e: Extract<RunEvent
       if (e.result === 'pass' && e.revision === e.current && e.allTicked && otherGoalsPass(ran, e.current, e.ticks ?? ran.done, true, at)) return finish(ran, fx, 'Goal reached: ' + u.goal)
       return wakeWith(ran, detail)
     }
-    const owed = checkOf([check], checksAt(ran, e.current, [], e.ticks ?? ran.done, !isJsonPlan(ran.plan) || e.allTicked), at)
+    const owed = checkOf([check], checksAt(ran, e.current, [], e.ticks ?? ran.done, e.allTicked), at)
     // The plan's own Check is what says the goal holds, on the plan as it stands
-    if (owed.done && otherGoalsPass(ran, e.current, e.ticks ?? ran.done, !isJsonPlan(ran.plan) || e.allTicked, at)) return finish(ran, fx, 'Goal reached: ' + u.goal)
+    if (owed.done && otherGoalsPass(ran, e.current, e.ticks ?? ran.done, e.allTicked, at)) return finish(ran, fx, 'Goal reached: ' + u.goal)
     // A step changed while the Check ran: its pass, or its failure, says nothing of the plan as it stands, so it runs again; so does a failed attempt with retries to go
     if (owed.start.length) {
       if (retries(owed)) fx.push(retryToast(check, recorded.last!))

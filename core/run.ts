@@ -16,7 +16,7 @@ export type Run = PaceRun
 export type TurnOwner = PaceTurnOwner
 
 export type RunEvent = { at: number } & (
-  /** `lacks`: what the plan lacks (planLacks, resolvePlan), null when it has what the run needs */
+  /** `lacks`: what the plan lacks (resolvePlan), null when it has what the run needs */
   /** `turnUnderway`: a turn is running as the run starts (the user's, say): the run sends nothing on top of it */
   /** `steps`: the plan's steps as the start read them: a first step that is the fleet's is asked of the fleet before any prompt */
   | { kind: 'start'; plan: string; max: number; lacks: string | null; checks?: Check[]; policy?: PacePolicy; steps?: Step[]; turnUnderway?: true; burst?: true; ignore?: string[]; neverAnswer?: string[]; ultra?: UltraStart }
@@ -27,8 +27,8 @@ export type RunEvent = { at: number } & (
   | { kind: 'tool'; call: ToolCall; steps: readonly Step[]; revision?: number; ticks?: number; refused?: string }
   | { kind: 'turn.start'; owner: TurnOwner }
   /** `running`: a script, a shell, a subagent or a monitor still running; `progressed`: the plan or the handoff file changed */
-  /** `ticked`: the turn ticked a step in the plan (a model that edits the file itself); `lock`: ticked steps it changed with no revision logged; `edited`: a plan file changed in the turn by anything but pace_replan, which the host put back (what it says, for the review); `waitingOn`: what a script or shell it left running is for */
-  | { kind: 'turn.end'; why: 'answer' | 'error' | 'interrupt'; running: boolean; progressed?: boolean; ticked?: boolean; lock?: readonly string[]; edited?: string; waitingOn?: string; model?: string; effort?: PaceGear['effort']; steps?: readonly Step[]; revision?: number; ticks?: number }
+  /** `ticked`: the turn ticked a step in the plan (a model that edits the file itself); `edited`: a plan file changed in the turn by anything but pace_replan, which the host put back (what it says, for the review); `waitingOn`: what a script or shell it left running is for */
+  | { kind: 'turn.end'; why: 'answer' | 'error' | 'interrupt'; running: boolean; progressed?: boolean; ticked?: boolean; edited?: string; waitingOn?: string; model?: string; effort?: PaceGear['effort']; steps?: readonly Step[]; revision?: number; ticks?: number }
   /** Subagents sent out on a fan-out, and one reporting */
   /** `started`: the steps whose subagents started (one that came back with no id, a remote one, is still out; the check-in covers it); absent: those with an id */
   | { kind: 'agents'; ids: string[]; started?: string[] }

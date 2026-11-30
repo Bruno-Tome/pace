@@ -92,7 +92,7 @@ export function describeItem(item: WaitItem): string {
 type Check = { name?: unknown; bucket?: unknown }
 
 /** The checks `gh pr checks --json bucket,name,state` printed, or null when it printed no list of them */
-function checksOf(stdout: string): Check[] | null {
+function checksIn(stdout: string): Check[] | null {
   try {
     const rows: unknown = JSON.parse(stdout)
     return Array.isArray(rows) ? rows : null
@@ -113,7 +113,7 @@ export function readProbe(item: WaitItem, reading: Reading): Cleared {
     return { state: 'unreadable', text: 'could not look for ' + describeItem(item) + ' (ps exited ' + reading.code + ')' }
   }
   if (item.kind === 'pr') {
-    const rows = checksOf(reading.stdout)
+    const rows = checksIn(reading.stdout)
     if (!rows) return { state: 'unreadable', text: 'could not read PR #' + item.pr + "'s checks (gh exited " + reading.code + ')' }
     if (rows.length === 0 || rows.some(r => r.bucket === 'pending')) return { state: 'waiting' }
     const passed = rows.filter(r => r.bucket === 'pass').length

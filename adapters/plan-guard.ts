@@ -1,12 +1,12 @@
 // A plan file that a model changes behind pace's back, on the persistent Node hosts (pi, ACP, Hermes): the plan's text as a turn begins, moved when pace itself writes the plan (a `pace_replan`'s patch, which the run
 // host carries out through `nodeEngine`'s `writeFile`), compared as the turn ends (`guardPlanText`), and the refusal of a call that names the plan file (`planEditDenied`). A person's edit between turns is the
-// baseline the next turn begins with, and a Markdown plan is no plan file: nothing is kept or put back for it. Codex lives one hook call at a time and keeps its baseline in a file of its own.
+// baseline the next turn begins with. Codex lives one hook call at a time and keeps its baseline in a file of its own.
 
 import { readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-import { guardPlanText, planEditDenied, isJsonPlan } from '../core/api.ts'
+import { guardPlanText, planEditDenied } from '../core/api.ts'
 
 export type PlanGuard = {
   /** A turn begins: the plan file as it stands is what a person left it (nothing for a plan that is not a plan file) */
@@ -28,7 +28,6 @@ export function planGuard(cwd: string): PlanGuard {
   return {
     begin(plan) {
       base = null
-      if (!isJsonPlan(plan)) return
       let text = ''
       try { text = readFileSync(at(plan), 'utf8') } catch { /* a plan that is not there reads as empty, as everywhere */ }
       base = { path: at(plan), text }
@@ -46,7 +45,7 @@ export function planGuard(cwd: string): PlanGuard {
       return guardPlanText({ read: p => readFile(at(p), 'utf8'), write: (p, text) => writeFile(at(p), text) }, plan, b.text)
     },
     denies(plan, target) {
-      return isJsonPlan(plan) && typeof target === 'string' && at(target) === at(plan) ? planEditDenied(plan) : undefined
+      return typeof target === 'string' && at(target) === at(plan) ? planEditDenied(plan) : undefined
     },
   }
 }

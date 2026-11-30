@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../../core/pacing/account.ts'
 import { lineCheck } from '../../core/checks.ts'
-import { planText, seedRun } from '../../core/plan/planconvert.ts'
+import { planText, seedRun } from '../../core/plan/seed.ts'
 import { readRunFile } from '../../core/plan/runfile.ts'
 import { planOf } from '../../testing/planfixture.ts'
 import { world } from './world.ts'

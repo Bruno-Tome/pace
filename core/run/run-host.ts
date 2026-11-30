@@ -9,7 +9,6 @@ import type { RunHost } from './runner.ts'
 import type { ToolResult } from './tools.ts'
 import { describeItem, endsAtMax, probeOf, readProbe, type BoardReading, type Reading, type WaitItem } from './waits.ts'
 import type { Check } from '../checks.ts'
-import { isJsonPlan } from '../paths.ts'
 import { patchPlan, planState, runFileOf, tickPlan, type PlanIO, type PlanState, type Ticker } from '../plan/planread.ts'
 import { keepRun } from './runstore.ts'
 
@@ -156,7 +155,7 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
     async store(state) {
       const before = p.run()
       await p.save(state)
-      const plan = isJsonPlan(state.plan) ? state.plan : isJsonPlan(before.plan) ? before.plan : null
+      const plan = state.plan || before.plan || null
       // A run that is done is the file's to say once its last step is (a step is ticked after the run is stored): the tick that finishes the plan keeps it
       if (plan) await keep(state, plan, state.phase === 'done')
     },
@@ -179,7 +178,7 @@ export function engineRunHost(eng: RunEngine, p: RunPorts, st: HostState = newHo
       const r = await tickPlan(io, plan, index, { at: await eng.now(), evidence: evidence ?? 'ticked by pace', by: by ? { session: who.session, host: by.host, model: null, agent: by.agent } : who }, substep)
       if (!r.ok) { eng.toast(`pace: step ${index + 1} was not ticked: ${r.why}`); return }
       const now = p.run()
-      if (isJsonPlan(plan) && now.phase === 'done') await keep(now, plan, false)
+      if (plan && now.phase === 'done') await keep(now, plan, false)
     },
     async replan(why, patch) {
       const planPath = p.run().plan

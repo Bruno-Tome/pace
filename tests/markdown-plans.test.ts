@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceAuto } from '../types'
-import { NOT_A_PLAN_FILE, NO_PLAN_FILE } from '../core/paths.ts'
+import { NOT_A_PLAN_FILE } from '../core/paths.ts'
 import { drive, type DriverCtx } from '../core/run/driver.ts'
 import { planFiles } from '../testing/planfixture.ts'
 
@@ -37,12 +37,12 @@ describe('a Markdown plan is refused', () => {
     }
   })
 
-  test('/pace auto with no name runs the plan file; with none it says to write one, and does not read a Markdown roadmap', async () => {
-    const some = (await drive({ kind: 'auto', plan: 'ROADMAP.md', max: 40 }, ctx(planFiles({ steps: ['one', 'two'] }))))!
+  test('/pace auto with no name runs the plan file; with none it says there is no such plan file, and does not read a Markdown roadmap', async () => {
+    const some = (await drive({ kind: 'auto', plan: FILE, max: 40 }, ctx(planFiles({ steps: ['one', 'two'] }))))!
     expect(some.events).toMatchObject([{ kind: 'start', plan: FILE }])
-    const none = (await drive({ kind: 'auto', plan: 'ROADMAP.md', max: 40 }, ctx({ 'ROADMAP.md': MD })))!
+    const none = (await drive({ kind: 'auto', plan: FILE, max: 40 }, ctx({ 'ROADMAP.md': MD })))!
     expect(none.events).toEqual([])
-    expect(none.say).toBe(NO_PLAN_FILE)
+    expect(none.say).toContain(`No such plan file: ${FILE}`)
   })
 
   test('a plan file is started by its name as before', async () => {
@@ -54,6 +54,5 @@ describe('a Markdown plan is refused', () => {
     expect(NOT_A_PLAN_FILE).toContain(FILE)
     expect(NOT_A_PLAN_FILE).toContain('Markdown')
     expect(NOT_A_PLAN_FILE).toContain('pace-plans')
-    expect(NO_PLAN_FILE).toContain(FILE)
   })
 })

@@ -1,6 +1,5 @@
 // The run tools: one row per tool, and `tool`, which looks its row up. Split from core/run.ts (the audit's refactor); core/run.ts re-exports it.
 
-import { isJsonPlan } from '../paths.ts'
 import type { Step } from '../plan.ts'
 import { checkOf } from '../checks.ts'
 import type { Room } from '../pacing/throttle.ts'
@@ -111,7 +110,7 @@ export const TOOL_ROWS: { [K in ToolCall['tool']]: (c: ToolCtx<Extract<ToolCall,
       if (!checkOf([check], checksAt(s, revision, [check.id], ticks), at).start.length) {
         // A pass already on this plan ends the run unless the plan is a plan file with steps left, or another goal check has not passed
         if (!otherGoalsPass(s, revision, ticks, true, at)) return counted(withProgress(others(s), progressOf(steps)))
-        if (isJsonPlan(s.plan) && steps.some(x => x.state !== 'done')) return counted(withProgress(s, progressOf(steps)))
+        if (steps.some(x => x.state !== 'done')) return counted(withProgress(s, progressOf(steps)))
         return finish(s, fx, 'Goal reached: ' + u.goal)
       }
       return counted(withProgress(others(startCheck(s, fx, check, revision, ticks, at)), progressOf(steps)))

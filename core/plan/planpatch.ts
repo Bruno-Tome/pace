@@ -1,7 +1,7 @@
 // An edit of the plan file as the model proposes it (pace_replan's patch): ops over the steps that are not done, by their ids, applied to a copy and checked as a whole. A patch
 // is taken or refused entire, and a step that is done is never touched. Pure; times in ms.
 
-import { idFor } from './planconvert.ts'
+import { idFor } from './seed.ts'
 import { readPlan, type Plan, type PlanContext, type PlanStep } from './planfile.ts'
 import { sortProblems, type Problem } from '../schema.ts'
 import type { RunFile } from './runfile.ts'

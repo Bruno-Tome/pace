@@ -13,7 +13,7 @@ import { logFile } from '../../core/history/log.ts'
 import { fakeTmux } from '../../testing/fake-tmux.ts'
 import { shellWords } from '../../testing/shell.ts'
 import { sha256Hex } from '../../core/pacing/account.ts'
-import { planText, seedRun } from '../../core/plan/planconvert.ts'
+import { planText, seedRun } from '../../core/plan/seed.ts'
 import { planFiles, planOf } from '../../testing/planfixture.ts'
 import { readRunFile } from '../../core/plan/runfile.ts'
 import { sealed } from '../../core/plan/seal.ts'
@@ -579,7 +579,7 @@ describe('auto mode in pi', () => {
   test('/pace ultra on a Markdown plan says where a plan lives, and starts nothing', async () => {
     home()
     const cwd = mkdtempSync(join(tmpdir(), 'pace-work-'))
-    writeFileSync(join(cwd, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
+    writeFileSync(join(cwd, 'PLAN.md'), 'one\ntwo\n')
     const { pi, fire, drawn, pace } = fakePi({ cwd })
     extension(pi)
     await pace('ultra PLAN.md')
@@ -674,18 +674,6 @@ describe('the plan\'s timeline in pi', () => {
     const text = drawn.overlay!.join('\n').replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
     expect(text).toContain('Read the feed')
     expect(text).toContain('Draw the band')
-    await fire('session_shutdown', { reason: 'quit' })
-  })
-
-  test('a Markdown plan overlay follows an edit of the plan made after it opened, when it is drawn again', async () => {
-    const dir = home()
-    writeFileSync(join(dir, 'PLAN.md'), '# Plan\n\n- [ ] Read the feed\n- [ ] Draw the band\n')
-    const { pi, fire, drawn, pace } = fakePi({ cwd: dir })
-    extension(pi)
-    await pace('plan PLAN.md')
-    await until(() => !!drawn.overlay)
-    writeFileSync(join(dir, 'PLAN.md'), '# Plan\n\n- [ ] Read the feed\n- [ ] Draw the band\n- [ ] Added later\n')
-    expect(drawn.redraw().join('\n').replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')).toContain('Added later')
     await fire('session_shutdown', { reason: 'quit' })
   })
 })
@@ -896,7 +884,7 @@ describe('a plan file guarded in pi', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
-  test('with no run, a paused run or a Markdown plan, a call that names the file is let through', async () => {
+  test('with no run or a paused run, a call that names the file is let through', async () => {
     home()
     const f = planFolder()
     const a = fakePi({ cwd: f.cwd })
@@ -906,14 +894,6 @@ describe('a plan file guarded in pi', () => {
     await settle(a.fire, reply({ aborted: true }))
     expect(await a.fire('tool_call', { toolName: 'write', input: { path: PLAN } })).toBeUndefined()
     await a.fire('session_shutdown', { reason: 'quit' })
-    // A Markdown plan, which the guard is not for
-    const mdDir = mkdtempSync(join(tmpdir(), 'pace-work-'))
-    writeFileSync(join(mdDir, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
-    const md = fakePi({ cwd: mdDir })
-    extension(md.pi)
-    await md.pace('auto PLAN.md')
-    expect(await md.fire('tool_call', { toolName: 'write', input: { path: 'PLAN.md' } })).toBeUndefined()
-    await md.fire('session_shutdown', { reason: 'quit' })
   })
 
   test('a shell rewrite of plan.json in a turn is put back byte for byte, kept in plan.json.rejected, notified, and the review owed says so', async () => {

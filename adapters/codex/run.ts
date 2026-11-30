@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 
-import { type HostPort, type Probe, type Reading, boardtools, patchPlan, planState, tickPlan, verifiedOf, type PlanIO, type Ticker, idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem, isJsonPlan, type HostMode, type PaceFeed, snapshotOf, roomOf, type Room } from '../../core/api.ts'
+import { type HostPort, type Probe, type Reading, boardtools, patchPlan, planState, tickPlan, verifiedOf, type PlanIO, type Ticker, idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem, type HostMode, type PaceFeed, snapshotOf, roomOf, type Room } from '../../core/api.ts'
 import { assignBoard, boardReading, closeBoard, type Session } from '../board-port.ts'
 import { nodeReapPort } from '../reap.ts'
 import { nodeRunCheck } from '../run-host.ts'
@@ -41,8 +41,7 @@ export const fileIO = (cwd: string): PlanIO => {
 }
 
 /**
- * Steps the run on `events` in order and carries out what each asks for; a plan tick goes through the shared ticker (core/plan/planread.ts): a Markdown plan has its line ticked, and a plan file
- * has the step done in its run file, by `who`. A tick of a plan file that is refused is said.
+ * Steps the run on `events` in order and carries out what each asks for; a plan tick goes through the shared ticker (core/plan/planread.ts): the step is done in the run file, by `who`. A tick of a plan file that is refused is said.
  */
 export async function carry(from: Run, events: readonly RunEvent[], room: Room, cwd: string, who: Ticker['by'], mode?: HostMode, baseline?: string): Promise<Carried> {
   const io = fileIO(cwd)
@@ -76,7 +75,7 @@ export async function carry(from: Run, events: readonly RunEvent[], room: Room, 
           // A step an agent of the fleet did is ticked as that agent, by the session that checked it
           const by = fx.by ? { session: who.session, host: fx.by.host, model: null, agent: fx.by.agent } : who
           const r = await tickPlan(io, run.plan, fx.index, { at: Date.now(), evidence: fx.evidence ?? 'ticked by pace', by }, fx.substep).catch(e => ({ ok: false as const, why: String(e) }))
-          if (!r.ok && isJsonPlan(run.plan)) refused.push(`pace: step ${fx.index + 1} was not ticked: ${r.why}`)
+          if (!r.ok) refused.push(`pace: step ${fx.index + 1} was not ticked: ${r.why}`)
           break
         }
         case 'assign': {

@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { planFiles } from '../../testing/planfixture.ts'
 import { world } from './world.ts'
 
 const TMUX = { TMUX: '/tmp/tmux-501/default,1,0', TMUX_PANE: '%3' }
@@ -88,7 +89,7 @@ test('activity and the fleet, when none is open, are opened marked with their ow
 
 test('the plan\'s timeline in a sidebar is found again too, by this session\'s key', async ($, on) => {
   const { runs, files, panes } = world(on, TMUX)
-  files['/tmp/ROADMAP.md'] = '# Roadmap\n\n- [ ] Write CI\n'
+  for (const [p, text] of Object.entries(planFiles({ steps: ['Write CI'] }))) files['/tmp/' + p] = text
   await start($)
   await pace($, 'plan')
   expect([...panes]).toEqual([['%7', 'plan:session-a']])

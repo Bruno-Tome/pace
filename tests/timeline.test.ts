@@ -2,15 +2,21 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceAuto } from '../types'
 import type { Step } from '../core/plan.ts'
-import { stepsOf } from '../core/plan.ts'
+import { stepsOfFiles, underway } from '../core/plan/planread.ts'
+import { planFiles } from '../testing/planfixture.ts'
 import { idle } from '../core/run.ts'
 import { followOffset, nowRow } from '../core/view/timeline.ts'
 import { planLines, type Line } from '../core/view.ts'
 
 const NOW = Date.UTC(2026, 9, 17, 12, 0, 0)
 const RUN: PaceAuto = { plan: 'PLAN.md', turns: 5, max: 40 }
-const plan = (n: number, done: number) => Array.from({ length: n }, (_, i) => `- [${i < done ? 'x' : ' '}] Step ${i + 1}`).join('\n')
-const linesOf = (md: string): Line[] => planLines(stepsOf(md, true), { plan: 'PLAN.md', auto: RUN, cols: 80, now: NOW, rows: Infinity })
+/** The steps of a plan file of n steps, the first `done` of them done in its run file, the first one left marked under way */
+const plan = (n: number, done: number): Step[] => {
+  const titles = Array.from({ length: n }, (_, i) => `Step ${i + 1}`)
+  const files = planFiles({ steps: titles }, titles.slice(0, done).map((_, i) => `step-${i + 1}`))
+  return underway(stepsOfFiles(files['.pace/plan.json']!, files['.pace/run.json']!), true)
+}
+const linesOf = (steps: Step[]): Line[] => planLines(steps, { plan: 'PLAN.md', auto: RUN, cols: 80, now: NOW, rows: Infinity })
 const textOf = (lines: Line[]) => lines.map(l => l.map(s => s.t).join('')).join('\n')
 const window = (lines: Line[], rows: number) => textOf(lines.slice(followOffset(lines, rows), followOffset(lines, rows) + rows))
 
@@ -36,8 +42,8 @@ describe('following the plan', () => {
     }
   })
 
-  test('a plan with no checklist has a row to follow and nothing to scroll', () => {
-    const lines = linesOf('# Ideas\nJust prose.')
+  test('a plan with no steps has a row to follow and nothing to scroll', () => {
+    const lines = linesOf([])
     expect(nowRow(lines)).toBeGreaterThanOrEqual(0)
     expect(followOffset(lines, 12)).toBe(0)
   })
@@ -47,7 +53,7 @@ describe('the checks on the timeline, under the goal', () => {
   const ultra = { goal: 'ship it.', check: 'npm test', phase: 'work' as const, sinceReview: 0, quietReviews: 0, checkFails: 0, models: { floor: 'sonnet', ceiling: 'opus' }, headroomStreak: 0, gear: { model: 'opus', effort: 'high' as const, subagents: 2, subagentModel: 'sonnet', fanout: false } }
   const last = (result: 'pass' | 'fail') => ({ result, revision: 1, ticks: 0, attempt: 1, at: NOW, output: '' })
   const auto = (checks?: NonNullable<PaceAuto['run']>['checks']): PaceAuto => ({ ...RUN, ultra, run: { ...idle(), mode: 'ultra' as const, plan: 'PLAN.md', phase: 'running' as const, ...(checks ? { checks } : {}) } })
-  const lines = (a: PaceAuto) => planLines(stepsOf(plan(3, 1), true), { plan: 'PLAN.md', auto: a, cols: 80, now: NOW, rows: Infinity })
+  const lines = (a: PaceAuto) => planLines(plan(3, 1), { plan: 'PLAN.md', auto: a, cols: 80, now: NOW, rows: Infinity })
 
   test('say each check\'s last result, in the warning color when it is no pass', () => {
     const l = lines(auto({ goal: { last: last('fail'), running: null, runs: 2, streak: 2 } }))
@@ -94,9 +100,5 @@ describe('a step with sub-steps on the timeline', () => {
     const text = drawn(all)
     expect(text).not.toContain('3 of 3 sub-steps')
     expect(text).toContain('2 of 4 steps done')
-  })
-
-  test('a Markdown plan draws as it did: the text of a step read from Markdown has no sub-steps', () => {
-    expect(drawn(stepsOf(plan(3, 1), true))).not.toContain('sub-step')
   })
 })

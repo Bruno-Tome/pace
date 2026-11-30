@@ -7,13 +7,12 @@ import { lineCheck, type Check } from '../core/checks.ts'
 import { checkEnd, engineRunHost, newHostState, type RunEngine, type RunPorts } from '../core/run/run-host.ts'
 import { runContract, tee } from '../testing/run-contract.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
-import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/seed.ts'
 import { planOf } from '../testing/planfixture.ts'
 import { readPlan } from '../core/plan/planfile.ts'
 import { readRunFile } from '../core/plan/runfile.ts'
 
 const ROOM: Room = { headroom: 'cruise', gear: null, subagents: null, hold: null, fill: 0.1, cache: null, cold: false, notes: '' }
-const PLAN = '- [x] a\n- [ ] b\n- [ ] c'
 
 /** The same three steps as a JSON plan, the first done in its run file */
 const JSON_PLAN = { ...planOf({ title: 'Contract', goal: 'ship', doneWhen: ['shipped'], check: 'npm test', steps: ['Read the feed', 'Draw the band', 'Ship it'] }), revisions: [{ at: '2026-11-24', by: 'model' as const, text: 'written' }] }
@@ -24,7 +23,7 @@ const jsonFiles = (ids: string[] = JSON_DONE): Record<string, string> => ({ '.pa
 const WHO = { session: 's1', host: 'claude', model: 'opus', agent: null }
 
 /** An engine on a fake clock: timers fire as the clock is moved, and what was asked of it is noted */
-function fake(files: Record<string, string> = { 'PLAN.md': PLAN }) {
+function fake(files: Record<string, string> = jsonFiles()) {
   let now = 1_000_000
   const timers: { at: number; fn: () => void; live: boolean }[] = []
   const log: string[] = []
@@ -73,7 +72,7 @@ function setup(over: Partial<RunPorts> = {}, files?: Record<string, string>) {
   const host = engineRunHost(f.eng, ports)
   return { ...f, host, events, answers, saved, setRun: (r: Run) => { current = r } }
 }
-const ultraRun = (over: Partial<Run> = {}): Run => ({ ...idle(), mode: 'ultra', plan: 'PLAN.md', phase: 'running', max: 40, ultra: { goal: 'ship', check: 'npm test', phase: 'work', sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0, models: { floor: 'sonnet', ceiling: 'opus' }, gear: { model: 'opus', effort: 'high', subagents: 2, subagentModel: 'sonnet', fanout: true } }, ...over })
+const ultraRun = (over: Partial<Run> = {}): Run => ({ ...idle(), mode: 'ultra', plan: '.pace/plan.json', phase: 'running', max: 40, ultra: { goal: 'ship', check: 'npm test', phase: 'work', sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0, models: { floor: 'sonnet', ceiling: 'opus' }, gear: { model: 'opus', effort: 'high', subagents: 2, subagentModel: 'sonnet', fanout: true } }, ...over })
 
 describe('Claude Code\'s run host: what fails is told, not lost', () => {
   test('a prompt the engine cannot submit is a toast that says so', async () => {
@@ -131,13 +130,15 @@ describe('Claude Code\'s run host: a prompt', () => {
 })
 
 describe('Claude Code\'s run host: the plan', () => {
-  test('a step done is ticked in the plan file, as the run\'s plan names it', async () => {
-    const s = setup()
-    s.setRun({ ...idle(), plan: 'PLAN.md', phase: 'running' })
+  test('a step done is ticked in the run file, as the run\'s plan names it, and a step already done changes nothing', async () => {
+    const s = setup({ who: () => WHO }, jsonFiles())
+    s.setRun({ ...idle(), plan: '.pace/plan.json', phase: 'running' })
+    const state = (id: string) => { const r = readRunFile(s.files['.pace/run.json']!, JSON_PLAN); return r.ok ? r.value.steps[id]!.state : 'unreadable' }
     await s.host.tick(1)
-    expect(s.files['PLAN.md']).toBe('- [x] a\n- [x] b\n- [ ] c')
+    expect(state('draw-the-band')).toBe('done')
+    const after = s.files['.pace/run.json']
     await s.host.tick(0)
-    expect(s.files['PLAN.md']).toBe('- [x] a\n- [x] b\n- [ ] c')
+    expect(s.files['.pace/run.json']).toBe(after)
   })
 
   test('the answer to a call goes to the hook that is waiting for it', () => {
@@ -387,15 +388,6 @@ describe('Claude Code\'s run host: a patch to a JSON plan', () => {
     expect(s.events[0]).toMatchObject({ kind: 'plan.patched', ok: false })
     expect(JSON.stringify(s.events[0])).toContain('outside pace_replan')
   })
-
-  test('on a Markdown plan is refused with a word that says so, and the plan is left as it was', async () => {
-    const s = setup({}, { 'PLAN.md': PLAN })
-    s.setRun({ ...idle(), plan: 'PLAN.md', phase: 'running' as const })
-    await s.host.replan('a step is missing', [{ kind: 'add', title: 'Five' }])
-    expect(s.files['PLAN.md']).toBe(PLAN)
-    await s.advance(0)
-    expect(JSON.stringify(s.events[0])).toContain('Markdown plan')
-  })
 })
 
 describe('Claude Code\'s run host: the run is kept in run.json', () => {
@@ -448,25 +440,17 @@ describe('Claude Code\'s run host: the run is kept in run.json', () => {
     expect(told.length).toBe(1)
     expect(s.saved.map(r => r.turns)).toEqual([3, 4])
   })
-
-  test('a run on a Markdown plan is kept in no file', async () => {
-    const s = setup()
-    s.setRun({ ...idle(), plan: 'PLAN.md', phase: 'running' })
-    await s.host.store({ ...idle(), plan: 'PLAN.md', phase: 'running' })
-    expect(Object.keys(s.files)).toEqual(['PLAN.md'])
-  })
 })
 
 describe('Claude Code\'s run host: the Check', () => {
-  const at = (n: number) => 'plan\n## Revisions\n' + '- r\n'.repeat(n)
   test('it runs the captured command and comes back as the Check finished, on the plan as it stands', async () => {
     const ran: string[] = []
-    const s = setup({ runCheck: async (c, plan) => { ran.push(('shell' in c.command ? c.command.shell : '') + '|' + plan + '|' + c.timeoutMinutes + '|' + c.id); return { ended: 'pass', tail: 'all passed' } } }, { 'PLAN.md': '- [x] a\n- [x] b\n' + at(2) })
+    const s = setup({ runCheck: async (c, plan) => { ran.push(('shell' in c.command ? c.command.shell : '') + '|' + plan + '|' + c.timeoutMinutes + '|' + c.id); return { ended: 'pass', tail: 'all passed' } } }, jsonFiles(JSON_PLAN.steps.map(x => x.id)))
     s.setRun(ultraRun())
     await s.host.check(1)
     await s.advance(0)
-    expect(ran).toEqual(['npm test|PLAN.md|10|goal'])
-    expect(s.events[0]).toMatchObject({ kind: 'check.finished', result: 'pass', revision: 1, current: 2, allTicked: true, output: 'all passed' })
+    expect(ran).toEqual(['npm test|.pace/plan.json|10|goal'])
+    expect(s.events[0]).toMatchObject({ kind: 'check.finished', result: 'pass', revision: 1, current: 1, allTicked: true, output: 'all passed' })
   })
 
   test('a failure, a timeout and a Check that could not start are told apart; unticked steps are not all ticked', async () => {
@@ -639,25 +623,24 @@ describe('Claude Code\'s run host: a fan-out', () => {
   })
 })
 
-// The contract, on this host's own port: the machine, the runner and Claude Code's effects together, on a Markdown plan and on a JSON plan
-for (const kind of ['markdown', 'json'] as const) {
+// The contract, on this host's own port: the machine, the runner and Claude Code's effects together, on a plan file
+{
   let s: ReturnType<typeof setup>
-  const first = kind === 'markdown' ? { 'PLAN.md': PLAN } : jsonFiles()
-  const path = kind === 'markdown' ? 'PLAN.md' : '.pace/plan.json'
-  runContract('Claude Code on a ' + kind + ' plan', port => {
+  const first = jsonFiles()
+  const path = '.pace/plan.json'
+  runContract('Claude Code on a plan file', port => {
     s = setup({}, { ...first })
     let r: ReturnType<typeof runner>
     const host = engineRunHost(s.eng, { run: () => r.state(), save: async () => {}, dispatch: e => { void r.dispatch(e) }, answer: () => {}, runCheck: () => new Promise(() => {}), fanoutPrompt: () => '' })
     r = runner(tee(host, port), () => ROOM, idle())
     return r
   }, {
-    kind, path,
+    kind: 'json', path,
     ticked: async () => {
-      if (kind === 'markdown') return s.files['PLAN.md']!.split('\n').flatMap((l, i) => (l.startsWith('- [x]') ? [i] : []))
       const run = readRunFile(s.files['.pace/run.json']!, JSON_PLAN)
       return run.ok ? JSON_PLAN.steps.flatMap((x, i) => (run.value.steps[x.id]?.state === 'done' ? [i] : [])) : []
     },
-    edited: async () => s.files[path] !== first[path as keyof typeof first],
+    edited: async () => s.files[path] !== first[path],
   })
 }
 

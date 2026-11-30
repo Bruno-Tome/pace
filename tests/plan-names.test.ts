@@ -75,9 +75,8 @@ test('two files that differ only in case are not guessed between: the exact spel
   expect('error' in (await resolvePlan(disk(FILES), '/repo', 'old/Plan.json'))).toBe(true)
 })
 
-test('the default is the plan file of the .pace folder; with none it says to write one', async () => {
+test('a Markdown name is refused, with where a plan lives', async () => {
   const resolvePlan = resolver(plan)
-  expect(await resolvePlan(disk(FILES), '/repo', 'ROADMAP.md')).toEqual({ plan: '.pace/plan.json' })
-  const none = await resolvePlan(disk(['/repo/ROADMAP.md']), '/repo', 'ROADMAP.md')
-  expect('error' in none && none.error).toContain('plan file')
+  const r = await resolvePlan(disk(['/repo/ROADMAP.md', ...FILES]), '/repo', 'ROADMAP.md')
+  expect('error' in r && r.error).toContain('.pace/plan.json')
 })

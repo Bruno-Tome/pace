@@ -145,7 +145,7 @@ describe('the protocol is the tools', () => {
 })
 describe('on a plan file the prompts speak its tools, not Markdown', () => {
   const FILE = '.pace/plan.json'
-  const WRONG = ['## Steps', '## Revisions', 'under ##', 'Edit']
+  const WRONG = ['under ##', 'Edit']
 
   test('the plan prompt checks the steps against the goal and changes them only with pace_replan', () => {
     const p = planPrompt(FILE)

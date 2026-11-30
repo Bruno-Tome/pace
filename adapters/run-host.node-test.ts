@@ -12,7 +12,7 @@ import { sha256Hex } from '../core/pacing/account.ts'
 import { board, idle, runner, type Run, type RunEvent } from '../core/api.ts'
 import { lineCheck, type Check } from '../core/checks.ts'
 import { checkStart, confinedArgv } from '../core/run/checkrun.ts'
-import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/seed.ts'
 import { planFiles, planOf } from '../testing/planfixture.ts'
 import { readRunFile } from '../core/plan/runfile.ts'
 import type { Room } from '../core/pacing/throttle.ts'
@@ -46,10 +46,10 @@ describe('the Node engine', () => {
   test('files are read, written and looked for in the working folder; a missing one reads as an error and is not there', async () => {
     const dir = scratch()
     const e = nodeEngine(options(dir))
-    await e.writeFile('PLAN.md', '- [ ] a')
-    expect(readFileSync(join(dir, 'PLAN.md'), 'utf8')).toBe('- [ ] a')
-    expect(await e.readFile('PLAN.md')).toBe('- [ ] a')
-    expect(await e.exists('PLAN.md')).toBe(true)
+    await e.writeFile('notes.txt', 'a')
+    expect(readFileSync(join(dir, 'notes.txt'), 'utf8')).toBe('a')
+    expect(await e.readFile('notes.txt')).toBe('a')
+    expect(await e.exists('notes.txt')).toBe(true)
     expect(await e.exists('nope.md')).toBe(false)
     let failed = false
     await e.readFile('nope.md').catch(() => { failed = true })
@@ -59,9 +59,9 @@ describe('the Node engine', () => {
     const dir = scratch()
     const wrote: [string, string][] = []
     const e = nodeEngine({ ...options(dir), wrote: (p, t) => { wrote.push([p, t]) } })
-    await e.writeFile('PLAN.md', '- [ ] a')
-    expect(wrote).toEqual([[join(dir, 'PLAN.md'), '- [ ] a']])
-    await nodeEngine(options(dir)).writeFile('PLAN.md', '- [ ] b')
+    await e.writeFile('notes.txt', 'a')
+    expect(wrote).toEqual([[join(dir, 'notes.txt'), 'a']])
+    await nodeEngine(options(dir)).writeFile('notes.txt', 'b')
     expect(wrote.length).toBe(1)
   })
   test('a command runs with its argv, never a shell: its exit code and output come back, a missing one is 127', async () => {
@@ -100,28 +100,28 @@ describe('the Node engine', () => {
 describe('the Check on Node', () => {
   const check = (dir = scratch()) => nodeRunCheck(dir)
   test('a pass, and a failure with the end of its output', async () => {
-    expect(await check()(lineCheck('echo fine', 1), 'PLAN.md')).toMatchObject({ ended: 'pass', tail: 'fine' })
-    const f = await check()(lineCheck('echo broke; exit 2', 1), 'PLAN.md')
+    expect(await check()(lineCheck('echo fine', 1), '.pace/plan.json')).toMatchObject({ ended: 'pass', tail: 'fine' })
+    const f = await check()(lineCheck('echo broke; exit 2', 1), '.pace/plan.json')
     expect(f).toMatchObject({ ended: 'fail' })
     expect(f.tail).toContain('broke')
   })
   test('one that outlasts its limit is stopped and said to have timed out, with what it printed', async () => {
     const t0 = Date.now()
-    const r = await check()(lineCheck('echo started; sleep 30', 0.02), 'PLAN.md')
+    const r = await check()(lineCheck('echo started; sleep 30', 0.02), '.pace/plan.json')
     expect(r.ended).toBe('timeout')
     expect(r.tail).toContain('took longer than')
     expect(r.tail).toContain('started')
     expect(Date.now() - t0).toBeLessThan(10_000)
   })
   test('one that could not start is told apart from a failure', async () => {
-    const r = await check(join(scratch(), 'gone'))(lineCheck('echo hi', 1), 'PLAN.md')
+    const r = await check(join(scratch(), 'gone'))(lineCheck('echo hi', 1), '.pace/plan.json')
     expect(r.ended).toBe('unstarted')
     expect(r.tail).toContain('could not start')
   })
   test('runs where the plan is, in the host\'s folder', async () => {
     const dir = scratch()
     writeFileSync(join(dir, 'marker.txt'), 'here')
-    expect((await check(dir)(lineCheck('cat marker.txt', 1), 'PLAN.md')).tail).toBe('here')
+    expect((await check(dir)(lineCheck('cat marker.txt', 1), '.pace/plan.json')).tail).toBe('here')
   })
 })
 
@@ -204,8 +204,6 @@ describe('a Check as data on Node', () => {
     try {
       const line = { shell: 'echo "[$PACE_TEST_SECRET][$PACE_TEST_LISTED]"' }
       expect((await check()(data({ command: line, env: ['PACE_TEST_LISTED'] }), FILE)).tail).toBe('[][seen]')
-      // The `Check:` line of a Markdown plan keeps the whole environment, as it always did
-      expect((await check()(data({ command: line, env: ['PACE_TEST_LISTED'] }), 'PLAN.md')).tail).toBe('[s3cret][seen]')
       // A name that is not a variable's is not started: it would have been part of a script
       expect((await check()(data({ env: ['A;rm -rf /'] }), FILE)).ended).toBe('unstarted')
     } finally {

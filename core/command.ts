@@ -3,8 +3,8 @@
 
 import type { PaceWarmMode } from '../types'
 
-/** The plan auto mode and ultra pace work through when none is named */
-export const DEFAULT_PLAN = 'ROADMAP.md'
+import { PLAN_FILE } from './paths.ts'
+
 /** Turns an auto run takes before it stops to ask, and an ultra run */
 export const AUTO_TURNS = 40
 export const ULTRA_TURNS = 80
@@ -99,7 +99,7 @@ function autoOf(rest: string): PaceCommand {
   if (arg === 'ignore' || arg.startsWith('ignore ')) return ignoreOf(arg)
   const word = keywordIn('auto', rest)
   if (word) return keywordError('auto', word)
-  const m = /^(\S+)(?:\s+(\d+))?$/.exec(rest || DEFAULT_PLAN)
+  const m = /^(\S+)(?:\s+(\d+))?$/.exec(rest || PLAN_FILE)
   if (!m) return { kind: 'error', text: AUTO_USAGE }
   if (tooMany(m[2])) return { kind: 'error', text: TOO_MANY }
   return { kind: 'auto', plan: m[1]!, max: turns(m[2], AUTO_TURNS), ...(m[2] ? { turnsGiven: true as const } : {}) }
@@ -115,7 +115,7 @@ function ultraOf(rest: string): PaceCommand {
   const m = /^(\S+)?(?:\s+(\d+))?(?:\s+([\w.-]+)\.\.([\w.-]+))?$/.exec(rest)
   if (!m) return { kind: 'error', text: ULTRA_USAGE }
   if (tooMany(m[2])) return { kind: 'error', text: TOO_MANY }
-  return { kind: 'ultra', plan: m[1] ?? DEFAULT_PLAN, max: turns(m[2], ULTRA_TURNS), ...(m[2] ? { turnsGiven: true as const } : {}), ...(m[3] ? { floor: m[3], ceiling: m[4]! } : {}) }
+  return { kind: 'ultra', plan: m[1] ?? PLAN_FILE, max: turns(m[2], ULTRA_TURNS), ...(m[2] ? { turnsGiven: true as const } : {}), ...(m[3] ? { floor: m[3], ceiling: m[4]! } : {}) }
 }
 
 /** What `/pace <args>` asks for; an error that says what it takes when it cannot be read */

@@ -4,7 +4,7 @@
 import { sha256Hex } from '../core/pacing/account.ts'
 import { DEFAULT_HOST } from '../core/pacing/hosts.ts'
 import { planProblems, type Plan } from '../core/plan/planfile.ts'
-import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/seed.ts'
 import type { RunFile } from '../core/plan/runfile.ts'
 
 type StepFile = Plan['steps'][number]

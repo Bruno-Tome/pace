@@ -1,26 +1,13 @@
 import { expect, test } from 'claude-code/testing'
 
 import * as auto from '../core/run/auto.ts'
-import * as plan from '../core/plan.ts'
 
 // pace answered "who merges a PR that creates a database" and "accept the change to a protected file" with the
-// recommended option, in no time, while no one was at the keyboard. Some questions are the user's: the plan can name
-// more of them (`Never auto-answer:`), and a few are always theirs.
+// recommended option, in no time, while no one was at the keyboard. Some questions are the user's: the plan file can name
+// more of them (its neverAnswer list), and a few are always theirs.
 
-const neverOf = (p: typeof plan) => (p as unknown as { neverAutoAnswerOf: (markdown: string) => string[] }).neverAutoAnswerOf
 const askedAbout = (a: typeof auto) => (a as unknown as { askedAbout: (qs: readonly object[], extra?: readonly string[]) => string | undefined }).askedAbout
 const q = (question: string, ...labels: string[]) => ({ question, header: 'h', multiSelect: false, options: (labels.length ? labels : ['A (Recommended)', 'B']).map(label => ({ label })) })
-
-test('a plan names what pace never answers on a line, the way it names its Check', () => {
-  const never = neverOf(plan)
-  expect(never('## Goal\nShip it.\nNever auto-answer: database, deploys\n## Steps\n- [ ] a')).toEqual(['database', 'deploys'])
-  expect(never('- [ ] a step\nNever auto-answer: payments')).toEqual(['payments'])
-  expect(never('NEVER AUTO-ANSWER: Billing; the release and legal (always)')).toEqual(['billing', 'the release', 'legal'])
-  expect(never('Never auto-answer: database, database,  , DATABASE')).toEqual(['database'])
-  expect(never('- [ ] a step\nCheck: `true`')).toEqual([])
-  expect(never('Never auto-answer:')).toEqual([])
-  expect(never('')).toEqual([])
-})
 
 test('a few topics are always the user\'s: merging, secrets, credentials and protected files', () => {
   const asked = askedAbout(auto)

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { describe, expect, test } from '../testing/node.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
 import type { Step } from '../core/plan.ts'
-import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/seed.ts'
 import { planOf } from '../testing/planfixture.ts'
 import { sealed } from '../core/plan/seal.ts'
 import { keepSteps, readSteps, type Reading } from './plan-steps.ts'
@@ -83,7 +83,7 @@ describe('readSteps, on files', () => {
     expect([read.error, read.steps.length, read.ticks]).toEqual([null, 2, 5])
   })
 
-  test('say why a plan file that is not valid is refused, with its paths and no steps, and a Markdown plan that is not there', async () => {
+  test('say why a plan file that is not valid is refused, with its paths and no steps, and a plan that is not there', async () => {
     const { plan } = folder(0)
     writeFileSync(plan, planTextBroken(plan))
     const read = await readSteps(plan)

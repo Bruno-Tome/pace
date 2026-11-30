@@ -1,78 +1,51 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceAuto } from '../../types'
-import { goalOf, lockBroken, planChanges, revisionsOf, stepsOf } from '../../core/plan.ts'
+import { stepsOfPlan, underway } from '../../core/plan/planread.ts'
 import { followOffset, planFrame, scrollBy } from '../../core/view/timeline.ts'
 import { planLines, type Line } from '../../core/view.ts'
+import { idsOf, planOf, runOf } from '../../testing/planfixture.ts'
+import type { Plan } from '../../core/plan/planfile.ts'
 import { NOW } from './world.ts'
 
-const PLAN = [
-  '# Roadmap',
-  'Some intro text, not a step.',
-  '## Phase one',
-  '- [x] Set up the repo',
-  '- [X] Write the parser',
-  '  - [ ] a sub-task, not a step of its own',
-  '## Phase two',
-  '- [ ] Draw the **timeline**',
-  '* [ ] Animate the steps',
-  '1. [ ] Ship it',
-].join('\n')
+const PLAN = planOf({
+  steps: [
+    { title: 'Set up the repo', tags: ['Phase one'] },
+    { title: 'Write the parser', tags: ['Phase one'] },
+    { title: 'Draw the timeline', tags: ['Phase two'] },
+    { title: 'Animate the steps', tags: ['Phase two'] },
+    { title: 'Ship it', tags: ['Phase two'] },
+  ],
+})
 
-const RUN: PaceAuto = { plan: 'ROADMAP.md', turns: 5, max: 40 }
+const NAME = '.pace/plan.json'
+const RUN: PaceAuto = { plan: NAME, turns: 5, max: 40 }
+
+/** The steps of a plan as a run is shown them: the first ids done, the first not done under way when `active` */
+const stepsOf = (plan: Plan, done: number, active: boolean) => underway(stepsOfPlan(plan, runOf(plan, idsOf(plan).slice(0, done))), active)
+const PLAN_DONE = 2
+/** A plan of N steps titled Step 1 to Step N */
+const numbered = (n: number) => planOf({ steps: Array.from({ length: n }, (_, i) => `Step ${i + 1}`) })
 
 const textOfLines = (lines: Line[]) => lines.map(l => l.map(s => s.t).join('')).join('\n')
-const draw = (md: string, auto: PaceAuto | null, more: { rows?: number } = {}) =>
-  textOfLines(planLines(stepsOf(md, auto != null && !auto.paused), { plan: 'ROADMAP.md', auto, cols: 80, now: NOW, ...more }))
+const draw = (plan: Plan | null, auto: PaceAuto | null, more: { rows?: number } = {}) =>
+  textOfLines(planLines(plan ? stepsOf(plan, PLAN_DONE, auto != null && !auto.paused) : [], { plan: NAME, auto, cols: 80, now: NOW, ...more }))
 
 describe('the plan timeline', () => {
-  test('reads the plan\'s checklist as steps: ticked done, the first unticked under way while auto mode runs', () => {
-    const steps = stepsOf(PLAN, true)
+  test('reads the plan file as steps: done by the run file, the first not done under way while auto mode runs', () => {
+    const steps = stepsOf(PLAN, PLAN_DONE, true)
     expect(steps.map(s => s.text)).toEqual(['Set up the repo', 'Write the parser', 'Draw the timeline', 'Animate the steps', 'Ship it'])
     expect(steps.map(s => s.state)).toEqual(['done', 'done', 'now', 'next', 'next'])
     expect(steps.map(s => s.section)).toEqual(['Phase one', 'Phase one', 'Phase two', 'Phase two', 'Phase two'])
   })
 
   test('with auto mode not running no step is under way', () => {
-    expect(stepsOf(PLAN, false).map(s => s.state)).toEqual(['done', 'done', 'next', 'next', 'next'])
-  })
-
-  test('the goal block reads as the goal, its criteria and its check, and none of it as steps', () => {
-    const md = [
-      '## Goal',
-      'pace ships 1.0 with CI green.',
-      'Done when:',
-      '- CI runs tsc, validate and test on every push',
-      '- CHANGELOG has a 1.0.0 section',
-      'Check: `tsc -p . && claude plugin test .`',
-      '## Steps',
-      '- [x] Write the CI workflow',
-      '- [ ] Bump plugin.json (parallel)',
-      '## Revisions',
-      '- [ ] not a step: the log is prose',
-    ].join('\n')
-    expect(goalOf(md)).toEqual({
-      text: 'pace ships 1.0 with CI green.',
-      criteria: ['CI runs tsc, validate and test on every push', 'CHANGELOG has a 1.0.0 section'],
-      check: 'tsc -p . && claude plugin test .',
-    })
-    const steps = stepsOf(md, true)
-    expect(steps.map(s => s.text)).toEqual(['Write the CI workflow', 'Bump plugin.json'])
-    expect(steps.map(s => s.parallel === true)).toEqual([false, true])
-  })
-
-  test('a plan with no goal block has no goal, and a goal with no check has a null check', () => {
-    expect(goalOf(PLAN)).toBeNull()
-    expect(goalOf('## Goal\nShip it.\n## Steps\n- [ ] one')).toEqual({ text: 'Ship it.', criteria: [], check: null })
-  })
-
-  test('a plan with no checklist has no steps', () => {
-    expect(stepsOf('# Ideas\nJust prose.', true)).toEqual([])
+    expect(stepsOf(PLAN, PLAN_DONE, false).map(s => s.state)).toEqual(['done', 'done', 'next', 'next', 'next'])
   })
 
   test('draws the steps done, the one under way and the one up next, with the count done and the turn', () => {
     const text = draw(PLAN, RUN)
-    expect(text).toContain('ROADMAP.md')
+    expect(text).toContain(NAME)
     expect(text).toContain('2 of 5 steps done')
     expect(text).toContain('turn 5 of 40')
     expect(text).toMatch(/✔ +Set up the repo/)
@@ -83,8 +56,7 @@ describe('the plan timeline', () => {
 
   test('a long plan folds the steps done long ago and the ones far ahead to fit its rows', () => {
     // 20 of 30 done: step 21 is under way
-    const md = Array.from({ length: 30 }, (_, i) => `- [${i < 20 ? 'x' : ' '}] Step ${i + 1}`).join('\n')
-    const lines = planLines(stepsOf(md, true), { plan: 'PLAN.md', auto: RUN, cols: 80, now: NOW, rows: 20 })
+    const lines = planLines(stepsOf(numbered(30), 20, true), { plan: NAME, auto: RUN, cols: 80, now: NOW, rows: 20 })
     const text = textOfLines(lines)
     expect(lines.length).toBeLessThanOrEqual(20)
     expect(text).toMatch(/◉ +Step 21 · under way/)
@@ -95,8 +67,9 @@ describe('the plan timeline', () => {
   })
 
   test('a long step wraps under its own text in a narrow sidebar, the line down the left unbroken', () => {
-    const md = '- [x] Set up the repository with its tooling and its tests\n- [ ] Draw the plan as a timeline in a sidebar beside Claude\n- [ ] Ship it'
-    const lines = planLines(stepsOf(md, true), { plan: 'PLAN.md', auto: RUN, cols: 30, now: NOW })
+    const plan = planOf({ steps: ['Set up the repository with its tooling and its tests', 'Draw the plan as a timeline in a sidebar beside Claude', 'Ship it'] })
+    const steps = stepsOf(plan, 1, true)
+    const lines = planLines(steps, { plan: NAME, auto: RUN, cols: 30, now: NOW })
     const rows = lines.map(l => l.map(s => s.t).join(''))
     for (const r of rows) expect([...r].length).toBeLessThanOrEqual(30)
     // The text column, right of the 5-column gutter that holds the marks and the line
@@ -108,7 +81,7 @@ describe('the plan timeline', () => {
     // A wrapped row starts at the text column, and a step's tag is never split across rows
     for (const r of rows.slice(3)) expect(r).not.toMatch(/^  \S   /)
     for (const width of [24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 40, 44, 46]) {
-      const at = planLines(stepsOf(md, true), { plan: 'PLAN.md', auto: RUN, cols: width, now: NOW }).map(l => l.map(s => s.t).join(''))
+      const at = planLines(steps, { plan: NAME, auto: RUN, cols: width, now: NOW }).map(l => l.map(s => s.t).join(''))
       for (const r of at.slice(3)) expect(r).not.toMatch(/^  \S   /)
       expect(at.some(r => r.includes('· under way'))).toBe(true)
       expect(at.some(r => r.includes('· up next'))).toBe(true)
@@ -122,48 +95,13 @@ describe('the plan timeline', () => {
     expect(draw(PLAN, null)).toContain('auto mode off')
   })
 
-  test('a plan with no checklist says how to write one', () => {
-    expect(draw('# Notes', null)).toContain('- [ ]')
-  })
-})
-
-describe('the plan\'s lock', () => {
-  const BEFORE = '## Steps\n- [x] Write the CI workflow\n- [x] Pin Node\n- [ ] Bump plugin.json\n- [ ] Tag it\n## Revisions\n- turn 3 · added "Pin Node"'
-
-  test('names the steps added, dropped, reopened, and done ones rewritten or removed', () => {
-    // CI workflow unticked, Pin Node reworded, Tag it dropped, Push it added
-    const after = '## Steps\n- [ ] Write the CI workflow\n- [x] Pin Node 22\n- [ ] Bump plugin.json\n- [ ] Push it\n## Revisions\n- turn 3 · added "Pin Node"'
-    expect(planChanges(BEFORE, after)).toEqual({
-      added: ['Pin Node 22', 'Push it'],
-      dropped: ['Tag it'],
-      reopened: ['Write the CI workflow'],
-      rewrittenDone: ['Pin Node'],
-    })
-  })
-
-  test('ticking a step and adding one keep the lock', () => {
-    const after = BEFORE.replace('- [ ] Bump plugin.json', '- [x] Bump plugin.json\n- [ ] Push it')
-    const changes = planChanges(BEFORE, after)
-    expect(changes).toEqual({ added: ['Push it'], dropped: [], reopened: [], rewrittenDone: [] })
-    expect(lockBroken(changes, false)).toEqual([])
-  })
-
-  test('a ticked step unticked, rewritten or removed breaks the lock unless a revision line logs it', () => {
-    const after = BEFORE.replace('- [x] Write the CI workflow', '- [ ] Write the CI workflow').replace('- [x] Pin Node\n', '')
-    const changes = planChanges(BEFORE, after)
-    expect(lockBroken(changes, false)).toEqual(['Write the CI workflow', 'Pin Node'])
-    expect(lockBroken(changes, true)).toEqual([])
-  })
-
-  test('counts the revision log\'s lines, so the shell can tell whether it grew', () => {
-    expect(revisionsOf(BEFORE)).toBe(1)
-    expect(revisionsOf(`${BEFORE}\n- turn 9 · reopened "Write the CI workflow": the check failed`)).toBe(2)
-    expect(revisionsOf(PLAN)).toBe(0)
+  test('a plan with no steps says how to write them', () => {
+    expect(draw(null, null)).toContain('- [ ]')
   })
 })
 
 describe('the timeline\'s animation', () => {
-  const lines = planLines(stepsOf(PLAN, true), { plan: 'ROADMAP.md', auto: RUN, cols: 80, now: NOW })
+  const lines = planLines(stepsOf(PLAN, PLAN_DONE, true), { plan: NAME, auto: RUN, cols: 80, now: NOW })
   const glyphs = (ls: Line[]) => textOfLines(ls)
 
   test('the lines come in from the top, one a frame', () => {
@@ -188,7 +126,7 @@ describe('the timeline\'s animation', () => {
 
 describe('the timeline of an ultra run', () => {
   const RUN_U: PaceAuto = {
-    plan: 'PLAN.md', turns: 4, max: 80,
+    plan: NAME, turns: 4, max: 80,
     ultra: {
       goal: 'pace ships 1.0 with CI green.', check: null, phase: 'review', sinceReview: 0, quietReviews: 0, checkFails: 0,
       models: { floor: 'sonnet', ceiling: 'opus' }, headroomStreak: 0,
@@ -196,10 +134,10 @@ describe('the timeline of an ultra run', () => {
       fanout: { agentIds: ['a1'], steps: ['Move Unreleased'] },
     },
   }
-  const md = '## Steps\n- [x] Write CI\n- [ ] Bump plugin.json\n- [ ] Move Unreleased (parallel)\n- [ ] Tag it'
+  const plan = planOf({ steps: ['Write CI', 'Bump plugin.json', { title: 'Move Unreleased', parallel: 'fan' }, 'Tag it'] })
 
   test('says the goal under the title, the phase on the step under way, and marks the steps out on subagents', () => {
-    const text = textOfLines(planLines(stepsOf(md, true), { plan: 'PLAN.md', auto: RUN_U, cols: 80, now: NOW }))
+    const text = textOfLines(planLines(stepsOf(plan, 1, true), { plan: NAME, auto: RUN_U, cols: 80, now: NOW }))
     expect(text).toContain('goal  pace ships 1.0 with CI green.')
     expect(text).toMatch(/◉ +Bump plugin.json · review/)
     expect(text).toMatch(/Move Unreleased · with a subagent/)
@@ -221,8 +159,7 @@ describe('scrolling the sidebar', () => {
   })
 
   test('the window starts where the step under way shows, a few rows of what is done above it', () => {
-    const md = Array.from({ length: 30 }, (_, i) => `- [${i < 20 ? 'x' : ' '}] Step ${i + 1}`).join('\n')
-    const lines = planLines(stepsOf(md, true), { plan: 'PLAN.md', auto: RUN, cols: 80, now: NOW, rows: Infinity })
+    const lines = planLines(stepsOf(numbered(30), 20, true), { plan: NAME, auto: RUN, cols: 80, now: NOW, rows: Infinity })
     const at = followOffset(lines, 12)
     const shown = textOfLines(lines.slice(at, at + 12))
     expect(shown).toContain('Step 21 · under way')

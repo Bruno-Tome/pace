@@ -4,7 +4,7 @@ import type { PaceAuto } from '../types'
 import { drive, type DriverCtx } from '../core/run/driver.ts'
 import { idle } from '../core/run.ts'
 import { sha256Hex } from '../core/pacing/account.ts'
-import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/seed.ts'
 import { planFiles, planOf, type PlanSpec } from '../testing/planfixture.ts'
 
 /** The same goal as a plan file (auto, and ultra with its Check) */
@@ -141,15 +141,10 @@ describe('a run command on a plan file', () => {
     const r = (await drive({ kind: 'auto', plan: '.pace/plan.json', max: 40 }, nested(jsonFiles())))!
     expect(r.events).toMatchObject([{ kind: 'start', plan: '.pace/plan.json', max: 80, lacks: null, neverAnswer: ['pricing'] }])
     expect(r.say).toBe('Auto mode on: .pace/plan.json')
-    // The run carries the plan's checks as data, captured at the start; a Markdown plan carries none
+    // The run carries the plan's checks as data, captured at the start
     expect(r.events[0]).toMatchObject({ checks: JSON_PLAN.checks })
   })
 
-
-  test('the default plan is the plan file when there is no ROADMAP.md', async () => {
-    const r = (await drive({ kind: 'auto', plan: 'ROADMAP.md', max: 40 }, nested(jsonFiles())))!
-    expect(r.events).toMatchObject([{ kind: 'start', plan: '.pace/plan.json' }])
-  })
 
   test('an ultra run carries the goal, the Check and its timeout, and the reviewers from the plan file, and the answer names the Check', async () => {
     const r = (await drive({ kind: 'ultra', plan: '.pace/plan.json', max: 80, floor: 'sonnet' }, nested(jsonFiles())))!

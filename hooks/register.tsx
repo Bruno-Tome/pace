@@ -15,7 +15,7 @@
 
 import { type Register, read, update, type EngineInterface as Engine, atom } from 'claude-code'
 import type { Pace, PaceSpend, PaceCacheTtl } from '../types'
-import { TOOLS, BOARD_TOOLS, newHostState, mainModelFor, requestModel, effortFor, ultraProtocol, protocol, planEditDenied, askedAbout, neverAnswerMessage, answerQuestions, isReviewer, spawnAllowed, subagentModelFor, snapshotOf, USAGE, coldAt, isJsonPlan, resolveFrom, quota as Q } from '../core/api.ts'
+import { TOOLS, BOARD_TOOLS, newHostState, mainModelFor, requestModel, effortFor, ultraProtocol, protocol, planEditDenied, askedAbout, neverAnswerMessage, answerQuestions, isReviewer, spawnAllowed, subagentModelFor, snapshotOf, USAGE, coldAt, resolveFrom, quota as Q } from '../core/api.ts'
 import { EMPTY, feedOf, homeOf, refreshLine } from './mod/feed.ts'
 import { paceTool, startWake, wakeCheck } from './mod/tools.ts'
 import { AUTO_PANE, PLAN_PANE, active, afterTurn, fanoutReported, modelOf, notified, setModel, subagentReported, turnStarted } from './mod/runhost.ts'
@@ -218,7 +218,7 @@ export const register: Register = (on, options) => {
     on('tool.call', { tool } as never, ((async ($: Engine, e: Record<string, unknown>, next: (e: unknown) => unknown) => {
       const auto = ((await read($, prefsA)) ?? DEFAULT_PREFS).auto
       const target = e.file_path ?? e.notebook_path
-      if (auto && !auto.paused && isJsonPlan(auto.plan) && typeof target === 'string' && resolveFrom(runhostSt.cwd, target) === resolveFrom(runhostSt.cwd, auto.plan)) return { deny: planEditDenied(auto.plan) }
+      if (auto && !auto.paused && typeof target === 'string' && resolveFrom(runhostSt.cwd, target) === resolveFrom(runhostSt.cwd, auto.plan)) return { deny: planEditDenied(auto.plan) }
       return next(e)
     }) as never))
   }

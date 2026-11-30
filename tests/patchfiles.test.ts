@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../core/pacing/account.ts'
-import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/seed.ts'
 import { planOf } from '../testing/planfixture.ts'
 import { applyPatch } from '../core/plan/planpatch.ts'
 import { patchPlan, planState, runFileOf, type PlanIO } from '../core/plan/planread.ts'
@@ -12,8 +12,6 @@ import { readRunFile, reseedRun } from '../core/plan/runfile.ts'
 import type { PlanPatch } from '../core/run/tools.ts'
 
 const AT = Date.UTC(2026, 10, 24, 12)
-/** A Markdown plan, which a patch refuses with a word that says so */
-const MD = '# P\n\n## Goal\nship\n\nDone when:\n- shipped\n\n## Steps\n- [x] **One.**\n- [ ] **Two.**\n- [ ] **Three.**\n- [ ] **Four.**\n'
 const plan = planOf({ title: 'P', goal: 'ship', doneWhen: ['shipped'], steps: ['One.', 'Two.', 'Three.', 'Four.'] })
 const done = ['one']
 const TEXT = planText(plan)
@@ -115,7 +113,7 @@ describe('a patch to the plan file, through a port', () => {
     expect(m.writes).toEqual([PLAN_PATH])
   })
 
-  test('refuses and writes nothing: a step that is done, a plan that is not valid, a run file edited by hand, and a Markdown plan', async () => {
+  test('refuses and writes nothing: a step that is done, a plan that is not valid, a run file edited by hand', async () => {
     const touch = memory({ [PLAN_PATH]: TEXT, [RUN_PATH]: withRun() })
     const done1 = await patchPlan(touch.io, PLAN_PATH, [{ kind: 'edit', id: 'one', title: 'Uno' }], { why: WHY, at: AT })
     expect(done1.ok ? '' : done1.why).toContain('$[0].id is a step that is done')
@@ -125,10 +123,7 @@ describe('a patch to the plan file, through a port', () => {
     const hand = memory({ [PLAN_PATH]: TEXT, [RUN_PATH]: JSON.stringify({ ...JSON.parse(withRun()), turns: 99 }, null, 2) })
     const edited = await patchPlan(hand.io, PLAN_PATH, PATCH, { why: WHY, at: AT })
     expect(edited.ok ? '' : edited.why).toContain('edited by hand')
-    const md = memory({ 'PLAN.md': MD })
-    const markdown = await patchPlan(md.io, 'PLAN.md', PATCH, { why: WHY, at: AT })
-    expect(markdown.ok ? '' : markdown.why).toContain('Markdown plan')
-    expect([touch.writes, broken.writes, hand.writes, md.writes]).toEqual([[], [], [], []])
+    expect([touch.writes, broken.writes, hand.writes]).toEqual([[], [], []])
     expect(touch.files[PLAN_PATH]).toBe(TEXT)
   })
 

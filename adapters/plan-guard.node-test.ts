@@ -89,26 +89,6 @@ describe('a plan file changed in a turn', () => {
     expect(text(dir)).toBe('{"v":6}\n')
   })
 
-  test('a Markdown plan is no plan file: nothing is noted and nothing is put back', async () => {
-    const dir = scratch()
-    writeFileSync(join(dir, 'ROADMAP.md'), '- [ ] a\n')
-    const g = planGuard(dir)
-    g.begin('ROADMAP.md')
-    writeFileSync(join(dir, 'ROADMAP.md'), '- [x] a\n')
-    expect(await g.end('ROADMAP.md')).toBeUndefined()
-    expect(text(dir, 'ROADMAP.md')).toBe('- [x] a\n')
-  })
-
-  test('a turn that begins on a Markdown plan keeps no baseline of an earlier plan file', async () => {
-    const dir = scratch()
-    const g = planGuard(dir)
-    g.begin(PLAN)
-    g.begin('ROADMAP.md')
-    writeFileSync(join(dir, PLAN), '{"v":7}\n')
-    expect(await g.end(PLAN)).toBeUndefined()
-    expect(text(dir)).toBe('{"v":7}\n')
-  })
-
   test('a plan file that is not the one the turn began on is no concern of this turn', async () => {
     const dir = scratch()
     writeFileSync(join(dir, 'other.json'), '{}')
@@ -126,10 +106,5 @@ describe('a call that names the plan file', () => {
     const said = planEditDenied(PLAN)
     expect([g.denies(PLAN, PLAN), g.denies(PLAN, './' + PLAN), g.denies(PLAN, join(dir, PLAN))]).toEqual([said, said, said])
     expect([g.denies(PLAN, '.pace/run.json'), g.denies(PLAN, 'src/a.ts'), g.denies(PLAN, undefined), g.denies(PLAN, 4)]).toEqual([undefined, undefined, undefined, undefined])
-  })
-
-  test('is never refused for a Markdown plan', () => {
-    const g = planGuard(scratch())
-    expect(g.denies('ROADMAP.md', 'ROADMAP.md')).toBeUndefined()
   })
 })

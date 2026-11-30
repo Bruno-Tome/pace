@@ -14,7 +14,7 @@ import { join } from 'node:path'
 
 import type { PaceAuto } from '../../types'
 import { showInSplit } from '../tmux.ts'
-import { stepsOf, planState, type PlanState, HOST_PREFS, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner, ownsFeed, actionOf, alertsOf, runsOut, DEFAULT_PLAN, USAGE, learn, type Capacities, FEED_STALE, feedFile, fleetOf, harnessIdOf, snapshotFor, type PaceFeed, type PaceProvider, eventsOf, type Tokens, snapshotOf, isJsonPlan, bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line, roomOf, paneOfEnv, hostKeyOf, emailOfJwt, soleAccount } from '../../core/api.ts'
+import { PLAN_FILE, planState, type PlanState, HOST_PREFS, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner, ownsFeed, actionOf, alertsOf, runsOut, USAGE, learn, type Capacities, FEED_STALE, feedFile, fleetOf, harnessIdOf, snapshotFor, type PaceFeed, type PaceProvider, eventsOf, type Tokens, snapshotOf, bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line, roomOf, paneOfEnv, hostKeyOf, emailOfJwt, soleAccount } from '../../core/api.ts'
 import { answerBoardSpawn, assignBoard, boardReading, closeBoard, callBoard, tellBoard, type Session } from '../board-port.ts'
 import { nodeReapPort } from '../reap.ts'
 import { startBoardWake } from '../board-wake.ts'
@@ -252,13 +252,12 @@ export default function pace(pi: Pi): void {
         if (action.view === 'fleet') overlay(ctx, width => fleetLines(fleetOf(liveIn(home, now), now), now, width))
         else if (action.view === 'plan') {
           const plans = plansOf(action.files ?? [])
-          // A Markdown plan is read again at each draw, so the timeline follows an edit; a plan file (plan.json with run.json) is read through the run's reader once, when the timeline opens
-          const open = (states: (PlanState | null)[]) => overlay(ctx, width => plans.flatMap((plan, i) => [
+          // A plan file (plan.json with run.json) is read through the run's reader once, when the timeline opens
+          const open = (states: PlanState[]) => overlay(ctx, width => plans.flatMap((plan, i) => [
             ...(i ? [[] as Line] : []),
-            ...planLines(states[i]?.steps ?? stepsOf(planText(ctx.cwd, plan), false), { plan, auto: prev?.snapshot.auto?.plan === plan ? prev.snapshot.auto : null, cols: width, now: Date.now() }),
+            ...planLines(states[i]!.steps, { plan, auto: prev?.snapshot.auto?.plan === plan ? prev.snapshot.auto : null, cols: width, now: Date.now() }),
           ]))
-          if (!plans.some(isJsonPlan)) open(plans.map(() => null))
-          else void Promise.all(plans.map(plan => isJsonPlan(plan) ? planState(planIO(ctx.cwd), plan) : null)).then(open).catch(e => say(`pace: could not read the plan: ${e instanceof Error ? e.message : String(e)}`))
+          void Promise.all(plans.map(plan => planState(planIO(ctx.cwd), plan))).then(open).catch(e => say(`pace: could not read the plan: ${e instanceof Error ? e.message : String(e)}`))
         }
         else overlay(ctx, width => (prev ? paneLines(snapshotFor(prev), Date.now(), paneLayout(Math.max(40, width - 4))) : [[{ t: 'pace has no quota to pace on this sign-in', dim: true }]]))
         return
@@ -269,7 +268,7 @@ export default function pace(pi: Pi): void {
   }
 
   /** The plans a timeline shows: those named, else auto mode's, else the roadmap */
-  const plansOf = (files: readonly string[]) => (files.length ? [...files] : [prev?.snapshot.auto?.plan ?? DEFAULT_PLAN])
+  const plansOf = (files: readonly string[]) => (files.length ? [...files] : [prev?.snapshot.auto?.plan ?? PLAN_FILE])
 
   /** The plan feed bin/plan-viewer.ts reads: the plans shown, and auto mode's run on each; written, its path returned */
   function planFeed(home: string, cwd: string, files: readonly string[]): string {

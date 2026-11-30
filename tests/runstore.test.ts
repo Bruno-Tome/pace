@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import { sha256Hex } from '../core/pacing/account.ts'
-import { planText, seedRun } from '../core/plan/planconvert.ts'
+import { planText, seedRun } from '../core/plan/seed.ts'
 import { tickPlan, type PlanIO } from '../core/plan/planread.ts'
 import { readPlan } from '../core/plan/planfile.ts'
 import { keepRun, recallRun } from '../core/run/runstore.ts'
@@ -13,8 +13,6 @@ import { readRunFile } from '../core/plan/runfile.ts'
 import { SEEDS, events } from '../testing/run-sequences.ts'
 import { planOf } from '../testing/planfixture.ts'
 
-// A Markdown plan, which pace keeps no run for
-const MARKDOWN = '# T\n\n## Goal\nShip it.\n\nDone when:\n- it builds\n\nCheck: true\n\n## Steps\n- [x] **Write the ADR.**\n- [ ] **Add the test.**\n- [ ] **Ship it.**\n'
 const plan = planOf({ title: 'T', goal: 'Ship it.', doneWhen: ['it builds'], check: 'true', steps: ['Write the ADR.', 'Add the test.', 'Ship it.'] })
 const JSON_TEXT = planText(plan)
 const P = '.pace/plan.json'
@@ -122,13 +120,6 @@ describe('keeping a run in run.json', () => {
     const c = await keepRun(none.io, P, RUN, NOW)
     expect(c.ok ? '' : c.why).toContain(P)
     expect(none.writes).toEqual([])
-  })
-
-  test('is not for a plan that is not a plan file: a Markdown plan has no run file', async () => {
-    const d = disk({ 'PLAN.md': MARKDOWN })
-    const r = await keepRun(d.io, 'PLAN.md', { ...RUN, plan: 'PLAN.md' }, NOW)
-    expect(r.ok ? '' : r.why).toContain('not a plan file')
-    expect(d.writes).toEqual([])
   })
 
   test('a run whose plan has a check under another name than goal keeps it under the plan\'s name, and reads it back as the run\'s goal check', async () => {

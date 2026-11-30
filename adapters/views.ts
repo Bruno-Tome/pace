@@ -6,12 +6,14 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { liveOf, plainText, plansFor, viewLines, type PaceAction, FEED_STALE, harnessIdOf, type PaceFeed, commandLine, hostKeyOf } from '../core/api.ts'
+import { liveOf, plainText, plansFor, runFileOf, viewLines, type PaceAction, FEED_STALE, harnessIdOf, type PaceFeed, commandLine, hostKeyOf } from '../core/api.ts'
 import { readFeeds } from './log.ts'
 import { showInSplit } from './tmux.ts'
 import { writeAtomically } from './fsutil.ts'
 
 const TEXT_COLS = 90
+
+const textAt = (cwd: string, path: string): string => (existsSync(join(cwd, path)) ? readFileSync(join(cwd, path), 'utf8') : '')
 
 /** Every live feed but those `except` picks out, each with its quota's history from the log */
 export function liveFeeds(home: string, now: number, except: (f: PaceFeed) => boolean = () => false): PaceFeed[] {
@@ -40,6 +42,6 @@ export function openView(c: ViewContext, a: Extract<PaceAction, { kind: 'open' }
     }
   } catch { /* a split or window that will not open falls back to the text view below */ }
   const now = Date.now()
-  const plans = a.view === 'plan' ? plansFor(feed, a.files ?? []).map(plan => ({ plan, text: existsSync(join(feed.cwd, plan)) ? readFileSync(join(feed.cwd, plan), 'utf8') : '' })) : []
+  const plans = a.view === 'plan' ? plansFor(feed, a.files ?? []).map(plan => ({ plan, text: textAt(feed.cwd, plan), run: textAt(feed.cwd, runFileOf(plan)) })) : []
   return note + plainText(viewLines(a.view, { feed, others: a.view === 'fleet' ? c.others() : [], plans, now, cols: TEXT_COLS }))
 }

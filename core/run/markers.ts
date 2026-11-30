@@ -15,13 +15,13 @@ const MARKED = /^PACE: (NEXT|DONE|BLOCKED|WAITING|GOAL|REPLAN)\b/m
  * `REPLAN` owes a review in ultra pace (auto mode reads it as `NEXT`); no marker is a turn that made no pace call. A turn that ended on an error or an
  * interrupt is that, whatever it said. Deprecated, like the markers: the tools are the way.
  */
-export function markerEvents(answer: string, o: { at: number; steps: readonly Step[]; mode: Run['mode']; why?: 'answer' | 'error' | 'interrupt'; revision?: number; ticks?: number; progressed?: boolean; ticked?: boolean; lock?: readonly string[]; edited?: string; running?: boolean }): RunEvent[] {
+export function markerEvents(answer: string, o: { at: number; steps: readonly Step[]; mode: Run['mode']; why?: 'answer' | 'error' | 'interrupt'; revision?: number; ticks?: number; progressed?: boolean; ticked?: boolean; edited?: string; running?: boolean }): RunEvent[] {
   const { at, steps } = o
   if (o.why && o.why !== 'answer') return [{ at, kind: 'turn.end', why: o.why, running: false }]
   const m = markerOf(answer)
   const end = (extra: { running?: boolean; progressed?: boolean; waitingOn?: string } = {}): RunEvent => ({
     at, kind: 'turn.end', why: 'answer', running: extra.running ?? o.running ?? false, steps,
-    ...(extra.progressed || o.progressed ? { progressed: true } : {}), ...(o.ticked ? { ticked: true } : {}), ...(o.revision !== undefined ? { revision: o.revision } : {}), ...(o.ticks !== undefined ? { ticks: o.ticks } : {}), ...(o.lock?.length ? { lock: o.lock } : {}), ...(o.edited ? { edited: o.edited } : {}), ...(extra.waitingOn ? { waitingOn: extra.waitingOn } : {}),
+    ...(extra.progressed || o.progressed ? { progressed: true } : {}), ...(o.ticked ? { ticked: true } : {}), ...(o.revision !== undefined ? { revision: o.revision } : {}), ...(o.ticks !== undefined ? { ticks: o.ticks } : {}), ...(o.edited ? { edited: o.edited } : {}), ...(extra.waitingOn ? { waitingOn: extra.waitingOn } : {}),
   })
   const tool = (call: ToolCall): RunEvent => ({ at, kind: 'tool', call, steps, ...(o.revision !== undefined ? { revision: o.revision } : {}), ...(o.ticks !== undefined ? { ticks: o.ticks } : {}) })
   const marked = MARKED.test(answer)

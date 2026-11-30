@@ -19,8 +19,8 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import type { PaceAuto } from '../../types'
-import { boardtools, ownsFeed, actionOf, paceArgsOf, alertsOf, isJsonPlan, feedFile, harnessIdOf, type PaceFeed, eventsOf, snapshotOf, hookModeOf, emailOfJwt, commandLine, paneOfEnv, hostKeyOf } from '../../core/api.ts'
-import { guardPlanText, planState, keepRun, drive, idle, markerEvents, plainText, plansFor, viewLines, liveOf, autoOfRun, protocol, type Host, type PaceAction, type PaceView, type Run, type RunEvent } from '../../core/api.ts'
+import { boardtools, ownsFeed, actionOf, paceArgsOf, alertsOf, feedFile, harnessIdOf, type PaceFeed, eventsOf, snapshotOf, hookModeOf, emailOfJwt, commandLine, paneOfEnv, hostKeyOf } from '../../core/api.ts'
+import { guardPlanText, planState, runFileOf, keepRun, drive, idle, markerEvents, plainText, plansFor, viewLines, liveOf, autoOfRun, protocol, type Host, type PaceAction, type PaceView, type Run, type RunEvent } from '../../core/api.ts'
 import { accountFor } from '../account.ts'
 import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../log.ts'
 import { diskFiles } from '../mcp/disk.ts'
@@ -137,7 +137,7 @@ function planText(cwd: string, plan: string): string {
 /** A view drawn as text, for an answer */
 function viewText(home: string, feed: PaceFeed, view: PaceView, files: readonly string[] = []): string {
   const now = Date.now()
-  const plans = view === 'plan' ? plansFor(feed, files).map(plan => ({ plan, text: planText(feed.cwd, plan) })) : []
+  const plans = view === 'plan' ? plansFor(feed, files).map(plan => ({ plan, text: planText(feed.cwd, plan), run: planText(feed.cwd, runFileOf(plan)) })) : []
   return plainText(viewLines(view, { feed, others: view === 'fleet' ? feedsOf(home, feed.session, now).others : [], plans, now, cols: TEXT_COLS }))
 }
 
@@ -222,7 +222,7 @@ class Session {
   async begin(): Promise<void> {
     const path = join(this.home, planBaseFile(this.feed.session))
     rmSync(path, { force: true })
-    if (!live(this.run) || !isJsonPlan(this.run.plan)) return
+    if (!live(this.run)) return
     writeAtomically(path, JSON.stringify({ path: this.run.plan, text: await fileIO(this.cwd).read(this.run.plan) }))
   }
   /** The turn's baseline, or none (no turn was begun here, or the file cannot be read) */
@@ -245,7 +245,7 @@ class Session {
   async end(): Promise<string | undefined> {
     const b = this.base()
     rmSync(join(this.home, planBaseFile(this.feed.session)), { force: true })
-    if (!b || b.path !== this.run.plan || !isJsonPlan(b.path)) return undefined
+    if (!b || b.path !== this.run.plan) return undefined
     const said = await guardPlanText(fileIO(this.cwd), b.path, b.text)
     if (said) this.refusals.push(said)
     return said
@@ -283,7 +283,7 @@ class Session {
   }
   /** A run starting leaves the calls of an earlier one behind */
   fresh(): void { this.applied = inboxFrom(diskFiles, join(this.home, MCP_DIR), MCP_KEY, 0).length }
-  /** The plan as the shared reader has it: a Markdown plan's lines, or a plan file's steps with the run file's ticks */
+  /** The plan as the shared reader has it: the plan file's steps with the run file's ticks */
   plan() { return planState(fileIO(this.cwd), this.run.plan) }
   /** Stores the run in the feed and in the MCP server's file; none for a run that ended */
   async save(): Promise<void> {
@@ -298,10 +298,8 @@ class Session {
       const file: RunFile = { run: r, room: roomFor(this.feed, Date.now()), steps: plan.steps, applied: this.applied, ticks: plan.ticks, ...(refused ? { refused } : {}) }
       diskFiles.write(runPath(join(this.home, MCP_DIR), MCP_KEY), JSON.stringify(file))
       // A run on a plan file is kept in its run file too; a run file that cannot be kept is said once in the session (the run goes on in the feed)
-      if (isJsonPlan(r.plan)) {
-        const kept = await keepRun(fileIO(this.cwd), r.plan, r, Date.now()).catch(e => ({ ok: false as const, why: String(e) }))
-        if (!kept.ok) this.refuse(`pace: the run is not kept in its run file: ${kept.why}`)
-      }
+      const kept = await keepRun(fileIO(this.cwd), r.plan, r, Date.now()).catch(e => ({ ok: false as const, why: String(e) }))
+      if (!kept.ok) this.refuse(`pace: the run is not kept in its run file: ${kept.why}`)
     }
   }
 }

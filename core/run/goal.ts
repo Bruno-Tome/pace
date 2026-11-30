@@ -11,9 +11,8 @@ export const isGoalCheck = (c: Check): boolean => c.gate === 'goal' && c.when ==
 export const goalCheck = (s: Run): Check | null => (s.planChecks ?? []).find(isGoalCheck) ?? (s.ultra?.check ? lineCheck(s.ultra.check, checkMinutes(s.ultra.checkTimeout)) : null)
 
 /**
- * Where the plan stands for `checkOf`: its revision and its ticks (a step ticked, reopened or dropped makes a pass stale: a host that counts them says so, and the count of steps done stands in for
- * a Markdown plan, which does not); a claim or a Check that ended says the steps are done on a Markdown plan, since the plan's own Check is what says the goal holds, whatever steps are left (ADR 0028),
- * and on a plan file a run is done only with every step, as its run file says (the caller says whether they are)
+ * Where the plan stands for `checkOf`: its revision and its ticks (a step ticked, reopened or dropped makes a pass stale: a host that counts them says so); a run is done only with every step, as its
+ * run file says (the caller says whether they are) (ADR 0028)
  */
 export const checksAt = (s: Run, revision: number, asked: string[], ticks = s.done, allDone = true): ChecksState => ({ revision, ticks, allDone, reviewing: false, asked, failLimit: s.policy?.checkFailLimit ?? CHECK_FAILS, checks: s.checks ?? {} })
 

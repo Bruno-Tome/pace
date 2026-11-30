@@ -34,7 +34,7 @@ export const CheckFile = strict(CheckObject)
 const StepFile = Type.Object({
   id: Id,
   title: Type.String({ minLength: 1 }),
-  /** the step's text as the Markdown plan has it under its first line */
+  /** the step's text under its first line */
   detail: Type.String(),
   /** `user`: handed over with pace_block, and the run goes on */
   owner: oneOf('model', 'user'),

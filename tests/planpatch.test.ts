@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'claude-code/testing'
 
-import { seedRun } from '../core/plan/planconvert.ts'
+import { seedRun } from '../core/plan/seed.ts'
 import { applyPatch, type Patched } from '../core/plan/planpatch.ts'
 import type { PlanPatch } from '../core/run/tools.ts'
 import { planOf } from '../testing/planfixture.ts'

@@ -5,8 +5,8 @@ import { warmAction } from '../pacing/cache.ts'
 import { type PaceFeed, fleetOf, agentOf, snapshotFor } from '../pacing/host.ts'
 import type { PaceView } from '../view/viewspec.ts'
 import { type Line, fleetLines, agentLine, bandLines, planLines, paneLines, paneLayout } from '../view.ts'
-import { stepsOf } from '../plan.ts'
-import { DEFAULT_PLAN } from '../command.ts'
+import { PLAN_FILE } from '../paths.ts'
+import { stepsOfFiles } from '../plan/planread.ts'
 // What a host calls to draw and to keep a cache warm: the lines of a view, the plain text of a plan, the warm step. Split from core/api.ts (the door holds no code).
 
 /** What keeping a cache warm needs: the preferences, the snapshot, the cache, and what warm mode did since the last prompt */
@@ -33,8 +33,8 @@ export function warmStep(i: WarmStepInput, h: Host): 'ping' | 'compact' | null {
   return warmAction({ mode, cache: i.cache, now: i.now, working: i.working, actions: i.actions, lastFor: i.lastFor })
 }
 
-/** What a view is drawn from: the session's feed, the other live feeds, the plans shown with their text, the width */
-export type ViewInput = { feed: PaceFeed; others: readonly PaceFeed[]; plans: readonly { plan: string; text: string }[]; now: number; cols: number }
+/** What a view is drawn from: the session's feed, the other live feeds, the plans shown with the text of the plan file and of its run file, the width */
+export type ViewInput = { feed: PaceFeed; others: readonly PaceFeed[]; plans: readonly { plan: string; text: string; run: string }[]; now: number; cols: number }
 
 /** A view's lines, for any surface: a host renders them as it can (core/view.ts's segments) */
 export function viewLines(view: PaceView, i: ViewInput): Line[] {
@@ -44,9 +44,9 @@ export function viewLines(view: PaceView, i: ViewInput): Line[] {
   if (view === 'fleet') return fleetLines(fleetOf([feed, ...i.others], now), now, cols)
   if (view === 'band') return [agentLine(agentOf(feed), now), ...bandLines(snapshotFor(feed), now, cols)]
   if (view === 'plan') {
-    return i.plans.flatMap(({ plan, text }, n) => [
+    return i.plans.flatMap(({ plan, text, run }, n) => [
       ...(n ? [[] as Line] : []),
-      ...planLines(stepsOf(text, false), { plan, auto: feed.snapshot.auto?.plan === plan ? feed.snapshot.auto : null, cols, now }),
+      ...planLines(stepsOfFiles(text, run), { plan, auto: feed.snapshot.auto?.plan === plan ? feed.snapshot.auto : null, cols, now }),
     ])
   }
   return [agentLine(agentOf(feed), now), ...paneLines(snapshotFor(feed), now, paneLayout(cols))]
@@ -55,5 +55,5 @@ export function viewLines(view: PaceView, i: ViewInput): Line[] {
 /** Lines as plain text, for a surface that shows text as it is (an answer) */
 export const plainText = (lines: readonly Line[]) => lines.map(l => l.map(x => x.t).join('').trimEnd()).join('\n')
 
-/** The plans a timeline shows: those named, else auto mode's, else the roadmap */
-export const plansFor = (feed: PaceFeed, files: readonly string[]): string[] => (files.length ? [...files] : [feed.snapshot.auto?.plan ?? DEFAULT_PLAN])
+/** The plans a timeline shows: those named, else auto mode's, else the plan file */
+export const plansFor = (feed: PaceFeed, files: readonly string[]): string[] => (files.length ? [...files] : [feed.snapshot.auto?.plan ?? PLAN_FILE])
