@@ -125,7 +125,7 @@ function planCheckOf(v: unknown): PaceCheckData | null {
   return { id: v.id, command, cwd: v.cwd, timeoutMinutes: v.timeoutMinutes, env: v.env as string[], pass: { exit: p.exit as number, contains: p.contains }, gate: v.gate as PaceCheckData['gate'], when: v.when as PaceCheckData['when'], retries: v.retries }
 }
 
-/** The plan's Checks a run carries, or null where any of them does not parse (a run stored before them has none): all or none, as the Checks' states are */
+/** The plan's Checks a run carries, or null where any of them does not parse ): all or none, as the Checks' states are */
 function planChecksOf(v: unknown): PaceCheckData[] | null {
   if (!Array.isArray(v)) return null
   const out = v.map(planCheckOf)
@@ -139,7 +139,7 @@ function seenOf(v: unknown): PaceRun['seen'] | null {
 
 const COMMITS: readonly unknown[] = ['none', 'per-step', 'per-group']
 
-/** The plan's policy a run carries, or null where it does not parse (a run stored before it has none) */
+/** The plan's policy a run carries, or null where it does not parse */
 function policyOf(v: unknown): PacePolicy | null {
   if (!isObject(v) || !hasOnly(v, ['reviewEvery', 'checkFailLimit', 'subagents', 'effort', 'git', 'overrides'])) return null
   const { subagents: s, effort: e, git: g } = v
@@ -158,7 +158,7 @@ function policyOf(v: unknown): PacePolicy | null {
   }
 }
 
-/** The Checks' stored states by id, or null where any of them does not parse (a run stored before them has none) */
+/** The Checks' stored states by id, or null where any of them does not parse */
 function checkStatesOf(v: unknown): Record<string, PaceCheckState> | null {
   if (!isObject(v)) return null
   const out: Record<string, PaceCheckState> = {}
@@ -180,10 +180,6 @@ function waitOf(v: unknown): PaceRun['wait'] {
   return { id: v.id, items: items as NonNullable<ReturnType<typeof waitItemOf>>[], any: v.any === true, cleared, at: v.at }
 }
 
-/**
- * The run's own state as stored under `PaceAuto.run`, or null where it does not parse (the run is then driven by the markers, as an older pace's was);
- * a wait that does not parse is left out, the rest kept
- */
 /** The step a run holds for the fleet as stored: its title, id and template, its check, the task it went as, and where it stands (asked, answered, its check running or not passed); none where it does not parse */
 function fleetOf(v: unknown): PaceRun['fleet'] {
   if (!isObject(v) || !isId(v.step) || !isId(v.id) || !isId(v.use)) return undefined
@@ -195,6 +191,10 @@ function fleetOf(v: unknown): PaceRun['fleet'] {
   }
 }
 
+/**
+ * The run's own state as stored under `PaceAuto.run`, or null where it does not parse: a run of another shape is no run, never read as the nearest one.
+ * A wait that does not parse is left out, the rest kept; the plan's Checks, their states, the plan seen and the policy are all or none, and one that does not parse refuses the run
+ */
 export function runOf(v: unknown): PaceRun | null {
   if (!isObject(v) || v.v !== 1 || (v.mode !== 'auto' && v.mode !== 'ultra') || typeof v.plan !== 'string' || !RUN_PHASES.includes(v.phase as PaceRun['phase'])) return null
   if (!isCount(v.turns) || !isCount(v.max) || !isCount(v.stalls) || !isCount(v.waitSeq) || !isCount(v.reviews) || !isCount(v.done)) return null
@@ -212,6 +212,8 @@ export function runOf(v: unknown): PaceRun | null {
   const planChecks = planChecksOf(v.planChecks)
   const seen = seenOf(v.seen)
   const policy = policyOf(v.policy)
+  // A part a run keeps that does not parse makes the whole stored run no run; one it keeps none of (absent) is none
+  if ((v.checks !== undefined && !checks) || (v.planChecks !== undefined && !planChecks) || (v.seen !== undefined && !seen) || (v.policy !== undefined && !policy)) return null
   return {
     v: 1, mode: v.mode, plan: v.plan, phase: v.phase as PaceRun['phase'], turns: v.turns, max: v.max, sent: v.sent, ticked: v.ticked, stalls: v.stalls, waitSeq: v.waitSeq, reviews: v.reviews, done: v.done,
     turn: t === null ? null : { owner: t.owner as 'pace' | 'user' | 'other', calls: t.calls as number, progressed: t.progressed as boolean, ...(t.ticked === true ? { ticked: true as const } : {}) },
@@ -268,8 +270,8 @@ export const sharedOf = (p: PacePrefs): PacePrefs => ({ band: p.band, line: p.li
 export const sessionOf = (p: PacePrefs, at: number): SessionPrefs => ({ at, warm: p.warm ?? 'off', onPace: p.onPace ?? false, auto: p.auto ?? null })
 
 /**
- * A session's prefs from what is stored: the shared ones, and its own modes. Modes in the shared copy, where an
- * older pace kept them, are left out: they were another session's. What does not parse falls back to the default.
+ * A session's prefs from what is stored: the shared ones, and its own modes. Modes in the shared copy are left out: they are another
+ * session's. What does not parse falls back to the default.
  */
 export function prefsFrom(shared: unknown, own: unknown): PacePrefs {
   const s = isObject(shared) ? shared : {}

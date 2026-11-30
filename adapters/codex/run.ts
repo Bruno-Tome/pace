@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, resolve } from 'node:path'
 
-import { type HostPort, type Probe, type Reading, boardtools, patchPlan, planState, tickPlan, verifiedOf, type PlanIO, type Ticker, idle, probeOf, readProbe, rearm, roomRunOf, runOfAuto, step, type Effect, type Run, type RunEvent, type WaitItem, type HostMode, type PaceFeed, snapshotOf, roomOf, type Room } from '../../core/api.ts'
+import { type HostPort, type Probe, type Reading, boardtools, patchPlan, planState, tickPlan, verifiedOf, type PlanIO, type Ticker, probeOf, readProbe, rearm, roomRunOf, runOfStored, step, type Effect, type Run, type RunEvent, type WaitItem, type HostMode, type PaceFeed, snapshotOf, roomOf, type Room } from '../../core/api.ts'
 import { assignBoard, boardReading, closeBoard, type Session } from '../board-port.ts'
 import { nodeReapPort } from '../reap.ts'
 import { nodeRunCheck } from '../run-host.ts'
@@ -20,7 +20,7 @@ import { nodeRunCheck } from '../run-host.ts'
 export const codexWho = (): Session => ({ host: 'codex', provider: 'codex', session: null, pane: process.env.TMUX_PANE || null })
 
 /** The run a feed stores, or none */
-export const runOfFeed = (feed: PaceFeed): Run => (feed.snapshot.auto ? runOfAuto(feed.snapshot.auto) : idle())
+export const runOfFeed = (feed: PaceFeed, say?: (text: string) => void): Run => runOfStored(feed.snapshot.auto, say)
 
 /** A run that is on: started and not ended */
 export const live = (r: Run): boolean => r.phase !== 'idle' && r.phase !== 'done'

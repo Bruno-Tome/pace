@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { withRun } from '../../testing/stored-run.ts'
 import { planFiles, planTextOf, type PlanSpec } from '../../testing/planfixture.ts'
 import { H, iso, NOW, reply, shortCache, textOf, world } from './world.ts'
 
@@ -92,7 +93,7 @@ test('/pace ultra off stops it; /pace ultra resume picks it back up toward the g
   const run = runOf(w)
   await pace($, 'ultra off')
   expect(runOf(w)).toBeNull()
-  w.stored['session:session-a'] = { ...(w.stored['session:session-a'] as any), auto: { ...run, turns: 80, max: 80 } }
+  w.stored['session:session-a'] = { ...(w.stored['session:session-a'] as any), auto: { ...run, turns: 80, max: 80, run: { ...run.run, turns: 80, max: 80 } } }
   await start($)
   await pace($, 'ultra resume')
   await w.clock.advance(1)
@@ -141,10 +142,10 @@ const FAN: Partial<PlanSpec> = {
 /** A run of this session's, stored as `claude --resume` finds it */
 const stored = (ultra: object) => ({
   at: NOW - H, onPace: true,
-  auto: { plan: PF, turns: 3, max: 80, ultra: {
+  auto: withRun({ plan: PF, turns: 3, max: 80, ultra: {
     goal: GOAL, check: 'claude plugin test .', phase: 'work', sinceReview: 0, quietReviews: 0,
     checkFails: 0, models: { floor: 'sonnet', ceiling: 'opus' }, gear: PUSH, headroomStreak: 0, ...ultra,
-  } },
+  } } as any),
 })
 
 test('with room to push and a step just done, the parallel steps go to subagents on the gear\'s model', async ($, on) => {

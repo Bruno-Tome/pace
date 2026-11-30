@@ -31,7 +31,7 @@ export type PaceFeed = {
   session: string
   /** The model the session runs on, where the host knows it: its band draws the weeks that model draws on (a feed from before had none, and shows every week) */
   model?: string
-  /** The tmux pane the session runs in (`$TMUX_PANE`, `%12`). A feed an older pace wrote may hold another tool's terminal id: it parses and matches no pane, and ages out */
+  /** The tmux pane the session runs in (`$TMUX_PANE`, `%12`). A terminal id that is no tmux pane's matches no pane */
   terminal?: string
   /**
    * The permission word the host's hook last told of the session: Codex's `permission_mode` (`default` under approval policy on-request, `bypassPermissions` under never). The MCP server of that session

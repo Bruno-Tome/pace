@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { planFiles } from '../../testing/planfixture.ts'
+import { withRun } from '../../testing/stored-run.ts'
 import { BAND, H, iso, NOW, pricedReply, reply, shortCache, textOf, USAGE, world } from './world.ts'
 
 const MINUTE = 60_000
@@ -213,7 +214,7 @@ test('auto mode parks the run on pace_block and says what it needs from you', as
 
 test('/pace auto burst lets a pacing hold go at once and keeps the run from holding for pace; off brings holds back', async ($, on) => {
   const { submitted, stored, clock } = planned(on)
-  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: { plan: '.pace/plan.json', turns: 5, max: 40, heldUntil: NOW + 15 * 60_000, why: 'Pacing: at this rate 5-hour window gasses out in 1h 26m' } }
+  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: withRun({ plan: '.pace/plan.json', turns: 5, max: 40, heldUntil: NOW + 15 * 60_000, why: 'Pacing: at this rate 5-hour window gasses out in 1h 26m' }) }
   await start($)
   await pace($, 'auto burst')
   await clock.advance(1)
@@ -314,17 +315,27 @@ test('starting auto mode stores the run under the session alone', async ($, on) 
 
 test('a resumed session picks its own run back up', async ($, on) => {
   const { submitted, stored } = planned(on)
-  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: { plan: '.pace/plan.json', turns: 5, max: 40 } }
+  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: withRun({ plan: '.pace/plan.json', turns: 5, max: 40 }) }
   await start($)
   await turnEnds($, 'step five')
   expect(submitted.length).toBe(1)
   expect(submitted[0]).toContain('.pace/plan.json')
 })
 
+test('a resumed session whose stored run has no machine state drops it, says so once and starts nothing', async ($, on) => {
+  const { submitted, stored, toasts } = planned(on)
+  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: { plan: '.pace/plan.json', turns: 5, max: 40 } }
+  await start($)
+  await pace($, 'status')
+  await turnEnds($, 'step five')
+  expect(submitted).toEqual([])
+  expect(toasts.filter(t => t.includes('older shape')).length).toBe(1)
+})
+
 test('a resumed session whose run was holding picks the plan back up when the hold ends', async ($, on) => {
   const { submitted, stored, clock } = planned(on)
   // Held for 10 more minutes when the session was resumed
-  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: { plan: '.pace/plan.json', turns: 5, max: 40, heldUntil: NOW + 10 * 60_000, why: 'Pacing' } }
+  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: withRun({ plan: '.pace/plan.json', turns: 5, max: 40, heldUntil: NOW + 10 * 60_000, why: 'Pacing' }) }
   await start($)
   expect(submitted).toEqual([])
   await clock.advance(11 * 60_000)
@@ -335,7 +346,7 @@ test('a resumed session whose run was holding picks the plan back up when the ho
 test('a run that was waiting when pace reloaded waits on, and decides when the wait ends', async ($, on) => {
   const { submitted, stored, clock } = planned(on)
   // A reload fires session.start again; the wait it cancelled must come back from the stored run
-  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: { plan: '.pace/plan.json', turns: 5, max: 40, waitingUntil: NOW + 10 * 60_000, why: 'Waiting on the test run' } }
+  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: withRun({ plan: '.pace/plan.json', turns: 5, max: 40, waitingUntil: NOW + 10 * 60_000, why: 'Waiting on the test run' }) }
   await start($)
   expect(submitted).toEqual([])
   await clock.advance(11 * 60_000)
@@ -488,7 +499,7 @@ test('dollars a subagent on another model earned count toward that model, not th
 
 test('/pace auto ignore <model> ends a hold at once, keeps the run from holding for that week, and says so; off brings the week back', async ($, on) => {
   const { submitted, stored, toasts, clock } = planned(on)
-  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: { plan: '.pace/plan.json', turns: 5, max: 40, heldUntil: NOW + 15 * MINUTE, why: 'Pacing: at this rate Week · Fable gasses out in 1h 26m' } }
+  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: withRun({ plan: '.pace/plan.json', turns: 5, max: 40, heldUntil: NOW + 15 * MINUTE, why: 'Pacing: at this rate Week · Fable gasses out in 1h 26m' }) }
   await start($)
   await pace($, 'auto ignore Fable')
   await clock.advance(1)
@@ -534,17 +545,18 @@ test('/pace status with no run says how to start one', async ($, on) => {
 test('/pace status says where the run is: mode, plan, step, turn and how to stop it; it changes nothing', async ($, on) => {
   const { submitted, stored, toasts, files } = planned(on)
   putPlan(files, { steps: ['One', { title: 'Draw the band', detail: 'And its sheen' }, 'Three'] }, ['one'])
-  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: { plan: '.pace/plan.json', turns: 5, max: 40 } }
+  const seeded = withRun({ plan: '.pace/plan.json', turns: 5, max: 40 })
+  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: seeded }
   await start($)
   await pace($, 'status')
   expect(toasts.at(-1)).toBe('Auto mode ▶ .pace/plan.json · step: Draw the band (1 of 3 done) · turn 5/40 · /pace auto off stops it')
   expect(submitted).toEqual([])
-  expect((stored['session:session-a'] as any).auto).toEqual({ plan: '.pace/plan.json', turns: 5, max: 40 })
+  expect((stored['session:session-a'] as any).auto).toEqual(seeded)
 })
 
 test('/pace status on a paused run says how to resume it', async ($, on) => {
   const { stored, toasts } = planned(on)
-  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: { plan: '.pace/plan.json', turns: 5, max: 40, paused: true, why: 'You interrupted' } }
+  stored['session:session-a'] = { at: NOW - H, onPace: true, auto: withRun({ plan: '.pace/plan.json', turns: 5, max: 40, paused: true, why: 'You interrupted' }) }
   await start($)
   await pace($, 'status')
   expect(toasts.at(-1)).toContain('⏸ paused')

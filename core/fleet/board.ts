@@ -38,7 +38,7 @@ const SpawnId = Type.String({ pattern: SPAWN_ID.source })
 
 const AgentS = Type.Object({
   host: text(1), template: nullable(Type.String()), role: text(1), provider: Type.String(), pane: nullable(Type.String()), session: nullable(Type.String()), worktree: Type.String(), branch: nullable(Type.String()),
-  /** The tmux server its pane belongs to (the socket of `$TMUX` where it was registered): a pane id is only one per server. None: an older board, or outside tmux */
+  /** The tmux server its pane belongs to (the socket of `$TMUX` where it was registered): a pane id is only one per server. None outside tmux */
   tmux: Type.Optional(nullable(Type.String())),
   status: AgentStatusS, task: nullable(TaskId), parent: nullable(AgentId), capabilities: Type.Array(Type.String()), seen: Type.Number(),
 })

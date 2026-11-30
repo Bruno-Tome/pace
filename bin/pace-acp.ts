@@ -13,7 +13,7 @@ import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 import type { PaceSample } from '../types'
-import { DEFAULT_HOST, providerOfCommand, autoOfRun, drive, idle, turnEndEvents, runOfAuto, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner, needsCsrfToken, agentNameOf, actionOf, roomOf, paneOfEnv, feedFile, HOSTS, PROVIDERS, type PaceFeed, type PaceHost, type PaceProvider, eventsOf, meter, type Metered, snapshotOf } from '../core/api.ts'
+import { DEFAULT_HOST, providerOfCommand, autoOfRun, drive, idle, turnEndEvents, runOfStored, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner, needsCsrfToken, agentNameOf, actionOf, roomOf, paneOfEnv, feedFile, HOSTS, PROVIDERS, type PaceFeed, type PaceHost, type PaceProvider, eventsOf, meter, type Metered, snapshotOf } from '../core/api.ts'
 import { accountFor } from '../adapters/account.ts'
 import { answerPrompt, fromAgent, fromClient, PROXY_START, sendPrompt, setOption, type McpServer, type Rpc } from '../adapters/acp/proxy.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
@@ -201,7 +201,7 @@ function runnerOf(session: string, from?: Run): { runner: Runner; applied: { n: 
   const filed = fileHost(files, MCP_DIR, MCP_KEY, inner, { room, steps: entry.kept.steps, applied: () => applied.n, refused: entry.kept.refused, ticks: entry.kept.ticks })
   entry.filed = filed
   const host = { ...filed, store: (s: Run) => entry.kept.store(absolute(session, s.plan), () => filed.store(s)) }
-  entry.runner = runner(host, room, from ?? (stored ? runOfAuto(stored) : idle()))
+  entry.runner = runner(host, room, from ?? runOfStored(stored))
   sessionsRun.set(session, entry)
   return entry
 }
@@ -258,11 +258,13 @@ async function paceCommand(session: string, args: string): Promise<string> {
       const starts = first?.kind === 'start'
       // A start is a new run; a resume goes on under the plan's name on disk
       const stored = feed.snapshot.auto
-      const e = starts ? runnerOf(session, idle()) : d.plan && stored ? runnerOf(session, runOfAuto({ ...stored, plan: d.plan })) : runnerOf(session)
+      const said: string[] = []
+      const kept = !starts && d.plan && stored ? runOfStored(stored, t => said.push(t)) : null
+      const e = starts ? runnerOf(session, idle()) : kept ? runnerOf(session, kept.phase === 'idle' ? kept : { ...kept, plan: d.plan! }) : runnerOf(session)
       if (first && (starts || first.kind === 'resume')) { e.protocol = true; runSession = session }
       for (const ev of d.events) await e.runner.dispatch(ev)
       applyGear(session)
-      return d.say
+      return said.length ? said.join('\n') + '\n' + d.say : d.say
     }
   }
 }

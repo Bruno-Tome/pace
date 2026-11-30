@@ -14,7 +14,7 @@ import { join } from 'node:path'
 
 import type { PaceAuto } from '../../types'
 import { showInSplit } from '../tmux.ts'
-import { PLAN_FILE, planState, type PlanState, HOST_PREFS, warmStep, liveOf, drive, idle, turnEndEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner, ownsFeed, actionOf, alertsOf, runsOut, USAGE, learn, type Capacities, FEED_STALE, feedFile, fleetOf, harnessIdOf, snapshotFor, type PaceFeed, type PaceProvider, eventsOf, type Tokens, snapshotOf, bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line, roomOf, paneOfEnv, hostKeyOf, emailOfJwt, soleAccount } from '../../core/api.ts'
+import { PLAN_FILE, planState, type PlanState, HOST_PREFS, warmStep, liveOf, drive, turnEndEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfStored, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner, ownsFeed, actionOf, alertsOf, runsOut, USAGE, learn, type Capacities, FEED_STALE, feedFile, fleetOf, harnessIdOf, snapshotFor, type PaceFeed, type PaceProvider, eventsOf, type Tokens, snapshotOf, bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line, roomOf, paneOfEnv, hostKeyOf, emailOfJwt, soleAccount } from '../../core/api.ts'
 import { answerBoardSpawn, assignBoard, boardReading, closeBoard, callBoard, tellBoard, type Session } from '../board-port.ts'
 import { nodeReapPort } from '../reap.ts'
 import { startBoardWake } from '../board-wake.ts'
@@ -338,7 +338,7 @@ export default function pace(pi: Pi): void {
       answer: () => {},
       who: () => ({ session: prev?.session ?? (last ?? ctx).sessionManager.getSessionId(), host: 'pi', model: (last ?? ctx).model?.id ?? null, agent: null }),
     })
-    rn = runner(host, room, prev?.snapshot.auto ? runOfAuto(prev.snapshot.auto) : idle())
+    rn = runner(host, room, runOfStored(prev?.snapshot.auto, t => (last ?? ctx).ui.notify(t, 'info')))
     return rn
   }
 

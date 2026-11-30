@@ -254,6 +254,12 @@ function homeWith(o: { percent?: number; auto?: object } = {}): string {
 const out = (r: { stdout: string }) => (r.stdout ? JSON.parse(r.stdout) : {})
 
 describe('/pace\'s commands in Codex', () => {
+  test('a stored run without the machine state is dropped, and said once as such', () => {
+    const r = run(homeWith({ auto: { plan: '.pace/plan.json', turns: 3, max: 40 } }), input('Stop'))
+    expect(r.stdout).toContain('older shape')
+    expect(r.stdout).toContain('/pace auto or /pace ultra')
+  })
+
   test('a view outside tmux is drawn into the answer: the fleet', () => {
     const r = run(homeWith(), prompt('/pace fleet'))
     expect(out(r).decision).toBe('block')

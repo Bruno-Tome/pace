@@ -42,7 +42,7 @@ export async function readShared($: Engine, now: number): Promise<void> {
   }
   for (const path of feedCache.keys()) if (!entries.some(e => `${dir}/${e.name}` === path)) feedCache.delete(path)
   await readLog($, home, now)
-  // Every feed counts towards its quota's history (an older one may still carry some); the live ones pool
+  // Every feed counts towards its quota's history (one may carry some of its own); the live ones pool
   logsSt.shared = { at: now, feeds: history.hydrate(all, now).filter(f => f.at >= now - FEED_STALE) }
 }
 

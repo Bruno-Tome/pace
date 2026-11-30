@@ -113,12 +113,14 @@ export const runhostSt = {
   /** The plan the timeline shows; null for the run's, else the plan file */
   planShown: null as string | null,
   /**
-  * The run: core/run.ts's machine, carried out by Claude Code's host (core/run/run-host.ts). The commands are its events; the turn hooks still decide through
-  * the legacy path until their own step, and a run they save without the machine's state is lifted onto it again (`runOfAuto`) at the next command.
+  * The run: core/run.ts's machine, carried out by Claude Code's host (core/run/run-host.ts). The commands are its events; a run stored without the machine's
+  * state is no run (`runOfStored`).
   */
   hostState: newHostState(),
   /** The run as the machine last had it, which the host reads its plan and Check from */
   currentRun: idle() as Run,
+  /** Whether a stored run of an older shape was said dropped (once) */
+  oldRunSaid: false,
   /** Whether the toasts of the effects are held back: a command answers in its own words */
   muted: false,
   /** Whether a command is under way: its prompts wait for its hook to return */

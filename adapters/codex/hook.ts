@@ -205,7 +205,7 @@ class Session {
     this.home = home
     this.cwd = cwd
     this.feed = feed
-    this.run = runOfFeed(feed)
+    this.run = runOfFeed(feed, t => this.refusals.push(t))
     const told = readJson(join(home, toldFile(feed.session)))
     this.told = new Set(Array.isArray(told) ? told.filter((x): x is string => typeof x === 'string') : [])
     this.applied = readRunFile(diskFiles, join(home, MCP_DIR), MCP_KEY)?.applied ?? 0
@@ -346,7 +346,7 @@ const sleep = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(
 /** A turn's end: the run decides on the agent's calls and its marker; a wait or a hold short enough is waited out here, else the next hook looks again */
 async function atStop(home: string, input: HookInput, feed: PaceFeed): Promise<Output> {
   const s = new Session(home, input.cwd, feed)
-  if (!live(s.run)) return {}
+  if (!live(s.run)) return s.said({})
   const deadline = Date.now() + HOOK_BUDGET_MS
   await s.due()
   await s.turn()
@@ -460,7 +460,7 @@ async function main(): Promise<void> {
 /** A prompt of the person's on a live run: what fell due, a wait that has cleared since the last turn, then their turn */
 async function atPrompt(home: string, input: HookInput, feed: PaceFeed): Promise<Output> {
   const s = new Session(home, input.cwd, feed)
-  if (!live(s.run)) return {}
+  if (!live(s.run)) return s.said({})
   await s.due()
   if (s.run.wait) await s.dispatch(lookAtWait(s.run, input.cwd, Date.now()))
   await s.turn(s.prompts.length ? undefined : 'user')

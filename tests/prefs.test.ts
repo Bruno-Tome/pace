@@ -142,7 +142,7 @@ test('a run that does not parse is dropped, the rest of the stored run kept', ()
   for (const run of broken) expect(prefsFrom({}, { at: 0, auto: { ...RUN, run } }).auto).toEqual(RUN)
 })
 
-test('the checks a run keeps read back whole, and a run stored before them has none', () => {
+test('the checks a run keeps read back whole, and a run that never ran one has none', () => {
   const checks = { goal: { last: { result: 'fail', revision: 2, ticks: 0, attempt: 1, at: T, output: 'FAIL 3' }, running: null, runs: 2, streak: 2 } }
   const run = { ...RUN_STATE(), checks }
   expect(prefsFrom({}, { at: 0, auto: JSON.parse(JSON.stringify({ ...RUN, run })) }).auto).toEqual({ ...RUN, run })
@@ -150,7 +150,7 @@ test('the checks a run keeps read back whole, and a run stored before them has n
   expect(prefsFrom({}, { at: 0, auto: JSON.parse(JSON.stringify({ ...RUN, run: older })) }).auto).toEqual({ ...RUN, run: older })
 })
 
-test('checks that do not parse are left out, the rest of the run kept', () => {
+test('checks that do not parse make the whole stored run no run', () => {
   const good = RUN_STATE()
   const one = { last: null, running: null, runs: 0, streak: 0 }
   const last = { result: 'fail', revision: 2, ticks: 0, attempt: 1, at: T, output: 'x' }
@@ -158,13 +158,13 @@ test('checks that do not parse are left out, the rest of the run kept', () => {
     'goal', null, [one], { goal: 3 }, { goal: { ...one, runs: -1 } }, { goal: { ...one, streak: '1' } }, { goal: { ...one, extra: 1 } }, { goal: { ...one, last: { ...last, result: 'maybe' } } },
     { goal: { ...one, last: { ...last, output: 4 } } }, { goal: { ...one, last: { ...last, at: 'now' } } }, { goal: { ...one, running: { startedAt: 1, revision: 'a', ticks: 0 } } },
   ]
-  for (const checks of broken) expect(prefsFrom({}, { at: 0, auto: { ...RUN, run: { ...good, checks } } }).auto).toEqual({ ...RUN, run: good })
+  for (const checks of broken) expect(prefsFrom({}, { at: 0, auto: { ...RUN, run: { ...good, checks } } }).auto).toEqual(RUN)
 })
 
 const PLAN_CHECK = { id: 'lint', command: { argv: ['npm', 'run', 'lint'] }, cwd: null, timeoutMinutes: 5, env: ['CI=1'], pass: { exit: 0, contains: null }, gate: 'step', when: 'each-step', retries: 1 }
 const stored = (run: unknown) => prefsFrom({}, { at: 0, auto: JSON.parse(JSON.stringify({ ...RUN, run })) }).auto
 
-test('the plan\'s checks, what the run last saw of the plan and a probing check read back whole; a run stored before them has none', () => {
+test('the plan\'s checks, what the run last saw of the plan and a probing check read back whole; a run without them has none', () => {
   const good = RUN_STATE()
   const shell = { ...PLAN_CHECK, id: 'goal', command: { shell: 'sh scripts/goal-check.sh' }, cwd: 'sub', timeoutMinutes: 60, pass: { exit: 0, contains: 'ok' }, gate: 'goal', when: 'last-step', retries: 3 }
   const run = {
@@ -179,7 +179,7 @@ test('the plan\'s checks, what the run last saw of the plan and a probing check 
 
 const POLICY = { reviewEvery: 3, checkFailLimit: 2, subagents: { allowed: true, max: 4, model: null }, effort: { floor: 'low', ceiling: 'high' }, git: { commit: 'per-step', push: 'never' }, overrides: ['max turns: the plan says 300, the command 50'] }
 
-test('the plan\'s policy reads back whole; a run stored before it has none', () => {
+test('the plan\'s policy reads back whole; a run without it has none', () => {
   const good = RUN_STATE()
   const noOverrides = { reviewEvery: 1, checkFailLimit: 1, subagents: { allowed: false, max: 0, model: 'sonnet' }, effort: { floor: 'low', ceiling: 'max' }, git: { commit: 'none', push: 'never' } }
   for (const policy of [POLICY, noOverrides, { ...POLICY, subagents: { allowed: true, max: 8, model: null }, git: { commit: 'per-group', push: 'never' } }]) {
@@ -189,7 +189,7 @@ test('the plan\'s policy reads back whole; a run stored before it has none', () 
   expect(stored(good)).toEqual({ ...RUN, run: good })
 })
 
-test('a policy that does not parse is left out, the rest of the run kept', () => {
+test('a policy that does not parse makes the whole stored run no run', () => {
   const good = RUN_STATE()
   const sub = POLICY.subagents
   const broken = [
@@ -200,10 +200,10 @@ test('a policy that does not parse is left out, the rest of the run kept', () =>
     { ...POLICY, git: { commit: 'always', push: 'never' } }, { ...POLICY, git: { commit: 'none', push: 'always' } }, { ...POLICY, git: { commit: 'none' } },
     { ...POLICY, overrides: 'x' }, { ...POLICY, overrides: [1] },
   ]
-  for (const policy of broken) expect(stored({ ...good, policy })).toEqual({ ...RUN, run: good })
+  for (const policy of broken) expect(stored({ ...good, policy })).toEqual(RUN)
 })
 
-test('plan checks, a seen pair or a probe that do not parse are left out, the rest of the run kept', () => {
+test('plan checks, a seen pair or a probe that do not parse make the whole stored run no run', () => {
   const good = RUN_STATE()
   const brokenChecks = [
     'lint', null, {}, [3], [{ ...PLAN_CHECK, id: '' }], [{ ...PLAN_CHECK, command: { argv: [] } }], [{ ...PLAN_CHECK, command: { argv: ['a', ''] } }], [{ ...PLAN_CHECK, command: { shell: '' } }],
@@ -211,12 +211,12 @@ test('plan checks, a seen pair or a probe that do not parse are left out, the re
     [{ ...PLAN_CHECK, pass: { exit: 0.5, contains: null } }], [{ ...PLAN_CHECK, pass: { exit: 0, contains: 3 } }], [{ ...PLAN_CHECK, gate: 'all' }], [{ ...PLAN_CHECK, when: 'never' }],
     [{ ...PLAN_CHECK, retries: 4 }], [{ ...PLAN_CHECK, retries: 1.5 }], [PLAN_CHECK, { ...PLAN_CHECK, id: 7 }],
   ]
-  for (const planChecks of brokenChecks) expect(stored({ ...good, planChecks })).toEqual({ ...RUN, run: good })
-  for (const seen of ['x', null, { revision: 1 }, { revision: -1, ticks: 0 }, { revision: 1, ticks: 1.5 }, { revision: '1', ticks: 0 }]) expect(stored({ ...good, seen })).toEqual({ ...RUN, run: good })
+  for (const planChecks of brokenChecks) expect(stored({ ...good, planChecks })).toEqual(RUN)
+  for (const seen of ['x', null, { revision: 1 }, { revision: -1, ticks: 0 }, { revision: 1, ticks: 1.5 }, { revision: '1', ticks: 0 }]) expect(stored({ ...good, seen })).toEqual(RUN)
   const withChecks = { ...good, checks: { lint: { last: null, running: { startedAt: 1, revision: 2, ticks: 4, probe: true as const }, runs: 0, streak: 0 } } }
   // a probe that is not the literal true is as wrong as any other key of a running check: the checks are left out
   const asFalse = { lint: { last: null, running: { startedAt: 1, revision: 2, ticks: 4, probe: false }, runs: 0, streak: 0 } }
-  expect(stored({ ...good, checks: asFalse })).toEqual({ ...RUN, run: good })
+  expect(stored({ ...good, checks: asFalse })).toEqual(RUN)
   expect(stored(withChecks)).toEqual({ ...RUN, run: withChecks })
 })
 

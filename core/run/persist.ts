@@ -61,31 +61,16 @@ export function autoOfRun(s: Run): PaceAuto {
   }
 }
 
-/**
- * A run stored without its state (an older pace's), lifted onto the machine: running, paused, held or waiting as it was, its fields and its review owed
- * kept. What the views read of it, `autoOfRun` gives back. One that has its state is that state.
- */
-export function runOfAuto(a: PaceAuto): Run {
-  // The machine's state, unless the fields the views read were changed since it was stored (another pace's turn path, a person): those win
-  if (a.run) {
-    const { run, ...stored } = a
-    const { run: _, ...read } = autoOfRun(run)
-    const same = (x: object, y: object) => JSON.stringify(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) === JSON.stringify(Object.entries(y).sort(([p], [q]) => (p < q ? -1 : 1)))
-    if (same(stored, read)) return run
-    return runOfAuto(stored)
-  }
-  const phase: Run['phase'] = a.paused ? 'paused' : a.heldUntil != null ? 'held' : a.waitingUntil != null ? 'waiting' : 'running'
-  const due = a.ultra?.due
-  return {
-    ...idle(), mode: a.ultra ? 'ultra' : 'auto', plan: a.plan, phase, turns: a.turns, max: a.max,
-    ...(a.stalls ? { stalls: a.stalls } : {}),
-    ...(a.burst ? { burst: true as const } : {}),
-    ...(a.ignore ? { ignore: a.ignore } : {}),
-    ...(a.neverAnswer ? { neverAnswer: a.neverAnswer } : {}),
-    ...(a.ultra ? { ultra: a.ultra } : {}),
-    ...(due ? { reviews: 1, due } : {}),
-    ...(a.heldUntil != null ? { hold: { until: a.heldUntil, why: a.why ?? '' } } : {}),
-    ...(a.waitingUntil != null && !a.paused ? { until: a.waitingUntil } : {}),
-    ...(a.why && !(a.heldUntil != null) ? { why: a.why } : {}),
-  }
+/** What a host says, once, when the run it stored is of a shape this pace does not read */
+export const OLD_RUN_SAID = 'pace: the stored run was of an older shape and was dropped: start it again with /pace auto or /pace ultra'
+
+/** The run a stored auto holds: its machine's state, as it is. One stored without it (an older shape) is no run: refused, never lifted onto the machine */
+export const runOfAuto = (a: PaceAuto): Run | null => a.run ?? null
+
+/** The run a host starts from what it stored: none is idle; one stored in a shape this pace does not read is idle too, and `say` says it was dropped */
+export function runOfStored(a: PaceAuto | null | undefined, say?: (text: string) => void): Run {
+  if (!a) return idle()
+  const run = runOfAuto(a)
+  if (!run) say?.(OLD_RUN_SAID)
+  return run ?? idle()
 }

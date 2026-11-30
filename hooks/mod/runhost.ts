@@ -1,7 +1,7 @@
 // The run host glue: auto and ultra state, the turn hooks, checks and holds
 import type { PacePolicy, PaceAuto, PaceUltra } from '../../types'
 import { type EngineInterface as Engine, read, update, atom } from 'claude-code'
-import { type HostPort, planState, HANDOFF_FILE, type RunEngine, roomRunOf, type Runner, runOfAuto, idle, runner, type RunHost, engineRunHost, autoOfRun, fanoutPrompt, type RunEvent, clearedBy, planFacts, guardPlanText, planMoved, turnEndEvents, upkeep, checkEnd, CHECK_TAIL_CHARS, type PolicyStart, sessionKey, prefsFrom, resolveFrom, type Room, roomOf, snapshotOf, PLAN_FILE, type Check, checkStart, confinedArgv, checkArgv } from '../../core/api.ts'
+import { type HostPort, planState, HANDOFF_FILE, type RunEngine, roomRunOf, type Runner, runOfStored, runner, type RunHost, engineRunHost, autoOfRun, fanoutPrompt, type RunEvent, clearedBy, planFacts, guardPlanText, planMoved, turnEndEvents, upkeep, checkEnd, CHECK_TAIL_CHARS, type PolicyStart, sessionKey, prefsFrom, resolveFrom, type Room, roomOf, snapshotOf, PLAN_FILE, type Check, checkStart, confinedArgv, checkArgv } from '../../core/api.ts'
 import { DEFAULT_PREFS } from './state.ts'
 import { refreshAll, setPrefs, tell } from './samples.ts'
 import { openPlan, writePlanFeed } from './planpane.ts'
@@ -159,18 +159,23 @@ export async function roomFor($: Engine, auto: PaceAuto | null): Promise<Room> {
  * A runner on the run stored in the prefs (or `stored`, named another way, for its first event): each event is stepped on the run as it stands when its turn
  * comes, and its effects go out on the host. `state()` is the run as the last event left it.
  */
+/** Says once that a stored run of an older shape was dropped */
+function oldRunSaid($: Engine): (text: string) => void {
+  return text => { if (!runhostSt.oldRunSaid) { runhostSt.oldRunSaid = true; $.ui.toast(text) } }
+}
+
 export async function runnerOf($: Engine, stored?: PaceAuto | null): Promise<Runner> {
   const host = hostFor($)
   let override = stored
   const at = async () => (override === undefined ? await storedAutoOf($) : override)
-  let last = (await at()) ? runOfAuto((await at())!) : idle()
+  let last = runOfStored(await at(), oldRunSaid($))
   return {
     state: () => last,
     dispatch(e) {
       const run = runhostSt.runQueue.then(async () => {
         const auto = await at()
         override = undefined
-        runhostSt.currentRun = auto ? runOfAuto(auto) : idle()
+        runhostSt.currentRun = runOfStored(auto, oldRunSaid($))
         const room = await roomFor($, auto)
         const r = runner(host, () => room, runhostSt.currentRun)
         const effects = await r.dispatch(e)

@@ -11,7 +11,7 @@ import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 
 import type { PaceSample } from '../types'
-import { autoOfRun, drive, idle, turnEndEvents, protocol, roomRunOf, runner, runOfAuto, type Run, type Runner, ownsFeed, actionOf, roomOf, paneOfEnv, emailOfJwt, soleAccount, feedFile, type PaceFeed, type PaceProvider, eventsOf, meter, type Metered, snapshotOf } from '../core/api.ts'
+import { autoOfRun, drive, idle, turnEndEvents, protocol, roomRunOf, runner, runOfStored, type Run, type Runner, ownsFeed, actionOf, roomOf, paneOfEnv, emailOfJwt, soleAccount, feedFile, type PaceFeed, type PaceProvider, eventsOf, meter, type Metered, snapshotOf } from '../core/api.ts'
 import { accountFor, accountForIdentity } from '../adapters/account.ts'
 import { readJson } from '../adapters/fsutil.ts'
 import { cacheTtlOf, hermesHost, quotaOf, readingsOf, type HermesWindow } from '../adapters/hermes/events.ts'
@@ -172,7 +172,7 @@ function runOf(id: string, from?: Run): NonNullable<Session['run']> {
   const filed = fileHost(files, MCP_DIR, MCP_KEY, inner, { room, steps: entry.kept.steps, applied: () => applied.n, refused: entry.kept.refused, ticks: entry.kept.ticks })
   entry.filed = filed
   const host = { ...filed, store: (st: Run) => entry.kept.store(planPath(s, st.plan), () => filed.store(st)) }
-  entry.runner = runner(host, room, from ?? (s.feed?.snapshot.auto ? runOfAuto(s.feed.snapshot.auto) : idle()))
+  entry.runner = runner(host, room, from ?? runOfStored(s.feed?.snapshot.auto))
   s.run = entry
   return entry
 }
@@ -215,14 +215,16 @@ async function command(id: string, args: string): Promise<string> {
         read: async p => textOf(p),
       })
       if (!d) return 'pace does not know this command in Hermes'
+      const said: string[] = []
       const first = d.events[0]
       if (first) {
         const starts = first.kind === 'start'
-        const e = starts ? runOf(id, idle()) : d.plan && stored ? runOf(id, runOfAuto({ ...stored, plan: d.plan })) : runOf(id)
+        const kept = !starts && d.plan && stored ? runOfStored(stored, t => said.push(t)) : null
+        const e = starts ? runOf(id, idle()) : kept ? runOf(id, kept.phase === 'idle' ? kept : { ...kept, plan: d.plan! }) : runOf(id)
         if (starts || first.kind === 'resume') { e.protocol = true; runSession = id }
         for (const ev of d.events) await e.runner.dispatch(ev)
       }
-      return d.say
+      return said.length ? said.join('\n') + '\n' + d.say : d.say
     }
   }
 }

@@ -61,16 +61,17 @@ describe('the run holds its invariants on random sequences of events', () => {
     }
   })
 
-  test('what the views read of a run is what they read of it after it is stored without its state and lifted again', () => {
+  test('a run is what its stored form says it is: stored with its state it comes back whole, stored without it it is no run', () => {
     for (let seed = 1; seed <= SEEDS; seed++) {
       let state = idle()
       let n = 0
       for (const { e, room } of events(seed)) {
         n++
         state = step(state, e, room).state
-        const { run: _, ...legacy } = autoOfRun(state)
-        const { run: __, ...again } = autoOfRun(runOfAuto(legacy))
-        if (JSON.stringify(again) !== JSON.stringify(legacy) && JSON.stringify(Object.entries(again).sort()) !== JSON.stringify(Object.entries(legacy).sort())) throw new Error('seed ' + seed + ', event ' + n + ': ' + JSON.stringify(legacy) + ' lifted reads ' + JSON.stringify(again))
+        const stored = autoOfRun(state)
+        if (JSON.stringify(runOfAuto(JSON.parse(JSON.stringify(stored)))) !== JSON.stringify(state)) throw new Error('seed ' + seed + ', event ' + n + ': the stored run did not come back whole')
+        const { run: _, ...bare } = stored
+        if (runOfAuto(bare) !== null) throw new Error('seed ' + seed + ', event ' + n + ': a run stored without its state was lifted')
       }
     }
   })

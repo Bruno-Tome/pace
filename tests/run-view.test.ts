@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import type { PaceAuto, PaceUltra } from '../types'
+import type { PaceAuto } from '../types'
 import type { Step } from '../core/plan.ts'
-import { autoOfRun, idle, runOfAuto, step, type Run, type RunEvent } from '../core/run.ts'
+import { autoOfRun, idle, OLD_RUN_SAID, runOfAuto, runOfStored, step, type Run, type RunEvent } from '../core/run.ts'
 import type { Room } from '../core/pacing/throttle.ts'
 
 const T = Date.UTC(2026, 10, 23, 12)
@@ -74,46 +74,37 @@ describe('the run as the views read it (PaceAuto)', () => {
   })
 })
 
-describe('a run stored by an older pace, lifted onto the machine', () => {
+describe('a run stored without the machine own state is no run', () => {
   const OLD: PaceAuto = { plan: 'PLAN.md', turns: 4, max: 40 }
 
-  test('a plain auto mode run is a running run with its turns, cap and fields', () => {
-    const run = runOfAuto({ ...OLD, stalls: 1, burst: true, ignore: ['fable'], neverAnswer: ['pricing'] })
-    expect(run).toMatchObject({ v: 1, mode: 'auto', plan: 'PLAN.md', phase: 'running', turns: 4, max: 40, stalls: 1, burst: true, ignore: ['fable'], neverAnswer: ['pricing'], turn: null, wait: null, block: null })
+  test('a stored run of the view fields alone is refused, never lifted onto the machine', () => {
+    expect(runOfAuto(OLD)).toBe(null)
+    expect(runOfAuto({ ...OLD, stalls: 1, burst: true, ignore: ['fable'], neverAnswer: ['pricing'] })).toBe(null)
+    expect(runOfAuto({ ...OLD, paused: true, why: 'You interrupted' })).toBe(null)
+    expect(runOfAuto({ ...OLD, heldUntil: T, why: 'Pacing' })).toBe(null)
+    expect(runOfAuto({ ...OLD, waitingUntil: T, why: 'Waiting on a build' })).toBe(null)
+    expect(runOfAuto({ ...OLD, ultra: { ...ULTRA, sinceReview: 0, quietReviews: 0, checkFails: 0, headroomStreak: 0 } })).toBe(null)
   })
 
-  test('paused, held and waiting runs keep their state', () => {
-    expect(runOfAuto({ ...OLD, paused: true, why: 'You interrupted' })).toMatchObject({ phase: 'paused', why: 'You interrupted' })
-    expect(runOfAuto({ ...OLD, heldUntil: T, why: 'Pacing' })).toMatchObject({ phase: 'held', hold: { until: T, why: 'Pacing' } })
-    expect(runOfAuto({ ...OLD, waitingUntil: T, why: 'Waiting on a build' })).toMatchObject({ phase: 'waiting', until: T })
-  })
-
-  test('an ultra pace run is an ultra run, its review owed carried', () => {
-    const ultra: PaceUltra = { ...ULTRA, sinceReview: 2, quietReviews: 1, checkFails: 0, headroomStreak: 1, due: { reason: 'the check failed', tail: 'FAIL' } }
-    const run = runOfAuto({ ...OLD, ultra })
-    expect(run.mode).toBe('ultra')
-    expect(run.ultra).toEqual(ultra)
-    expect(run).toMatchObject({ reviews: 1, due: { reason: 'the check failed', tail: 'FAIL' } })
-  })
-
-  test('a stored run that has the machine\'s state is that state', () => {
+  test('a stored run that has the machine state is that state', () => {
     const run = play([START, TURN])
     expect(runOfAuto(autoOfRun(run))).toEqual(run)
   })
 
-  test('a stored run whose view fields were changed since is lifted from them, not taken whole', () => {
+  test('the machine state is the truth: view fields that differ from it do not lift a run', () => {
     const run = play([START, TURN])
-    const stored = { ...autoOfRun(run), turns: 80, max: 80 }
-    expect(runOfAuto(stored)).toMatchObject({ turns: 80, max: 80, phase: 'running' })
-    expect(runOfAuto(stored).turn).toBe(null)
-    expect(runOfAuto({ ...autoOfRun(run), paused: true, why: 'x' }).phase).toBe('paused')
+    expect(runOfAuto({ ...autoOfRun(run), turns: 80, max: 80 })).toEqual(run)
+    expect(runOfAuto({ ...autoOfRun(run), paused: true, why: 'x' })).toEqual(run)
   })
 
-  test('what the views read of a lifted run is what they read of the old one', () => {
-    const olds: PaceAuto[] = [OLD, { ...OLD, stalls: 2, burst: true }, { ...OLD, paused: true, why: 'x' }, { ...OLD, heldUntil: T, why: 'h' }, { ...OLD, waitingUntil: T + 1, why: 'w', stalls: 1 }, { ...OLD, ignore: ['fable'], neverAnswer: ['a'] }]
-    for (const old of olds) {
-      const { run: _, ...seen } = autoOfRun(runOfAuto(old))
-      expect(seen).toEqual(old)
-    }
+  test('a host reading it takes an idle run and says once that the stored one was dropped', () => {
+    const said: string[] = []
+    expect(runOfStored(OLD, t => said.push(t))).toEqual(idle())
+    expect(said).toEqual([OLD_RUN_SAID])
+    expect(OLD_RUN_SAID).toMatch(/older shape.*dropped.*\/pace auto or \/pace ultra/)
+    const run = play([START, TURN])
+    expect(runOfStored(autoOfRun(run), t => said.push(t))).toEqual(run)
+    expect(runOfStored(null, t => said.push(t))).toEqual(idle())
+    expect(said.length).toBe(1)
   })
 })

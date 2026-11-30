@@ -388,8 +388,8 @@ export class History {
 }
 
 /**
- * Feeds with their quota's history filled in from the log and from what older feeds still carry: what a feed
- * carried before the log, for every reader after it. Live state stays each feed's own. A reader that hydrates again
+ * Feeds with their quota's history filled in from the log and from what the feeds carry themselves: what a feed
+ * carries, for every reader after it. Live state stays each feed's own. A reader that hydrates again
  * keeps a History instead, so only what changed is worked out
  */
 export function hydrate(feeds: readonly PaceFeed[], entries: readonly LogEntry[], now: number): PaceFeed[] {
