@@ -88,7 +88,7 @@ export const TOOL_ROWS: { [K in ToolCall['tool']]: (c: ToolCtx<Extract<ToolCall,
   'pace_check': ({ s, call, steps, at, fx, revision, ticks, refuse, counted }) => {
     const goal = goalCheck(s)
     const all = [...(goal ? [goal] : []), ...extrasOf(s)]
-    if (!all.length) return refuse("This run has no Check to run: ultra pace runs the plan's Check: line, and there is none here.")
+    if (!all.length) return refuse("This run has no Check to run: ultra pace runs the plan's goal check, and the plan file names none.")
     const ids = all.map(c => c.id).join(', ')
     const check = call.check === undefined ? goal : all.find(c => c.id === call.check)
     if (!check) return refuse(call.check === undefined ? 'The plan has no goal check: name one of its checks: ' + ids + '.' : 'The plan has no check "' + call.check + '": its checks are ' + ids + '.')

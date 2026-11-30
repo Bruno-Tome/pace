@@ -112,7 +112,7 @@ describe('auto mode', () => {
   test('its instructions say which questions pace does not answer, so a declined one is no surprise', () => {
     // "take the recommended option" is not the whole rule: merging, secrets, credentials and protected files are the user's
     const p = protocol()
-    for (const word of ['merging', 'secrets', 'credentials', 'protected files', 'Never auto-answer:']) expect(p).toContain(word)
+    for (const word of ['merging', 'secrets', 'credentials', 'protected files', 'neverAnswer']) expect(p).toContain(word)
   })
 
   test('answers a question for you with the recommended option, else the first', () => {

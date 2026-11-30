@@ -105,16 +105,16 @@ describe('ultra pace\'s instructions', () => {
 
   test('they say which questions pace does not answer, so a declined one is no surprise', () => {
     const p = ultraProtocol()
-    for (const word of ['merging', 'secrets', 'credentials', 'protected files', 'Never auto-answer:']) expect(p).toContain(word)
+    for (const word of ['merging', 'secrets', 'credentials', 'protected files', 'neverAnswer']) expect(p).toContain(word)
   })
 
   test('they tell the planner to time the Check and set its limit, and say what the limits are', () => {
     // A Check of 11m40s was stopped at ten minutes with no defect: the plan says how long its Check may run
     const p = ultraProtocol()
     expect(p).toMatch(/time the Check/i)
-    expect(p).toContain('Check timeout:')
-    expect(p).toContain('10 minutes')
-    expect(p).toContain('60')
+    expect(p).toContain('timeoutMinutes')
+    expect(p).toContain('ten when it names none')
+    expect(p).toContain('sixty')
   })
 })
 
@@ -131,7 +131,7 @@ describe('the protocol is the tools', () => {
   }
   test("ultra pace's instructions add replan, goal, room and the reviewers", () => {
     const t = ultraProtocol()
-    for (const n of ['pace_replan', 'pace_goal', 'pace_room', 'Reviewers:']) expect(t).toContain(n)
+    for (const n of ['pace_replan', 'pace_goal', 'pace_room', 'goal.reviewers']) expect(t).toContain(n)
   })
   test('declining a question points to pace_block, and the verify prompt to pace_goal', () => {
     expect(neverAnswerMessage('merge')).toContain('pace_block')
@@ -153,9 +153,6 @@ describe('on a plan file the prompts speak its tools, not Markdown', () => {
     expect(p).toContain('pace_replan')
     for (const w of WRONG) expect(p).not.toContain(w)
     expect(p).toContain('No production code this turn.')
-    expect(planPrompt(PLAN)).toContain('under ## Steps')
-    expect(planPrompt(PLAN)).toContain('under ## Revisions')
-    expect(planPrompt(PLAN)).not.toContain('pace_replan')
   })
 
   test('the review prompt keeps its reason and tail, and changes steps with pace_replan, saying why in its why', () => {
@@ -165,8 +162,6 @@ describe('on a plan file the prompts speak its tools, not Markdown', () => {
     expect(p).toContain('why')
     expect(p).toContain('```\n2 failed\n```')
     for (const w of WRONG) expect(p).not.toContain(w)
-    expect(reviewPrompt(PLAN, 'x')).toContain('log each change under ## Revisions.')
-    expect(reviewPrompt(PLAN, 'x')).not.toContain('pace_replan')
   })
 
   test('the integrate prompt ticks with pace_step_done and adds what is missing with pace_replan, and never tells the model to reopen a step: a done step of a plan file cannot be reopened by it', () => {
@@ -178,6 +173,5 @@ describe('on a plan file the prompts speak its tools, not Markdown', () => {
     expect(p).toContain('stays open')
     expect(p).not.toContain('reopen')
     for (const w of WRONG) expect(p).not.toContain(w)
-    expect(integratePrompt(PLAN, ['a'])).toContain('tick the steps that hold and reopen what does not.')
   })
 })

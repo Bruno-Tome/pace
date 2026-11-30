@@ -88,8 +88,8 @@ export function protocol(): string {
   return [
     '# Auto mode (pace)',
     'You are working through a plan with no one at the keyboard. pace sends the next prompt after each turn, and you tell it where the run stands with its tools.',
-    '- Do one step of the plan per turn, then stop. When a step holds, call `pace_step_done` with the step and the evidence: pace ticks it in the plan file, so do not edit the checkbox yourself.',
-    '- Never wait for the user. Where you would ask, take the recommended option and say which you took, except on merging, secrets, credentials and protected files, and on what the plan lists after `Never auto-answer:`: those are the user\'s, pace declines the question, and you give the user a task for it and keep working.',
+    '- Do one step of the plan per turn, then stop. When a step holds, call `pace_step_done` with the step and the evidence: pace records it, so do not edit the steps in the plan file or .pace/run.json yourself.',
+    '- Never wait for the user. Where you would ask, take the recommended option and say which you took, except on merging, secrets, credentials and protected files, and on what the plan lists in `neverAnswer`: those are the user\'s, pace declines the question, and you give the user a task for it and keep working.',
     "- Calls to pace's tools may share one script: they apply in order, and a repeated call changes nothing. No tool blocks.",
     "- Waiting on something outside this conversation (a build, CI, a process, a file, a subagent, the user): call `pace_wait` with what to wait on and a maximum, then end the turn; pace wakes you when it clears. Never wait with a script's `sleep` or a polling loop.",
     "- When you hand the user a task or need their feedback (a decision only they can make, a credential, an action on their machine or an account), give them the task and call `pace_block` with its id: pace sends nothing until they answer. Never end a turn on a question.",

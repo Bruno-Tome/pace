@@ -449,7 +449,7 @@ const ultraRun = (...events: In[]) => play([U_START, ...events])
 
 describe('ultra pace, start and work', () => {
   test('a start with no steps yet plans first; one with steps works', () => {
-    expect(sent(play([{ ...START, ultra: { ...ULTRA, phase: 'plan' } }]).effects)[0]!.prompt).toContain('write the steps')
+    expect(sent(play([{ ...START, ultra: { ...ULTRA, phase: 'plan' } }]).effects)[0]!.prompt).toContain('check that its steps reach')
     const a = play([U_START])
     expect(sent(a.effects)[0]!.prompt).toContain('Work toward the goal in PLAN.md')
     expect(sent(a.effects)[0]!.prompt).toContain('Pace allows 2 subagents on sonnet')
@@ -873,7 +873,7 @@ describe('turns the run did not start, work left running, and what a hold or a r
 
   test('the plan prompt goes once: after the plan turn the run works', () => {
     const s0 = play([{ ...START, ultra: { ...ULTRA, phase: 'plan' } }])
-    expect(sent(s0.effects)[0]!.prompt).toContain('write the steps')
+    expect(sent(s0.effects)[0]!.prompt).toContain('check that its steps reach')
     const out = play([PACE_TURN, { ...END, progressed: true }], room(), s0.state)
     expect(sent(out.effects)[0]!.prompt).toContain('Work toward the goal')
     expect(out.state.ultra!.phase).toBe('work')
