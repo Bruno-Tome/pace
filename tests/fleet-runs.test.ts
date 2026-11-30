@@ -2,7 +2,7 @@
 
 import { describe, expect, test } from 'claude-code/testing'
 
-import { byRun, fleetScreen, type FleetMember, type FleetModel } from '../core/fleet/fleet.ts'
+import { byRun, fleetScreen, memberLine, runCountLine, type FleetMember, type FleetModel } from '../core/fleet/fleet.ts'
 import { fleetOf, type PaceFeed } from '../core/pacing/host.ts'
 import type { Snapshot } from '../core/pacing/model.ts'
 import { agentLine, fleetLines, type Line } from '../core/view.ts'
@@ -72,5 +72,31 @@ describe("the fleet's run tab", () => {
     expect(chips).toContain('By run')
     const lines = s.lines.map(text)
     expect(lines.findIndex(l => l.startsWith('Parked'))).toBeLessThan(lines.findIndex(l => l.startsWith('No run')))
+  })
+})
+
+
+describe("the fleet's head says what needs you", () => {
+  const member = (key: string, phase?: string) => ({
+    key, terminal: key, host: 'claude', provider: 'claude', title: key, state: 'working', since: null, cwd: '/work/' + key, repo: key, branch: null,
+    context: null, edited: 0, read: 0, stale: false, waitsOn: [], ...(phase ? { run: { plan: '.pace/plan.json', phase, done: 1, total: 3 } } : {}),
+  }) as unknown as FleetMember
+  const modelOf = (...agents: FleetMember[]) => ({ agents, providers: [], forYou: [], recommend: null }) as unknown as FleetModel
+
+  test('one count line: the runs, those that need you (parked, held, paused), waiting and running', () => {
+    const m = modelOf(member('%1', 'parked'), member('%2', 'paused'), member('%3', 'waiting'), member('%4', 'running'), member('%5'))
+    expect(text(runCountLine(m)!)).toBe('4 runs · 2 need you · 1 waiting · 1 running')
+    expect(text(runCountLine(modelOf(member('%1', 'held')))!)).toBe('1 run · 1 needs you')
+  })
+
+  test('is absent with no run, and sits over the tabs\' groups on every tab', () => {
+    expect(runCountLine(modelOf(member('%1')))).toBe(null)
+    const s = fleetScreen(modelOf(member('%1', 'parked'), member('%2')), { tab: 'provider', cols: 120, rows: 60, now: NOW })
+    expect(s.lines.map(text)).toContain('1 run · 1 needs you')
+  })
+
+  test("the fleet app's agent line says the run in the run's one line", () => {
+    const m = { ...member('%1', 'parked'), auto: { plan: '.pace/plan.json', turns: 3, max: 40, run: { phase: 'parked', done: 1, total: 3, block: { task: 't3', why: 'which schema?' } } } } as unknown as FleetMember
+    expect(text(memberLine(m, NOW))).toContain('auto ■ 1/3 · parked on t3 · asks: which schema?')
   })
 })

@@ -5,6 +5,7 @@
 // context; ql's feeds say its repo, how long it has held its state and the files it touched. A feed from outside
 // tmux (no pane) is an agent too. ql's feed is read here by its shape, not imported: pace and ql share no code.
 
+import type { PaceAuto } from '../../types'
 import { repoOf } from '../history/dims.ts'
 import { hostOfApp, providerOfHost } from '../pacing/hosts.ts'
 import type { PaceRun } from '../../types'
@@ -14,7 +15,7 @@ import type { Step } from '../plan.ts'
 import { formatDuration } from '../format.ts'
 import { FIVE_HOURS } from '../pacing/quota.ts'
 import { agentOptionOf, agentStatusOf, type Pane } from './tmux.ts'
-import { chipLines, fittedLayout, paneLines, providerLines, STATUS_LOOK, type AgentStatus, type Hit, type Line, type Seg } from '../view.ts'
+import { chipLines, fittedLayout, paneLines, providerLines, runLine, STATUS_LOOK, type AgentStatus, type Hit, type Line, type Seg } from '../view.ts'
 import { oneOf, type ChipRow } from '../chips.ts'
 
 /** What the fleet reads of an agent live in a terminal pane: what it reports of itself, joined with the pane's folder and branch */
@@ -81,6 +82,8 @@ export type FleetMember = {
   stale: boolean
   /** The run its feed carries */
   run?: FeedRun
+  /** The run as its feed holds it whole (`snapshot.auto`), which the run's one line says */
+  auto?: PaceAuto
   /** Who it is on the repo's board and the task it holds; absent when it is not on it or no board was read */
   board?: { id: string; role: string; task: { id: string; title: string; state: string } | null }
   /** The agents (board ids) its run waits for that still work: one that is idle or gone on the board, or that its pane says is done or blocked, ends the wait */
@@ -177,7 +180,7 @@ function memberOf(key: string, terminal: string | null, host: string, a: LiveAge
     key, terminal, host, provider: p?.provider ?? providerOf(host), ...(p ? { session: p.session } : {}), title: a?.title || host,
     state: stateOf(a?.status || q?.state || ''), since: q?.since ?? null,
     cwd, repo: q?.repo || repoOf(cwd), branch: a?.branch ?? null, context,
-    edited: q?.edited ?? 0, read: q?.read ?? 0, stale: false, waitsOn: [], ...(p?.run ? { run: p.run } : {}),
+    edited: q?.edited ?? 0, read: q?.read ?? 0, stale: false, waitsOn: [], ...(p?.run ? { run: p.run, ...(p.snapshot.auto ? { auto: p.snapshot.auto } : {}) } : {}),
   }
 }
 
@@ -335,6 +338,22 @@ export function byUrgency(m: FleetModel): FleetGroup[] {
 /** The phases of a run, in the order the run tab puts them: what needs you (parked, held) first, then paused, waiting, running and done */
 const RUN_ORDER = ['parked', 'held', 'paused', 'waiting', 'running', 'done'] as const
 
+/** The phases that need you: a run parked on your answer, held on a quota, or paused */
+const NEEDS_YOU: readonly string[] = ['parked', 'held', 'paused']
+
+/** The fleet's count line over its tabs: the runs, those that need you, waiting and running, from the run tab's groups; null with no run */
+export function runCountLine(m: FleetModel): Line | null {
+  const groups = byRun(m).filter(g => g.title !== 'No run')
+  const count = (...phases: string[]) => groups.filter(g => phases.includes(g.title.toLowerCase())).reduce((n, g) => n + g.agents.length, 0)
+  const runs = groups.reduce((n, g) => n + g.agents.length, 0)
+  if (!runs) return null
+  const needs = count(...NEEDS_YOU)
+  const out: Line = [{ t: runs + ' run' + (runs === 1 ? '' : 's'), bold: true }]
+  if (needs) out.push(DOT, { t: needs + (needs === 1 ? ' needs you' : ' need you'), color: 'warning', bold: true })
+  for (const p of ['waiting', 'running'] as const) { const n = count(p); if (n) out.push(DOT, { t: n + ' ' + p, dim: true }) }
+  return out
+}
+
 /** By run: by what an agent's run needs from you, in RUN_ORDER, then the agents with no run; empty groups left out */
 export function byRun(m: FleetModel): FleetGroup[] {
   return groupsBy(m.agents, [
@@ -357,7 +376,11 @@ export function memberLine(a: FleetMember, now: number): Line {
   if (a.branch) out.push(DOT, { t: a.branch, dim: true })
   if (a.context != null) out.push(DOT, { t: `ctx ${a.context}%`, ...(a.context >= CONTEXT_FULL ? { color: 'warning' } : { dim: true }) })
   if (a.edited || a.read) out.push(DOT, { t: `${a.edited} edited, ${a.read} read`, dim: true })
-  if (a.run && a.run.total > 0) out.push(DOT, { t: `${a.run.done}/${a.run.total}${a.run.step ? ' ' + a.run.step : ''}`, dim: true })
+  // Its run, in the run's one line, and what a parked run asks
+  if (a.auto) {
+    out.push(DOT, ...runLine(a.auto, now))
+    if (a.auto.run?.phase === 'parked' && a.auto.run.block) out.push(DOT, { t: 'asks: ' + a.auto.run.block.why, color: 'warning' })
+  } else if (a.run && a.run.total > 0) out.push(DOT, { t: `${a.run.done}/${a.run.total}${a.run.step ? ' ' + a.run.step : ''}`, dim: true })
   if (a.board?.task) out.push(DOT, { t: `${a.board.task.id} ${a.board.task.title}`, dim: true })
   if (a.waitsOn.length) out.push(DOT, { t: `waits on ${a.waitsOn.join(', ')}`, color: 'warning' })
   if (a.stale) out.push(DOT, { t: 'stale', dim: true })
@@ -443,7 +466,8 @@ export function fleetScreen(m: FleetModel, o: { tab: FleetTab; cols: number; row
       }),
     ]
   })
-  const head: Line[] = [...top.lines, [], recommendLine(m), ...forYouLines(m.forYou, o.cols)]
+  const counted = runCountLine(m)
+  const head: Line[] = [...top.lines, ...(counted ? [counted] : []), [], recommendLine(m), ...forYouLines(m.forYou, o.cols)]
   const room = Math.max(3, o.rows - head.length)
   const n = body.length
   const f = shown ? body.findIndex(e => e.pane != null && keys[focus] === `agent:${e.pane}`) : -1
