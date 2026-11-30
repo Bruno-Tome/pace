@@ -16,6 +16,10 @@ export type Step = {
   agent?: { where: 'subagent' | 'fleet'; use: string | null }
   /** The check of the plan, by id, that says a step for the fleet is done: run in the worktree of the task it went as (a step that is not the fleet's has none) */
   verify?: string
+  /** For the views: a step for the user (`owner: "user"`), the agent a step goes to in words, and the commit it was ticked at; left out where the plan says none */
+  owner?: 'user'
+  by?: string
+  commit?: string
 }
 
 /** A sub-step of a step of a plan file, with where the run file has it: a step is done only when all of its sub-steps are; left out of a step that has none */

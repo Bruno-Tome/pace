@@ -44,8 +44,9 @@ describe('the steps of a plan file that go to the fleet', () => {
   test('carry their id and the agent, a step for the fleet only: the others are as they were', () => {
     const fleet = { ...plan, steps: plan.steps.map((s, i) => (i === 1 ? { ...s, agent: { where: 'fleet', use: 'impl', type: null, model: null, effort: null, host: null } } : i === 2 ? { ...s, agent: { where: 'subagent', use: null, type: 'Explore', model: null, effort: null, host: null } } : s)) } as typeof plan
     const steps = stepsOfPlan(fleet, null)
-    expect(steps[1]).toEqual({ text: 'Add the test.', state: 'next', section: 'A. First group', id: 'add-the-test', agent: { where: 'fleet', use: 'impl' } })
+    expect(steps[1]).toEqual({ text: 'Add the test.', state: 'next', section: 'A. First group', id: 'add-the-test', agent: { where: 'fleet', use: 'impl' }, by: 'fleet impl' })
     expect('agent' in steps[2]!).toBe(false)
+    expect(steps[2]!.by).toBe('subagent Explore')
     expect(steps[0]).toEqual({ text: 'Write the ADR.', state: 'next', section: 'A. First group' })
   })
 
@@ -53,7 +54,7 @@ describe('the steps of a plan file that go to the fleet', () => {
     const agent = { where: 'fleet', use: 'impl', type: null, model: null, effort: null, host: null }
     const checked = { ...plan, steps: plan.steps.map((s, i) => (i === 1 ? { ...s, agent, verify: 'tests' } : i === 2 ? { ...s, agent } : s)) } as typeof plan
     const steps = stepsOfPlan(checked, null)
-    expect(steps[1]).toEqual({ text: 'Add the test.', state: 'next', section: 'A. First group', id: 'add-the-test', agent: { where: 'fleet', use: 'impl' }, verify: 'tests' })
+    expect(steps[1]).toEqual({ text: 'Add the test.', state: 'next', section: 'A. First group', id: 'add-the-test', agent: { where: 'fleet', use: 'impl' }, verify: 'tests', by: 'fleet impl' })
     expect('verify' in steps[2]!).toBe(false)
   })
 })

@@ -3,6 +3,7 @@
 // under it do not move. Pure; times in ms.
 
 import type { PaceAuto, PaceRun } from '../../types'
+import type { Step } from '../plan.ts'
 import { clockAt, describeItem, spanText } from '../format.ts'
 import { gearText } from '../pacing/gearing.ts'
 import { PLAN_FILE } from '../paths.ts'
@@ -176,4 +177,33 @@ export function configBlock(a: PaceAuto, cols: number): Line[] {
     if (p.overrides?.length) lines.push([label('started'), { t: p.overrides.join(' · ') }])
   } else lines.push([label('policy'), { t: 'the defaults: the plan says nothing of its own', dim: true }])
   return [...lines.map(l => fit(l, cols)), []]
+}
+
+/** The most step rows the step list draws: past it the steps done long ago, and the ones far ahead, fold into a line each */
+const STEP_ROWS = 14
+
+/** The step list (the window's key e): each step with its number, its state, its owner or agent, and the commit it was ticked at; the step under way kept in view */
+export function stepsBlock(f: { plan?: { name: string; steps: readonly Step[] }; auto?: PaceAuto | null }, cols: number): Line[] {
+  const steps = f.plan?.steps ?? []
+  const head: Line = [{ t: 'steps', bold: true }, { t: '       ' + (f.plan?.name ?? 'no plan') + ' · ' + steps.filter(s => s.state === 'done').length + '/' + steps.length + ' done', dim: true }]
+  if (!steps.length) return [head, [{ t: '  no steps yet', dim: true }], []]
+  const fleet = f.auto?.run?.fleet
+  const now = Math.max(0, steps.findIndex(s => s.state !== 'done'))
+  const from = steps.length <= STEP_ROWS ? 0 : Math.max(0, Math.min(now - 3, steps.length - STEP_ROWS))
+  const to = Math.min(steps.length, from + STEP_ROWS)
+  const numW = String(steps.length).length
+  const textW = Math.max(16, Math.min(48, cols - 40))
+  const row = (s: Step, i: number): Line => {
+    const atFleet = fleet && (fleet.id === s.id || fleet.step === s.text)
+    const state = s.state === 'done' ? null : atFleet ? (fleet.verifying ? 'verifying' : 'waiting on ' + fleet.use) : s.state === 'now' || i === now ? 'under way' : null
+    const glyph: Seg = s.state === 'done' ? { t: '✓', color: 'success' } : state === 'under way' ? { t: '▶', color: 'success' } : state ? { t: '◌', color: 'suggestion' } : { t: '○', dim: true }
+    const who = s.owner === 'user' ? 'you' : s.by ?? ''
+    const text = [...s.text].length > textW ? [...s.text].slice(0, textW - 1).join('') + '…' : s.text
+    return fit([{ t: '  ' }, glyph, { t: ' ' + String(i + 1).padStart(numW) + '  ' }, { t: text.padEnd(textW), bold: state === 'under way' }, { t: '  ' + who.padEnd(20), dim: !who }, ...(state ? [{ t: '  ' + state, color: state === 'under way' ? 'success' : 'suggestion' }] : []), ...(s.commit ? [{ t: '  ' + s.commit, dim: true }] : [])], cols)
+  }
+  const lines: Line[] = [head]
+  if (from > 0) lines.push([{ t: '  … ' + from + ' done', dim: true }])
+  for (let i = from; i < to; i++) lines.push(row(steps[i]!, i))
+  if (to < steps.length) lines.push([{ t: '  … ' + (steps.length - to) + ' more', dim: true }])
+  return [...lines, []]
 }

@@ -35,6 +35,10 @@ const finished = (run: RunFile | null, id: string): boolean => {
   return state === 'done' || state === 'skipped'
 }
 
+/** A step's agent in words: a subagent (its type, on its model) or a fleet template (on its host) */
+const agentWords = (a: NonNullable<Plan['steps'][number]['agent']>): string =>
+  a.where === 'fleet' ? 'fleet ' + (a.use ?? '') + (a.host ? ' (' + a.host + ')' : '') : 'subagent' + (a.type ? ' ' + a.type : '') + (a.model ? ' on ' + a.model : '')
+
 /** The steps a run is given from a plan file and its run file (none yet: nothing done): a title for the text, done or skipped as done, the group a step is in, and whether it is parallel */
 export function stepsOfPlan(plan: Plan, run: RunFile | null): Step[] {
   return plan.steps.map(s => ({
@@ -42,6 +46,10 @@ export function stepsOfPlan(plan: Plan, run: RunFile | null): Step[] {
     // A step for the fleet says which it is and the template it is started as; no other step has the keys
     // and the check of the plan that says it is done, when the plan names one
     ...(s.agent?.where === 'fleet' && s.agent.use !== null ? { id: s.id, agent: { where: 'fleet' as const, use: s.agent.use }, ...(s.verify ? { verify: s.verify } : {}) } : {}),
+    // For the views: whose step it is, the agent it goes to in words, the commit it was ticked at
+    ...(s.owner === 'user' ? { owner: 'user' as const } : {}),
+    ...(s.agent ? { by: agentWords(s.agent) } : {}),
+    ...(run?.steps[s.id]?.done?.commit ? { commit: run.steps[s.id]!.done!.commit! } : {}),
     // A step with sub-steps has them as the run file has them; one with none has no key
     ...(s.substeps.length ? { substeps: s.substeps.map(x => ({ id: x.id, title: x.title, state: finished(run, s.id) || run?.steps[s.id]?.substeps[x.id] === 'done' ? ('done' as const) : ('next' as const) })) } : {}),
   }))
