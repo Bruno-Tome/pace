@@ -372,8 +372,12 @@ describe('a plan file in ACP, past its first read', () => {
   })
 
   test('a plan file the model rewrote in pace\'s own turn is put back byte for byte, kept in plan.json.rejected, and the review it owes names it', async () => {
-    const r = await planRun(0, (dir, text) => ({ FAKE_EDIT: JSON.stringify({ path: join(dir, '.pace/plan.json'), text: text.replace('Draw the band.', 'Draw the band twice.'), on: '' }), FAKE_ANSWER: 'Done.\nPACE: NEXT' }))
+    const r = await planRun(0, (dir, text) => ({ FAKE_EDIT: JSON.stringify({ path: join(dir, '.pace/plan.json'), text: text.replace('Draw the band.', 'Draw the band twice.'), on: '' }), FAKE_HOLD: join(dir, 'release'), FAKE_ANSWER: 'Done.' }))
     try {
+      // The turn is held with the plan rewritten: the agent ticks a step, which is the turn's progress, and the turn ends
+      await r.until(() => agentLog(r.dir).includes('Work through the plan'), 150)
+      expect(await r.call('pace_step_done', { step: 1, evidence: 'did it' })).toContain('Ticked step 1')
+      writeFileSync(join(r.dir, 'release'), 'x')
       await r.until(() => exists(r.dir, '.pace/plan.json.rejected'), 150)
       expect(readFileSync(join(r.dir, '.pace/plan.json'), 'utf8')).toBe(r.text)
       expect(readFileSync(join(r.dir, '.pace/plan.json.rejected'), 'utf8')).toBe(r.text.replace('Draw the band.', 'Draw the band twice.'))

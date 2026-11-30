@@ -319,7 +319,8 @@ describe('a run in Codex, on the machine', () => {
     const dir = work()
     const home = homeWith()
     run(home, promptAt(dir, '/pace auto .pace/plan.json'))
-    const r = out(run(home, stopAt(dir, 'Ticked step 1.\nPACE: NEXT')))
+    mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did it' })
+    const r = out(run(home, stopAt(dir, 'Ticked step 1.')))
     expect(r).toEqual({ decision: 'block', reason: 'Continue with the next unfinished step of .pace/plan.json. The plan\'s git policy: commit after each step, never push.' })
     expect(feedIn(home).snapshot.auto).toMatchObject({ plan: '.pace/plan.json', turns: 2 })
   })
@@ -370,8 +371,20 @@ describe('a run in Codex, on the machine', () => {
     const dir = work()
     const home = homeWith()
     run(home, promptAt(dir, '/pace auto .pace/plan.json'))
-    expect(out(run(home, stopAt(dir, 'PACE: DONE'))).systemMessage).toContain('.pace/plan.json')
+    mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did one' })
+    mcpCall(home, 'pace_step_done', { step: 2, evidence: 'did two' })
+    expect(out(run(home, stopAt(dir, 'Both done.'))).systemMessage).toContain('.pace/plan.json')
     expect(feedIn(home).snapshot.auto ?? null).toBeNull()
+  })
+
+  test('an answer that ends PACE: DONE does not end the run: no marker is read, and with no pace tool call the Stop is nudged', () => {
+    const dir = work()
+    const home = homeWith()
+    run(home, promptAt(dir, '/pace auto .pace/plan.json'))
+    const r = out(run(home, stopAt(dir, 'All finished.\nPACE: DONE')))
+    expect(r.decision).toBe('block')
+    expect(r.reason).toContain('Say what you did with a pace tool')
+    expect(feedIn(home).snapshot.auto).toMatchObject({ plan: '.pace/plan.json' })
   })
 
   test('a quota gassed out for longer than the hook may wait holds the run until /pace auto resume', () => {
@@ -383,7 +396,8 @@ describe('a run in Codex, on the machine', () => {
     const feed = JSON.parse(readFileSync(path, 'utf8'))
     feed.snapshot.samples = [{ at: Date.now() - 60_000, quotas: { five_hour: { percent: 100, resetsAt: Date.now() + 2 * 3600_000 } } }]
     writeFileSync(path, JSON.stringify(feed))
-    const r = out(run(home, stopAt(dir, 'PACE: NEXT')))
+    mcpCall(home, 'pace_step_done', { step: 1, evidence: 'did it' })
+    const r = out(run(home, stopAt(dir, 'Done with one.')))
     expect(r.decision).toBeUndefined()
     expect(r.systemMessage).toContain('/pace auto resume')
   })

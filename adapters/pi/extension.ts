@@ -14,7 +14,7 @@ import { join } from 'node:path'
 
 import type { PaceAuto } from '../../types'
 import { showInSplit } from '../tmux.ts'
-import { PLAN_FILE, planState, type PlanState, HOST_PREFS, warmStep, liveOf, drive, idle, markerEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner, ownsFeed, actionOf, alertsOf, runsOut, USAGE, learn, type Capacities, FEED_STALE, feedFile, fleetOf, harnessIdOf, snapshotFor, type PaceFeed, type PaceProvider, eventsOf, type Tokens, snapshotOf, bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line, roomOf, paneOfEnv, hostKeyOf, emailOfJwt, soleAccount } from '../../core/api.ts'
+import { PLAN_FILE, planState, type PlanState, HOST_PREFS, warmStep, liveOf, drive, idle, turnEndEvents, callOf, boardCallOf, BOARD_TOOLS, isBoardTool, NO_RUN, TOOLS, runner, runOfAuto, autoOfRun, roomRunOf, protocol, ultraProtocol, upkeep, type Host, type HostPrefs, type PaceAction, type Runner, ownsFeed, actionOf, alertsOf, runsOut, USAGE, learn, type Capacities, FEED_STALE, feedFile, fleetOf, harnessIdOf, snapshotFor, type PaceFeed, type PaceProvider, eventsOf, type Tokens, snapshotOf, bandLines, fleetLines, lineText, paneLayout, paneLines, planLines, toAnsi, type Line, roomOf, paneOfEnv, hostKeyOf, emailOfJwt, soleAccount } from '../../core/api.ts'
 import { answerBoardSpawn, assignBoard, boardReading, closeBoard, callBoard, tellBoard, type Session } from '../board-port.ts'
 import { nodeReapPort } from '../reap.ts'
 import { startBoardWake } from '../board-wake.ts'
@@ -285,8 +285,7 @@ export default function pace(pi: Pi): void {
     handler: (args, ctx) => command(args ?? '', ctx),
   })
 
-  /** The last reply's text and whether it was interrupted: how auto mode's run ended */
-  let answer = ''
+  /** Whether the last reply was interrupted: how auto mode's run ended */
   let aborted = false
   let holdTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -380,8 +379,8 @@ export default function pace(pi: Pi): void {
 
   /** The refusal of the run file said last, so it is said once */
   let refusedSaid: string | null = null
-  /** The run's turn ended: the agent's tool calls are in already; a turn that made none reads as its last `PACE:` line, the fallback */
-  async function turnEnded(ctx: Ctx, said: string, interrupted: boolean): Promise<void> {
+  /** The run's turn ended: the agent's tool calls are in already, and they are what the turn did */
+  async function turnEnded(ctx: Ctx, interrupted: boolean): Promise<void> {
     const auto = prev?.snapshot.auto
     if (!auto || !rn) return
     const r = rn
@@ -393,7 +392,7 @@ export default function pace(pi: Pi): void {
     const plan = await planState(planIO(ctx.cwd), r.state().plan)
     if (plan.refused && plan.refused !== refusedSaid) ctx.ui.notify(`pace: ${plan.refused}`, 'info')
     refusedSaid = plan.refused
-    for (const e of markerEvents(said, { at: now, steps: plan.steps, mode: r.state().mode, why: interrupted ? 'interrupt' : 'answer', revision: plan.revision, ticks: plan.ticks, ...(edited ? { edited } : {}) })) await r.dispatch(e)
+    for (const e of turnEndEvents({ at: now, steps: plan.steps, mode: r.state().mode, why: interrupted ? 'interrupt' : 'answer', revision: plan.revision, ticks: plan.ticks, ...(edited ? { edited } : {}) })) await r.dispatch(e)
     applyGear(ctx)
   }
 
@@ -501,7 +500,6 @@ export default function pace(pi: Pi): void {
   pi.on('message_end', (e, ctx) => {
     const m = e?.message
     if (m?.role !== 'assistant') return
-    answer = Array.isArray(m.content) ? m.content.filter((c: any) => c?.type === 'text').map((c: any) => String(c.text)).join('\n') : ''
     aborted = m.stopReason === 'aborted'
     const usd = Number(m.usage?.cost?.total)
     const n = (x: unknown) => (Number.isFinite(Number(x)) ? Number(x) : 0)
@@ -531,7 +529,7 @@ export default function pace(pi: Pi): void {
     void wake?.check()
     try {
       // swallowed: the turn-end bookkeeping is redone at the next turn
-      if (prev?.snapshot.auto) void turnEnded(ctx, answer, aborted).catch(() => {})
+      if (prev?.snapshot.auto) void turnEnded(ctx, aborted).catch(() => {})
       else upkeepAfter(ctx)
     } catch { /* upkeep after a turn is best effort and must not break the event */ }
   })

@@ -97,7 +97,7 @@ core/pacing/cache.ts       the prompt cache's timer and the next prompt's cost
 core/run/auto.ts        auto mode's prompts, protocol and questions (the decisions are core/run.ts's)
 core/pacing/onpace.ts      on pace mode and warm mode: what to do about a heavy or cold context and a rate that runs a quota out
 core/view/status.ts      what /pace status says about a run, in one line
-core/run/markers.ts     the deprecated `PACE:` markers of a turn's answer, read as the events the tools would have made
+core/run/turnend.ts     a turn's end as the run's event: what the turn did is in the tools' calls, the answer's text says nothing to pace
 core/run/           core/run.ts split by concern, which re-exports it: base.ts (constants, the idle run), goal.ts (the Checks), moves.ts (what a run does between events), toolrows.ts and eventrows.ts (the two transition tables), persist.ts (a run as the host keeps it); and route.ts (how a /pace command is routed on a host), hostkit.ts (what a host calls to draw a view and keep a cache warm), runner.ts (the run on a host: its port and its runner), which core/api.ts held before
 core/format.ts      durations, dollars, token counts and clock times in words, once
 core/run/hostport.ts    the Host port: what an adapter supplies (prompt, tick, probe, runCheck, toast, readUsage, guardPlan), each optional, and the features a missing one turns off (ADR 0032)

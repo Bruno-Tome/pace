@@ -50,7 +50,7 @@ describe('the prompts ultra pace sends', () => {
     expect(p).toContain('The checks at the end: goal passed; lint failed.')
   })
 
-  test('verifying asks for the PACE: GOAL line', () => {
+  test('verifying asks for pace_goal', () => {
     expect(verifyPrompt(PLAN)).toContain('pace_goal')
   })
 })
@@ -86,10 +86,11 @@ describe('ultra pace\'s instructions', () => {
     expect(ultraProtocol()).toBe(ultraProtocol())
   })
 
-  test('they name the handoff file and every tool, the PACE lines as the fallback', () => {
+  test('they name the handoff file and every tool, and no PACE: line', () => {
     const p = ultraProtocol()
     expect(p).toContain(HANDOFF_FILE)
-    for (const l of ['pace_step_done', 'pace_wait', 'pace_replan', 'pace_goal', 'pace_block', 'PACE: GOAL', 'PACE: REPLAN']) expect(p).toContain(l)
+    for (const l of ['pace_step_done', 'pace_wait', 'pace_replan', 'pace_goal', 'pace_block']) expect(p).toContain(l)
+    expect(p).not.toContain('PACE:')
   })
 
   test('the work prompt names the reviewers a goal asks for, and says they are not counted against the gear', () => {
@@ -126,7 +127,8 @@ describe('the protocol is the tools', () => {
       expect(text).toMatch(/never .*sleep|sleep.*never/i)
       expect(text).toMatch(/polling loop|poll/i)
       expect(text).toMatch(/several pace calls|more than one pace call|one script/i)
-      expect(text).toMatch(/markers? .*(deprecated|fallback)|fallback/i)
+      // The tools are the one way: no PACE: line is a fallback for them
+      expect(text).not.toContain('PACE:')
     })
   }
   test("ultra pace's instructions add replan, goal, room and the reviewers", () => {

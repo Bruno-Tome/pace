@@ -101,7 +101,7 @@ export function step(state: Run, e: RunEvent, room: Room): { state: Run; effects
   return { state: next, effects: changed ? [{ kind: 'store' }, ...fx] : fx }
 }
 
-export { markerEvents } from './run/markers.ts'
+export { turnEndEvents } from './run/turnend.ts'
 export * from './run/base.ts'
 export * from './run/goal.ts'
 export * from './run/moves.ts'

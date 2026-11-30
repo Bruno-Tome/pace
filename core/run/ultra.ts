@@ -74,6 +74,5 @@ export function ultraProtocol(): string {
     '- A check runs at most its `timeoutMinutes` in the plan file (ten when it names none, sixty at most) and is stopped after: time the Check once, and when it needs more, tell the user with `pace_block`.',
     '- When you tick the last step, pace runs the goal\'s Check in the background by itself and wakes you with a pass, or with the failure\'s output and a review to do: do not claim the goal then. Call `pace_goal` only to have the Check run now, when you believe every Done when line holds before that. Do not run the Check yourself.',
     '- Before calling `pace_block`, or once pace says the goal is reached, write a closing report for the user, who was away: **What got done**; **Why it stopped**; **What needs you** (each thing only the user can do, with its reason and urgency, or "Nothing"); **How to do it**; **The plan now**.',
-    "- The `PACE:` last lines (`NEXT`, `WAITING <what>`, `DONE`, `BLOCKED <reason>`) are a deprecated fallback that still works when you cannot call a tool; with a tool call, do not add one. `PACE: GOAL` claims the goal and `PACE: REPLAN <why>` asks for a review; `PACE: NEXT` goes on.",
   ].join('\n')
 }

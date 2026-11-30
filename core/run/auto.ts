@@ -24,24 +24,6 @@ export const STALL_LIMIT = 2
 const STALL_WAIT = 5 * MIN
 const STALL_WAIT_MAX = 30 * MIN
 
-/** `goal` and `replan` are ultra pace's: the goal claimed, a review asked for; auto mode reads them as `next` */
-export type Marker = { kind: 'next' | 'done' | 'blocked' | 'waiting' | 'goal' | 'replan'; reason?: string }
-
-/**
- * How the turn says it ended: its last `PACE:` line. With none, a turn that ends on a question is waiting on the
- * user, who is away: blocked, the question its reason. Any other is `next`.
- */
-export function markerOf(answer: string): Marker {
-  const lines = [...answer.matchAll(/^PACE: (NEXT|DONE|BLOCKED|WAITING|GOAL|REPLAN)\b[ \t]*(.*)$/gm)]
-  const m = lines[lines.length - 1]
-  if (!m) {
-    const last = answer.trim().split('\n').pop()!.trim()
-    return last.endsWith('?') ? { kind: 'blocked', reason: `Claude is waiting on you: ${last}` } : { kind: 'next' }
-  }
-  const kind = m[1]!.toLowerCase() as Marker['kind']
-  return (kind === 'blocked' || kind === 'waiting' || kind === 'replan') && m[2] ? { kind, reason: m[2].trim() } : { kind }
-}
-
 /** How long to wait after `stalls` turns in a row without progress: 5 minutes, doubling, at most half an hour */
 export const stallWait = (stalls: number) => Math.min(STALL_WAIT_MAX, STALL_WAIT * 2 ** (stalls - STALL_LIMIT))
 
@@ -97,7 +79,6 @@ export function protocol(): string {
     `- Before ending each turn, update ${HANDOFF_FILE}: what is done, what is next, and the facts a fresh session needs (files, commands, decisions). pace may clear the context and resume from it.`,
     '- Use subagents for work that does not need the main thread: searches, reading many files, mechanical edits, test runs. Give them a lighter model (haiku for search and reads, sonnet for routine edits) and keep the main thread for decisions.',
     '- When the plan is finished, or before calling `pace_block` and stopping, write a closing report for the user, who was away, under these headings: **What got done** (each step finished this run, one line each); **Why it stopped** (the plan is finished, or what blocks it); **What needs you** (each thing only the user can do, with its reason and its urgency: blocking, soon or whenever, most urgent first; "Nothing" when there is none); **How to do it** (the exact steps or commands for each); **The plan now** (the plan file\'s checklist as it stands after this run, ticked and unticked).',
-    "- The `PACE:` last lines (`NEXT`, `WAITING <what>`, `DONE`, `BLOCKED <reason>`) are a deprecated fallback that still works when you cannot call a tool; with a tool call, do not add one. `PACE: DONE` ends the run once the closing report is written; before `PACE: DONE` or `PACE: BLOCKED`, write that report.",
   ].join('\n')
 }
 

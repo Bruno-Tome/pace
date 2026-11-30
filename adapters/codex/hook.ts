@@ -20,7 +20,7 @@ import { join } from 'node:path'
 
 import type { PaceAuto } from '../../types'
 import { boardtools, ownsFeed, actionOf, paceArgsOf, alertsOf, feedFile, harnessIdOf, type PaceFeed, eventsOf, snapshotOf, hookModeOf, emailOfJwt, commandLine, paneOfEnv, hostKeyOf } from '../../core/api.ts'
-import { guardPlanText, planState, runFileOf, keepRun, drive, idle, markerEvents, plainText, plansFor, viewLines, liveOf, autoOfRun, protocol, type Host, type PaceAction, type PaceView, type Run, type RunEvent } from '../../core/api.ts'
+import { guardPlanText, planState, runFileOf, keepRun, drive, idle, turnEndEvents, plainText, plansFor, viewLines, liveOf, autoOfRun, protocol, type Host, type PaceAction, type PaceView, type Run, type RunEvent } from '../../core/api.ts'
 import { accountFor } from '../account.ts'
 import { appendLog, pruneLog, sessionFeeds, writeFeed } from '../log.ts'
 import { diskFiles } from '../mcp/disk.ts'
@@ -353,7 +353,7 @@ async function atStop(home: string, input: HookInput, feed: PaceFeed): Promise<O
   await s.tools()
   const edited = await s.end()
   const plan = await s.plan()
-  await s.dispatch(markerEvents(input.answer ?? '', { at: Date.now(), steps: plan.steps, mode: s.run.mode, why: 'answer', revision: plan.revision, ticks: plan.ticks, ...(edited ? { edited } : {}) }))
+  await s.dispatch(turnEndEvents({ at: Date.now(), steps: plan.steps, mode: s.run.mode, why: 'answer', revision: plan.revision, ticks: plan.ticks, ...(edited ? { edited } : {}) }))
   for (;;) {
     const now = Date.now()
     if (s.prompts.length || !live(s.run)) break

@@ -50,6 +50,16 @@ async function slowBridge(dir: string, events: (object | (() => unknown))[]): Pr
   await exited
   clearTimeout(killer)
 }
+/** The agent's call on pace's MCP server, as the bridge's tools are called: the reply's text */
+const mcpTool = (dir: string, name: string, args: object): string => {
+  const line = JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } }) + '\n'
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, 'pace-mcp.ts')], { input: line, encoding: 'utf8', env: { PATH: process.env.PATH ?? '', HOME: dir, PACE_MCP_DIR: join(dir, '.local/state/pace/mcp'), PACE_MCP_KEY: 'hermes' } })
+  return JSON.parse(r.stdout.trim().split('\n').at(-1)!).result.content[0].text
+}
+/** The agent ticks step 1 (tried until the run is up) */
+const tickOne = async (dir: string) => { for (let t = 0; t < 100; t++) { if (mcpTool(dir, 'pace_step_done', { step: 1, evidence: 'did it' }).includes('Ticked step 1')) return; await new Promise(r => setTimeout(r, 50)) } }
+/** The agent waits on a build (tried until the run is up) */
+const waitOn = async (dir: string) => { for (let t = 0; t < 100; t++) { if (!mcpTool(dir, 'pace_wait', { items: [{ kind: 'time', max: 60 }] }).includes('no run')) return; await new Promise(r => setTimeout(r, 50)) } }
 const injected = (n: number) => (out: any[]) => out.filter(m => m.method === '_pace/inject').length >= n
 
 const NOW = Date.now()
@@ -147,7 +157,8 @@ describe('pace for Hermes', () => {
     const got = await bridge(dir, [
       { method: 'session/new', params: { session: 'h1', cwd: work(), mode: 'bot', key: 'agent:main:telegram:dm:42' } },
       usage, cmd(1, 'auto .pace/plan.json'),
-      { method: 'turn_end', params: { session: 'h1', answer: 'Step one done.\nPACE: NEXT' } },
+      () => tickOne(dir),
+      { method: 'turn_end', params: { session: 'h1', answer: 'Step one done.' } },
     ], {}, injected(2))
     const sent = got.filter(m => m.method === '_pace/inject').map(m => m.params)
     expect(sent[0]).toMatchObject({ session: 'h1', key: 'agent:main:telegram:dm:42' })
@@ -324,8 +335,8 @@ describe('a plan file in Hermes, past its first read', () => {
     const f = folder(0)
     const got = await bridge(f.dir, [
       startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json'),
-      async ({ until }) => { await until(injected(1)); writeFileSync(join(f.cwd, '.pace/plan.json'), rewritten(f)) },
-      { method: 'turn_end', params: { session: 'h1', answer: 'Done.\nPACE: NEXT' } },
+      async ({ until }) => { await until(injected(1)); await tickOne(f.dir); writeFileSync(join(f.cwd, '.pace/plan.json'), rewritten(f)) },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Done.' } },
     ], {}, injected(2))
     expect(plan(f)).toBe(f.planned)
     expect(plan(f, '.pace/plan.json.rejected')).toBe(rewritten(f))
@@ -340,13 +351,14 @@ describe('a plan file in Hermes, past its first read', () => {
       startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json'),
       async ({ until }) => { await until(injected(1)) },
       // The run's own turn ends waiting, so that nothing of pace's own is sent before the person's
-      { method: 'turn_end', params: { session: 'h1', answer: 'Waiting.\nPACE: WAITING for the build' } },
+      () => waitOn(f.dir),
+      { method: 'turn_end', params: { session: 'h1', answer: 'Waiting.' } },
       // The turn's end is carried out before the next event: they come one after another, as the agent's turns do
       () => new Promise(r => setTimeout(r, 500)),
       { method: 'session/prompt', params: { session: 'h1' } },
       () => new Promise(r => setTimeout(r, 200)),
       () => writeFileSync(join(f.cwd, '.pace/plan.json'), rewritten(f)),
-      { method: 'turn_end', params: { session: 'h1', answer: 'Waiting.\nPACE: WAITING for the build' } },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Waiting.' } },
     ], {}, undefined)
     expect(plan(f)).toBe(f.planned)
     expect(plan(f, '.pace/plan.json.rejected')).toBe(rewritten(f))
@@ -376,12 +388,13 @@ describe('a plan file in Hermes, past its first read', () => {
     await bridge(f.dir, [
       startIn(f.cwd), usage, cmd(1, 'auto .pace/plan.json'),
       async ({ until }) => { await until(injected(1)) },
-      { method: 'turn_end', params: { session: 'h1', answer: 'Waiting.\nPACE: WAITING for the build' } },
+      () => waitOn(f.dir),
+      { method: 'turn_end', params: { session: 'h1', answer: 'Waiting.' } },
       // The turn's end is carried out before the next event: they come one after another, as the agent's turns do
       () => new Promise(r => setTimeout(r, 500)),
       () => writeFileSync(join(f.cwd, '.pace/plan.json'), theirs),
       { method: 'session/prompt', params: { session: 'h1' } },
-      { method: 'turn_end', params: { session: 'h1', answer: 'Waiting.\nPACE: WAITING for the build' } },
+      { method: 'turn_end', params: { session: 'h1', answer: 'Waiting.' } },
     ], {}, undefined)
     expect(plan(f)).toBe(theirs)
     expect(rejected(f)).toBe(false)

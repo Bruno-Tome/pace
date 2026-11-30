@@ -11,7 +11,7 @@ import { homedir } from 'node:os'
 import { createInterface } from 'node:readline'
 
 import type { PaceSample } from '../types'
-import { autoOfRun, drive, idle, markerEvents, protocol, roomRunOf, runner, runOfAuto, type Run, type Runner, ownsFeed, actionOf, roomOf, paneOfEnv, emailOfJwt, soleAccount, feedFile, type PaceFeed, type PaceProvider, eventsOf, meter, type Metered, snapshotOf } from '../core/api.ts'
+import { autoOfRun, drive, idle, turnEndEvents, protocol, roomRunOf, runner, runOfAuto, type Run, type Runner, ownsFeed, actionOf, roomOf, paneOfEnv, emailOfJwt, soleAccount, feedFile, type PaceFeed, type PaceProvider, eventsOf, meter, type Metered, snapshotOf } from '../core/api.ts'
 import { accountFor, accountForIdentity } from '../adapters/account.ts'
 import { readJson } from '../adapters/fsutil.ts'
 import { cacheTtlOf, hermesHost, quotaOf, readingsOf, type HermesWindow } from '../adapters/hermes/events.ts'
@@ -228,7 +228,7 @@ async function command(id: string, args: string): Promise<string> {
 }
 
 /** A turn's end: the run's events, the tools' calls first, then the marker fallback for a turn that made none */
-async function afterTurn(id: string, answer: string): Promise<void> {
+async function afterTurn(id: string): Promise<void> {
   const s = sessionOf(id)
   const e = s.run
   if (!e || e.runner.state().phase === 'idle' || e.runner.state().phase === 'done') return
@@ -239,7 +239,7 @@ async function afterTurn(id: string, answer: string): Promise<void> {
   const r = e.runner
   if (!r.state().turn) await r.dispatch({ at: now, kind: 'turn.start', owner: 'other' })
   const read = await readSteps(planPath(s, r.state().plan))
-  for (const ev of markerEvents(answer, { at: now, steps: read.steps, mode: r.state().mode, why: 'answer', revision: read.revision, ...(read.ticks !== undefined ? { ticks: read.ticks } : {}), ...(edited ? { edited } : {}) })) await r.dispatch(ev)
+  for (const ev of turnEndEvents({ at: now, steps: read.steps, mode: r.state().mode, why: 'answer', revision: read.revision, ...(read.ticks !== undefined ? { ticks: read.ticks } : {}), ...(edited ? { edited } : {}) })) await r.dispatch(ev)
 }
 
 createInterface({ input: process.stdin }).on('line', line => {
@@ -310,7 +310,7 @@ createInterface({ input: process.stdin }).on('line', line => {
         sessionOf(id).busy = false
         // A message that came in the turn wakes the session as the turn ends, not at the next poll
         // swallowed: the turn-end bookkeeping is redone at the next turn, and the wake check below still runs
-        void afterTurn(id, String(p.answer ?? '')).catch(() => {}).then(() => { const t = runSession ?? latest; if (t) void wakes.get(t)?.check() })
+        void afterTurn(id).catch(() => {}).then(() => { const t = runSession ?? latest; if (t) void wakes.get(t)?.check() })
         break
       }
       case '_pace/command': { const reply = m.id; void command(id, String(p.args ?? '')).then(t => say({ id: reply, result: { text: t } }), e => say({ id: reply, result: { text: `pace: ${(e as Error).message}` } })); break }

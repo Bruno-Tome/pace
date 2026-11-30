@@ -1,7 +1,7 @@
 // The run host glue: auto and ultra state, the turn hooks, checks and holds
 import type { PacePolicy, PaceAuto, PaceUltra } from '../../types'
 import { type EngineInterface as Engine, read, update, atom } from 'claude-code'
-import { type HostPort, planState, HANDOFF_FILE, type RunEngine, roomRunOf, type Runner, runOfAuto, idle, runner, type RunHost, engineRunHost, autoOfRun, fanoutPrompt, type RunEvent, clearedBy, planFacts, guardPlanText, planMoved, markerEvents, upkeep, checkEnd, CHECK_TAIL_CHARS, type PolicyStart, sessionKey, prefsFrom, resolveFrom, type Room, roomOf, snapshotOf, PLAN_FILE, type Check, checkStart, confinedArgv, checkArgv } from '../../core/api.ts'
+import { type HostPort, planState, HANDOFF_FILE, type RunEngine, roomRunOf, type Runner, runOfAuto, idle, runner, type RunHost, engineRunHost, autoOfRun, fanoutPrompt, type RunEvent, clearedBy, planFacts, guardPlanText, planMoved, turnEndEvents, upkeep, checkEnd, CHECK_TAIL_CHARS, type PolicyStart, sessionKey, prefsFrom, resolveFrom, type Room, roomOf, snapshotOf, PLAN_FILE, type Check, checkStart, confinedArgv, checkArgv } from '../../core/api.ts'
 import { DEFAULT_PREFS } from './state.ts'
 import { refreshAll, setPrefs, tell } from './samples.ts'
 import { openPlan, writePlanFeed } from './planpane.ts'
@@ -367,7 +367,7 @@ export async function guardPlan($: Engine, plan: string): Promise<string | undef
   return said
 }
 
-export async function afterTurn($: Engine, answer: string, aborted: boolean, inFlight?: string): Promise<void> {
+export async function afterTurn($: Engine, aborted: boolean, inFlight?: string): Promise<void> {
   const prefs = (await read($, prefsA)) ?? DEFAULT_PREFS
   await refreshLine($)
   const auto = prefs.auto
@@ -385,7 +385,7 @@ export async function afterTurn($: Engine, answer: string, aborted: boolean, inF
     const r = await runnerOf($)
     if (!r.state().turn) await r.dispatch({ at: await $.clock.now(), kind: 'turn.start', owner: r.state().sent ? 'pace' : 'other' })
     const model = await modelOf($)
-    const events = markerEvents(answer, {
+    const events = turnEndEvents({
       at: await $.clock.now(), steps: now.steps, mode: auto.ultra ? 'ultra' : 'auto', why: aborted ? 'interrupt' : 'answer', revision: now.revision, ticks: now.ticks,
       ...(moved ? { progressed: true } : {}), ticked: turnMoved.ticked, ...(inFlight ? { running: true } : {}), ...(edited ? { edited } : {}),
     })

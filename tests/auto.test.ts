@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { PaceAuto, PaceQuota, PaceSnapshot } from '../types'
-import { answerQuestions, handoffWith, markerOf, needsHandoff, protocol, roomRunOf, withIgnore } from '../core/run/auto.ts'
+import { answerQuestions, handoffWith, needsHandoff, protocol, roomRunOf, withIgnore } from '../core/run/auto.ts'
 import { roomOf } from '../core/pacing/throttle.ts'
 import { upkeep } from '../core/pacing/onpace.ts'
 import { forModel, withoutIgnored } from '../core/pacing/quota.ts'
@@ -31,27 +31,6 @@ const AUTO = { plan: 'ROADMAP.md', turns: 3, max: 40 }
 const roomFor = (auto: PaceAuto, s: PaceSnapshot, model?: string) => roomOf(s, model, roomRunOf(auto))
 
 describe('auto mode', () => {
-  test('reads how a turn ended from its last PACE line', () => {
-    expect(markerOf('Did step 2.\nPACE: NEXT')).toEqual({ kind: 'next' })
-    expect(markerOf('All done.\nPACE: DONE')).toEqual({ kind: 'done' })
-    expect(markerOf('PACE: BLOCKED needs an API key')).toEqual({ kind: 'blocked', reason: 'needs an API key' })
-    expect(markerOf('no marker at all')).toEqual({ kind: 'next' })
-  })
-
-  test('reads ultra pace\'s markers: a turn that claims the goal, and one that asks for a review with its reason', () => {
-    expect(markerOf('Every criterion holds.\nPACE: GOAL')).toEqual({ kind: 'goal' })
-    expect(markerOf('PACE: REPLAN the parser needs splitting first')).toEqual({ kind: 'replan', reason: 'the parser needs splitting first' })
-    expect(markerOf('PACE: REPLAN')).toEqual({ kind: 'replan' })
-  })
-
-  test('reads a turn that waits on background work', () => {
-    expect(markerOf('Started the suite.\nPACE: WAITING the test run')).toEqual({ kind: 'waiting', reason: 'the test run' })
-  })
-
-
-
-
-
   test("paces only by the quotas the session's model draws on: another model's week neither holds it nor steers it", () => {
     const fable = quota({ key: 'seven_day_fable', name: 'Week · Fable', status: 'over', rate: { ...quota().rate, level: 'fast', emptyIn: null } })
     const withFable = snap({ quotas: [quota(), fable] })
@@ -125,14 +104,6 @@ describe('auto mode', () => {
 })
 
 describe('a turn left waiting on the user', () => {
-  test('a turn that ends on a question with no PACE line is blocked on you, with the question as its reason', () => {
-    expect(markerOf('I found two options.\nShould I use Postgres or SQLite?')).toEqual({ kind: 'blocked', reason: 'Claude is waiting on you: Should I use Postgres or SQLite?' })
-    // A statement with no marker still goes on, and a marker after a question wins
-    expect(markerOf('Did step 2.')).toEqual({ kind: 'next' })
-    expect(markerOf('Should I add docs? I added them.\nPACE: NEXT')).toEqual({ kind: 'next' })
-  })
-
-
   test('its instructions say to call pace_block when it hands you a task or needs your feedback', () => {
     expect(protocol()).toMatch(/hand the user a task or need their feedback[^\n]*pace_block/)
   })

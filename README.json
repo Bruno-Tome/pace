@@ -381,7 +381,7 @@
         },
         {
           "type": "paragraph",
-          "text": "**The `PACE:` last line is deprecated.** `PACE: NEXT`, `DONE`, `BLOCKED <why>`, `WAITING <what>`, `GOAL` and\n`REPLAN <why>` still work as a fallback where Claude cannot call a tool, and map onto the same events; a turn that made\na tool call needs none."
+          "text": "**The tools are the one way.** A run moves on pace's tool calls alone: a line such as `PACE: DONE` in an answer\nmeans nothing to pace, and a turn that made no tool call is nudged once to say what it did with one."
         }
       ]
     },

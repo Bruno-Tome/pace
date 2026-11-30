@@ -418,3 +418,15 @@ test('a turn that ends with nothing in flight is nudged as before', async ($, on
   await turnEnds($, 'Thought.')
   expect(w.submitted.at(-1)).toContain('Say what you did with a pace tool')
 })
+
+
+for (const answer of ['all of it\nPACE: DONE', 'stuck\nPACE: BLOCKED a key is missing', 'more\nPACE: NEXT']) {
+  test('a PACE: marker in an answer does nothing: auto mode moves on its tools alone (' + answer.split('\n')[1] + ')', async ($, on) => {
+    const w = world(on)
+    await running($, w)
+    await turnEnds($, answer)
+    // The turn made no pace call: it is nudged to say what it did with a tool, and the run goes on
+    expect(w.submitted.at(-1)).toContain('Say what you did with a pace tool')
+    expect([...w.notices, ...w.toasts].some((n: string) => /Plan done|Blocked/.test(n))).toBe(false)
+  })
+}

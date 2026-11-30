@@ -85,6 +85,6 @@ test('a run that holds for pacing still declines: the topics are the run\'s, not
   putPlan(w, { steps: ['a step'], neverAnswer: ['database'] })
   await running($, w)
   await $.session.measure({ context: { window: 1_000_000 }, rateLimits: [{ kind: 'five_hour', percentUsed: 100, resetsAt: new Date(Date.UTC(2026, 9, 17, 12, 0, 0) + 3_600_000).toISOString() }], changed: ['rateLimits'] } as any)
-  await $.turn.complete({ answer: 'PACE: NEXT', durationMs: 1000, isAborted: false, turnId: 'held', reason: 'answer' } as any)
+  await $.turn.complete({ answer: 'Working on it', durationMs: 1000, isAborted: false, turnId: 'held', reason: 'answer' } as any)
   declined(await ask($, 'Which database engine?'), 'database')
 })

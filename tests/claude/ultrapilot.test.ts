@@ -7,6 +7,11 @@ const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', is
 const pace = ($: any, args: string) => $.command.run({ command: 'pace', args } as any)
 const turnEnds = ($: any, answer: string) =>
   $.turn.complete({ answer, durationMs: 1000, isAborted: false, turnId: `t${Math.random()}`, reason: 'answer' } as any)
+const tool = ($: any, name: string, input: object = {}) => $.tool.call({ tool: `mcp__pace__${name}`, tool_use_id: 'u1', ...input } as any)
+/** The model's closing claim: pace_goal, which starts the Check */
+const claimGoal = ($: any) => tool($, 'pace_goal', { summary: 'every line holds' })
+/** The plan turn's answer: the model replans in the plan phase, which is that turn's work */
+const planned = ($: any) => tool($, 'pace_replan', { why: 'wrote the steps' })
 const usage = ($: any, percent: number, resetsAt = NOW + 2 * H) =>
   $.session.measure({ context: { window: 1_000_000 }, rateLimits: [{ kind: 'five_hour', percentUsed: percent, resetsAt: iso(resetsAt) }], changed: ['rateLimits'] } as any)
 const compose = ($: any) => $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: ['terminal'], tools: [], outputStyle: null, traits: [] } as any)
@@ -68,14 +73,15 @@ test('ultra pace\'s instructions replace auto mode\'s in the system prompt', asy
   await ultra($, w)
   const composed: any = await compose($)
   expect(composed.sections.map((s: any) => s.id)).toEqual(['intro', 'pace:ultra'])
-  expect(composed.sections[1].text).toContain('PACE: GOAL')
+  expect(composed.sections[1].text).toContain('pace_goal')
 })
 
 test('ultra pace keeps its state through a hold', async ($, on) => {
   const w = world(on)
   await ultra($, w)
   await usage($, 100, NOW + H)
-  await turnEnds($, 'Planned.\nPACE: NEXT')
+  await planned($)
+  await turnEnds($, 'Planned.')
   expect(runOf(w).heldUntil).toBeGreaterThan(NOW)
   expect(runOf(w).ultra).toMatchObject({ goal: GOAL })
 })
@@ -98,7 +104,8 @@ test('/pace ultra off stops it; /pace ultra resume picks it back up toward the g
 test('after the plan turn, ultra pace prompts the work toward the goal, with what the gear allows', async ($, on) => {
   const w = world(on)
   await ultra($, w)
-  await turnEnds($, 'Wrote the steps.\nPACE: NEXT')
+  await planned($)
+  await turnEnds($, 'Wrote the steps.')
   expect(w.submitted[1]).toContain('Work toward the goal in .pace/plan.json')
   expect(w.submitted[1]).toMatch(/Pace allows \d subagents? on/)
   expect(runOf(w).ultra.phase).toBe('work')
@@ -107,7 +114,8 @@ test('after the plan turn, ultra pace prompts the work toward the goal, with wha
 test('a claimed goal runs the check captured at the start; a pass stops the run and asks for the closing report', async ($, on) => {
   const w = world(on)
   await ultra($, w, undefined, ALL)
-  await turnEnds($, 'Every line holds.\nPACE: GOAL')
+  await claimGoal($)
+  await turnEnds($, 'Every line holds.')
   await w.clock.advance(1)
   expect(w.runs.some(r => r[0] === 'sh' && r.at(-1) === 'claude plugin test .')).toBe(true)
   expect(runOf(w)).toBeNull()
@@ -119,7 +127,8 @@ test('a failed check is followed by a review carrying its output', async ($, on)
   const w = world(on)
   await ultra($, w)
   Object.assign(w.shell, { exitCode: 1, stdout: '(fail) the cache key\n1 fail\n' })
-  await turnEnds($, 'Done, I think.\nPACE: GOAL')
+  await claimGoal($)
+  await turnEnds($, 'Done, I think.')
   expect(runOf(w).ultra).toMatchObject({ phase: 'review', checkFails: 1 })
   expect(w.submitted.at(-1)).toContain('(fail) the cache key')
 })
@@ -146,10 +155,10 @@ test('with room to push and a step just done, the parallel steps go to subagents
   await start($)
   // 10% used with 40% of the window gone: under pace
   await usage($, 10, NOW + 3 * H)
-  await turnEnds($, 'Looked around.\nPACE: NEXT')
+  await turnEnds($, 'Looked around.')
   const before = w.submitted.length
   putPlan(w, FAN, ['pin-node'])
-  await turnEnds($, 'Pinned Node.\nPACE: NEXT')
+  await turnEnds($, 'Pinned Node.')
   expect(w.spawns.map(s => s.model)).toEqual(['sonnet', 'sonnet'])
   expect(w.spawns[0]!.prompt).toContain('Bump plugin.json')
   expect(w.spawns[1]!.prompt).toContain('.pace/fanout/2.md')
@@ -298,7 +307,7 @@ test('/pace ultra resume on a run waiting on its fan-out goes on to integrate wh
 const MIN = 60_000
 
 /** The goal claimed while the check is still to run: the turn's end is not awaited, so the clock can move under the check */
-const claiming = ($: any) => turnEnds($, 'Every line holds.\nPACE: GOAL')
+const claiming = async ($: any) => { await claimGoal($); await turnEnds($, 'Claimed.') }
 
 test('a check that takes 12 minutes passes under a limit of 20: the engine\'s ten are not its limit', async ($, on) => {
   const w = world(on)
@@ -367,7 +376,8 @@ test('a check that could not start says why, not that it was slow', async ($, on
   const w = world(on)
   w.shell.cannotStart = 'spawn sh ENOENT'
   await ultra($, w)
-  await turnEnds($, 'Every line holds.\nPACE: GOAL')
+  await claimGoal($)
+  await turnEnds($, 'Every line holds.')
   expect(runOf(w).ultra).toMatchObject({ phase: 'review', checkFails: 1 })
   expect(w.submitted.at(-1)).toContain('could not start')
   expect(w.submitted.at(-1)).toContain('ENOENT')
@@ -465,7 +475,8 @@ test('ultra pace captures the goal\'s reviewers at the start, and its work promp
   await w.clock.advance(1)
   expect(runOf(w).ultra.reviewers).toEqual(REVIEWERS)
   expect(runOf(w).ultra.goal).not.toContain('Reviewers')
-  await turnEnds($, 'Wrote the steps.\nPACE: NEXT')
+  await planned($)
+  await turnEnds($, 'Wrote the steps.')
   expect(w.submitted.at(-1)).toContain('Work toward the goal in .pace/plan.json')
   expect(w.submitted.at(-1)).toContain('code-reviewer')
   expect(w.submitted.at(-1)).toContain('security-review')

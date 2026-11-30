@@ -15,9 +15,9 @@ describe('ultra pace\'s prompts', () => {
     expect(text).toMatch(/do not tick/i)
   })
 
-  test('its instructions are fixed text, so the system prompt stays cached, and name every marker', () => {
+  test('its instructions are fixed text, so the system prompt stays cached, and name every tool', () => {
     expect(ultraProtocol()).toBe(ultraProtocol())
-    for (const m of ['pace_step_done', 'pace_wait', 'pace_goal', 'pace_replan', 'pace_block', 'PACE: GOAL', 'parallel', '.pace/handoff.md']) {
+    for (const m of ['pace_step_done', 'pace_wait', 'pace_goal', 'pace_replan', 'pace_block', 'parallel', '.pace/handoff.md']) {
       expect(ultraProtocol()).toContain(m)
     }
   })

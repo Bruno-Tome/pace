@@ -13,7 +13,7 @@ import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 import type { PaceSample } from '../types'
-import { DEFAULT_HOST, providerOfCommand, autoOfRun, drive, idle, markerEvents, runOfAuto, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner, needsCsrfToken, agentNameOf, actionOf, roomOf, paneOfEnv, feedFile, HOSTS, PROVIDERS, type PaceFeed, type PaceHost, type PaceProvider, eventsOf, meter, type Metered, snapshotOf } from '../core/api.ts'
+import { DEFAULT_HOST, providerOfCommand, autoOfRun, drive, idle, turnEndEvents, runOfAuto, roomRunOf, runner, ultraProtocol, protocol, type Host, type PaceAction, type Run, type Runner, needsCsrfToken, agentNameOf, actionOf, roomOf, paneOfEnv, feedFile, HOSTS, PROVIDERS, type PaceFeed, type PaceHost, type PaceProvider, eventsOf, meter, type Metered, snapshotOf } from '../core/api.ts'
 import { accountFor } from '../adapters/account.ts'
 import { answerPrompt, fromAgent, fromClient, PROXY_START, sendPrompt, setOption, type McpServer, type Rpc } from '../adapters/acp/proxy.ts'
 import { diskFiles as files } from '../adapters/mcp/disk.ts'
@@ -267,8 +267,8 @@ async function paceCommand(session: string, args: string): Promise<string> {
   }
 }
 
-/** A turn's end: the run's events, the tools' calls first, then the marker fallback for a turn that made none */
-async function afterTurn(session: string, answer: string, stopReason: string): Promise<void> {
+/** A turn's end: the run's events, the tools' calls first, then the turn's end */
+async function afterTurn(session: string, stopReason: string): Promise<void> {
   const e = sessionsRun.get(session)
   const r = e?.runner
   if (!e || !r || r.state().phase === 'idle' || r.state().phase === 'done') return
@@ -279,7 +279,7 @@ async function afterTurn(session: string, answer: string, stopReason: string): P
   if (!r.state().turn) await r.dispatch({ at: now, kind: 'turn.start', owner: 'other' })
   const read = await readSteps(absolute(session, r.state().plan))
   const why = stopReason === 'cancelled' ? 'interrupt' : stopReason === 'error' ? 'error' : 'answer'
-  for (const ev of markerEvents(answer, { at: now, steps: read.steps, mode: r.state().mode, why, revision: read.revision, ...(read.ticks !== undefined ? { ticks: read.ticks } : {}), ...(edited ? { edited } : {}) })) await r.dispatch(ev)
+  for (const ev of turnEndEvents({ at: now, steps: read.steps, mode: r.state().mode, why, revision: read.revision, ...(read.ticks !== undefined ? { ticks: read.ticks } : {}), ...(edited ? { edited } : {}) })) await r.dispatch(ev)
   applyGear(session)
 }
 
@@ -324,7 +324,7 @@ createInterface({ input: agent.stdout }).on('line', line => {
   }
   // A message that came in the turn wakes the session as the turn ends, not at the next poll
   // swallowed: the turn-end bookkeeping is redone at the next turn, and the wake check below still runs
-  if (out.turnEnd) void afterTurn(out.turnEnd.session, out.turnEnd.answer, out.turnEnd.stopReason).catch(() => {}).then(() => { const t = wakeTarget(); if (t) void wakes.get(t)?.check() })
+  if (out.turnEnd) void afterTurn(out.turnEnd.session, out.turnEnd.stopReason).catch(() => {}).then(() => { const t = wakeTarget(); if (t) void wakes.get(t)?.check() })
 })
 
 agent.on('exit', code => process.exit(code ?? 0))

@@ -4,7 +4,7 @@ import { describe, expect, test } from 'claude-code/testing'
 
 import type { Step } from '../core/plan.ts'
 import { planEditDenied, planPutBack } from '../core/plan/planread.ts'
-import { idle, markerEvents, step, type Effect, type Run, type RunEvent } from '../core/run.ts'
+import { idle, step, turnEndEvents, type Effect, type Run, type RunEvent } from '../core/run.ts'
 import type { Room } from '../core/pacing/throttle.ts'
 
 const T = Date.UTC(2026, 10, 24, 12)
@@ -43,11 +43,11 @@ describe('a turn that ends with the plan file edited by hand', () => {
     expect(sent(out.effects)[0]!.prompt).not.toContain('Review the plan')
   })
 
-  test('is carried by the turn.end that markerEvents builds for an answer, and by none for an interrupt: the run is paused then', () => {
+  test('is carried by the turn.end that turnEndEvents builds for an answer, and by none for an interrupt: the run is paused then', () => {
     const o = { at: T, steps: STEPS, mode: 'auto' as const, edited: EDITED }
-    expect(markerEvents('Done.', o)[0]).toMatchObject({ kind: 'turn.end', edited: EDITED })
-    expect('edited' in markerEvents('Done.', { ...o, why: 'interrupt' })[0]!).toBe(false)
-    expect('edited' in markerEvents('Done.', { ...o, edited: undefined })[0]!).toBe(false)
+    expect(turnEndEvents(o)[0]).toMatchObject({ kind: 'turn.end', edited: EDITED })
+    expect('edited' in turnEndEvents({ ...o, why: 'interrupt' })[0]!).toBe(false)
+    expect('edited' in turnEndEvents({ ...o, edited: undefined })[0]!).toBe(false)
   })
 })
 

@@ -12,6 +12,10 @@ const start = ($: any) => $.session.start({ cwd: '/tmp', surface: 'terminal', is
 const pace = ($: any, args: string) => $.command.run({ command: 'pace', args } as any)
 const turnEnds = ($: any, answer: string, more: object = {}) =>
   $.turn.complete({ answer, durationMs: 1000, isAborted: false, turnId: `t${Math.random()}`, reason: 'answer', ...more } as any)
+const tool = ($: any, name: string, input: object = {}) => $.tool.call({ tool: `mcp__pace__${name}`, tool_use_id: 'u1', ...input } as any)
+/** The model ticks a step off with pace_step_done: the run's progress */
+const stepDone = ($: any, step: number) => tool($, 'pace_step_done', { step, evidence: 'x' })
+const THREE = { steps: ['step one', 'step two', 'step three'] }
 const usage = ($: any, percent: number, resetsAt = NOW + 2 * H) =>
   $.session.measure({ context: { window: 1_000_000 }, rateLimits: [{ kind: 'five_hour', percentUsed: percent, resetsAt: iso(resetsAt) }], changed: ['rateLimits'] } as any)
 
@@ -113,16 +117,19 @@ test('auto mode\'s first prompt goes out only once /pace auto has returned, howe
 })
 
 test('auto mode works through the plan turn by turn, its instructions in the system prompt, and stops when done', async ($, on) => {
-  const { submitted, notices, clock } = planned(on)
+  const { submitted, notices, clock, files } = planned(on)
+  putPlan(files, { steps: ['step one', 'step two'] })
   await start($)
   await pace($, 'auto .pace/plan.json')
   await onboard($, clock)
   const composed: any = await $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: ['terminal'], tools: [], outputStyle: null, traits: [] } as any)
   expect(composed.sections.map((s: any) => s.id)).toEqual(['intro', 'pace:auto'])
-  await turnEnds($, 'step one\nPACE: NEXT')
+  await stepDone($, 1)
+  await turnEnds($, 'step one')
   expect(submitted.length).toBe(2)
   expect(submitted[1]).toContain('Continue with the next unfinished step of .pace/plan.json')
-  await turnEnds($, 'all of it\nPACE: DONE')
+  await stepDone($, 2)
+  await turnEnds($, 'all of it')
   expect(submitted.length).toBe(2)
   expect(notices.some(n => n.includes('Plan done'))).toBe(true)
   const after: any = await $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: ['terminal'], tools: [], outputStyle: null, traits: [] } as any)
@@ -139,24 +146,28 @@ test('auto mode answers questions itself with the recommended option', async ($,
 })
 
 test('auto mode hands a heavy context off: /clear, then a prompt that resumes from the handoff file', async ($, on) => {
-  const { submitted, commands, clock } = planned(on)
+  const { submitted, commands, clock, files } = planned(on)
+  putPlan(files, THREE)
   await start($)
   await pace($, 'auto .pace/plan.json')
   await onboard($, clock)
   await reply($, 650_000)
-  await turnEnds($, 'PACE: NEXT')
+  await stepDone($, 1)
+  await turnEnds($, 'step one')
   expect(commands).toEqual(['clear'])
   expect(submitted[1]).toContain('.pace/handoff.md')
 })
 
 test('auto mode holds while a quota is gassed out and picks the plan back up after the reset', async ($, on) => {
-  const { submitted, clock, notices } = planned(on)
+  const { submitted, clock, notices, files } = planned(on)
+  putPlan(files, THREE)
   await start($)
   await pace($, 'auto .pace/plan.json')
   await onboard($, clock)
   // The window resets in 5 minutes: the hold is as long as the wait for the reset, which is what is under test
   await usage($, 100, NOW + 5 * MINUTE)
-  await turnEnds($, 'PACE: NEXT')
+  await stepDone($, 1)
+  await turnEnds($, 'step one')
   expect(submitted.length).toBe(1)
   expect(notices.some(n => n.includes('holding'))).toBe(true)
   const ui = await $.ui.mount({ plugin: 'pace', surface: 'terminal', component: 'AbovePrompt', props: BAND as any })
@@ -169,12 +180,14 @@ test('auto mode holds while a quota is gassed out and picks the plan back up aft
 })
 
 test('a hold that ends during a turn of your own sends nothing on top of it: the turn\'s end decides', async ($, on) => {
-  const { submitted, clock } = planned(on)
+  const { submitted, clock, files } = planned(on)
+  putPlan(files, THREE)
   await start($)
   await pace($, 'auto .pace/plan.json')
   await onboard($, clock)
   await usage($, 100, NOW + 5 * MINUTE)
-  await turnEnds($, 'PACE: NEXT')
+  await stepDone($, 1)
+  await turnEnds($, 'step one')
   expect(submitted.length).toBe(1)
   await usage($, 0, NOW + 6 * H)
   // You type a prompt while auto mode holds; the hold ends while that turn runs
@@ -185,15 +198,17 @@ test('a hold that ends during a turn of your own sends nothing on top of it: the
   expect(submitted.length).toBe(2)
 })
 
-test('auto mode stops and tells you when Claude ends a turn waiting on you', async ($, on) => {
-  const { submitted, notices, clock } = planned(on)
+test('auto mode parks the run on pace_block and says what it needs from you', async ($, on) => {
+  const { submitted, stored, clock } = planned(on)
   await start($)
   await pace($, 'auto .pace/plan.json')
   await onboard($, clock)
-  await turnEnds($, 'The deploy needs a token.\nCan you add DEPLOY_TOKEN to .env?')
+  await tool($, 'pace_block', { task: 't1', why: 'Add DEPLOY_TOKEN to .env' })
+  await turnEnds($, 'The deploy needs a token.')
   await clock.advance(60_000)
   expect(submitted.length).toBe(1)
-  expect(notices.some(n => n.includes('waiting on you'))).toBe(true)
+  expect((stored['session:session-a'] as any).auto).toMatchObject({ paused: true })
+  expect((stored['session:session-a'] as any).auto.why).toContain('Add DEPLOY_TOKEN to .env')
 })
 
 test('/pace auto burst lets a pacing hold go at once and keeps the run from holding for pace; off brings holds back', async ($, on) => {
@@ -227,13 +242,17 @@ test('auto mode sends nothing while Claude waits on background work, and picks u
   await start($)
   await pace($, 'auto .pace/plan.json')
   await onboard($, clock)
-  await turnEnds($, 'Started the suite.\nPACE: WAITING the test run')
+  await tool($, 'pace_wait', { items: [{ kind: 'time', max: 600 }] })
+  await turnEnds($, 'Started the suite.')
   expect(submitted.length).toBe(1)
-  // The run reports: Claude Code starts a turn of its own, which moves the plan
-  putPlan(files, { steps: ['step one', 'step two'] }, ['step-one'])
-  await turnEnds($, 'Suite green, step one done.\nPACE: NEXT')
+  // The run reports when the wait is over: one prompt says so, and the turn it starts moves the plan
+  await clock.advance(600_000)
   expect(submitted.length).toBe(2)
-  expect(submitted[1]).toContain('Continue with the next unfinished step')
+  expect(submitted[1]).toContain('is up')
+  await stepDone($, 1)
+  await turnEnds($, 'Suite green, step one done.')
+  expect(submitted.length).toBe(3)
+  expect(submitted[2]).toContain('Continue with the next unfinished step')
 })
 
 test('auto mode checks in on background work that has not reported in 15 minutes', async ($, on) => {
@@ -241,7 +260,8 @@ test('auto mode checks in on background work that has not reported in 15 minutes
   await start($)
   await pace($, 'auto .pace/plan.json')
   await onboard($, clock)
-  await turnEnds($, 'PACE: WAITING the test run')
+  await tool($, 'pace_wait', { items: [{ kind: 'time', max: 900 }] })
+  await turnEnds($, 'Started the test run.')
   await clock.advance(14 * 60_000)
   expect(submitted.length).toBe(1)
   await clock.advance(60_000)
@@ -296,7 +316,7 @@ test('a resumed session picks its own run back up', async ($, on) => {
   const { submitted, stored } = planned(on)
   stored['session:session-a'] = { at: NOW - H, onPace: true, auto: { plan: '.pace/plan.json', turns: 5, max: 40 } }
   await start($)
-  await turnEnds($, 'step five\nPACE: NEXT')
+  await turnEnds($, 'step five')
   expect(submitted.length).toBe(1)
   expect(submitted[0]).toContain('.pace/plan.json')
 })
@@ -386,7 +406,7 @@ test('the timeline moves on when a turn ticks a step off', async ($, on) => {
   const pane = await planPane($)
   await pane.advance(2000)
   putPlan(files, PLAN_SPEC, [...SET_UP, 'draw-the-timeline'])
-  await turnEnds($, 'drew it\nPACE: NEXT')
+  await turnEnds($, 'drew it')
   // The step just ticked off pops into its check
   const pops: string[] = []
   for (let i = 0; i < 12; i++) {
@@ -444,7 +464,8 @@ test('inside tmux the plan\'s timeline opens as a sidebar: a narrow split on the
   expect(feed.path).toBe('/tmp/.pace/plan.json')
   expect(feed.auto.turns).toBe(1)
   // Each turn the sidebar hears of the run
-  await turnEnds($, 'step\nPACE: NEXT')
+  await stepDone($, 2)
+  await turnEnds($, 'step')
   expect(JSON.parse(files['/home/u/.claude/pace-plan-session-a.json']!).auto.turns).toBe(2)
   // Asked again, the sidebar already open is kept
   await pace($, 'plan')
@@ -482,12 +503,14 @@ test('/pace auto ignore <model> ends a hold at once, keeps the run from holding 
 })
 
 test('a run keeps ignoring a week through its turns, auto mode\'s and ultra pace\'s', async ($, on) => {
-  const { submitted, stored, clock } = planned(on)
+  const { submitted, stored, clock, files } = planned(on)
+  putPlan(files, THREE)
   await start($)
   await pace($, 'auto .pace/plan.json')
   await onboard($, clock)
   await pace($, 'auto ignore fable')
-  await turnEnds($, 'step one\nPACE: NEXT')
+  await stepDone($, 1)
+  await turnEnds($, 'step one')
   expect(submitted.length).toBe(2)
   expect((stored['session:session-a'] as any).auto).toMatchObject({ ignore: ['fable'], turns: 2 })
 })

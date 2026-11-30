@@ -174,7 +174,7 @@ export const register: Register = (on, options) => {
     const r = await next(e)
     const waitingOn = feedSt.inFlight
     feedSt.inFlight = undefined
-    try { await afterTurn($, e.answer, e.isAborted, waitingOn) } catch { /* the turn-end bookkeeping is redone at the next turn */ }
+    try { await afterTurn($, e.isAborted, waitingOn) } catch { /* the turn-end bookkeeping is redone at the next turn */ }
     // A message that came during the turn is told as it ends
     // swallowed: wakeCheck is polled every 15 s (hooks/mod/tools.ts), so a failed one is asked again
     void wakeCheck($).catch(() => {})

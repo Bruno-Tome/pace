@@ -152,7 +152,7 @@ export function drawOnboarding($: Engine, e: RenderInput<'Pane'>): RenderElement
     `• it holds while a quota is gassed out or the rate would gas one out, and stops after ${runhostSt.pendingPlan?.max ?? ULTRA_TURNS} turns, ${fails} failed checks or ${QUIET_REVIEWS} reviews in a row with nothing done`,
   ] : [
     `Auto mode works through ${plan} with no one at the keyboard:`,
-    `• after each turn pace sends the next prompt, until Claude says PACE: DONE or BLOCKED, ends a turn waiting on you, or after ${runhostSt.pendingPlan?.max ?? AUTO_TURNS} turns`,
+    `• after each turn pace sends the next prompt, until the plan is done, Claude calls pace_block for you, or after ${runhostSt.pendingPlan?.max ?? AUTO_TURNS} turns`,
     "• it answers Claude's questions with the recommended option",
     '• it has Claude hand searches and routine edits to subagents on lighter models, and hands a heavy context off to a fresh one through .pace/handoff.md',
     '• it holds while the rate would get a quota gassed out, and while one is gassed out, until it resets',
