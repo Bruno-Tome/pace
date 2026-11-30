@@ -1,5 +1,6 @@
 // What `/pace status` says about a run, in one line for a toast: where it is, and how to resume or stop it. Pure; times in ms.
 
+import { runLine } from './rundash.ts'
 import type { PaceAuto } from '../../types'
 import { seenChecks } from '../checks.ts'
 import { gearText } from '../pacing/gearing.ts'
@@ -36,18 +37,20 @@ function stepsOfRun(r: PaceAuto['run']): readonly Step[] | undefined {
 export function statusText(a: PaceAuto | null, o: { steps?: readonly Step[]; now: number }): string {
   if (!a) return 'No run under way. /pace auto [plan file] [turns] starts auto mode; /pace ultra [plan file] [turns] [floor..ceiling] starts ultra pace'
   const mode = a.ultra || a.gears ? 'ultra' : 'auto'
-  const name = mode === 'ultra' ? 'Ultra pace' : 'Auto mode'
   const until = (t: number) => clockAt(t, t - o.now >= 86400_000)
   const why = a.why ? ` (${a.why})` : ''
   const stopped = a.heldUntil != null ? `⏸ held until ${until(a.heldUntil)}${why}` : a.waitingUntil != null ? `⏸ waiting until ${until(a.waitingUntil)}${why}` : null
-  const where = a.paused ? [`${name} ⏸ paused`, a.plan] : stopped ? [`${name} ${stopped}`, a.plan] : [`${name} ▶ ${a.plan}`]
+  // The run in one line, as the band and the window say it, then where it is and the rest
+  const said = runLine(a, o.now).map(x => x.t).join('')
+  const where = [said, a.plan, ...(a.heldUntil == null && a.waitingUntil != null ? [`until ${until(a.waitingUntil)}`] : []), ...(stopped && why ? [why.trim()] : [])]
   const gear = a.ultra?.gear ?? a.gears?.gear
   const way = a.paused ? `/pace ${mode} resume continues it, /pace ${mode} off ends it`
     : stopped ? `/pace ${mode} resume goes on now, /pace ${mode} off stops it`
     : `/pace ${mode} off stops it`
   return [
-    ...where, ...progressText(o.steps ?? stepsOfRun(a.run)), `turn ${a.turns}/${a.max}`,
-    ...(a.ultra ? [`phase ${a.ultra.phase}`] : []), ...(gear ? [gearText(gear)] : []),
+    // What the line said already (the turn, the phase) is not said twice
+    ...where, ...progressText(o.steps ?? stepsOfRun(a.run)), ...[`turn ${a.turns}/${a.max}`].filter(t => !said.includes(t)),
+    ...(a.ultra && !said.endsWith(' · ' + a.ultra.phase) ? [`phase ${a.ultra.phase}`] : []), ...(gear ? [gearText(gear)] : []),
     ...(a.burst ? ['burst'] : []), ...(a.ignore?.length ? [`ignoring ${a.ignore.join(', ')} wk`] : []),
     ...seenChecks(a.run?.checks, o.now).map(c => `check ${c.id} ${c.text}`),
     way,

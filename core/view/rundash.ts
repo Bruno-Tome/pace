@@ -37,6 +37,25 @@ export function phaseOf(a: PaceAuto): Phase {
   return a.paused ? 'paused' : a.heldUntil != null ? 'held' : a.waitingUntil != null ? 'waiting' : 'running'
 }
 
+/** The run in one line, as the band and /pace status say it: the mode, the state's glyph, the steps done of the plan and what the run is doing (\`ultra ▶ 26/31 · work\`, \`auto ⏳ 5/12 · waiting on PR #412's checks\`) */
+export function runLine(a: PaceAuto, now: number): Seg[] {
+  const r = a.run
+  const u = a.ultra
+  const phase = phaseOf(a)
+  const st = STATE[phase]
+  const steps = r?.total ? ' ' + r.done + '/' + r.total : ''
+  const wait = r?.wait
+  const left = wait ? wait.items.filter((_, i) => wait.cleared[i] === undefined) : []
+  const until = r?.hold?.until ?? a.heldUntil
+  const doing = phase === 'running' ? (u ? u.phase : 'turn ' + a.turns + '/' + a.max)
+    : phase === 'waiting' ? (left.length ? 'waiting on ' + left.map(describeItem).join(wait!.any ? ' or ' : ' and ') : 'waiting')
+    : phase === 'held' ? (until != null ? 'held until ' + clockAt(until, until - now >= 86400_000) : 'held')
+    : phase === 'parked' ? (r?.block ? 'parked on ' + r.block.task : 'parked')
+    : st.word
+  // A host with gears of its own (pi, ACP) runs ultra pace with no ultra part in the feed
+  return [{ t: (u || a.gears ? 'ultra' : 'auto') + ' ' + st.glyph, color: st.color, bold: true }, { t: steps }, { t: ' · ' + doing, dim: true }]
+}
+
 /** A line cut to the columns, its last character an ellipsis when it was cut */
 export function fit(line: Line, cols: number): Line {
   if (width(line) <= cols) return line

@@ -285,7 +285,7 @@ describe('pace between an ACP client and an agent', () => {
     const run = await session(dir, ['--host', 'codex', '--provider', 'codex'], [...start, ask(3, '/pace auto .pace/plan.json'), ask(4, '/pace status'), ask(5, '/pace auto off'), ask(6, '/pace status')], 300)
     const t = said(run)
     expect(t[0]).toBe('Auto mode on: .pace/plan.json')
-    expect(t[1]).toContain('Auto mode')
+    expect(t[1]).toContain('auto ')
     expect(t[1]).toContain('.pace/plan.json')
     expect(t.includes('Auto mode off')).toBe(true)
     expect(t.at(-1)).toContain('No run under way')

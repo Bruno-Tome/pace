@@ -657,7 +657,7 @@ describe('auto mode in pi', () => {
     expect(drawn.notes.at(-1)).toContain('No run under way. /pace auto [plan file] [turns] starts auto mode')
     await pace('auto .pace/plan.json')
     await pace('status')
-    expect(drawn.notes.at(-1)).toContain('Auto mode ▶ .pace/plan.json')
+    expect(drawn.notes.at(-1)).toContain('auto ▶ · turn 1/40 · .pace/plan.json')
     expect(drawn.sent.length).toBe(1)
     await fire('session_shutdown', { reason: 'quit' })
   })

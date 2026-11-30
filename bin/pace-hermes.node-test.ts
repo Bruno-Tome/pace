@@ -141,7 +141,7 @@ describe('pace for Hermes', () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
     const got = await bridge(dir, [startIn(work()), usage, cmd(1, 'status'), cmd(2, 'auto .pace/plan.json'), cmd(3, 'status')])
     expect(text(got, 1)).toContain('No run under way')
-    expect(text(got, 3)).toContain('Auto mode ▶ .pace/plan.json')
+    expect(text(got, 3)).toContain('auto ▶ · turn 1/40 · .pace/plan.json')
   })
 
   test('a plan that is not there is refused, and no run starts; one is started by its name on disk', async () => {

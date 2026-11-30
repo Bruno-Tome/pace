@@ -33,35 +33,35 @@ describe('/pace status', () => {
 
   test('an ultra run under way: the mode, plan, step, turn, phase, gear and how to stop it', () => {
     expect(statusText(run(), { steps, now: NOW }))
-      .toBe('Ultra pace ▶ PLAN.md · step: Draw the band (1 of 3 done) · turn 3/80 · phase work · cruise · opus high · 2 agents · /pace ultra off stops it')
+      .toBe('ultra ▶ · work · PLAN.md · step: Draw the band (1 of 3 done) · turn 3/80 · cruise · opus high · 2 agents · /pace ultra off stops it')
   })
 
   test('an auto mode run says the same, less the gear, with burst and the weeks it ignores', () => {
-    expect(statusText(auto(), { steps, now: NOW })).toBe('Auto mode ▶ PLAN.md · step: Draw the band (1 of 3 done) · turn 3/40 · /pace auto off stops it')
+    expect(statusText(auto(), { steps, now: NOW })).toBe('auto ▶ · turn 3/40 · PLAN.md · step: Draw the band (1 of 3 done) · /pace auto off stops it')
     expect(statusText(auto({ burst: true, ignore: ['fable', 'opus'] }), { steps, now: NOW }))
-      .toBe('Auto mode ▶ PLAN.md · step: Draw the band (1 of 3 done) · turn 3/40 · burst · ignoring fable, opus wk · /pace auto off stops it')
+      .toBe('auto ▶ · turn 3/40 · PLAN.md · step: Draw the band (1 of 3 done) · burst · ignoring fable, opus wk · /pace auto off stops it')
   })
 
   test('a paused run says how to resume it or end it, by its own mode', () => {
     expect(statusText(auto({ paused: true, why: 'You interrupted' }), { steps, now: NOW }))
-      .toBe('Auto mode ⏸ paused · PLAN.md · step: Draw the band (1 of 3 done) · turn 3/40 · /pace auto resume continues it, /pace auto off ends it')
+      .toBe('auto ⏸ · paused · PLAN.md · step: Draw the band (1 of 3 done) · turn 3/40 · /pace auto resume continues it, /pace auto off ends it')
     expect(statusText(run({}, { paused: true }), { now: NOW })).toContain('/pace ultra resume continues it, /pace ultra off ends it')
   })
 
   test('a hold or a wait says until when and why, and that resume goes on now', () => {
     const at = clockAt(NOW + 15 * 60_000, false)
     const held = statusText(auto({ heldUntil: NOW + 15 * 60_000, why: 'Pacing: at this rate 5-hour window gasses out in 1h' }), { steps, now: NOW })
-    expect(held).toContain(`⏸ held until ${at} (Pacing: at this rate 5-hour window gasses out in 1h)`)
+    expect(held).toContain(`auto ⏸ · held until ${at} · PLAN.md · (Pacing: at this rate 5-hour window gasses out in 1h)`)
     expect(held).toContain('/pace auto resume goes on now, /pace auto off stops it')
     const waiting = statusText(auto({ waitingUntil: NOW + 15 * 60_000, why: 'Waiting on the test run' }), { steps, now: NOW })
-    expect(waiting).toContain(`⏸ waiting until ${at} (Waiting on the test run)`)
+    expect(waiting).toContain(`auto ⏳ · waiting · PLAN.md · until ${at} · (Waiting on the test run)`)
     expect(waiting).toContain('/pace auto resume goes on now')
   })
 
   test('the step is the first one not done; every step done, or no plan read, says so or leaves it out', () => {
     expect(statusText(auto(), { steps: steps.map(s => ({ ...s, state: 'done' as const })), now: NOW })).toContain('all 3 steps done')
     const bare = statusText(auto(), { now: NOW })
-    expect(bare).toBe('Auto mode ▶ PLAN.md · turn 3/40 · /pace auto off stops it')
+    expect(bare).toBe('auto ▶ · turn 3/40 · PLAN.md · /pace auto off stops it')
     expect(statusText(auto(), { steps: [], now: NOW })).toBe(bare)
   })
 
@@ -74,7 +74,7 @@ describe('/pace status', () => {
   test('a run on a host with gears of its own (pi, ACP) is ultra pace, with the gear it holds', () => {
     const gears = { floor: 'mini', ceiling: 'sol', model: 'sol', effort: 'medium', streak: 0, gear: { model: 'gpt-5.6-sol', effort: 'medium', subagents: 0, subagentModel: '', fanout: false } }
     const t = statusText(auto({ gears }), { now: NOW })
-    expect(t).toContain('Ultra pace ▶ PLAN.md')
+    expect(t).toContain('ultra ▶ · turn 3/40 · PLAN.md')
     expect(t).toContain('gpt-5.6-sol medium')
     expect(t).toContain('/pace ultra off stops it')
   })
@@ -89,12 +89,12 @@ describe('/pace status on a host that reads no plan file: the run says where it 
   const run = (over: Record<string, unknown> = {}): PaceAuto => ({ plan: 'PLAN.md', turns: 3, max: 40, run: { v: 1, mode: 'auto', plan: 'PLAN.md', phase: 'running', turns: 3, max: 40, turn: null, sent: false, ticked: false, stalls: 0, wait: null, waitSeq: 0, wake: null, block: null, check: null, reviews: 0, done: 1, total: 3, step: 'Draw the band', ...over } })
 
   test('the step under way and how many are done come from the run', () => {
-    expect(statusText(run(), { now: NOW })).toBe('Auto mode ▶ PLAN.md · step: Draw the band (1 of 3 done) · turn 3/40 · /pace auto off stops it')
+    expect(statusText(run(), { now: NOW })).toBe('auto ▶ 1/3 · turn 3/40 · PLAN.md · step: Draw the band (1 of 3 done) · /pace auto off stops it')
   })
 
   test('every step done says so, and a plan the run has not read says nothing of steps', () => {
     expect(statusText(run({ done: 3, step: undefined }), { now: NOW })).toContain('all 3 steps done')
-    expect(statusText(run({ total: undefined }), { now: NOW })).toBe('Auto mode ▶ PLAN.md · turn 3/40 · /pace auto off stops it')
+    expect(statusText(run({ total: undefined }), { now: NOW })).toBe('auto ▶ · turn 3/40 · PLAN.md · /pace auto off stops it')
   })
 
   test('steps a host did read win over the run\'s', () => {
@@ -109,7 +109,7 @@ describe('/pace status says the checks', () => {
 
   test('the last result of each check that ran, between the gear and how to stop it', () => {
     const t = statusText(withChecks({ goal: { last: last('fail'), running: null, runs: 2, streak: 2 } }), { steps, now: NOW })
-    expect(t).toBe('Ultra pace ▶ PLAN.md · step: Ship it (1 of 2 done) · turn 3/80 · phase work · cruise · opus high · 2 agents · check goal failed 2× in a row · /pace ultra off stops it')
+    expect(t).toBe('ultra ▶ · work · PLAN.md · step: Ship it (1 of 2 done) · turn 3/80 · cruise · opus high · 2 agents · check goal failed 2× in a row · /pace ultra off stops it')
   })
 
   test('a check under way, with how long and what it last did', () => {

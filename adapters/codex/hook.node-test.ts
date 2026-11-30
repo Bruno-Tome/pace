@@ -445,7 +445,7 @@ describe('a run in Codex, on the machine', () => {
     run(home, promptAt(dir, '/pace auto .pace/plan.json'))
     const r = out(run(home, promptAt(dir, '/pace status')))
     expect(r.decision).toBe('block')
-    expect(r.reason).toContain('Auto mode ▶ .pace/plan.json')
+    expect(r.reason).toContain('auto ▶ · turn 1/40 · .pace/plan.json')
     expect(out(run(homeWith(), promptAt(dir, '/pace status'))).reason).toContain('No run under way')
   })
 

@@ -314,7 +314,7 @@ test('the split shows auto mode\'s run under its title and the plan\'s timeline 
   const lines = plain(screen({ ...STATE, onPace: true, auto, plan: PLAN }, NOW, 100, 80)).split('\n')
   expect(lines.length).toBeLessThanOrEqual(80)
   const text = lines.join('\n')
-  expect(lines[1]).toContain('auto  ▶ ROADMAP.md · turn 3/20')
+  expect(lines[1]).toContain('auto ▶ · turn 3/20 · ROADMAP.md')
   expect(text).toContain('1 of 3 steps done')
   expect(text).toContain('CI · under way')
   expect(text).toContain('1.0.0 · up next')
@@ -341,7 +341,7 @@ test('on pace mode in the split says the effort is a level lighter while the rat
 test('the split\'s status row puts the lighter effort with the mode\'s figures, the key that turns it off last', () => {
   const prompts = Array.from({ length: 20 }, (_, i) => NOW - i * 60_000)
   const auto = plain(screen({ ...STATE, prompts, onPace: true, auto: { plan: 'ROADMAP.md', turns: 3, max: 20 } }, NOW, 100, 60)).split('\n')[1]
-  expect(auto).toBe('auto  ▶ ROADMAP.md · turn 3/20 · effort a level lighter · [a] off')
+  expect(auto).toBe('auto ▶ · turn 3/20 · ROADMAP.md · effort a level lighter · [a] off')
   const onPace = plain(screen({ ...STATE, prompts, onPace: true }, NOW, 100, 60)).split('\n')[1]
   expect(onPace).toBe('on pace ● compacts heavy contexts, keeps the cache warm · effort a level lighter · [p] off')
 })
@@ -351,14 +351,14 @@ const plainLine = (l: Line | undefined) => (l ?? []).map(s => s.t).join('')
 test('an ultra run shows under the band and in the status-line entry: its gear and its turn', () => {
   const s = { ...STATE, auto: ULTRA_RUN }
   const modes = plainLine(bandLines(s, NOW, 120).at(-1))
-  expect(modes).toContain('ultra ▶ push · opus xhigh · 3 agents · turn 4/80')
+  expect(modes).toContain('ultra ▶ · work · push · opus xhigh · 3 agents · turn 4/80')
   expect(lineText(s, NOW)).toContain('│ ultra · push · opus xhigh · 3 agents')
 })
 
 test('an ultra run easing, or after failed checks, says so in the warning color', () => {
   const ease = { ...ULTRA_RUN, ultra: { ...ULTRA_RUN.ultra, checkFails: 2, gear: { model: 'sonnet', effort: 'medium' as const, subagents: 1, subagentModel: 'haiku', fanout: false } } }
   const modes = bandLines({ ...STATE, auto: ease }, NOW, 120).at(-1)!
-  expect(plainLine(modes)).toContain('ultra ▶ ease · sonnet medium · 1 agent')
+  expect(plainLine(modes)).toContain('ultra ▶ · work · ease · sonnet medium · 1 agent')
   expect(plainLine(modes)).toContain('check failed 2×')
   expect(modes.some(s => s.color === 'warning')).toBe(true)
 })
@@ -507,12 +507,12 @@ test('the status-line row and its entry carry every week, the row dropping one b
 test('the band names the models whose weeks a run ignores, and says nothing while none is', () => {
   const run = { plan: 'ROADMAP.md', turns: 3, max: 20 }
   const modes = (auto: typeof run & { ignore?: string[] }) => plainLine(bandLines({ ...STATE, auto }, NOW, 120).at(-1))
-  expect(modes({ ...run, ignore: ['fable'] })).toContain('auto  ▶ ROADMAP.md · turn 3/20 · ignoring fable wk')
+  expect(modes({ ...run, ignore: ['fable'] })).toContain('auto ▶ · turn 3/20 · ROADMAP.md · ignoring fable wk')
   expect(modes({ ...run, ignore: ['fable', 'opus'] })).toContain('· ignoring fable, opus wk')
   expect(modes(run)).not.toContain('ignoring')
   // An ultra run, and the split's status row (the key that turns it off last)
   expect(plainLine(bandLines({ ...STATE, auto: { ...ULTRA_RUN, ignore: ['fable'] } }, NOW, 120).at(-1))).toContain('turn 4/80 · ignoring fable wk')
-  expect(plain(screen({ ...STATE, auto: { ...run, ignore: ['fable'] } }, NOW, 100, 60)).split('\n')[1]).toContain('turn 3/20 · ignoring fable wk · [a] off')
+  expect(plain(screen({ ...STATE, auto: { ...run, ignore: ['fable'] } }, NOW, 100, 60)).split('\n')[1]).toContain('ROADMAP.md · ignoring fable wk · [a] off')
 })
 
 // A feed's band is drawn for its session's model: the weeks that model draws on, not every week the plan has

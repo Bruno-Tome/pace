@@ -1,9 +1,10 @@
 // The band above the prompt and the status line. Pure; times in ms.
 
+import { runLine } from './rundash.ts'
 import type { PaceAuto } from '../../types'
 import { adviceOf, bandRows, ratedOf, rowsOf, verdictOf, type Snapshot } from '../pacing/model.ts'
 import * as Q from '../pacing/quota.ts'
-import { clockAt, formatUsdCents } from '../format.ts'
+import { formatUsdCents } from '../format.ts'
 import { spentWindows } from '../pacing/estimate.ts'
 import { usdPerHour } from '../pacing/spend.ts'
 import { gearText, notchName } from '../pacing/gearing.ts'
@@ -67,29 +68,17 @@ export function modesLine(s: Snapshot, now: number, extra: readonly Seg[] = [], 
   const hint = (cmd: string, key: string): Seg => ({ t: ` · ${keyed ? key : `/pace ${cmd}`}`, dim: true })
   const off = hint(`${mode} off`, `[${mode[0]}] off`)
   const ignoring = ignoringSegs(a)
-  if (a?.paused) return [{ t: `${mode.padEnd(5)} ⏸ paused`, color: 'warning', bold: true }, { t: ` · ${a.plan}`, dim: true }, ...ignoring, ...extra, hint(`${mode} resume`, '[a] resume')]
-  if (a?.heldUntil != null) {
-    return [
-      { t: `${mode.padEnd(5)} ⏸ held until ${clockAt(a.heldUntil, a.heldUntil - now >= 86400_000)}`, color: 'warning', bold: true },
-      { t: ` · ${a.why ?? ''}`, dim: true },
-      ...ignoring,
-      ...extra,
-      off,
-    ]
-  }
-  if (a?.ultra) {
+  // A run is said in one line, by the function the window and /pace status say it with; the band adds its gear, its turns, its checks and the way out
+  if (a) {
     const u = a.ultra
-    const tense = notchName(u.gear) === 'ease' || u.checkFails > 0
+    const tense = !!u && (notchName(u.gear) === 'ease' || u.checkFails > 0)
+    const [head, ...rest] = runLine(a, now)
     return [
-      { t: 'ultra ▶ ', color: tense ? 'warning' : 'success', bold: true, aura: true },
-      { t: `${gearText(u.gear)} · turn ${a.turns}/${a.max}`, dim: true },
-      ...ultraCheck(a),
-      ...ignoring,
-      ...extra,
-      off,
+      { ...head!, ...(u && !a.paused ? { aura: true, ...(tense ? { color: 'warning' } : {}) } : {}) }, ...rest,
+      { t: u ? ` · ${gearText(u.gear)} · turn ${a.turns}/${a.max}` : ` · ${a.plan}`, dim: true },
+      ...(u ? ultraCheck(a) : []), ...ignoring, ...extra, a.paused ? hint(`${mode} resume`, '[a] resume') : off,
     ]
   }
-  if (a) return [{ t: 'auto  ▶ ', color: 'success', bold: true }, { t: `${a.plan} · turn ${a.turns}/${a.max}`, dim: true }, ...ignoring, ...extra, off]
   if (s.onPace) return [{ t: 'on pace ●', color: 'success' }, { t: ' compacts heavy contexts, keeps the cache warm', dim: true }, ...extra, hint('off', '[p] off')]
   return null
 }

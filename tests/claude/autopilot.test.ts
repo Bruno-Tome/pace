@@ -549,7 +549,7 @@ test('/pace status says where the run is: mode, plan, step, turn and how to stop
   stored['session:session-a'] = { at: NOW - H, onPace: true, auto: seeded }
   await start($)
   await pace($, 'status')
-  expect(toasts.at(-1)).toBe('Auto mode ▶ .pace/plan.json · step: Draw the band (1 of 3 done) · turn 5/40 · /pace auto off stops it')
+  expect(toasts.at(-1)).toBe('auto ▶ · turn 5/40 · .pace/plan.json · step: Draw the band (1 of 3 done) · /pace auto off stops it')
   expect(submitted).toEqual([])
   expect((stored['session:session-a'] as any).auto).toEqual(seeded)
 })
@@ -559,6 +559,6 @@ test('/pace status on a paused run says how to resume it', async ($, on) => {
   stored['session:session-a'] = { at: NOW - H, onPace: true, auto: withRun({ plan: '.pace/plan.json', turns: 5, max: 40, paused: true, why: 'You interrupted' }) }
   await start($)
   await pace($, 'status')
-  expect(toasts.at(-1)).toContain('⏸ paused')
+  expect(toasts.at(-1)).toContain('auto ⏸ · paused')
   expect(toasts.at(-1)).toContain('/pace auto resume continues it, /pace auto off ends it')
 })
