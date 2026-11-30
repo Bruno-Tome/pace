@@ -463,9 +463,9 @@ describe('auto mode in pi', () => {
     const dir = home()
     const { pi, fire, drawn, pace } = fakePi({ cwd: work() })
     extension(pi)
-    await pace('auto ROADMAP')
+    await pace('auto .pace/missing.json')
     expect(drawn.sent).toEqual([])
-    expect(drawn.notes.at(-1)).toContain('ROADMAP')
+    expect(drawn.notes.at(-1)).toContain('missing.json')
     expect(feedIn(dir)?.snapshot.auto ?? null).toBeNull()
     await fire('session_shutdown', { reason: 'quit' })
   })
@@ -576,15 +576,14 @@ describe('auto mode in pi', () => {
     await fire('session_shutdown', { reason: 'quit' })
   })
 
-  test('/pace ultra on a plan with no goal says what it needs', async () => {
+  test('/pace ultra on a Markdown plan says where a plan lives, and starts nothing', async () => {
     home()
-    // A Markdown plan: only it can lack a goal
     const cwd = mkdtempSync(join(tmpdir(), 'pace-work-'))
     writeFileSync(join(cwd, 'PLAN.md'), '- [ ] one\n- [ ] two\n')
     const { pi, fire, drawn, pace } = fakePi({ cwd })
     extension(pi)
     await pace('ultra PLAN.md')
-    expect(drawn.notes.at(-1)).toContain('## Goal')
+    expect(drawn.notes.at(-1)).toContain('.pace/plan.json')
     expect(drawn.sent).toEqual([])
     await fire('session_shutdown', { reason: 'quit' })
   })

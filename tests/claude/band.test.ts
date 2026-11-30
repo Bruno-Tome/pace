@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
+import { planFiles } from '../../testing/planfixture.ts'
 import { BAND, H, iso, NOW, paceSnapshot, pricedReply, READER, reply, shortCache, textOf, USAGE, world } from './world.ts'
 
 /** The usage endpoint reporting the Fable week alone: the 5-hour window keeps only the reading the session starts with */
@@ -464,7 +465,8 @@ test('the split\'s buttons reach the session: any /pace argument runs, and its a
   await key('hide')
   expect(state().prefs.band).toBe(false)
   // Starting a run from the split goes through the same onboarding as /pace auto
-  await key('auto ROADMAP.md')
+  for (const [p, text] of Object.entries(planFiles({ steps: ['Write CI'] }))) files['/tmp/' + p] = text
+  await key('auto .pace/plan.json')
   expect(opens.map(o => o.id)).toContain('pace-auto')
   expect(state().notice.text).toContain('press Start')
 })

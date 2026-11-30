@@ -4,6 +4,11 @@
 /** The folder of pace's files in a worktree, and the files in it, relative to the worktree */
 export const PACE_DIR = '.pace'
 export const PLAN_FILE = '.pace/plan.json'
+
+/** What every host says to a start on anything but the plan file: the plan file is the only plan */
+export const NOT_A_PLAN_FILE = `A plan is the plan file, ${PLAN_FILE}: a Markdown plan is not read. Write the plan file (the pace-plans skill says how) and start the run on it`
+/** What a start with no name says when there is no plan file */
+export const NO_PLAN_FILE = `There is no plan file: write ${PLAN_FILE} (the pace-plans skill says how), then start the run`
 export const RUN_FILE = '.pace/run.json'
 export const FLEET_FILE = '.pace/fleet.json'
 /** The note a run's agent leaves for its next session: prose, not data, and not committed */

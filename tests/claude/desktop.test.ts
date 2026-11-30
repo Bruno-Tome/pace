@@ -36,18 +36,17 @@ test('a button in the desktop split runs its command, answers in a toast and lig
   expect(lit?.variant).toBe('primary')
 })
 
-test('auto… in the desktop split picks a plan from a list, or a typed path, to start the run on', async ($, on) => {
+test('auto… in the desktop split asks for a plan, by a typed path, to start the run on', async ($, on) => {
   const { files, opens } = world(on)
-  files['/tmp/ROADMAP.md'] = '- [ ] One\n'
+  for (const [p, text] of Object.entries(planFiles({ steps: ['One'] }))) files['/tmp/' + p] = text
   await start($)
   await pace($, '')
   const pane: any = await paneOn($)
   await pane.press({ key: 'pace-a' })
   const tree = await pane.drawn()
   expect(textOf(tree)).toContain('Start auto mode on')
-  expect(elements(tree, 'Select')[0]?.options.map((o: any) => o.value)).toContain('ROADMAP.md')
   expect(elements(tree, 'Input').length).toBe(1)
-  await pane.select({ key: 'pace-pick', value: 'ROADMAP.md' })
+  await pane.input({ key: 'pace-path', text: '.pace/plan.json' })
   // The run's onboarding opens, and the bar is back to its buttons
   expect(opens.map(o => o.id)).toContain('pace-auto')
   expect(elements(await pane.drawn(), 'Select').length).toBe(0)

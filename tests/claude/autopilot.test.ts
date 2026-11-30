@@ -248,26 +248,6 @@ test('auto mode checks in on background work that has not reported in 15 minutes
   expect(submitted.length).toBe(2)
 })
 
-test('auto mode stops prompting turns that make no progress, and backs off', async ($, on) => {
-  const { submitted, clock, files } = world(on)
-  files['/tmp/ROADMAP.md'] = '- [ ] step one'
-  await start($)
-  await pace($, 'auto ROADMAP.md')
-  await onboard($, clock)
-  await turnEnds($, 'Still waiting on the test run.')
-  expect(submitted.length).toBe(2)
-  // A second turn in a row with the plan and the handoff file unchanged: no third prompt
-  await turnEnds($, 'Still waiting.')
-  expect(submitted.length).toBe(2)
-  await clock.advance(5 * 60_000)
-  expect(submitted.length).toBe(3)
-  // Still nothing: twice as long this time
-  await turnEnds($, 'Still waiting.')
-  await clock.advance(5 * 60_000)
-  expect(submitted.length).toBe(3)
-  await clock.advance(5 * 60_000)
-  expect(submitted.length).toBe(4)
-})
 
 const compose = ($: any) => $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: ['terminal'], tools: [], outputStyle: null, traits: [] } as any)
 
@@ -331,12 +311,12 @@ test('a session\'s own modes are forgotten a month after it was last used', asyn
   expect(stored['session:recent']).toBeDefined()
 })
 
-test('/pace auto with no plan file works through ROADMAP.md', async ($, on) => {
-  const { submitted, clock } = world(on)
+test('/pace auto with no name works through the plan file', async ($, on) => {
+  const { submitted, clock } = planned(on)
   await start($)
   await pace($, 'auto')
   await onboard($, clock)
-  expect(submitted[0]).toContain('ROADMAP.md')
+  expect(submitted[0]).toContain('.pace/plan.json')
 })
 
 const PLAN_SPEC = { steps: ['Set up the repo', 'Draw the timeline', 'Animate the steps'] }

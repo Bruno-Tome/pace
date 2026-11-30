@@ -2,7 +2,7 @@
 
 import { lineCheck, type Check } from './checks.ts'
 import { DEFAULT_PLAN } from './command.ts'
-import { PACE_DIR, PLAN_FILE } from './paths.ts'
+import { isJsonPlan, NO_PLAN_FILE, NOT_A_PLAN_FILE, PACE_DIR, PLAN_FILE } from './paths.ts'
 
 /** Where a step stands: ticked off, the one auto mode is working on, or still ahead */
 export type StepState = 'done' | 'now' | 'next'
@@ -250,12 +250,15 @@ async function paceJsonPlan(list: (dir: string) => Promise<readonly string[]>, c
  * other that is not, is answered as the walk answers it.
  */
 export async function resolvePlan(list: (dir: string) => Promise<readonly string[]>, cwd: string, typed: string): Promise<{ plan: string } | { error: string }> {
+  if (typed === DEFAULT_PLAN) {
+    const json = await paceJsonPlan(list, cwd)
+    return json === null ? { error: NO_PLAN_FILE } : { plan: json }
+  }
+  if (!isJsonPlan(typed)) return { error: NOT_A_PLAN_FILE }
   const found = await walkPlan(list, cwd, typed)
   if ('plan' in found) return found
   const json = await paceJsonPlan(list, cwd)
-  if (json === null) return found
-  if (typed === DEFAULT_PLAN) return { plan: json }
-  if (typed.toLowerCase() === PLAN_FILE.slice(PACE_DIR.length + 1) && !found.error.includes('Did you mean')) return { error: `${found.error}. Did you mean ${json}?` }
+  if (json !== null && typed.toLowerCase() === PLAN_FILE.slice(PACE_DIR.length + 1) && !found.error.includes('Did you mean')) return { error: `${found.error}. Did you mean ${json}?` }
   return found
 }
 

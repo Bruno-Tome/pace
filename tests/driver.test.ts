@@ -7,8 +7,6 @@ import { sha256Hex } from '../core/pacing/account.ts'
 import { planText, seedRun } from '../core/plan/planconvert.ts'
 import { planFiles, planOf, type PlanSpec } from '../testing/planfixture.ts'
 
-const GOAL = ['## Goal', 'pace ships.', 'Done when:', '- CI runs', 'Check: `npm test`', 'Check timeout: 20m', 'Reviewers: code-reviewer', 'Never auto-answer: pricing', '## Steps', '- [ ] one'].join('\n')
-const PLAIN = '- [ ] one\n- [ ] two'
 /** The same goal as a plan file (auto, and ultra with its Check) */
 const GOAL_SPEC: PlanSpec = { goal: 'pace ships.', doneWhen: ['CI runs'], check: 'npm test', checkTimeout: 20, reviewers: ['code-reviewer'], neverAnswer: ['pricing'], steps: ['one'] }
 const GOAL_FILES = planFiles(GOAL_SPEC)
@@ -34,11 +32,8 @@ describe('a run command for a host with no commands of its own', () => {
     expect(r.events).toMatchObject([{ kind: 'start', plan: FILE, max: 40, lacks: null }])
     expect(r.say).toBe('Auto mode on: .pace/plan.json')
   })
-  test('a plan with no step left, or an ultra plan with no goal, is refused with what it needs', async () => {
+  test('a plan with no step left is refused with what it needs', async () => {
     expect((await drive({ kind: 'auto', plan: FILE, max: 40 }, ctx(planFiles({ steps: ['done'] }, ['done']))))!.events).toEqual([])
-    const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80 }, ctx({ 'PLAN.md': PLAIN })))!
-    expect(r.events).toEqual([])
-    expect(r.say).toContain('## Goal')
   })
   test("the plan's Never auto-answer topics are captured with the start, like the Check", async () => {
     const r = (await drive({ kind: 'auto', plan: FILE, max: 40 }, ctx(GOAL_FILES)))!
@@ -150,11 +145,6 @@ describe('a run command on a plan file', () => {
     expect(r.events[0]).toMatchObject({ checks: JSON_PLAN.checks })
   })
 
-  test('a Markdown plan\'s start carries no checks: the Check: line is the goal\'s, as captured', async () => {
-    const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80, floor: 'sonnet' }, nested({ 'PLAN.md': GOAL + '\n- [ ] one\n' })))!
-    expect(r.events[0]).toMatchObject({ kind: 'start', plan: 'PLAN.md' })
-    expect('checks' in r.events[0]!).toBe(false)
-  })
 
   test('the default plan is the plan file when there is no ROADMAP.md', async () => {
     const r = (await drive({ kind: 'auto', plan: 'ROADMAP.md', max: 40 }, nested(jsonFiles())))!
@@ -226,13 +216,6 @@ describe('the policy of a plan file at a start', () => {
     expect(flag.say).toContain('ceiling: the plan says opus, the command sonnet')
   })
 
-  test('a Markdown plan has no policy: its start is as it was, with the command\'s turns and the session\'s model', async () => {
-    const r = (await drive({ kind: 'ultra', plan: 'PLAN.md', max: 80, floor: 'sonnet' }, nested({ 'PLAN.md': GOAL + '\n- [ ] one\n' })))!
-    const start = r.events[0] as Record<string, unknown>
-    expect([start.max, 'policy' in start, 'burst' in start, 'ignore' in start]).toEqual([80, false, false, false])
-    expect(start.ultra).toMatchObject({ models: { floor: 'sonnet', ceiling: 'opus' } })
-    expect('finish' in (start.ultra as object)).toBe(false)
-  })
 })
 
 describe('a run command on a plan file whose first step is the fleet\'s', () => {

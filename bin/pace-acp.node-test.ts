@@ -159,11 +159,11 @@ describe('pace between an ACP client and an agent', () => {
     expect(log).toContain('.pace/plan.json')
   })
 
-  test('says ultra pace needs a plan with a goal, and starts nothing', async () => {
+  test('says a Markdown plan is not a plan and where a plan lives, and starts nothing', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-acp-'))
     writeFileSync(join(dir, 'PLAN.md'), '- [ ] one\n')
     const got = await session(dir, ['--host', 'antigravity', '--provider', 'antigravity'], [START[0]!, { id: 2, method: 'session/new', params: { cwd: dir, mcpServers: [] } }, ask(3, '/pace ultra PLAN.md')], 800, { FAKE_OPTIONS: '1' })
-    expect(got.find(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').params.update.content.text).toContain('## Goal')
+    expect(got.find(m => m.params?.update?.sessionUpdate === 'agent_message_chunk').params.update.content.text).toContain('.pace/plan.json')
     expect(readFileSync(join(dir, 'agent.log'), 'utf8')).not.toContain('session/prompt')
   })
 

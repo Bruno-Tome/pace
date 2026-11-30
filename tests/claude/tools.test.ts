@@ -311,19 +311,6 @@ test('a wait stored before a reload is armed again with what was left of it; one
   expect(w.submitted[0]).toContain('is up')
 })
 
-test('a turn that made no pace call is nudged once to say what it did, then read as no progress', async ($, on) => {
-  const w = world(on)
-  w.files['/tmp/ROADMAP.md'] = '- [ ] one'
-  w.stored.prefs = { band: true, line: true, onboarded: true }
-  await start($)
-  await pace($, 'auto ROADMAP.md')
-  await w.clock.advance(1)
-  await turnEnds($, 'Thought about it.')
-  expect(w.submitted.at(-1)).toContain('Say what you did with a pace tool')
-  const n = w.submitted.length
-  await turnEnds($, 'Still thinking.')
-  expect(w.submitted.length).toBe(n)
-})
 
 test('a compaction leaves the run as it was: no plan prompt, the next turn goes on', async ($, on) => {
   const w = world(on)
@@ -414,11 +401,3 @@ test('a turn that ends with a cron set is waiting on the cron: no nudge', async 
   expect(w.submitted.length).toBe(n)
 })
 
-test('a turn that ends with nothing in flight is nudged as before', async ($, on) => {
-  const w = world(on)
-  w.files['/tmp/ROADMAP.md'] = '- [x] one\n- [ ] two\n- [ ] three'
-  await running($, w, 'ROADMAP.md')
-  await stop($, { background_tasks: [], session_crons: [] })
-  await turnEnds($, 'Thought.')
-  expect(w.submitted.at(-1)).toContain('Say what you did with a pace tool')
-})

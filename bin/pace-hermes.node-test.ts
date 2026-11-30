@@ -136,8 +136,8 @@ describe('pace for Hermes', () => {
 
   test('a plan that is not there is refused, and no run starts; one is started by its name on disk', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pace-hermes-'))
-    const got = await bridge(dir, [startIn(work()), usage, cmd(1, 'auto ROADMAP'), cmd(2, 'auto .pace/plan.json')])
-    expect(text(got, 1)).toContain('ROADMAP')
+    const got = await bridge(dir, [startIn(work()), usage, cmd(1, 'auto .pace/missing.json'), cmd(2, 'auto .pace/plan.json')])
+    expect(text(got, 1)).toContain('missing.json')
     expect(text(got, 2)).toBe('Auto mode on: .pace/plan.json')
     expect(got.filter(m => m.method === '_pace/inject').length).toBe(1)
   })
