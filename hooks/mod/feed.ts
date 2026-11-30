@@ -2,7 +2,7 @@
 import type { PaceWarmMode, PacePrefs } from '../../types'
 import { type EngineInterface as Engine, read, atom } from 'claude-code'
 import { ROW_FILE, stateFile, KEY_FILE, ACCOUNTS_FILE } from '../files.ts'
-import { underway, planState, paneOfEnv, type Snapshot, snapshotOf, lineText, toAnsi, statusRow, type Feed, PLAN_FILE, accountId, accountsOf, isKey, numbered, type PaceFeed, feedFile, slimSnapshot } from '../../core/api.ts'
+import { underway, planInfoOf, planState, paneOfEnv, type Snapshot, snapshotOf, lineText, toAnsi, statusRow, type Feed, PLAN_FILE, accountId, accountsOf, isKey, numbered, type PaceFeed, feedFile, slimSnapshot } from '../../core/api.ts'
 import { DEFAULT_PREFS, MIN } from './state.ts'
 import { refreshShared, snapshot } from './logs.ts'
 import { announce } from './samples.ts'
@@ -65,7 +65,9 @@ export async function feedOf($: Engine, s: Snapshot, now: number): Promise<Feed>
   const shown = await shownPlans($)
   const timelines = await Promise.all(shown.map(async ({ plan, auto }) => {
     const steps = underway((await planState(planIO($), plan)).steps, auto != null && !auto.paused)
-    return steps.length ? { name: plan, steps } : undefined
+    // The plan section: the title, the goal and the last revisions, read from the plan it already reads
+    const info = planInfoOf((await planIO($).read(plan)) ?? '')
+    return steps.length ? { name: plan, steps, ...info } : undefined
   }))
   const [plan, also] = timelines
   const prefs = (await read($, prefsA)) ?? DEFAULT_PREFS

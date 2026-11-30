@@ -4,9 +4,9 @@ import { warmModeFor } from '../pacing/onpace.ts'
 import { warmAction } from '../pacing/cache.ts'
 import { type PaceFeed, fleetOf, agentOf, snapshotFor } from '../pacing/host.ts'
 import type { PaceView } from '../view/viewspec.ts'
-import { type Line, fleetLines, agentLine, bandLines, planLines, paneLines, paneLayout } from '../view.ts'
+import { type Line, fleetLines, agentLine, bandLines, planLines, planSection, paneLines, paneLayout } from '../view.ts'
 import { PLAN_FILE } from '../paths.ts'
-import { stepsOfFiles } from '../plan/planread.ts'
+import { planInfoOf, stepsOfFiles } from '../plan/planread.ts'
 // What a host calls to draw and to keep a cache warm: the lines of a view, the plain text of a plan, the warm step. Split from core/api.ts (the door holds no code).
 
 /** What keeping a cache warm needs: the preferences, the snapshot, the cache, and what warm mode did since the last prompt */
@@ -46,7 +46,7 @@ export function viewLines(view: PaceView, i: ViewInput): Line[] {
   if (view === 'plan') {
     return i.plans.flatMap(({ plan, text, run }, n) => [
       ...(n ? [[] as Line] : []),
-      ...planLines(stepsOfFiles(text, run), { plan, auto: feed.snapshot.auto?.plan === plan ? feed.snapshot.auto : null, cols, now }),
+      ...planSection(planInfoOf(text) ?? {}, planLines(stepsOfFiles(text, run), { plan, auto: feed.snapshot.auto?.plan === plan ? feed.snapshot.auto : null, cols, now }), cols),
     ])
   }
   return [agentLine(agentOf(feed), now), ...paneLines(snapshotFor(feed), now, paneLayout(cols))]

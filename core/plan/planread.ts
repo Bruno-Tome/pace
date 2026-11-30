@@ -108,6 +108,20 @@ export function underway(steps: readonly Step[], active: boolean): Step[] {
   })
 }
 
+/** What the plan section draws of a plan file besides its steps: its title, its goal in a line and its last five revisions, newest first */
+export type PlanInfo = { title: string; goal: string; revisions: { at: string; by: string; text: string }[] }
+
+/** The revisions the plan section shows */
+const SHOWN_REVISIONS = 5
+
+/** A plan file's title, goal and last revisions, newest first; null for one that does not read */
+export function planInfoOf(text: string): PlanInfo | null {
+  const read = readPlan(text, NO_LADDER)
+  if (!read.ok) return null
+  const p = read.value
+  return { title: p.title, goal: p.goal.text, revisions: p.revisions.slice(-SHOWN_REVISIONS).reverse().map(r => ({ at: r.at, by: r.by, text: r.text })) }
+}
+
 /** The steps of a plan file and its run file, given as the texts of the two: for a view drawn where both are read at once; a plan that does not read has none, and a run file that does not read counts for none done */
 export function stepsOfFiles(planText: string, runText: string): Step[] {
   const read = readPlan(planText, NO_LADDER)

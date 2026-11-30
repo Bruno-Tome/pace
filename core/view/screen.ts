@@ -5,7 +5,8 @@ import type { Step } from '../plan.ts'
 import { runsOut } from '../pacing/throttle.ts'
 import { rowsOf, snapshotOf, type Row, type Snapshot } from '../pacing/model.ts'
 import { type Hit, type Line, MIN, type Seg, compact, toAnsi, width, wrapSegs } from './shared.ts'
-import { planLines } from './plan.ts'
+import { planLines, planSection } from './plan.ts'
+import type { PlanInfo } from '../plan/planread.ts'
 import { type PaneLayout, noUsage, quotaBlock, restLines } from './pane.ts'
 import { modesLine } from './band.ts'
 import { configBlock, runSummary, stepsBlock } from './rundash.ts'
@@ -16,10 +17,10 @@ import { configBlock, runSummary, stepsBlock } from './rundash.ts'
  */
 export type Feed = Snapshot & {
   at: number
-  /** The plan the timeline shows; absent without steps */
-  plan?: { name: string; steps: readonly Step[] }
+  /** The plan the timeline shows, with its title, goal and last revisions (newest first) where it is a plan file; absent without steps */
+  plan?: { name: string; steps: readonly Step[] } & Partial<PlanInfo>
   /** A second plan drawn beside it: /pace plan named two */
-  also?: { name: string; steps: readonly Step[] }
+  also?: { name: string; steps: readonly Step[] } & Partial<PlanInfo>
   /** What the band and status-line buttons toggle */
   prefs?: { band: boolean; line: boolean }
   /** Plan files a run can start on, the plan file first */
@@ -161,7 +162,7 @@ const NOTICE_MS = 10_000
 export function planBlock(f: Feed, now: number, cols: number): Line[] {
   const plans = [f.plan, f.also].filter((p): p is NonNullable<Feed['plan']> => !!p && Array.isArray(p.steps) && p.steps.length > 0)
   if (!plans.length) return []
-  const lines = (p: NonNullable<Feed['plan']>, w: number) => planLines(p.steps, { plan: p.name, auto: f.auto?.plan === p.name ? f.auto : null, cols: w, now, rows: PLAN_ROWS })
+  const lines = (p: NonNullable<Feed['plan']>, w: number) => planSection(p, planLines(p.steps, { plan: p.name, auto: f.auto?.plan === p.name ? f.auto : null, cols: w, now, rows: PLAN_ROWS }), w)
   if (plans.length === 2 && cols >= TWO_PLANS) return [[{ t: 'Plan', bold: true }], ...sideBySide(lines(plans[0]!, pairWidth(cols)), lines(plans[1]!, pairWidth(cols)), pairWidth(cols)), []]
   return plans.flatMap(p => [[{ t: 'Plan', bold: true }], ...lines(p, cols), []])
 }
