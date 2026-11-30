@@ -109,13 +109,28 @@
       ]
     },
     {
-      "id": "core-json-only",
-      "title": "The core reads a plan file alone: the Markdown parser, the tick of a checkbox and the Markdown prompts go",
-      "detail": "Red first: core/plan.ts (goalOf, stepsOf, the checkbox tick), isJsonPlan and its branches in core/plan/planread.ts, DEFAULT_PLAN as ROADMAP.md, and the prompts that say to write under `## Steps` and `## Revisions` (core/run/ultra.ts, eventrows.ts, toolrows.ts) are listed by a test that fails while any is there, and the plan's default name is .pace/plan.json. Green: they are deleted, with the tests of the Markdown paths; the plan's prompts say pace_replan and the plan file; a run with no plan file says how to write one. The step adds no module and removes at least 400 lines. The Check: line of a Markdown plan (the legacy shape in core/run/checkrun.ts) goes with the rest.",
+      "id": "the-run-speaks-of-the-plan-file-alone-the-markdo",
+      "title": "The run speaks of the plan file alone: the Markdown prompts and table rows go",
+      "detail": "Red first: tests/prompts.test.ts and tests/ultra.test.ts (and the rows' tests of core/run/eventrows.ts and toolrows.ts) fail while a prompt says to write under `## Steps` or `## Revisions`, to tick a checkbox, or to put a `Goal`, `Check:` or `Reviewers:` line in a file; the plan prompt, the work prompt, the review and the integrate prompts say pace_replan, pace_step_done and the plan file. Green: the Markdown wording and branches go from core/run/ultra.ts, auto.ts, eventrows.ts, toolrows.ts, run.ts and prompts, with the tests of that wording; a run with no plan file says how to write one (NO_PLAN_FILE).",
       "owner": "model",
       "kind": "work",
       "needs": [
         "md-refused"
+      ],
+      "parallel": null,
+      "substeps": [],
+      "agent": null,
+      "verify": null,
+      "tags": []
+    },
+    {
+      "id": "core-json-only",
+      "title": "The core reads a plan file alone: the Markdown parser, the checkbox tick and the ROADMAP.md default go",
+      "detail": "Red first: core/plan.ts (goalOf, stepsOf, the checkbox tick, lockBroken, planChanges), isJsonPlan and its Markdown branches in core/plan/planread.ts, DEFAULT_PLAN as ROADMAP.md (core/command.ts, the parser's no-name default) and the Check: line shape in core/run/checkrun.ts are listed by a test that fails while any is there, and the default plan is .pace/plan.json. Green: they are deleted, with the tests of the Markdown paths (the files marked core-json-only in testing/markdown-fixtures.node-test.ts go or are rewritten onto plan files); the guard's list shrinks. The step adds no module and removes at least 300 lines.",
+      "owner": "model",
+      "kind": "work",
+      "needs": [
+        "the-run-speaks-of-the-plan-file-alone-the-markdo"
       ],
       "parallel": null,
       "substeps": [],
@@ -514,6 +529,16 @@
       "at": "2026-11-29",
       "by": "model",
       "text": "The new progress-mark step comes before the hosts step, which migrates the three tests back to plan files; hosts-json-only now needs it. (edited hosts-json-only)"
+    },
+    {
+      "at": "2026-11-30",
+      "by": "model",
+      "text": "core-json-only is the biggest step of the plan and mixes two kinds of change with different red tests: what the run says (prompts and tables that tell the model to write under ## Steps and ## Revisions) and what the core reads (the parser, the checkbox tick, the Markdown branches of the reader, the ROADMAP.md default of the parser). Split so each turn has one red: the prompts first, then the reader and the default. (added the-run-speaks-of-the-plan-file-alone-the-markdo, edited core-json-only)"
+    },
+    {
+      "at": "2026-11-30",
+      "by": "model",
+      "text": "core-json-only now follows the prompts step it was split from. (edited core-json-only)"
     }
   ]
 }
