@@ -313,17 +313,34 @@ export function byRepo(m: FleetModel): FleetGroup[] {
 /** A context this full is close to a compaction */
 export const CONTEXT_FULL = 80
 
+/** The ordering rule of the urgency and run tabs: each agent in the first group whose test it meets, the groups in the order given, empty ones left out */
+function groupsBy(agents: readonly FleetMember[], rules: readonly [title: string, test: (a: FleetMember) => boolean][]): FleetGroup[] {
+  const placed = new Set<FleetMember>()
+  return rules.map(([title, test]) => {
+    const mine = agents.filter(a => !placed.has(a) && test(a))
+    for (const a of mine) placed.add(a)
+    return { title, agents: mine }
+  }).filter(g => g.agents.length)
+}
+
 /** By urgency: blocked, then a context nearly full, then done, then working, then idle; empty groups left out */
 export function byUrgency(m: FleetModel): FleetGroup[] {
-  const full = (a: FleetMember) => a.state !== 'blocked' && (a.context ?? 0) >= CONTEXT_FULL
-  const groups: FleetGroup[] = [
-    { title: 'Blocked', agents: m.agents.filter(a => a.state === 'blocked') },
-    { title: `Context ≥ ${CONTEXT_FULL}%`, agents: m.agents.filter(full) },
-    ...(['done', 'working', 'idle'] as const).map(s => ({
-      title: s[0]!.toUpperCase() + s.slice(1), agents: m.agents.filter(a => a.state === s && !full(a)),
-    })),
-  ]
-  return groups.filter(g => g.agents.length)
+  return groupsBy(m.agents, [
+    ['Blocked', a => a.state === 'blocked'],
+    [`Context ≥ ${CONTEXT_FULL}%`, a => (a.context ?? 0) >= CONTEXT_FULL],
+    ...(['done', 'working', 'idle'] as const).map((s): [string, (a: FleetMember) => boolean] => [s[0]!.toUpperCase() + s.slice(1), a => a.state === s]),
+  ])
+}
+
+/** The phases of a run, in the order the run tab puts them: what needs you (parked, held) first, then paused, waiting, running and done */
+const RUN_ORDER = ['parked', 'held', 'paused', 'waiting', 'running', 'done'] as const
+
+/** By run: by what an agent's run needs from you, in RUN_ORDER, then the agents with no run; empty groups left out */
+export function byRun(m: FleetModel): FleetGroup[] {
+  return groupsBy(m.agents, [
+    ...RUN_ORDER.map((p): [string, (a: FleetMember) => boolean] => [p[0]!.toUpperCase() + p.slice(1), a => a.run?.phase === p]),
+    ['No run', () => true],
+  ])
 }
 
 // ----------------------------------------------------------------------
@@ -364,13 +381,14 @@ export function groupLines(g: FleetGroup, now: number, cols: number): Line[] {
 }
 
 /** The fleet's three views */
-export type FleetTab = 'provider' | 'repo' | 'urgency'
+export type FleetTab = 'provider' | 'repo' | 'urgency' | 'run'
 
 /** The tabs: each view's label and the groups it draws */
 const TABS: { tab: FleetTab; label: string; groups: (m: FleetModel) => FleetGroup[] }[] = [
   { tab: 'provider', label: 'By provider', groups: byProvider },
   { tab: 'repo', label: 'By repo', groups: byRepo },
   { tab: 'urgency', label: 'By urgency', groups: byUrgency },
+  { tab: 'run', label: 'By run', groups: byRun },
 ]
 
 /** One line of the screen's body, and the pane it stands for when it is an agent's */

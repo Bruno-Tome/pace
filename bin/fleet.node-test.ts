@@ -198,8 +198,8 @@ describe('bin/fleet.ts, live', () => {
     try {
       await f.until(() => f.frames() >= 1)
       expect(f.last()[0]).toContain('Send work')
-      // Three tabs, then Send work
-      for (let i = 0; i < 3; i++) await f.send(RIGHT)
+      // Four tabs, then Send work
+      for (let i = 0; i < 4; i++) await f.send(RIGHT)
       expect(f.last()[0]).toContain('[Send work]')
       f.write(ENTER)
       await f.until(() => tmux.calls().some(c => c[0] === 'split-window'))

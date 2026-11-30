@@ -2,7 +2,7 @@
 // goes. For a tmux split or a window of its own. Chips on top, as in activity: click one, or move with the arrows across the tabs and down the agents (the screen
 // scrolls to the one in focus) and press enter or space; on an agent that goes to its pane (its window, the pane, the client); q quits.
 //
-//   node bin/fleet.ts [--tab provider|repo|urgency] [--once]
+//   node bin/fleet.ts [--tab provider|repo|urgency|run] [--once]
 //
 // Every couple of seconds it asks tmux for the panes and looks at the feeds' files; they are read again only when a file changed (adapters/fleet.ts), and a
 // frame is worked out and drawn again only when something it shows changed: an agent, a feed, the size, the tab or the minute.
@@ -16,7 +16,7 @@ import { focusPane, showInSplit } from '../adapters/tmux.ts'
 
 const args = process.argv.slice(2)
 const once = args.includes('--once')
-const TABS: readonly FleetTab[] = ['provider', 'repo', 'urgency']
+const TABS: readonly FleetTab[] = ['provider', 'repo', 'urgency', 'run']
 const asked = args.includes('--tab') ? args[args.indexOf('--tab') + 1] : undefined
 let tab: FleetTab = TABS.find(t => t === asked) ?? 'provider'
 

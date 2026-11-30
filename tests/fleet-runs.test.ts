@@ -2,6 +2,7 @@
 
 import { describe, expect, test } from 'claude-code/testing'
 
+import { byRun, fleetScreen, type FleetMember, type FleetModel } from '../core/fleet/fleet.ts'
 import { fleetOf, type PaceFeed } from '../core/pacing/host.ts'
 import type { Snapshot } from '../core/pacing/model.ts'
 import { agentLine, fleetLines, type Line } from '../core/view.ts'
@@ -43,5 +44,33 @@ describe('an agent in the fleet carries its run', () => {
   test('the fleet view draws it', () => {
     const t = fleetLines(fleetOf([feed('a', '%1', auto('waiting', { wait: { id: 'w1', items: [{ kind: 'pr', pr: 412, max: 1800 }], any: false, cleared: {}, at: NOW - 4 * 60_000 } }))], NOW), NOW, 140).map(text).join('\n')
     expect(t).toContain("auto ⏳ 5/12 · waiting on PR #412's checks")
+  })
+})
+
+
+describe("the fleet's run tab", () => {
+  const member = (key: string, phase?: string) => ({
+    key, terminal: key, host: 'claude', provider: 'claude', title: key, state: 'working', since: null, cwd: '/work/' + key, repo: key, branch: null,
+    context: null, edited: 0, read: 0, stale: false, waitsOn: [], ...(phase ? { run: { plan: '.pace/plan.json', phase, done: 1, total: 3 } } : {}),
+  }) as unknown as FleetMember
+  const model = { agents: [member('%7'), member('%6', 'done'), member('%5', 'running'), member('%4', 'waiting'), member('%3', 'paused'), member('%2', 'held'), member('%1', 'parked')], providers: [], forYou: [], recommend: null } as unknown as FleetModel
+
+  test('groups the agents by what their run needs from you: parked and held first, then paused, waiting, running and done, then no run', () => {
+    expect(byRun(model).map(g => [g.title, g.agents.map(a => a.key)])).toEqual([
+      ['Parked', ['%1']], ['Held', ['%2']], ['Paused', ['%3']], ['Waiting', ['%4']], ['Running', ['%5']], ['Done', ['%6']], ['No run', ['%7']],
+    ])
+  })
+
+  test('leaves a group out when no agent is in it', () => {
+    const few = { ...model, agents: [member('%5', 'running'), member('%7')] } as FleetModel
+    expect(byRun(few).map(g => g.title)).toEqual(['Running', 'No run'])
+  })
+
+  test('is a tab of the fleet screen, with its chip', () => {
+    const s = fleetScreen(model, { tab: 'run', cols: 120, rows: 60, now: NOW })
+    const chips = s.chips.flatMap(r => r.chips.map(c => c.label))
+    expect(chips).toContain('By run')
+    const lines = s.lines.map(text)
+    expect(lines.findIndex(l => l.startsWith('Parked'))).toBeLessThan(lines.findIndex(l => l.startsWith('No run')))
   })
 })
