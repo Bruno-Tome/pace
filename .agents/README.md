@@ -152,6 +152,7 @@ core/view/band.ts   the band
 core/view/pane.ts   the charts pane and its layout
 core/view/plan.ts   the plan's timeline
 core/view/screen.ts the feed, the command bar, clicks and the screen as a whole
+core/view/rundash.ts the run dashboard: the summary (state in words and a glyph, goal or why it is not moving, steps, gear, check) from the feed's run
 core/view/fleet.ts  the fleet view
 core/view/activity.ts the activity view
 core/view/registry.ts VIEWS: each view's name and drawing, by kind

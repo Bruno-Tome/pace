@@ -3,7 +3,7 @@
 // under it do not move. Pure; times in ms.
 
 import type { PaceAuto, PaceRun } from '../../types'
-import { clockAt } from '../format.ts'
+import { clockAt, describeItem, spanText } from '../format.ts'
 import { gearText } from '../pacing/gearing.ts'
 import { PLAN_FILE } from '../paths.ts'
 import type { Line, Seg } from './shared.ts'
@@ -63,6 +63,39 @@ function bar(done: number, total: number, cells: number): Seg[] {
   return [{ t: '█'.repeat(full), color: 'success' }, { t: '░'.repeat(cells - full), dim: true }]
 }
 
+/** Whole minutes from a minute up, so a reason does not tick every second */
+const minutes = (seconds: number) => spanText(seconds >= 60 ? Math.floor(seconds / 60) * 60 : Math.max(0, Math.floor(seconds)))
+
+/** Why a run that is not moving is not, and what clears it: what it waits on, the hold, the task it is parked on, what paused it; null for one that moves */
+export function reasonOf(a: PaceAuto, now: number): string | null {
+  const r = a.run
+  const at = (ms: number) => clockAt(ms, ms - now >= 86400_000)
+  switch (phaseOf(a)) {
+    case 'waiting': {
+      const w = r?.wait
+      if (w) {
+        const left = w.items.filter((_, i) => w.cleared[i] === undefined)
+        const waited = (now - w.at) / 1000
+        return left.map(item => (item.kind === 'time' ? 'a timer · ' + minutes(waited) + ' of ' + minutes(item.max) : describeItem(item) + ' · ' + minutes(waited) + ' of ' + minutes(item.max))).join(w.any ? ' or ' : ' and ')
+      }
+      const stalls = r?.stalls ?? a.stalls ?? 0
+      const until = r?.until ?? a.waitingUntil
+      return (stalls ? 'no progress in ' + stalls + ' turn' + (stalls === 1 ? '' : 's') : 'work running') + (until != null ? ' · pace looks again at ' + at(until) : '')
+    }
+    case 'held': {
+      const until = r?.hold?.until ?? a.heldUntil
+      const why = r?.hold?.why ?? a.why
+      return (until != null ? 'until ' + at(until) : 'held') + (why ? ' · ' + why : '')
+    }
+    case 'parked': {
+      const b = r?.block
+      return b ? 'task ' + b.task + ' asks: ' + b.why + ' · your answer clears it' : (r?.why ?? a.why ?? 'on a task of yours') + ' · your answer clears it'
+    }
+    case 'paused': return r?.why ?? a.why ?? 'paused: a resume picks it back up'
+    default: return null
+  }
+}
+
 /** The summary of the run under way, or the empty state that says what starts one */
 export function runSummary(f: { auto?: PaceAuto | null; known?: readonly string[] }, now: number, cols: number): Line[] {
   const narrow = cols < NARROW
@@ -81,10 +114,9 @@ export function runSummary(f: { auto?: PaceAuto | null; known?: readonly string[
   const u = a.ultra
   const phase = phaseOf(a)
   const st = STATE[phase]
-  const held = phase === 'held' && a.heldUntil != null ? ' until ' + clockAt(a.heldUntil, a.heldUntil - now >= 86400_000) : ''
   const rev = r?.seen ? [sep, { t: 'rev ' + r.seen.revision, dim: true }] : []
   const head = spread(
-    [label(u ? 'ultra pace' : 'auto mode', u ? 'ultra' : 'auto'), { t: st.glyph + ' ' + st.word + held, color: st.color, bold: true }, sep, { t: a.plan }, ...rev],
+    [label(u ? 'ultra pace' : 'auto mode', u ? 'ultra' : 'auto'), { t: st.glyph + ' ' + st.word, color: st.color, bold: true }, sep, { t: a.plan }, ...rev],
     [{ t: 'turn ' + a.turns + '/' + a.max + (a.burst ? ' · burst' : ''), dim: true }], cols)
   const done = r?.done ?? 0
   const total = r?.total ?? 0
@@ -96,6 +128,9 @@ export function runSummary(f: { auto?: PaceAuto | null; known?: readonly string[
   const check: Line = u?.check
     ? [label('check', 'check'), { t: u.check }, ...(u.checkFails ? [{ t: ' · failed ' + u.checkFails + '×', color: 'warning' }] : [])]
     : [label('check', 'check'), { t: u ? 'none' : 'auto mode runs no check', dim: true }]
-  const goal: Line = u ? [label('goal', 'goal'), { t: u.goal }] : [label('goal', 'goal'), { t: 'the plan, one step per turn', dim: true }]
+  // A run that is not moving says why on the goal's line, so the height stays
+  const reason = reasonOf(a, now)
+  const goal: Line = reason ? [label(st.word, st.word.slice(0, 6)), { t: reason, color: st.color }]
+    : u ? [label('goal', 'goal'), { t: u.goal }] : [label('goal', 'goal'), { t: 'the plan, one step per turn', dim: true }]
   return [head, goal, steps, gear, check].map(l => fit(l, cols))
 }

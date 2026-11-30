@@ -1,6 +1,8 @@
 // Words for numbers, once: durations, dollars, token counts and clock times. Every module that says one of these imports it from here
 // (testing/format-once.node-test.ts holds that).
 
+import type { PaceWaitItem } from '../types'
+
 /** `1d 21h`, `1h 30m`, `52m`: whole units, cut rather than rounded; under a minute `<1m` ("0m" would read as already) */
 export function formatDuration(seconds: number): string {
   const s = Math.trunc(Math.abs(seconds))
@@ -84,3 +86,21 @@ export const formatRatio = (n: number): string => n.toFixed(2)
 
 /** What a prompt costs of a quota, in percent: two decimals under one, one from one */
 export const formatCostPerPrompt = (n: number): string => n.toFixed(n < 1 ? 2 : 1)
+
+/** An item in words: what it waits on (a time: how long) */
+export function describeItem(item: PaceWaitItem): string {
+  switch (item.kind) {
+    case 'process': return 'process ' + item.pid
+    case 'file': return item.path
+    case 'pr': return 'PR #' + item.pr + "'s checks" + (item.repo ? ' in ' + item.repo : '')
+    case 'time': return spanText(item.max)
+    case 'task': return 'task ' + item.task
+    case 'subagent': return 'subagent ' + item.agent
+    case 'shell': return 'shell ' + item.shell
+    case 'check': return item.check ? 'the Check ' + item.check : 'the Check'
+    case 'message': return item.from ? 'a message from ' + item.from : 'a message'
+    case 'delegated': return 'task ' + item.task + ' you delegated'
+    case 'agent': return 'agent ' + item.agent
+    case 'spawn': return 'spawn ' + item.spawn
+  }
+}

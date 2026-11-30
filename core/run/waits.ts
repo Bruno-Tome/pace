@@ -3,7 +3,7 @@
 // the permission prompts and cannot be quoted wrong. A host only runs a probe (a command, or a file to look for) and hands the
 // reading back; what it means is read here. Pure; a maximum is in seconds as the model gives it, a probe's interval in ms.
 
-import { spanText } from '../format.ts'
+import { describeItem, spanText } from '../format.ts'
 import type { PaceWaitItem } from '../../types'
 
 /** The shortest and longest a wait item's maximum can be, in seconds: ten seconds to a day. A wait with no way out is not one */
@@ -69,25 +69,7 @@ export function probeOf(item: WaitItem): Probe | null {
 }
 
 /** Seconds as a person says them: 45 s, 5 min, 1 h 30 min */
-export { spanText }
-
-/** An item in words: what it waits on (a time: how long) */
-export function describeItem(item: WaitItem): string {
-  switch (item.kind) {
-    case 'process': return 'process ' + item.pid
-    case 'file': return item.path
-    case 'pr': return 'PR #' + item.pr + "'s checks" + (item.repo ? ' in ' + item.repo : '')
-    case 'time': return spanText(item.max)
-    case 'task': return 'task ' + item.task
-    case 'subagent': return 'subagent ' + item.agent
-    case 'shell': return 'shell ' + item.shell
-    case 'check': return item.check ? 'the Check ' + item.check : 'the Check'
-    case 'message': return item.from ? 'a message from ' + item.from : 'a message'
-    case 'delegated': return 'task ' + item.task + ' you delegated'
-    case 'agent': return 'agent ' + item.agent
-    case 'spawn': return 'spawn ' + item.spawn
-  }
-}
+export { describeItem, spanText }
 
 type Check = { name?: unknown; bucket?: unknown }
 

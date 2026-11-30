@@ -66,3 +66,48 @@ describe('the run summary', () => {
     expect(text).toContain('12/31')
   })
 })
+
+describe('a run that is not moving says why and what clears it', () => {
+  const text = (f: Feed, cols = 120) => plain(runSummary(f, NOW, cols)).join('\n')
+
+  test('waiting: what it waits on, how long it has waited against its limit', () => {
+    const wait = { id: 'w1', items: [{ kind: 'pr', pr: 412, max: 1800 }, { kind: 'task', task: 's7', max: 600 }], any: true, cleared: {}, at: NOW - 4 * 60_000 }
+    const t = text(feedIn('waiting', { wait }))
+    expect(t).toContain("PR #412's checks")
+    expect(t).toContain('4 min of 30 min')
+    expect(t).toContain('or')
+    expect(t).toContain('task s7')
+  })
+
+  test('waiting with no wait set: the turns made no progress, and when pace looks again', () => {
+    const t = text(feedIn('waiting', { stalls: 3, until: NOW + 10 * 60_000 }))
+    expect(t).toContain('no progress in 3 turns')
+    expect(t).toMatch(/again at \d\d:\d\d/)
+  })
+
+  test('held: the clock it ends at and why', () => {
+    const t = text(feedIn('held', { hold: { until: NOW + 30 * 60_000, why: 'the 5h window is at 92%' } }))
+    expect(t).toMatch(/until \d\d:\d\d/)
+    expect(t).toContain('the 5h window is at 92%')
+  })
+
+  test('parked: the task and its question, and that the answer clears it', () => {
+    const t = text(feedIn('parked', { block: { task: 't3', why: 'which schema?' } }))
+    expect(t).toContain('t3')
+    expect(t).toContain('which schema?')
+    expect(t).toContain('your answer')
+  })
+
+  test('paused: by the cap or by an interrupt, as the run says, and how to go on', () => {
+    expect(text(feedIn('paused', { why: 'Reached 300 turns: /pace ultra resume for more' }))).toContain('Reached 300 turns')
+    expect(text(feedIn('paused', { why: 'You interrupted: /pace auto resume picks the plan back up' }))).toContain('You interrupted')
+  })
+
+  test('the reason takes the goal line, so the height stays, and the resume and stop buttons stay in the bar', () => {
+    const paused = feedIn('paused', { why: 'You interrupted' })
+    expect(runSummary(paused, NOW, 90).length).toBe(SUMMARY_LINES)
+    const screen = screenOf(paused, NOW, 100, 60).text.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
+    expect(screen).toContain('[a] resume')
+    expect(screen).toContain('[x] stop')
+  })
+})
