@@ -195,7 +195,7 @@ export function configBlock(a: PaceAuto, cols: number): Line[] {
     lines.push([label('effort'), { t: p.effort.floor + '..' + p.effort.ceiling }])
     lines.push([label('subagents'), { t: p.subagents.allowed ? 'up to ' + p.subagents.max + (p.subagents.model ? ' on ' + p.subagents.model : '') : 'none' }])
     lines.push([label('reviews'), { t: 'every ' + p.reviewEvery + ' steps · after ' + p.checkFailLimit + ' failed checks in a row the run parks' }])
-    lines.push([label('git'), { t: 'commit ' + p.git.commit + ' · push ' + p.git.push }, ...(u?.finish ? [{ t: '   finish: ' + u.finish + (u.finish === 'pace' ? ', on a pass of the goal check' : ', when the model says it is done'), dim: true }] : [])])
+    lines.push([label('git'), { t: 'commit ' + p.git.commit + ' · push ' + p.git.push + (p.git.merge ? ' · merge into ' + p.git.merge.into : '') }, ...(u?.finish ? [{ t: '   finish: ' + u.finish + (u.finish === 'pace' ? ', on a pass of the goal check' : ', when the model says it is done'), dim: true }] : [])])
     if (p.overrides?.length) lines.push([label('started'), { t: p.overrides.join(' · ') }])
   } else lines.push([label('policy'), { t: 'the defaults: the plan says nothing of its own', dim: true }])
   return [...lines.map(l => fit(l, cols)), []]

@@ -32,6 +32,12 @@ describe('key c: the run config', () => {
     expect(press(open, '\x1b', FEED).ui.open).toBeUndefined()
   })
 
+  test('says the push and the ref the run may merge into, when its plan allows them', () => {
+    const f = structuredClone(FEED) as any
+    f.auto.run.policy.git = { commit: 'per-step', push: 'branch', merge: { into: 'release/2' } }
+    expect(plain(screenOf(f, NOW, 120, 80, { open: 'config' }).text)).toContain('commit per-step · push branch · merge into release/2')
+  })
+
   test('lists what the run captured at its start, each from its policy, and says a plan edit changes nothing for it', () => {
     const text = plain(screenOf(FEED, NOW, 120, 80, { open: 'config' }).text)
     for (const said of ['floor sonnet', 'main opus', 'ceiling opus', 'low..high', 'up to 2 on sonnet', 'every 4 steps', '5 failed checks in a row', 'commit per-step', 'push never', 'finish: pace', 'turns 300', 'a plan edit changes nothing'])
