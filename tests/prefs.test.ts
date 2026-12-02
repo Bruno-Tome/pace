@@ -182,7 +182,8 @@ const POLICY = { reviewEvery: 3, checkFailLimit: 2, subagents: { allowed: true, 
 test('the plan\'s policy reads back whole; a run without it has none', () => {
   const good = RUN_STATE()
   const noOverrides = { reviewEvery: 1, checkFailLimit: 1, subagents: { allowed: false, max: 0, model: 'sonnet' }, effort: { floor: 'low', ceiling: 'max' }, git: { commit: 'none', push: 'never' } }
-  for (const policy of [POLICY, noOverrides, { ...POLICY, subagents: { allowed: true, max: 8, model: null }, git: { commit: 'per-group', push: 'never' } }]) {
+  for (const policy of [POLICY, noOverrides, { ...POLICY, subagents: { allowed: true, max: 8, model: null }, git: { commit: 'per-group', push: 'never' } },
+    { ...POLICY, git: { commit: 'per-step', push: 'branch' } }, { ...POLICY, git: { commit: 'per-step', push: 'branch', merge: { into: 'release/2' } } }]) {
     const run = { ...good, policy }
     expect(stored(run)).toEqual({ ...RUN, run })
   }
@@ -198,6 +199,7 @@ test('a policy that does not parse makes the whole stored run no run', () => {
     { ...POLICY, subagents: { ...sub, model: 3 } }, { ...POLICY, subagents: { allowed: true, max: 1 } }, { ...POLICY, subagents: 'x' },
     { ...POLICY, effort: { floor: '', ceiling: 'high' } }, { ...POLICY, effort: { floor: 'low', ceiling: 3 } }, { ...POLICY, effort: { floor: 'low' } },
     { ...POLICY, git: { commit: 'always', push: 'never' } }, { ...POLICY, git: { commit: 'none', push: 'always' } }, { ...POLICY, git: { commit: 'none' } },
+    { ...POLICY, git: { commit: 'none', push: 'branch', merge: { into: '' } } }, { ...POLICY, git: { commit: 'none', push: 'branch', merge: 'main' } }, { ...POLICY, git: { commit: 'none', push: 'branch', merge: { into: 'main', x: 1 } } },
     { ...POLICY, overrides: 'x' }, { ...POLICY, overrides: [1] },
   ]
   for (const policy of broken) expect(stored({ ...good, policy })).toEqual(RUN)

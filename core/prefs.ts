@@ -138,6 +138,7 @@ function seenOf(v: unknown): PaceRun['seen'] | null {
 }
 
 const COMMITS: readonly unknown[] = ['none', 'per-step', 'per-group']
+const PUSHES: readonly unknown[] = ['never', 'branch']
 
 /** The plan's policy a run carries, or null where it does not parse */
 function policyOf(v: unknown): PacePolicy | null {
@@ -147,13 +148,14 @@ function policyOf(v: unknown): PacePolicy | null {
   if (!positive(v.reviewEvery) || !positive(v.checkFailLimit)) return null
   if (!isObject(s) || !hasOnly(s, ['allowed', 'max', 'model']) || typeof s.allowed !== 'boolean' || !isWhole(s.max) || s.max > 8 || !(s.model === null || typeof s.model === 'string')) return null
   if (!isObject(e) || !hasOnly(e, ['floor', 'ceiling']) || !isText(e.floor) || !isText(e.ceiling)) return null
-  if (!isObject(g) || !hasOnly(g, ['commit', 'push']) || !COMMITS.includes(g.commit) || g.push !== 'never') return null
+  if (!isObject(g) || !hasOnly(g, ['commit', 'push', 'merge']) || !COMMITS.includes(g.commit) || !PUSHES.includes(g.push)) return null
+  if (g.merge !== undefined && (!isObject(g.merge) || !hasOnly(g.merge, ['into']) || !isText(g.merge.into))) return null
   if (v.overrides !== undefined && !isStrings(v.overrides)) return null
   return {
     reviewEvery: v.reviewEvery, checkFailLimit: v.checkFailLimit,
     subagents: { allowed: s.allowed, max: s.max, model: s.model },
     effort: { floor: e.floor, ceiling: e.ceiling },
-    git: { commit: g.commit as PacePolicy['git']['commit'], push: 'never' },
+    git: { commit: g.commit as PacePolicy['git']['commit'], push: g.push as PacePolicy['git']['push'], ...(isObject(g.merge) ? { merge: { into: g.merge.into as string } } : {}) },
     ...(v.overrides !== undefined ? { overrides: v.overrides } : {}),
   }
 }

@@ -34,7 +34,7 @@ export function policyStart(run: Plan['run'], flags: Flags): PolicyStart {
   return {
     max, models: { floor, ceiling }, main: run.models.main, finish: run.finish, burst: run.burst, ignore: [...run.ignoreWeeks],
     policy: {
-      reviewEvery: run.reviewEvery, checkFailLimit: run.checkFailLimit, subagents: { ...run.subagents }, effort: { ...run.effort }, git: { ...run.git },
+      reviewEvery: run.reviewEvery, checkFailLimit: run.checkFailLimit, subagents: { ...run.subagents }, effort: { ...run.effort }, git: { ...run.git, ...(run.git.merge ? { merge: { ...run.git.merge } } : {}) },
       ...(overrides.length ? { overrides } : {}),
     },
   }
@@ -55,9 +55,11 @@ export function clampGear(gear: PaceGear, policy: PacePolicy | undefined): PaceG
   return { ...gear, effort: held, subagents, fanout: gear.fanout && subagents > 0, subagentModel: subs.model ?? gear.subagentModel }
 }
 
-/** What the plan's git policy adds to a prompt: when to commit, and that nothing is pushed; none for a run with no policy */
+/** What the plan's git policy adds to a prompt: when to commit, whether the run's branch is pushed, and the ref it may merge into, locally and (where it may push) by the pull request on the remote; none for a run with no policy */
 export function gitNote(git: PacePolicy['git'] | undefined): string {
   if (!git) return ''
   const commit = git.commit === 'per-step' ? 'commit after each step' : git.commit === 'per-group' ? 'commit after each group of steps' : 'do not commit'
-  return ` The plan's git policy: ${commit}, never push.`
+  const push = git.push === 'branch' ? "push the run's branch" : 'never push'
+  const merge = git.merge ? `, merge into ${git.merge.into}${git.push === 'branch' ? " (locally, or merge the branch's pull request on the remote)" : ' (locally)'}` : ''
+  return ` The plan's git policy: ${commit}, ${push}${merge}.`
 }

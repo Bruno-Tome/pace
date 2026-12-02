@@ -195,7 +195,7 @@ export type PacePolicy = {
   checkFailLimit: number
   subagents: { allowed: boolean; max: number; model: string | null }
   effort: { floor: string; ceiling: string }
-  git: { commit: 'none' | 'per-step' | 'per-group'; push: 'never' }
+  git: { commit: 'none' | 'per-step' | 'per-group'; push: 'never' | 'branch'; merge?: { into: string } }
   overrides?: string[]
 }
 

@@ -75,7 +75,10 @@ describe('the plan file, its shape', () => {
     const one = (v: unknown) => { const r = validate(Plan, v); return r.ok ? [] : r.problems }
     expect(one({ ...PLAN, run: { ...PLAN.run, mode: 'turbo' } })).toEqual([{ path: '$.run.mode', message: 'must be one of: auto, ultra' }])
     expect(one({ ...PLAN, run: { ...PLAN.run, maxTurns: 5000 } })).toEqual([{ path: '$.run.maxTurns', message: 'must be <= 2000' }])
-    expect(one({ ...PLAN, run: { ...PLAN.run, git: { commit: 'per-step', push: 'always' } } })).toEqual([{ path: '$.run.git.push', message: 'must be equal to constant' }])
+    expect(one({ ...PLAN, run: { ...PLAN.run, git: { commit: 'per-step', push: 'always' } } })).toEqual([{ path: '$.run.git.push', message: 'must be one of: never, branch' }])
+    expect(one({ ...PLAN, run: { ...PLAN.run, git: { commit: 'per-step', push: 'branch', merge: { into: '' } } } }).map(p => p.path)).toEqual(['$.run.git.merge.into'])
+    expect(one({ ...PLAN, run: { ...PLAN.run, git: { commit: 'per-step', push: 'branch', merge: { into: 'main' } } } })).toEqual([])
+    expect(one({ ...PLAN, run: { ...PLAN.run, git: { commit: 'per-step', push: 'never', merge: { into: 'main', squash: true } } } }).map(p => p.path)).toEqual(['$.run.git.merge.squash'])
     expect(one(withSteps(step('a', { verify: 4 as never })))).toEqual([{ path: '$.steps[0].verify', message: 'must be string or null' }])
     expect(one({ ...PLAN, steps: [] })).toEqual([{ path: '$.steps', message: 'must not have fewer than 1 items' }])
     expect(one({ ...PLAN, decisions: [{ at: 'yesterday', text: 'x' }] }).map(p => p.path)).toEqual(['$.decisions[0].at'])

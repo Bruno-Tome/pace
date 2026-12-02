@@ -71,7 +71,7 @@ export const Plan = strict(Type.Object({
     checkFailLimit: Type.Integer({ minimum: 1 }),
     burst: Type.Boolean(),
     ignoreWeeks: Type.Array(Type.String({ minLength: 1 })),
-    git: Type.Object({ commit: oneOf('none', 'per-step', 'per-group'), push: Type.Literal('never') }),
+    git: Type.Object({ commit: oneOf('none', 'per-step', 'per-group'), push: oneOf('never', 'branch'), merge: Type.Optional(Type.Object({ into: Type.String({ minLength: 1 }) })) }),
     hosts: Type.Array(Host, { minItems: 1 }),
   }),
   rules: Type.Array(Type.String()),

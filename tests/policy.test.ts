@@ -96,6 +96,25 @@ describe('the git policy in the prompts', () => {
     expect(gitNote({ commit: 'per-step', push: 'never' })).toContain('never push')
     expect(gitNote(undefined)).toBe('')
   })
+
+  test('a plan that lets the run push its branch says so, and a plan that names a ref to merge into says that, locally and by the pull request on the remote', () => {
+    const pushed = gitNote({ commit: 'per-step', push: 'branch' })
+    expect(pushed).toContain("push the run's branch")
+    expect(pushed).not.toContain('never push')
+    expect(pushed).not.toContain('merge')
+    const local = gitNote({ commit: 'per-step', push: 'never', merge: { into: 'release/2' } })
+    expect(local).toContain('never push')
+    expect(local).toContain('merge into release/2')
+    expect(local).not.toContain('pull request')
+    const both = gitNote({ commit: 'per-group', push: 'branch', merge: { into: 'main' } })
+    expect(both).toContain("push the run's branch")
+    expect(both).toContain('merge into main')
+    expect(both).toContain("merge the branch's pull request on the remote")
+  })
+
+  test('a plan with no merge says nothing of merging, as before', () => {
+    expect(gitNote({ commit: 'per-step', push: 'never' })).toBe(" The plan's git policy: commit after each step, never push.")
+  })
 })
 
 describe('the run reads the policy as it goes', () => {

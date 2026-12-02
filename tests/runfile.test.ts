@@ -356,6 +356,8 @@ describe('the run file, its policy', () => {
     expect(problems({ ...GOOD(), policy: { ...policy, effort: { floor: '', ceiling: 'high' } } }).map(p => p.path)).toEqual(['$.policy.effort.floor'])
     expect(problems({ ...GOOD(), policy: { ...policy, git: { commit: 'always', push: 'never' } } }).map(p => p.path)).toEqual(['$.policy.git.commit'])
     expect(problems({ ...GOOD(), policy: { ...policy, git: { commit: 'none', push: 'always' } } }).map(p => p.path)).toEqual(['$.policy.git.push'])
+    expect(problems({ ...GOOD(), policy: { ...policy, git: { commit: 'none', push: 'branch', merge: { into: '' } } } }).map(p => p.path)).toEqual(['$.policy.git.merge.into'])
+    expect(problems({ ...GOOD(), policy: { ...policy, git: { commit: 'none', push: 'branch', merge: { into: 'main' } } } })).toEqual([])
     expect(problems({ ...GOOD(), policy: { ...policy, overrides: [1] } }).map(p => p.path)).toEqual(['$.policy.overrides[0]'])
     expect(problems({ ...GOOD(), policy: { ...policy, extra: 1 } }).map(p => p.path)).toEqual(['$.policy.extra'])
   })

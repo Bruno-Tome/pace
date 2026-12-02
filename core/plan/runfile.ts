@@ -107,7 +107,7 @@ export const RunFile = strict(Type.Object({
     checkFailLimit: Type.Integer({ minimum: 1 }),
     subagents: Type.Object({ allowed: Type.Boolean(), max: Type.Integer({ minimum: 0, maximum: 8 }), model: nullable(Type.String()) }),
     effort: Type.Object({ floor: Type.String({ minLength: 1 }), ceiling: Type.String({ minLength: 1 }) }),
-    git: Type.Object({ commit: oneOf('none', 'per-step', 'per-group'), push: Type.Literal('never') }),
+    git: Type.Object({ commit: oneOf('none', 'per-step', 'per-group'), push: oneOf('never', 'branch'), merge: Type.Optional(Type.Object({ into: Type.String({ minLength: 1 }) })) }),
     overrides: Type.Optional(Type.Array(Type.String())),
   })),
   reviews: Type.Object({ count: Count, due: nullable(Type.Object({ reason: Text, tail: Type.Optional(Text) })) }),
