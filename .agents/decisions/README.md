@@ -52,3 +52,4 @@ Number a new one after the last, and never rewrite an accepted one: supersede it
 - [33. A policy field is used, or it is not there](0033-policy-fields.md)
 - [34. One command bus, one host registry, and the guards that hold them](0034-command-bus-registry-guards.md)
 - [35. One source for plans, and the run dashboard](0035-one-source-and-the-run-dashboard.md)
+- [36. A plan may let the run push its branch and merge into a ref](0036-git-push-and-merge.md)

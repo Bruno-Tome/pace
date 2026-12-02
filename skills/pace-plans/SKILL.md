@@ -27,7 +27,7 @@ checks:[{id, command:{argv:[..]}|{shell:".."}, cwd|null, timeoutMinutes 1-60, en
          gate:"goal"|"step"|"none", when:"last-step"|"each-step"|"review"|"manual", retries 0-3}],
 run:{mode:"auto"|"ultra", maxTurns 1-2000, finish:"pace"|"model",
      subagents:{allowed,max 0-8,model|null}, models:{floor,main,ceiling}, effort:{floor,ceiling: low..max},
-     reviewEvery, checkFailLimit, burst, ignoreWeeks[], git:{commit:"none"|"per-step"|"per-group", push:"never"},
+     reviewEvery, checkFailLimit, burst, ignoreWeeks[], git:{commit:"none"|"per-step"|"per-group", push:"never"|"branch", merge?:{into:"<ref>"}},
      hosts:["claude"|"codex"|"pi"|"acp"|"hermes"]},
 rules[], neverAnswer[],
 steps:[{id, title, detail, owner:"model"|"user", kind:"work"|"review"|"observe", needs[], parallel:id|null,

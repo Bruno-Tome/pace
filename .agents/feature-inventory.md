@@ -92,7 +92,7 @@ Hosts key: claude / codex / pi / acp / hermes / mcp / tmux. "all" = every host t
 
 ### Gaps
 - PacePolicy.subagents.max and .model are validated and captured but only `.allowed` is read (planfile.ts); gearing uses the gear's own count and model.
-- git.push is only ever 'never'; the schema keeps a field with one value.
+- git.push is 'never' (default) or 'branch'; git.merge is absent (default) or { into: <ref> }, a ref the plan names (ADR 0036).
 - HOSTS lists antigravity but hostModeOf knows only claude and codex; antigravity and pi/hermes/acp spawns always ask ("unknown").
 - Cache timer, warm mode and cost are Claude-shaped (PaceCacheInfo); no equivalent for codex/pi/hermes unless a host fills it.
 - Inferred quotas (core/pacing/estimate.ts) exist for pi only; hermes has no quota source (not in PROVIDERS).
